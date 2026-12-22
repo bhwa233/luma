@@ -34,7 +34,7 @@ const stamp = (v: string | number, timeZone?: string) =>
     timeStyle: "short",
     timeZone,
   });
-function schedule(d: Definition) {
+export function schedule(d: Definition) {
   if (d.trigger !== "daily") return tr(triggers[d.trigger]);
   if (d.interval) return tr("每隔") + " " + d.interval + " " + tr("分钟");
   const repeat = d.weekdaysOnly

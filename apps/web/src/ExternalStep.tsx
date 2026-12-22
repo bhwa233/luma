@@ -1,3 +1,4 @@
+import { ArrowRight, Plus, X, Check } from "lucide-react";
 import { useConsent } from "./AIConsent";
 import { Workspace } from "./References";
 import { reasonText } from "./flowText";
@@ -97,7 +98,7 @@ export function ExternalStep({
     }
   }
   return (
-    <div className="grid gap-2 min-w-0">
+    <div className="flow-external grid gap-2 min-w-0">
       {dialog}
       <small>
         {tr("仅手动或定时，每批最多 20 行。模拟不外发，发布后由云端执行。")}
@@ -130,7 +131,8 @@ export function ExternalStep({
         </small>
       )}
       <b>
-        {tr("输入参数")} · {service?.params.join(", ")}
+        {tr("输入参数")}
+        {service?.params.length ? " · " + service.params.join(", ") : ""}
       </b>
       {x.inputs.map((p, i) => {
         const setInput = (v: Partial<typeof p>) => {
@@ -140,12 +142,13 @@ export function ExternalStep({
           });
         };
         return (
-          <div className="flex gap-2" key={i}>
+          <div className="flow-mapping" key={i}>
             <Input
               aria-label={tr("参数名")}
               value={p.key}
               onChange={(e) => setInput({ key: e.target.value })}
             />
+            <ArrowRight size={14} />
             <Picker
               label={tr("来源字段")}
               value={p.field}
@@ -153,22 +156,26 @@ export function ExternalStep({
               change={(field) => setInput({ field })}
             />
             <Button
+              size="icon-sm"
+              aria-label={tr("移除参数")}
               variant="ghost"
               disabled={x.inputs.length === 1}
               onClick={() => patch({ inputs: x.inputs.filter((a) => a !== p) })}
             >
-              ×
+              <X />
             </Button>
           </div>
         );
       })}
       <Button
-        variant="outline"
+        variant="ghost"
+        size="sm"
         disabled={x.inputs.length >= 10 || !inputs.length}
         onClick={() =>
           patch({ inputs: [...x.inputs, { key: "", field: inputs[0].id }] })
         }
       >
+        <Plus />
         {tr("添加参数")}
       </Button>
       {!ai && (
@@ -263,12 +270,13 @@ export function ExternalStep({
                 ),
               });
             return (
-              <div className="flex gap-2" key={i}>
+              <div className="flow-mapping" key={i}>
                 <Input
                   aria-label={tr("响应路径")}
                   value={o.path}
                   onChange={(e) => setOutput({ path: e.target.value })}
                 />
+                <ArrowRight size={14} />
                 <Picker
                   label={tr("目标字段")}
                   value={o.field}
@@ -276,18 +284,21 @@ export function ExternalStep({
                   change={(field) => setOutput({ field })}
                 />
                 <Button
+                  size="icon-sm"
+                  aria-label={tr("移除映射")}
                   variant="ghost"
                   onClick={() =>
                     patch({ outputs: x.outputs.filter((a) => a !== o) })
                   }
                 >
-                  ×
+                  <X />
                 </Button>
               </div>
             );
           })}
           <Button
-            variant="outline"
+            variant="ghost"
+            size="sm"
             disabled={x.outputs.length >= 4 || !outputs.length}
             onClick={() =>
               patch({
@@ -303,10 +314,11 @@ export function ExternalStep({
               })
             }
           >
+            <Plus />
             {tr("添加映射")}
           </Button>
           <Button
-            variant={x.summary ? "secondary" : "outline"}
+            variant={x.summary ? "secondary" : "ghost"}
             aria-pressed={!!x.summary}
             onClick={() =>
               patch({
@@ -314,6 +326,7 @@ export function ExternalStep({
               })
             }
           >
+            {x.summary ? <Check /> : <Plus />}
             {tr("AI 总结")}
           </Button>
         </>
@@ -368,7 +381,7 @@ export function ExternalStep({
         </>
       )}
       <Button
-        variant={h ? "secondary" : "outline"}
+        variant={h ? "secondary" : "ghost"}
         aria-pressed={!!h}
         onClick={() =>
           change({
@@ -376,6 +389,7 @@ export function ExternalStep({
           })
         }
       >
+        {h ? <Check /> : <Plus />}
         {tr("每日快照")}
       </Button>
       {h && (
@@ -411,13 +425,14 @@ export function ExternalStep({
                 fields: h.fields.map((x, j) => (i === j ? { ...x, ...v } : x)),
               });
             return (
-              <div className="flex gap-2" key={i}>
+              <div className="flow-mapping" key={i}>
                 <Picker
                   label={tr("来源字段")}
                   value={m.from}
                   options={options(inputs)}
                   change={(from) => map({ from })}
                 />
+                <ArrowRight size={14} />
                 <Picker
                   label={tr("快照字段")}
                   value={m.to}
@@ -425,19 +440,21 @@ export function ExternalStep({
                   change={(to) => map({ to })}
                 />
                 <Button
+                  size="icon-sm"
                   variant="ghost"
                   aria-label={tr("移除映射")}
                   onClick={() =>
                     snapshot({ fields: h.fields.filter((x) => x !== m) })
                   }
                 >
-                  ×
+                  <X />
                 </Button>
               </div>
             );
           })}
           <Button
-            variant="outline"
+            variant="ghost"
+            size="sm"
             disabled={
               !dest ||
               !h.date ||
@@ -464,6 +481,7 @@ export function ExternalStep({
                 });
             }}
           >
+            <Plus />
             {tr("添加快照字段")}
           </Button>
         </>

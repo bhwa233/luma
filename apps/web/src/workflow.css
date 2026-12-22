@@ -1,0 +1,244 @@
+[data-slot="dialog-content"]:has(> .flow-editor) {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+  max-width: min(1100px, 96vw);
+  max-height: 94dvh;
+}
+[data-slot="dialog-content"]:has(> .flow-editor)
+  > :is(h2, div:not(.flow-editor)) {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  visibility: hidden;
+}
+[data-slot="dialog-content"]:has(> .flow-editor) > h2 {
+  visibility: visible;
+}
+.flow-editor {
+  display: flex;
+  flex-direction: column;
+  height: min(740px, 94dvh);
+  min-width: 0;
+}
+.flow-top,
+.flow-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 24px;
+  flex: none;
+}
+.flow-top {
+  border-bottom: 1px solid var(--line);
+  padding: 12px 52px 12px 16px;
+  white-space: nowrap;
+}
+.flow-top svg {
+  flex: none;
+}
+.flow-editor .flow-top input:not(:hover, :focus) {
+  box-shadow: none;
+  background: none;
+}
+.flow-body {
+  display: grid;
+  grid-template-columns: 29% minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.flow-body nav,
+.flow-inspector {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-width: 0;
+}
+.flow-body nav {
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-right: 1px solid var(--line);
+}
+.flow-body .flow-node {
+  width: 100%;
+  justify-content: start;
+  height: auto;
+  min-height: 54px;
+  gap: 12px;
+  padding: 11px;
+  position: relative;
+}
+.flow-node[aria-current] {
+  background: var(--hover);
+  border-color: var(--line);
+}
+.flow-node > span:first-child {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  width: 22px;
+  height: 22px;
+  font-size: 12px;
+  flex: none;
+}
+.flow-node[aria-current] > span:first-child:after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  top: -3px;
+  background: #9967fc;
+  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+}
+.flow-node:has(+ .flow-node):after {
+  content: "";
+  position: absolute;
+  left: 22px;
+  top: calc(50% + 15px);
+  height: calc(100% - 16px);
+  width: 1px;
+  background: var(--line);
+}
+.flow-inspector {
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.flow-inspector strong {
+  font-size: 16px;
+}
+.flow-inspector small,
+.flow-inspector b {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.flow-inspector b {
+  font-weight: 500;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 6px;
+}
+.flow-inspector [role="combobox"],
+.flow-body nav [role="combobox"] {
+  min-width: 0;
+  overflow: hidden;
+}
+.flow-inspector [role="alert"] {
+  color: var(--destructive);
+}
+.flow-mapping {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) 16px minmax(0, 3fr) 30px;
+  align-items: center;
+  gap: 9px;
+}
+.flow-mapping > svg {
+  color: var(--muted);
+}
+.flow-mapping input {
+  font: 13px monospace;
+}
+.flow-external > button:not([role="combobox"]) {
+  justify-self: start;
+}
+.flow-footer {
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+  justify-content: end;
+}
+.flow-footer > button:first-child {
+  margin-right: auto;
+}
+@media (max-width: 740px) {
+  .flow-body {
+    display: flex;
+    flex-direction: column;
+  }
+  .flow-body nav {
+    flex-direction: row;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 8px;
+    gap: 6px;
+    align-items: center;
+    flex: none;
+  }
+  .flow-body nav > div {
+    display: flex;
+  }
+  .flow-body nav > div > button {
+    width: auto;
+  }
+  .flow-body nav [role="combobox"] {
+    width: 145px;
+  }
+  .flow-body .flow-node {
+    width: auto;
+    max-width: 190px;
+    padding: 6px;
+    gap: 6px;
+    min-height: 44px;
+  }
+  .flow-node:after {
+    display: none;
+  }
+  .flow-inspector {
+    padding: 16px;
+    flex: 1;
+  }
+  .flow-footer {
+    gap: 4px;
+    padding: 10px;
+  }
+  .flow-footer button {
+    font-size: 12px;
+    padding: 0 6px;
+  }
+  .flow-top {
+    padding: 8px 42px 8px 8px;
+    gap: 3px;
+  }
+  .flow-top > span:not(:last-child),
+  .flow-top > svg {
+    display: none;
+  }
+  .flow-mapping {
+    gap: 4px;
+  }
+}
+.flow-kind {
+  min-width: 0;
+}
+.flow-kind [role="combobox"] {
+  width: auto;
+  max-width: 100%;
+  background: transparent;
+  border-color: transparent;
+  font-size: 16px;
+  font-weight: 600;
+  margin-left: -9px;
+  box-shadow: none;
+}
+.flow-kind [role="combobox"]:hover {
+  background: var(--hover);
+}
+.flow-external > button[aria-pressed] {
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+@media (max-width: 740px) {
+  .flow-body .flow-node {
+    max-width: 144px;
+  }
+  .flow-mapping {
+    grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr) 28px;
+  }
+}
