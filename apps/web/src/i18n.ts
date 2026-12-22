@@ -680,6 +680,22 @@ const messages: Record<string, string> = {
   字段操作: "Field actions",
   日期格式: "Date format",
   本地日期: "Local date",
+  备份工作区: "Back up workspace",
+  恢复备份: "Restore backup",
+  "先校验备份文件，待你确认后再替换当前工作区。":
+    "Your file is checked first. Your workspace is replaced only after you confirm.",
+  连接工作区: "Connect your workspace",
+  "使用工作区密钥，在不同设备间同步笔记和表格。":
+    "Use your workspace key to sync notes and tables across devices.",
+  输入工作区密钥: "Enter your workspace key",
+  显示密钥: "Show key",
+  隐藏密钥: "Hide key",
+  "首次连接空工作区时，会上传本地笔记、表格、附件和版本历史。":
+    "Connecting to an empty workspace uploads local notes, tables, attachments and version history.",
+  "正在连接…": "Connecting\u2026",
+  个人偏好: "Preferences",
+  数据管理: "Data management",
+  返回设置目录: "Back to settings",
   加载更早的版本: "Load earlier versions",
 };
 // Only call this for product strings. User titles and document bodies are opaque.

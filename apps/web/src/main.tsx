@@ -956,11 +956,15 @@ function App({ initial }: { initial: Resource[] }) {
               panel === tr("版本历史")
                 ? "sm:max-w-5xl"
                 : panel === tr("个人设置")
-                  ? "sm:max-w-2xl"
+                  ? "settings-shell sm:max-w-[800px] gap-0 p-0 overflow-hidden shadow-2xl"
                   : ""
             }
           >
-            <DialogTitle>{panel}</DialogTitle>
+            <DialogTitle
+              className={panel === tr("个人设置") ? "sr-only" : undefined}
+            >
+              {panel}
+            </DialogTitle>
             {panel === tr("重命名") && moving ? (
               <form
                 onSubmit={(e) => {
@@ -1047,7 +1051,7 @@ function App({ initial }: { initial: Resource[] }) {
                 items={items}
                 disabled={!!pending || !!error || !!conflicts.length}
               >
-                <div className="choices">
+                <div className="theme-picker">
                   {[
                     ["light", tr("浅色"), Sun],
                     ["dark", tr("深色"), Moon],
@@ -1055,15 +1059,25 @@ function App({ initial }: { initial: Resource[] }) {
                   ].map(([key, label, I]) => (
                     <Button
                       key={String(key)}
-                      variant={theme === key ? "default" : "outline"}
+                      variant="ghost"
+                      aria-pressed={theme === key}
+                      data-mode={key}
                       onClick={() => setTheme(key)}
                     >
-                      <I />
-                      {String(label)}
+                      <span className="theme-sample" aria-hidden="true">
+                        <span />
+                        <span />
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <I />
+                        {String(label)}
+                      </span>
                     </Button>
                   ))}
                 </div>
-                <p className="mt-4 text-sm">{tr("语言")}</p>
+                <p className="mt-7 mb-3 border-t border-border pt-6 font-medium">
+                  {tr("语言")}
+                </p>
                 <div className="choices">
                   {[
                     ["zh-CN", "简体中文"],
@@ -1071,7 +1085,8 @@ function App({ initial }: { initial: Resource[] }) {
                   ].map(([value, label]) => (
                     <Button
                       key={value}
-                      variant={value === locale ? "default" : "outline"}
+                      variant="outline"
+                      className="language-option"
                       aria-pressed={value === locale}
                       disabled={!!pending || !!error || !!conflicts.length}
                       onClick={() => language(value)}

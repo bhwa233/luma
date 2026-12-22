@@ -5,7 +5,16 @@ import { tr, locale } from "./i18n";
 import { archiveBackup } from "./sync";
 import { readBackup } from "@luma/repository";
 import { useEffect, useRef, useState } from "react";
-import { Cloud, Copy } from "lucide-react";
+import {
+  Cloud,
+  Copy,
+  Laptop,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Info,
+  ArrowRight,
+} from "lucide-react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import type { Resource } from "@luma/contracts";
@@ -127,6 +136,7 @@ export function CloudSettings({
   state: string;
   disabled: boolean;
 }) {
+  const [visible, toggle] = useState(false);
   const [archives, list] = useState<{ date: string; key: string }[]>([]);
   const [message, report] = useState(""),
     [key, set] = useState(""),
@@ -154,6 +164,7 @@ export function CloudSettings({
   async function login() {
     if (!confirm) await api("login", "POST", { key });
     set("");
+    toggle(false);
     if (!confirm && (await db.queue()).since > 0) {
       localStorage.cloud = "1";
       location.reload();
@@ -163,48 +174,88 @@ export function CloudSettings({
     else ask(true);
   }
   return (
-    <div className="grid gap-3">
-      <strong className="flex gap-2 items-center">
-        <Cloud />
-        {tr("云同步与账号")}
-      </strong>
+    <div className="grid gap-3 min-w-0">
       {!state || state === tr("请重新登录") ? (
-        <>
+        <form
+          className="connect-workspace"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!disabled && !busy && (confirm || key.trim())) void run(login);
+          }}
+        >
+          <div className="sync-art" aria-hidden="true">
+            <span>
+              <Laptop />
+            </span>
+            <i />
+            <span>
+              <Cloud />
+            </span>
+          </div>
+          <h3>{confirm ? tr("云同步与账号") : state || tr("连接工作区")}</h3>
           {confirm ? (
-            <p>
+            <p className="settings-copy">
               {tr(
                 "云端已有工作区。连接将用云端内容替换此浏览器中的工作区和历史。请先在「存储与备份」导出本地备份。",
               )}
             </p>
           ) : (
             <>
-              <p>
-                {tr(
-                  "使用此 Luma 服务的工作区密钥登录。首次连接空工作区会上传本地笔记、表格、附件及历史。",
-                )}
+              <p className="settings-copy">
+                {tr("使用工作区密钥，在不同设备间同步笔记和表格。")}
               </p>
-              <Input
-                aria-label={tr("工作区密钥")}
-                type="password"
-                autoComplete="current-password"
-                value={key}
-                onChange={(e) => set(e.target.value)}
-              />
+              <label htmlFor="workspace-key">{tr("工作区密钥")}</label>
+              <div className="workspace-key">
+                <KeyRound aria-hidden="true" />
+                <Input
+                  id="workspace-key"
+                  placeholder={tr("输入工作区密钥")}
+                  type={visible ? "text" : "password"}
+                  autoComplete="current-password"
+                  value={key}
+                  onChange={(e) => set(e.target.value)}
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={tr(visible ? "隐藏密钥" : "显示密钥")}
+                  onClick={() => toggle(!visible)}
+                >
+                  {visible ? <EyeOff /> : <Eye />}
+                </Button>
+              </div>
             </>
           )}
-          <Button
-            disabled={disabled || busy || (!confirm && !key)}
-            onClick={() => run(login)}
-          >
-            {confirm ? tr("确认使用云端工作区") : tr("登录并连接")}
-          </Button>
-        </>
+          <div className="sync-actions">
+            {!confirm && (
+              <small>
+                <Info />
+                {tr(
+                  "首次连接空工作区时，会上传本地笔记、表格、附件和版本历史。",
+                )}
+              </small>
+            )}
+            <Button
+              type="submit"
+              size="lg"
+              disabled={disabled || busy || (!confirm && !key.trim())}
+            >
+              {busy
+                ? tr("正在连接…")
+                : confirm
+                  ? tr("确认使用云端工作区")
+                  : tr("登录并连接")}
+              <ArrowRight />
+            </Button>
+          </div>
+        </form>
       ) : (
         <>
           <p>
             {state} · {count} {tr("项待发送")}
           </p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={requestSync}>
               {tr("立即同步")}
             </Button>
@@ -308,7 +359,9 @@ export function CloudSettings({
               </Button>
             ))}
           </div>
-          <strong className="mt-2">{tr("远程 MCP")}</strong>
+          <strong className="mt-2 border-t border-border pt-5">
+            {tr("远程 MCP")}
+          </strong>
           <Input
             readOnly
             aria-label={tr("MCP 地址")}
@@ -316,6 +369,7 @@ export function CloudSettings({
           />
           <p>{tr("令牌可以读取个人工作区和创建笔记，仅展示一次。")}</p>
           <Button
+            className="whitespace-normal h-auto min-h-9"
             variant={edit ? "secondary" : "outline"}
             aria-pressed={edit}
             onClick={() => allowEdit(!edit)}
@@ -378,7 +432,11 @@ export function CloudSettings({
           </div>
         </>
       )}
-      {message && <small>{message}</small>}
+      {message && (
+        <small aria-live="polite" className="break-words">
+          {message}
+        </small>
+      )}
     </div>
   );
 }
