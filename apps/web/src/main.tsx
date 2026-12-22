@@ -1,3 +1,4 @@
+import { fullText } from "./search";
 import { language } from "./i18n";
 import { tr, locale } from "./i18n";
 import { useCloud, Share, requestSync } from "./Cloud";
@@ -7,7 +8,7 @@ import { useMemo, useState, useEffect, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { Input } from "./ui/input";
 import { Note } from "./Note";
-import { Workspace, searchText } from "./References";
+import { Workspace } from "./References";
 import {
   ChevronDown,
   ChevronRight,
@@ -110,10 +111,7 @@ function App({ initial }: { initial: Resource[] }) {
     () => [...active].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     [active],
   );
-  const index = useMemo(
-    () => new Map(active.map((r) => [r.id, searchText(r)])),
-    [active],
-  );
+  const index = useMemo(() => fullText(active), [active]);
   function legal(r: Resource, target: string | null) {
     if (!target) return true;
     const parent = current.current.get(target);
@@ -533,13 +531,11 @@ function App({ initial }: { initial: Resource[] }) {
   const list =
     panel === tr("回收站")
       ? items.filter((r) => r.deleted)
-      : (panel === tr("搜索") ? active : pages).filter((r) =>
-          panel === tr("收藏")
-            ? r.favorite
-            : panel === tr("搜索")
-              ? index.get(r.id)?.includes(query.toLowerCase())
-              : true,
-        );
+      : panel === tr("搜索")
+        ? index.find(query)
+        : panel === tr("收藏")
+          ? pages.filter((r) => r.favorite)
+          : pages;
   return (
     <Workspace.Provider value={{ db, items: pages, open, all: items, save }}>
       <div className="workspace">
@@ -977,19 +973,7 @@ function App({ initial }: { initial: Resource[] }) {
                             {panel === tr("搜索") && (
                               <small className="ml-auto text-muted-foreground truncate">
                                 {path(r).slice(0, -1).map(nameOf).join(" / ")} ·{" "}
-                                {query &&
-                                  !r.title
-                                    .toLowerCase()
-                                    .includes(query.toLowerCase()) &&
-                                  (index.get(r.id) ?? "").slice(
-                                    Math.max(
-                                      0,
-                                      (index
-                                        .get(r.id)
-                                        ?.indexOf(query.toLowerCase()) ?? 0) -
-                                        8,
-                                    ),
-                                  )}
+                                {index.snippet(r, query)}
                               </small>
                             )}
                             {panel === tr("回收站") && <RotateCcw />}

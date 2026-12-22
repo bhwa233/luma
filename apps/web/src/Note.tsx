@@ -1,3 +1,4 @@
+import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { tr } from "./i18n";
 import { useContext, useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
@@ -59,6 +60,7 @@ export function Note({ item, save, compact = false }: Props) {
     [index, highlight] = useState(0);
   const file = useRef<HTMLInputElement>(null),
     markdown = useRef<HTMLInputElement>(null);
+  const dragging = useRef<number>();
   const block = useRef(0),
     handler = useRef<(e: KeyboardEvent) => boolean>(() => false);
   const attach = useRef<(f: File) => void>(() => {});
@@ -88,7 +90,32 @@ export function Note({ item, save, compact = false }: Props) {
         attach.current(f);
         return true;
       },
-      handleDrop: (_, e) => {
+      handleDrop: (view, e) => {
+        const from = dragging.current;
+        if (from !== undefined) {
+          dragging.current = undefined;
+          const { doc, tr } = view.state;
+          const src = doc.nodeAt(from);
+          if (!src) return false;
+          let dest = doc.content.size;
+          // Snap to a top-level block boundary even when the pointer is inside text.
+          doc.forEach((_, pos) => {
+            const el = view.nodeDOM(pos);
+            if (el instanceof HTMLElement) {
+              const rect = el.getBoundingClientRect();
+              if (e.clientY < rect.top + rect.height / 2)
+                dest = Math.min(dest, pos);
+            }
+          });
+          if (dest !== from && dest !== from + src.nodeSize) {
+            tr.delete(from, from + src.nodeSize);
+            view.dispatch(
+              tr.insert(tr.mapping.map(dest), src).setMeta("luma-batch", true),
+            );
+          }
+          return true;
+        }
+
         const f = e.dataTransfer?.files[0];
         if (!f) return false;
         e.preventDefault();
@@ -154,12 +181,48 @@ export function Note({ item, save, compact = false }: Props) {
     }
   };
   function insertMarkdown(text: string) {
-    editor!
-      .chain()
-      .focus("end")
-      .insertContent(text, { contentType: "markdown" })
-      .setMeta("luma-batch", true)
-      .run();
+    const chain = editor!.chain().focus("end");
+    // Restore only standalone Luma links emitted by our exporter. Leave fenced code intact.
+    let markdown = "",
+      fence = "";
+    function flush() {
+      if (markdown.trim())
+        chain.insertContent(markdown, { contentType: "markdown" });
+      markdown = "";
+    }
+    for (const line of text.split(/\r?\n/)) {
+      const marker = line.match(/^ {0,3}(```+|~~~+)/)?.[1];
+      if (marker)
+        fence =
+          fence && marker[0] === fence[0] && marker.length >= fence.length
+            ? ""
+            : fence || marker;
+      const m =
+        !fence &&
+        line.match(
+          /^\[([^\]]*)\]\(luma:\/\/(asset|resource)\/([\w-]+)(?:\/(view\/)?([\w-]+))?\)$/,
+        );
+      if (!m) {
+        markdown += line + "\n";
+        continue;
+      }
+      flush();
+      const [, title, kind, id, view, extra] = m;
+      const attrs =
+        kind === "asset"
+          ? { title, asset: id }
+          : {
+              title,
+              target: id,
+              ...(extra ? { [view ? "view" : "record"]: extra } : {}),
+            };
+      chain.insertContent([
+        { type: "resourceEmbed", attrs },
+        { type: "paragraph" },
+      ]);
+    }
+    flush();
+    chain.setMeta("luma-batch", true).run();
   }
   function go(i: number) {
     let j = 0;
@@ -417,39 +480,50 @@ export function Note({ item, save, compact = false }: Props) {
       </BubbleMenu>
       <DragHandle
         editor={editor}
+        onElementDragStart={() => {
+          dragging.current = block.current;
+        }}
+        onElementDragEnd={() => {
+          dragging.current = undefined;
+        }}
         onNodeChange={({ pos }) => {
           if (pos >= 0) block.current = pos;
         }}
       >
-        <DropdownMenu>
-          <DropdownMenuTrigger
+        <Popover
+          open={panel === "block"}
+          onOpenChange={(o) => show(o ? "block" : "")}
+        >
+          <PopoverTrigger
             aria-label={tr("块操作")}
             render={
               <Button variant="ghost" size="icon-xs" className="cursor-grab" />
             }
           >
             <GripVertical />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="w-36">
-            <DropdownMenuItem onClick={() => action(-1)}>
+          </PopoverTrigger>
+          <PopoverContent className="w-36 grid p-1" onClick={() => show("")}>
+            <Button variant="ghost" size="sm" onClick={() => action(-1)}>
               {tr("上移块")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => action(1)}>
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => action(1)}>
               {tr("下移块")}
-            </DropdownMenuItem>
-            <DropdownMenuItem
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 const n = editor.state.doc.nodeAt(block.current);
                 if (n) navigator.clipboard.writeText(n.textContent);
               }}
             >
               {tr("复制块文本")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => action(0)}>
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => action(0)}>
               {tr("删除块")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            </Button>
+          </PopoverContent>
+        </Popover>
       </DragHandle>
       <EditorContent editor={editor} />
       {position && results.length > 0 && (
@@ -489,7 +563,7 @@ export function Note({ item, save, compact = false }: Props) {
         </div>
       )}
       <Dialog
-        open={!!panel}
+        open={!!panel && panel !== "block"}
         onOpenChange={(v) => {
           if (!v) show("");
         }}
@@ -533,6 +607,22 @@ export function Note({ item, save, compact = false }: Props) {
                     >
                       {r.title || tr("未命名")}
                     </Button>
+                    {r.kind === "table" &&
+                      r.views?.map((view) => (
+                        <Button
+                          variant="ghost"
+                          key={view.id}
+                          onClick={() =>
+                            embed({
+                              target: r.id,
+                              view: view.id,
+                              title: r.title + " · " + view.title,
+                            })
+                          }
+                        >
+                          {view.title}
+                        </Button>
+                      ))}
                     {r.kind === "table" && (
                       <details>
                         <summary>{tr("选择记录")}</summary>

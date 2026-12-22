@@ -31,6 +31,7 @@
     "jsep": "^1.6.0",
     "lowlight": "^3.3.0",
     "lucide-react": "^0.562.0",
+    "minisearch": "^7.2.0",
     "papaparse": "^5.7.2",
     "react": "18.3.1",
     "react-day-picker": "10.0.3",

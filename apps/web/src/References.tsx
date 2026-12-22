@@ -1,5 +1,8 @@
+import { calculate } from "./derived";
+import { project } from "./projection";
+import { displayValue } from "./field-values";
 import { tr } from "./i18n";
-import { cellText, readSheet, initialFields } from "@luma/contracts";
+import { readSheet, initialFields } from "@luma/contracts";
 import { createContext, useContext, useEffect, useState } from "react";
 import {
   Node,
@@ -91,14 +94,25 @@ function Embed({ node }: NodeViewProps) {
   const { items, open } = useContext(Workspace);
   const { target, title, asset, record } = node.attrs;
   const r = items.find((v) => v.id === target);
-  const fields =
-    r?.kind === "table"
-      ? (r.fields ?? [
-          { id: "task", title: tr("任务") },
-          { id: "status", title: tr("状态") },
-          { id: "due", title: tr("截止日期") },
-        ])
-      : [];
+  const table = r?.kind === "table" ? readSheet(r) : undefined;
+  const view = table?.views?.find((v) => v.id === node.attrs.view);
+  const all = table?.fields ?? initialFields;
+  const ids = [...new Set([...(view?.order ?? []), ...all.map((f) => f.id)])];
+  const fields = ids.flatMap((k) =>
+    all.filter((f) => f.id === k && !view?.hidden?.includes(f.id)),
+  );
+  const rows: Record<string, string>[] = table
+    ? project(
+        calculate(table, items),
+        all,
+        view ?? { title: "", id: "default", filter: "", sort: false },
+        items,
+        "",
+      )
+    : [];
+  const missing =
+    (node.attrs.view && !view) ||
+    (record && !rows.some((row) => row.id === record));
   return (
     <NodeViewWrapper
       className="my-2 rounded-lg border border-border p-3 text-sm"
@@ -107,7 +121,7 @@ function Embed({ node }: NodeViewProps) {
     >
       {asset ? (
         <AssetLink id={asset} title={title} />
-      ) : !r ? (
+      ) : !r || missing ? (
         <span>
           {tr("引用不可用 ·")}
           {title}
@@ -117,6 +131,7 @@ function Embed({ node }: NodeViewProps) {
           <Button variant="ghost" size="sm" onClick={() => open(r)}>
             {r.kind === "note" ? <FileText /> : <Table2 />}
             {r.title || tr("未命名")}
+            {view ? " · " + view.title : ""}
           </Button>
           {r.kind === "note" && (
             <p className="truncate text-muted-foreground">
@@ -134,7 +149,7 @@ function Embed({ node }: NodeViewProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {r.rows
+                  {rows
                     .filter((row) => !record || row.id === record)
                     .slice(0, 5)
                     .map((row) => (
@@ -144,12 +159,7 @@ function Embed({ node }: NodeViewProps) {
                             key={f.id}
                             className="border-t border-border max-w-56 truncate"
                           >
-                            {cellText(
-                              (r.fields ?? initialFields).find(
-                                (x) => x.id === f.id,
-                              ),
-                              row.cells[f.id],
-                            )}
+                            {displayValue(f, row[f.id] ?? "", items)}
                           </td>
                         ))}
                       </tr>
@@ -172,6 +182,7 @@ export const ResourceEmbed = Node.create({
   addAttributes: () => ({
     target: { default: null },
     record: { default: null },
+    view: { default: null },
     asset: { default: null },
     title: { default: "" },
   }),
@@ -190,7 +201,9 @@ export const ResourceEmbed = Node.create({
       "](luma://" +
       (a.asset
         ? "asset/" + a.asset
-        : "resource/" + a.target + (a.record ? "/" + a.record : "")) +
+        : "resource/" +
+          a.target +
+          (a.record ? "/" + a.record : a.view ? "/view/" + a.view : "")) +
       ")\n\n"
     );
   },

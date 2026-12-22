@@ -27,21 +27,17 @@ test("斜杠、标题、大纲、选区工具栏和全文检索", async ({ page:
   await expect(p.getByRole("dialog")).toContainText("我的新文档");
 });
 test("Markdown 交换、附件独立保存和表格嵌入", async ({ page: p }) => {
-  await p
-    .getByLabel("选择 Markdown")
-    .setInputFiles({
-      name: "demo.md",
-      mimeType: "text/markdown",
-      buffer: Buffer.from("## 导入标题\n\n**强调**"),
-    });
+  await p.getByLabel("选择 Markdown").setInputFiles({
+    name: "demo.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from("## 导入标题\n\n**强调**"),
+  });
   await expect(p.locator(".tiptap h2")).toHaveText("导入标题");
-  await p
-    .getByLabel("选择附件")
-    .setInputFiles({
-      name: "说明.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.from("附件原文"),
-    });
+  await p.getByLabel("选择附件").setInputFiles({
+    name: "说明.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("附件原文"),
+  });
   await expect(p.getByText("说明.txt")).toBeVisible();
   await p.getByLabel("笔记操作").click();
   await p.getByRole("menuitem", { name: "嵌入资源" }).click();
@@ -58,4 +54,47 @@ test("Markdown 交换、附件独立保存和表格嵌入", async ({ page: p }) 
   expect(text).toContain("## 导入标题");
   expect(text).toContain("luma://resource/plan");
   expect(text).toContain("luma://asset/");
+});
+test("选区添加链接、拖动段落并刷新", async ({ page: p }) => {
+  const note = p.locator(".tiptap");
+  await p.keyboard.insertText("第一段");
+  await p.keyboard.press("Enter");
+  await p.keyboard.insertText("第二段");
+  await p.keyboard.press("Enter");
+  await p.keyboard.insertText("第三段");
+  await p.keyboard.press("Shift+Home");
+  await p.getByLabel("编辑链接").click();
+  await p.getByLabel("网址").fill("https://example.org/path");
+  await p.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(note.locator("a")).toHaveText("第三段");
+  await p.keyboard.press("ArrowRight");
+  const first = note.locator("p").first();
+  await first.hover({ position: { x: 5, y: 12 } });
+  const handle = p.getByLabel("块操作");
+  await expect(handle).toBeVisible();
+  const second = note.locator("p").nth(1);
+  const box = (await second.boundingBox())!;
+  await handle.dragTo(second, { targetPosition: { x: 10, y: box.height - 1 } });
+  await expect(first).toHaveText("第二段");
+  await saved(p);
+  await p.reload();
+  await expect(first).toHaveText("第二段");
+  await expect(note.locator("a")).toHaveAttribute(
+    "href",
+    "https://example.org/path",
+  );
+});
+test("Markdown 中的 Luma 引用可恢复，代码块中的链接保持原文", async ({
+  page: p,
+}) => {
+  const link = "[迭代计划](luma://resource/plan)";
+  await p
+    .getByLabel("选择 Markdown")
+    .setInputFiles({
+      name: "a.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from(link + "\n\n```\n" + link + "\n```"),
+    });
+  await expect(p.locator(".tiptap table")).toHaveCount(1);
+  await expect(p.locator(".tiptap pre")).toHaveText(link);
 });
