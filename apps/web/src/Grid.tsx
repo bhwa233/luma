@@ -1,3 +1,4 @@
+import { Layouts } from "./Layouts";
 import { RecordDetail } from "./RecordDetail";
 import { project, Rules, ColumnTools, Multi } from "./GridTools";
 import Papa from "papaparse";
@@ -241,7 +242,8 @@ export default function Grid(props: Props) {
     latest.current = props;
   });
   useLayoutEffect(() => {
-    const el = host.current!;
+    const el = host.current;
+    if (!el) return;
     const instance = new ListTable(el, {
       columns: gridColumns(columns, latest.current.notes, mount, view.widths),
       records: [],
@@ -282,7 +284,7 @@ export default function Grid(props: Props) {
     function paste(e: ClipboardEvent) {
       const target = e.target as HTMLElement;
       if (
-        !el.contains(target) ||
+        !el?.contains(target) ||
         target.closest("[contenteditable]") ||
         (target instanceof HTMLInputElement && target.style.opacity !== "0")
       )
@@ -459,15 +461,16 @@ export default function Grid(props: Props) {
       instance.release();
       grid.current = null;
     };
-  }, [columns, view.group, view.frozen, view.widths]);
+  }, [columns, view.group, view.frozen, view.widths, view.layout]);
   useLayoutEffect(() => {
     if (reveal.current) {
-      grid.current!.scrollToCell({ col: columns.length - 1 });
+      grid.current?.scrollToCell({ col: columns.length - 1 });
       reveal.current = false;
     }
   }, [fields]);
   useLayoutEffect(() => {
-    const instance = grid.current!;
+    const instance = grid.current;
+    if (!instance) return;
     instance.setRecords(rows);
     if (inserted.current) {
       let index = -1;
@@ -495,8 +498,8 @@ export default function Grid(props: Props) {
         }
       }
     }
-  }, [rows, columns]);
-  function add() {
+  }, [rows, columns, view.layout]);
+  function add(extra: Record<string, string> = {}) {
     search("");
 
     const row = {
@@ -504,9 +507,11 @@ export default function Grid(props: Props) {
       cells: {
         task: "",
         ...(states.length ? { status: filter || states[0] } : {}),
+        ...extra,
       },
     };
-    inserted.current = row.id;
+    if (view.layout && view.layout !== "grid") showDetail(row.id);
+    else inserted.current = row.id;
     save(
       { ...latest.current.table, rows: [...latest.current.table.rows, row] },
       { op: "insert", row },
@@ -536,7 +541,13 @@ export default function Grid(props: Props) {
         mount,
       )}
       <div className="tools">
-        <Views views={views} view={view} select={select} save={saveView} />
+        <Views
+          fields={fields}
+          views={views}
+          view={view}
+          select={select}
+          save={saveView}
+        />
         <span />
 
         <ColumnTools
@@ -646,241 +657,257 @@ export default function Grid(props: Props) {
         </div>
       )}
       <div className="scroll">
-        <div className="sheet">
-          <div className="flex">
-            {!view.group && (
-              <div className="relative w-9 shrink-0 overflow-hidden text-xs text-muted-foreground border-r border-border">
-                <div className="relative z-10 grid h-9 place-items-center bg-muted border-b border-border">
-                  #
-                </div>
-                {rows
-                  .slice(
-                    Math.floor(offset / rowHeight),
-                    Math.ceil((offset + window.innerHeight) / rowHeight),
-                  )
-                  .map((r, i) => {
-                    const index = i + Math.floor(offset / rowHeight);
-                    return (
-                      <Button
-                        key={r.id}
-                        variant="ghost"
-                        size="sm"
-                        className="absolute w-full border-b border-border rounded-none px-0 group"
-                        style={{
-                          height: rowHeight,
-                          top: headerHeight + index * rowHeight - offset,
-                        }}
-                        aria-label={"第 " + (index + 1) + " 行操作"}
-                        draggable={canMove}
-                        onDragStart={(e) =>
-                          e.dataTransfer.setData("application/x-luma-row", r.id)
-                        }
-                        onDragOver={(e) => e.preventDefault()}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          if (canMove)
-                            rowAction(
-                              "move",
-                              e.dataTransfer.getData("application/x-luma-row"),
-                              r.id,
-                            );
-                        }}
-                        onClick={() =>
-                          rowMenu({
-                            id: r.id,
+        {view.layout && view.layout !== "grid" ? (
+          <Layouts
+            key={view.id}
+            {...{ view, rows, fields, columns, write, add }}
+            notes={props.notes}
+            open={showDetail}
+          />
+        ) : (
+          <div className="sheet">
+            <div className="flex">
+              {!view.group && (
+                <div className="relative w-9 shrink-0 overflow-hidden text-xs text-muted-foreground border-r border-border">
+                  <div className="relative z-10 grid h-9 place-items-center bg-muted border-b border-border">
+                    #
+                  </div>
+                  {rows
+                    .slice(
+                      Math.floor(offset / rowHeight),
+                      Math.ceil((offset + window.innerHeight) / rowHeight),
+                    )
+                    .map((r, i) => {
+                      const index = i + Math.floor(offset / rowHeight);
+                      return (
+                        <Button
+                          key={r.id}
+                          variant="ghost"
+                          size="sm"
+                          className="absolute w-full border-b border-border rounded-none px-0 group"
+                          style={{
+                            height: rowHeight,
                             top: headerHeight + index * rowHeight - offset,
-                            left: -36,
-                          })
-                        }
-                      >
-                        <span className="group-hover:hidden">{index + 1}</span>
-                        <GripVertical className="hidden group-hover:block" />
-                      </Button>
-                    );
-                  })}
-              </div>
-            )}
-            <div className="relative flex-1 min-w-0">
-              <div
-                ref={host}
-                className="vgrid"
-                role="region"
-                aria-label="任务表格，方向键选择，回车编辑"
-                style={{
-                  height:
-                    headerHeight + rowHeight * (rows.length + grouped) + 1,
-                }}
-                onKeyDownCapture={(e) => {
-                  if (e.nativeEvent.isComposing) e.stopPropagation();
-                }}
-              />
-              {menu && menuRow && (
-                <Popover
-                  open
-                  onOpenChange={(v) => {
-                    if (!v) rowMenu(undefined);
+                          }}
+                          aria-label={"第 " + (index + 1) + " 行操作"}
+                          draggable={canMove}
+                          onDragStart={(e) =>
+                            e.dataTransfer.setData(
+                              "application/x-luma-row",
+                              r.id,
+                            )
+                          }
+                          onDragOver={(e) => e.preventDefault()}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            if (canMove)
+                              rowAction(
+                                "move",
+                                e.dataTransfer.getData(
+                                  "application/x-luma-row",
+                                ),
+                                r.id,
+                              );
+                          }}
+                          onClick={() =>
+                            rowMenu({
+                              id: r.id,
+                              top: headerHeight + index * rowHeight - offset,
+                              left: -36,
+                            })
+                          }
+                        >
+                          <span className="group-hover:hidden">
+                            {index + 1}
+                          </span>
+                          <GripVertical className="hidden group-hover:block" />
+                        </Button>
+                      );
+                    })}
+                </div>
+              )}
+              <div className="relative flex-1 min-w-0">
+                <div
+                  ref={host}
+                  className="vgrid"
+                  role="region"
+                  aria-label="任务表格，方向键选择，回车编辑"
+                  style={{
+                    height:
+                      headerHeight + rowHeight * (rows.length + grouped) + 1,
                   }}
-                >
-                  <PopoverTrigger
-                    aria-label="当前行"
-                    className="absolute opacity-0"
-                    style={{
-                      left: menu.left,
-                      top: menu.top,
-                      width: 36,
-                      height: rowHeight,
+                  onKeyDownCapture={(e) => {
+                    if (e.nativeEvent.isComposing) e.stopPropagation();
+                  }}
+                />
+                {menu && menuRow && (
+                  <Popover
+                    open
+                    onOpenChange={(v) => {
+                      if (!v) rowMenu(undefined);
                     }}
-                  />
-                  <PopoverContent align="start" className="w-44 gap-1 p-1">
-                    {table.detailMode !== "off" && (
+                  >
+                    <PopoverTrigger
+                      aria-label="当前行"
+                      className="absolute opacity-0"
+                      style={{
+                        left: menu.left,
+                        top: menu.top,
+                        width: 36,
+                        height: rowHeight,
+                      }}
+                    />
+                    <PopoverContent align="start" className="w-44 gap-1 p-1">
+                      {table.detailMode !== "off" && (
+                        <Button
+                          variant="ghost"
+                          className="justify-start"
+                          onClick={() => {
+                            showDetail(menu.id);
+                            rowMenu(undefined);
+                          }}
+                        >
+                          打开详情
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         className="justify-start"
-                        onClick={() => {
-                          showDetail(menu.id);
-                          rowMenu(undefined);
-                        }}
+                        onClick={() => rowAction("copy", menu.id)}
                       >
-                        打开详情
+                        <Copy />
+                        复制行
                       </Button>
-                    )}
-                    <Button
-                      variant="ghost"
-                      className="justify-start"
-                      onClick={() => rowAction("copy", menu.id)}
-                    >
-                      <Copy />
-                      复制行
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      className="justify-start text-red-500"
-                      onClick={() => rowAction("delete", menu.id)}
-                    >
-                      <Trash2 />
-                      删除行
-                    </Button>
-                  </PopoverContent>
-                </Popover>
-              )}
-              {target &&
-                (target.recordId && target.field.type === "multi" ? (
-                  <Multi
-                    field={target.field}
-                    value={
-                      table.rows.find((r) => r.id === target.recordId)?.cells[
-                        target.field.id
-                      ] ?? ""
-                    }
-                    anchor={target.anchor}
-                    save={(v) => write(target.recordId!, target.field.id, v)}
-                    close={() => setTarget(undefined)}
-                  />
-                ) : target.recordId && target.field.type === "date" ? (
-                  <DateCell
-                    key={target.field.id + target.recordId}
-                    label={target.field.title}
-                    anchor={target.anchor}
-                    value={
-                      table.rows.find((r) => r.id === target.recordId)?.cells[
-                        target.field.id
-                      ] ?? ""
-                    }
-                    save={(value) =>
-                      write(target.recordId!, target.field.id, value)
-                    }
-                    close={() => setTarget(undefined)}
-                  />
-                ) : target.recordId ? (
-                  <Picker
-                    key={target.field.id + target.recordId}
-                    label={target.field.title}
-                    anchor={target.anchor}
-                    close={() => setTarget(undefined)}
-                    value={
-                      table.rows.find((r) => r.id === target.recordId)?.cells[
-                        target.field.id
-                      ] ?? ""
-                    }
-                    options={[
-                      { label: "清空", value: "" },
-                      ...(target.field.type === "note"
-                        ? props.notes.map((n) => ({
-                            value: n.id,
-                            label: n.title || "未命名笔记",
-                          }))
-                        : (target.field.options ?? []).map((value, i) => ({
-                            value,
-                            label: value,
-                            color:
-                              target.field.id === "status"
-                                ? statusColors[i % statusColors.length]
-                                : undefined,
-                          }))),
-                    ]}
-                    change={(value) =>
-                      write(target.recordId!, target.field.id, value)
-                    }
-                  />
-                ) : (
-                  <FieldEditor
-                    rows={table.rows}
-                    notes={props.notes}
-                    key={target.field.id}
-                    field={target.field}
-                    fields={fields}
-                    anchor={target.anchor}
-                    close={() => setTarget(undefined)}
-                    save={saveField}
-                  />
+                      <Button
+                        variant="ghost"
+                        className="justify-start text-red-500"
+                        onClick={() => rowAction("delete", menu.id)}
+                      >
+                        <Trash2 />
+                        删除行
+                      </Button>
+                    </PopoverContent>
+                  </Popover>
+                )}
+                {target &&
+                  (target.recordId && target.field.type === "multi" ? (
+                    <Multi
+                      field={target.field}
+                      value={
+                        table.rows.find((r) => r.id === target.recordId)?.cells[
+                          target.field.id
+                        ] ?? ""
+                      }
+                      anchor={target.anchor}
+                      save={(v) => write(target.recordId!, target.field.id, v)}
+                      close={() => setTarget(undefined)}
+                    />
+                  ) : target.recordId && target.field.type === "date" ? (
+                    <DateCell
+                      key={target.field.id + target.recordId}
+                      label={target.field.title}
+                      anchor={target.anchor}
+                      value={
+                        table.rows.find((r) => r.id === target.recordId)?.cells[
+                          target.field.id
+                        ] ?? ""
+                      }
+                      save={(value) =>
+                        write(target.recordId!, target.field.id, value)
+                      }
+                      close={() => setTarget(undefined)}
+                    />
+                  ) : target.recordId ? (
+                    <Picker
+                      key={target.field.id + target.recordId}
+                      label={target.field.title}
+                      anchor={target.anchor}
+                      close={() => setTarget(undefined)}
+                      value={
+                        table.rows.find((r) => r.id === target.recordId)?.cells[
+                          target.field.id
+                        ] ?? ""
+                      }
+                      options={[
+                        { label: "清空", value: "" },
+                        ...(target.field.type === "note"
+                          ? props.notes.map((n) => ({
+                              value: n.id,
+                              label: n.title || "未命名笔记",
+                            }))
+                          : (target.field.options ?? []).map((value, i) => ({
+                              value,
+                              label: value,
+                              color:
+                                target.field.id === "status"
+                                  ? statusColors[i % statusColors.length]
+                                  : undefined,
+                            }))),
+                      ]}
+                      change={(value) =>
+                        write(target.recordId!, target.field.id, value)
+                      }
+                    />
+                  ) : (
+                    <FieldEditor
+                      rows={table.rows}
+                      notes={props.notes}
+                      key={target.field.id}
+                      field={target.field}
+                      fields={fields}
+                      anchor={target.anchor}
+                      close={() => setTarget(undefined)}
+                      save={saveField}
+                    />
+                  ))}
+              </div>
+            </div>{" "}
+            {rows.length === 0 && (
+              <p className="empty">
+                {table.rows.length ? "没有符合条件的任务" : "暂无任务"}
+              </p>
+            )}
+            <Button variant="ghost" className="addrow" onClick={() => add()}>
+              <Plus />
+              新增行
+            </Button>
+            <div className="flex flex-wrap gap-4 text-xs border-t border-border text-muted-foreground px-3 py-2 bg-muted">
+              <span>共 {rows.length} 条记录</span>
+              {!!grouped && <span>{grouped} 个分组</span>}
+              {columns
+                .filter((f) => ["number", "check", "choice"].includes(f.type))
+                .map((f) => (
+                  <span key={f.id}>
+                    {f.title} ·{" "}
+                    {f.type === "number"
+                      ? "合计 " +
+                        rows.reduce(
+                          (sum, r) =>
+                            sum +
+                            Number((r as Record<string, string>)[f.id] || 0),
+                          0,
+                        )
+                      : f.type === "check"
+                        ? "已勾选 " +
+                          rows.filter(
+                            (r) => (r as Record<string, string>)[f.id] === "1",
+                          ).length
+                        : f.options
+                            ?.map(
+                              (o) =>
+                                o +
+                                " " +
+                                rows.filter(
+                                  (r) =>
+                                    (r as Record<string, string>)[f.id] === o,
+                                ).length,
+                            )
+                            .join(" / ")}
+                  </span>
                 ))}
             </div>
-          </div>{" "}
-          {rows.length === 0 && (
-            <p className="empty">
-              {table.rows.length ? "没有符合条件的任务" : "暂无任务"}
-            </p>
-          )}
-          <Button variant="ghost" className="addrow" onClick={add}>
-            <Plus />
-            新增行
-          </Button>
-          <div className="flex flex-wrap gap-4 text-xs border-t border-border text-muted-foreground px-3 py-2 bg-muted">
-            <span>共 {rows.length} 条记录</span>
-            {!!grouped && <span>{grouped} 个分组</span>}
-            {columns
-              .filter((f) => ["number", "check", "choice"].includes(f.type))
-              .map((f) => (
-                <span key={f.id}>
-                  {f.title} ·{" "}
-                  {f.type === "number"
-                    ? "合计 " +
-                      rows.reduce(
-                        (sum, r) =>
-                          sum +
-                          Number((r as Record<string, string>)[f.id] || 0),
-                        0,
-                      )
-                    : f.type === "check"
-                      ? "已勾选 " +
-                        rows.filter(
-                          (r) => (r as Record<string, string>)[f.id] === "1",
-                        ).length
-                      : f.options
-                          ?.map(
-                            (o) =>
-                              o +
-                              " " +
-                              rows.filter(
-                                (r) =>
-                                  (r as Record<string, string>)[f.id] === o,
-                              ).length,
-                          )
-                          .join(" / ")}
-                </span>
-              ))}
           </div>
-        </div>
+        )}
       </div>
     </>
   );

@@ -215,6 +215,8 @@ export const resourceSchema = z.discriminatedUnion("kind", [
           id,
           title: z.string(),
           sort: z.boolean(),
+          layout: z.enum(["grid", "board", "calendar", "gallery"]).optional(),
+          layoutField: z.string().optional(),
           conditions: z
             .array(
               z.object({

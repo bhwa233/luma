@@ -132,3 +132,35 @@ test("新增多选、数字和复选框，统计随值变化", async ({ page: p 
     }
   }
 });
+test("看板拖动、月历和画册共用记录并记住布局", async ({ page: p }) => {
+  async function create(current: string, name: string) {
+    await p.getByRole("button", { name: current, exact: true }).click();
+    await p.getByText("新建视图", { exact: true }).click();
+    await p.getByLabel("视图名称").fill(name);
+    await p.getByLabel("视图布局").click();
+    await p.getByRole("option", { name, exact: true }).click();
+    await p.getByText("创建视图", { exact: true }).click();
+    await saved(p);
+  }
+  await create("默认视图", "看板");
+  const card = p.getByText("完成多维表视图切换交互", { exact: true });
+  const lane = p.locator('[data-lane="进行中"]');
+  await card.dragTo(lane);
+  await expect(lane).toContainText("完成多维表");
+  await saved(p);
+  await p.reload();
+  await expect(lane).toContainText("完成多维表");
+  await p.clock.setFixedTime(new Date("2025-05-12T12:00:00"));
+  await create("看板", "月历");
+  await card.dragTo(p.locator('[data-lane="2025-05-13"]'));
+  await expect(p.locator('[data-lane="2025-05-13"]')).toContainText(
+    "完成多维表",
+  );
+  await saved(p);
+  await create("月历", "画册");
+  await expect(card.locator("..")).toContainText("2025-05-13");
+  await expect(card.locator("..")).toContainText("进行中");
+  await p.getByRole("button", { name: "画册", exact: true }).click();
+  await p.getByText("默认视图", { exact: true }).click();
+  await expect(p.locator(".vgrid canvas")).toBeVisible();
+});

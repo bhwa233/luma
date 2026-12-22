@@ -344,11 +344,13 @@ export function FieldEditor({
   );
 }
 export function Views({
+  fields,
   views,
   view,
   select,
   save,
 }: {
+  fields: Field[];
   views: TableView[];
   view: TableView;
   select: (id: string) => void;
@@ -358,6 +360,18 @@ export function Views({
   const [mode, setMode] = useState<"list" | "new" | "edit">("list");
   const [name, setName] = useState("");
   const title = name.trim();
+  const [layout, layoutChange] =
+    useState<NonNullable<TableView["layout"]>>("grid");
+  const [key, setKey] = useState<string>();
+  const choices = fields.filter((f) =>
+    layout === "board"
+      ? f.type === "choice"
+      : layout === "calendar"
+        ? f.type === "date"
+        : false,
+  );
+  const layoutField = (choices.find((f) => f.id === key) ?? choices[0])?.id;
+  const invalid = ["calendar", "board"].includes(layout) && !layoutField;
   const duplicate = views.some(
     (v) => v.title === title && (mode === "new" || v.id !== view.id),
   );
@@ -402,6 +416,8 @@ export function Views({
               className="justify-start"
               onClick={() => {
                 setName("");
+                layoutChange("grid");
+                setKey(undefined);
                 setMode("new");
               }}
             >
@@ -413,6 +429,8 @@ export function Views({
               className="justify-start"
               onClick={() => {
                 setName(view.title);
+                layoutChange(view.layout ?? "grid");
+                setKey(view.layoutField);
                 setMode("edit");
               }}
             >
@@ -425,11 +443,18 @@ export function Views({
             className="table-form"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!title || duplicate) return;
+              if (!title || duplicate || invalid) return;
               save(
                 mode === "new"
-                  ? { id: crypto.randomUUID(), title, filter: "", sort: false }
-                  : { ...view, title },
+                  ? {
+                      id: crypto.randomUUID(),
+                      title,
+                      layout,
+                      layoutField,
+                      filter: "",
+                      sort: false,
+                    }
+                  : { ...view, title, layout, layoutField },
               );
               setOpen(false);
             }}
@@ -441,8 +466,35 @@ export function Views({
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
+            <Picker
+              label="视图布局"
+              value={layout}
+              change={(v) => {
+                layoutChange(v as typeof layout);
+                setKey(undefined);
+              }}
+              options={Object.entries({
+                grid: "表格",
+                board: "看板",
+                calendar: "月历",
+                gallery: "画册",
+              }).map(([value, label]) => ({ value, label }))}
+            />
+            {layoutField && (
+              <Picker
+                label="布局字段"
+                value={layoutField}
+                change={setKey}
+                options={choices.map((f) => ({ value: f.id, label: f.title }))}
+              />
+            )}
+            {invalid && (
+              <small role="alert">
+                {layout === "board" ? "请先添加单选字段" : "请先添加日期字段"}
+              </small>
+            )}
             {duplicate && <small role="alert">视图名称已存在</small>}
-            <Button type="submit" disabled={!title || duplicate}>
+            <Button type="submit" disabled={!title || duplicate || invalid}>
               {mode === "new" ? "创建视图" : "保存"}
             </Button>
             {mode === "edit" && view.id !== "default" && (

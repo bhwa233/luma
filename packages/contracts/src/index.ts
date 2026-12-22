@@ -20,6 +20,8 @@ export type Condition = {
 };
 export type SortRule = { field: string; desc: boolean };
 export type TableView = {
+  layout?: "grid" | "board" | "calendar" | "gallery";
+  layoutField?: string;
   conditions?: Condition[];
   matchAny?: boolean;
   sorts?: SortRule[];
