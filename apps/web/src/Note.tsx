@@ -1,3 +1,6 @@
+import { FindText } from "./FindText";
+import { cloneBlock } from "@luma/contracts";
+import { Underline, Highlighter, RemoveFormatting, Search } from "lucide-react";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { tr } from "./i18n";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -52,6 +55,8 @@ export function Note({ item, save, compact = false }: Props) {
   const { db, items, open } = useContext(Workspace);
   const latest = useRef(item);
   latest.current = item;
+  const [finding, find] = useState(false),
+    [filter, narrow] = useState("");
   const [panel, show] = useState(""),
     [outline, toggle] = useState(false),
     [link, url] = useState(""),
@@ -63,7 +68,7 @@ export function Note({ item, save, compact = false }: Props) {
   const dragging = useRef<number>();
   const block = useRef(0),
     handler = useRef<(e: KeyboardEvent) => boolean>(() => false);
-  const attach = useRef<(f: File) => void>(() => {});
+  const attach = useRef<(f: File[]) => void>(() => {});
   function update(editor: Editor) {
     const range = slashRange(editor);
     if (!range || !editor.isFocused) {
@@ -85,9 +90,9 @@ export function Note({ item, save, compact = false }: Props) {
       attributes: { "aria-label": tr("笔记正文"), role: "textbox" },
       handleKeyDown: (_, e) => handler.current(e),
       handlePaste: (_, e) => {
-        const f = e.clipboardData?.files[0];
-        if (!f) return false;
-        attach.current(f);
+        const f = e.clipboardData?.files;
+        if (!f?.length) return false;
+        attach.current(Array.from(f));
         return true;
       },
       handleDrop: (view, e) => {
@@ -116,10 +121,10 @@ export function Note({ item, save, compact = false }: Props) {
           return true;
         }
 
-        const f = e.dataTransfer?.files[0];
-        if (!f) return false;
+        const f = e.dataTransfer?.files;
+        if (!f?.length) return false;
         e.preventDefault();
-        attach.current(f);
+        attach.current(Array.from(f));
         return true;
       },
     },
@@ -163,6 +168,30 @@ export function Note({ item, save, compact = false }: Props) {
     window.addEventListener("resize", hide);
     return () => window.removeEventListener("resize", hide);
   }, []);
+  useEffect(() => {
+    if (!editor) return;
+    const key = (e: KeyboardEvent) => {
+      if (
+        e.isComposing ||
+        !(e.metaKey || e.ctrlKey) ||
+        e.key.toLowerCase() !== "f" ||
+        panel
+      )
+        return;
+      if (
+        document.querySelector('[role="dialog"]') &&
+        !editor.view.dom.closest('[role="dialog"]')
+      )
+        return;
+      e.preventDefault();
+      find(true);
+      document
+        .querySelector<HTMLInputElement>(".note-host [role=search] input")
+        ?.select();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [editor, panel]);
   if (!editor) return null;
   function embed(attrs: Record<string, string>) {
     editor!
@@ -171,12 +200,25 @@ export function Note({ item, save, compact = false }: Props) {
       .insertContent([{ type: "resourceEmbed", attrs }, { type: "paragraph" }])
       .setMeta("luma-batch", true)
       .run();
+    narrow("");
     show("");
   }
   attach.current = async (f) => {
     try {
-      const a = await db.putAsset(f);
-      if (!editor.isDestroyed) embed({ title: f.name, asset: a.id });
+      const files = await Promise.all(f.map((v) => db.putAsset(v)));
+      if (!editor.isDestroyed)
+        editor
+          .chain()
+          .focus()
+          .insertContent([
+            ...files.map((a, i) => ({
+              type: "resourceEmbed",
+              attrs: { title: f[i].name, asset: a.id },
+            })),
+            { type: "paragraph" },
+          ])
+          .setMeta("luma-batch", true)
+          .run();
     } catch (e) {
       warn(tr((e as Error).message));
     }
@@ -236,6 +278,17 @@ export function Note({ item, save, compact = false }: Props) {
         ?.scrollIntoView({ block: "center" });
     });
   }
+  function duplicateBlock() {
+    const from = block.current,
+      node = editor!.state.doc.nodeAt(from);
+    if (node)
+      editor!
+        .chain()
+        .focus()
+        .insertContentAt(from + node.nodeSize, cloneBlock(node.toJSON()))
+        .setMeta("luma-batch", true)
+        .run();
+  }
   function action(dir: number) {
     const doc = editor!.state.doc,
       from = block.current;
@@ -258,7 +311,8 @@ export function Note({ item, save, compact = false }: Props) {
   }
   const chain = () => editor.chain().focus();
   const commands: Command[] = [
-    ...([1, 2, 3] as const).map((level) => ({
+    { title: tr("正文段落"), run: () => chain().setParagraph().run() },
+    ...([1, 2, 3, 4, 5, 6] as const).map((level) => ({
       title: tr("标题 ") + level,
       run: () => chain().toggleHeading({ level }).run(),
     })),
@@ -272,7 +326,7 @@ export function Note({ item, save, compact = false }: Props) {
     { title: tr("嵌入笔记或表格"), run: () => show(tr("嵌入资源")) },
   ];
   const results = commands.filter((c) =>
-    c.title.includes(position?.query ?? ""),
+    c.title.toLowerCase().includes(position?.query.toLowerCase() ?? ""),
   );
   function run(c: Command) {
     const range = slashRange(editor!);
@@ -281,7 +335,18 @@ export function Note({ item, save, compact = false }: Props) {
     c.run();
   }
   handler.current = (e) => {
-    if (!position || e.isComposing) return false;
+    if (e.isComposing || e.keyCode === 229) return false;
+    if (
+      (e.ctrlKey || e.metaKey) &&
+      e.key.toLowerCase() === "k" &&
+      !editor.state.selection.empty
+    ) {
+      e.stopPropagation();
+      url(editor.getAttributes("link").href ?? "");
+      show(tr("编辑链接"));
+      return true;
+    }
+    if (!position) return false;
     if (e.key === "Escape") {
       set(undefined);
       return true;
@@ -301,6 +366,9 @@ export function Note({ item, save, compact = false }: Props) {
     }
     return false;
   };
+  const count = Array.from(
+    editor.state.doc.textContent.replace(/\s/gu, ""),
+  ).length;
   const backlinks = items.filter(
     (r) =>
       r.id !== item.id &&
@@ -349,6 +417,16 @@ export function Note({ item, save, compact = false }: Props) {
           <ListTree />
           {tr("大纲")}
         </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => find(!finding)}
+          aria-pressed={finding}
+          aria-label={tr("查找替换")}
+        >
+          <Search />
+          <span className="hidden sm:inline">{tr("查找替换")}</span>
+        </Button>
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -391,16 +469,21 @@ export function Note({ item, save, compact = false }: Props) {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <small className="ml-auto tabular-nums">
+          {count} {tr("字")}
+        </small>
       </div>
+      {finding && <FindText editor={editor} close={() => find(false)} />}
       <Input
         plain
         type="file"
+        multiple
         aria-label={tr("选择附件")}
         hidden
         ref={file}
         onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) attach.current(f);
+          const f = e.target.files;
+          if (f?.length) attach.current(Array.from(f));
           e.target.value = "";
         }}
       />
@@ -456,6 +539,13 @@ export function Note({ item, save, compact = false }: Props) {
         {[
           [Bold, tr("粗体"), () => chain().toggleBold().run()],
           [Italic, tr("斜体"), () => chain().toggleItalic().run()],
+          [Underline, tr("下划线"), () => chain().toggleUnderline().run()],
+          [Highlighter, tr("高亮"), () => chain().toggleHighlight().run()],
+          [
+            RemoveFormatting,
+            tr("清除格式"),
+            () => chain().unsetAllMarks().run(),
+          ],
           [Strikethrough, tr("删除线"), () => chain().toggleStrike().run()],
           [Code, tr("行内代码"), () => chain().toggleCode().run()],
           [
@@ -504,6 +594,9 @@ export function Note({ item, save, compact = false }: Props) {
             <GripVertical />
           </PopoverTrigger>
           <PopoverContent className="w-36 grid p-1" onClick={() => show("")}>
+            <Button variant="ghost" size="sm" onClick={duplicateBlock}>
+              {tr("创建块副本")}
+            </Button>
             <Button variant="ghost" size="sm" onClick={() => action(-1)}>
               {tr("上移块")}
             </Button>
@@ -566,7 +659,10 @@ export function Note({ item, save, compact = false }: Props) {
       <Dialog
         open={!!panel && panel !== "block"}
         onOpenChange={(v) => {
-          if (!v) show("");
+          if (!v) {
+            narrow("");
+            show("");
+          }
         }}
       >
         <DialogContent>
@@ -595,10 +691,32 @@ export function Note({ item, save, compact = false }: Props) {
                 onChange={(e) => url(e.target.value)}
               />
               <Button type="submit">{tr("保存")}</Button>
+              {editor.isActive("link") && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    chain().extendMarkRange("link").unsetLink().run();
+                    show("");
+                  }}
+                >
+                  {tr("移除链接")}
+                </Button>
+              )}
             </form>
           ) : (
             <div className="grid max-h-80 overflow-y-auto">
+              <Input
+                autoFocus
+                aria-label={tr("搜索笔记或表格")}
+                placeholder={tr("搜索笔记或表格")}
+                value={filter}
+                onChange={(e) => narrow(e.target.value)}
+              />
               {items
+                .filter((r) =>
+                  r.title.toLowerCase().includes(filter.toLowerCase()),
+                )
                 .filter((r) => r.id !== item.id && r.kind !== "folder")
                 .map((r) => (
                   <div key={r.id}>

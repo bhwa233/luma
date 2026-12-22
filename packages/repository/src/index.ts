@@ -20,6 +20,7 @@ interface Schema extends DBSchema {
   outbox: { key: number; value: Mutation };
   cellHeads: { key: string[]; value: string };
 }
+export class RevisionConflict extends Error {}
 export class LocalRepository implements Repository {
   private clientId = crypto.randomUUID();
   private epoch = "";
@@ -60,7 +61,12 @@ export class LocalRepository implements Repository {
       ? items.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
       : seed;
   }
-  async commit(next: Resource, change: Change, related: Resource[] = []) {
+  async commit(
+    next: Resource,
+    change: Change,
+    related: Resource[] = [],
+    expected?: Resource,
+  ) {
     next = clean(next);
     const tx = (await this.db).transaction(
       ["resources", "outbox", "cellHeads", "history", "control"],
@@ -73,7 +79,9 @@ export class LocalRepository implements Repository {
       (current?.revision ?? -1) !== next.revision - 1
     ) {
       await tx.done;
-      throw new Error("此内容已在其他窗口修改，请复制未保存的内容后刷新");
+      throw new RevisionConflict(
+        "此内容已在其他窗口修改，请复制未保存的内容后刷新",
+      );
     }
     try {
       const mutationId = crypto.randomUUID();
@@ -119,6 +127,11 @@ export class LocalRepository implements Repository {
         ? await logs.get([current.id, current.revision])
         : undefined;
       if (current && !head) throw Error("缺少历史版本，请先检查备份");
+      // Consecutive optimistic edits can catch up to another tab's revision number.
+      if (expected && head?.afterHash !== digest(expected))
+        throw new RevisionConflict(
+          "此内容已在其他窗口修改，请复制未保存的内容后刷新",
+        );
       const event = entry(next, current, head, mutation);
       if (change.op === "command")
         mutation.change = { ...change, delta: event.delta };
@@ -145,6 +158,9 @@ export class LocalRepository implements Repository {
       await tx.done.catch(() => {});
       throw e;
     }
+  }
+  async current(id: string) {
+    return (await this.db).get("resources", id);
   }
   async history(id: string) {
     const tx = (await this.db).transaction(["history", "annotations"]);

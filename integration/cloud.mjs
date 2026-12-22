@@ -55,7 +55,14 @@ try {
   expect(slug).toBeTruthy();
   const published = await fetch(base + "/s/" + slug);
   expect(published.status).toBe(200);
-  expect(await published.text()).toContain("工作区同步测试");
+  const publicBody = await published.text();
+  expect(publicBody).toContain("工作区同步测试");
+  expect(publicBody).toContain("<h2>减少切换</h2>");
+  expect(publicBody).toContain("<strong>保持上下文连续</strong>");
+  expect(publicBody).toContain("☑");
+  expect(
+    await (await fetch(base + "/s/" + slug + "?lang=en")).text(),
+  ).toContain("Read-only");
   await api("shares/intro", "DELETE");
   expect((await fetch(base + "/s/" + slug)).status).toBe(404);
   console.log("read-only share and revocation confirmed");

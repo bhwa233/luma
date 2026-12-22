@@ -1,0 +1,91 @@
+import type { Block } from "@luma/contracts";
+import { html } from "hono/html";
+
+// Render a fixed set of nodes. Private references never resolve on this route.
+export function publicNote(
+  b: Block,
+  english: boolean,
+): ReturnType<typeof html> {
+  if (b.type === "resourceEmbed")
+    return html`<small>${english ? "Private reference" : "私有引用"}</small>`;
+  if (b.type === "text") {
+    let text = html`${b.text ?? ""}`;
+    for (const mark of b.marks ?? []) {
+      switch (mark.type) {
+        case "bold":
+          text = html`<strong>${text}</strong>`;
+          break;
+        case "italic":
+          text = html`<em>${text}</em>`;
+          break;
+        case "underline":
+          text = html`<u>${text}</u>`;
+          break;
+        case "strike":
+          text = html`<s>${text}</s>`;
+          break;
+        case "highlight":
+          text = html`<mark>${text}</mark>`;
+          break;
+        case "code":
+          text = html`<code>${text}</code>`;
+          break;
+        case "link": {
+          const href = mark.attrs?.href;
+          if (typeof href === "string" && /^https?:\/\//i.test(href))
+            text = html`<a href="${href}" rel="noopener noreferrer nofollow"
+              >${text}</a
+            >`;
+          break;
+        }
+      }
+    }
+    return text;
+  }
+  const body = html`${b.content?.map((n) => publicNote(n, english)) ?? []}`;
+  switch (b.type) {
+    case "heading":
+      switch (b.attrs?.level) {
+        case 1:
+          return html`<h1>${body}</h1>`;
+        case 2:
+          return html`<h2>${body}</h2>`;
+        case 3:
+          return html`<h3>${body}</h3>`;
+        case 4:
+          return html`<h4>${body}</h4>`;
+        case 5:
+          return html`<h5>${body}</h5>`;
+        default:
+          return html`<h6>${body}</h6>`;
+      }
+    case "paragraph":
+      return html`<p>${body}</p>`;
+    case "blockquote":
+      return html`<blockquote>${body}</blockquote>`;
+    case "codeBlock":
+      return html`<pre><code>${body}</code></pre>`;
+    case "hardBreak":
+      return html`<br />`;
+    case "horizontalRule":
+      return html`<hr />`;
+    case "taskList":
+      return html`<ul class="tasks">
+        ${body}
+      </ul>`;
+    case "taskItem":
+      return html`<li>${b.attrs?.checked ? "☑" : "☐"} ${body}</li>`;
+    case "bulletList":
+      return html`<ul>
+        ${body}
+      </ul>`;
+    case "orderedList":
+      return html`<ol start="${Number(b.attrs?.start) || 1}">
+        ${body}
+      </ol>`;
+    case "listItem":
+      return html`<li>${body}</li>`;
+    default:
+      return body;
+  }
+}

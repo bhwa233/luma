@@ -3,7 +3,8 @@ import { readSheet } from "@luma/contracts";
 import { Hono } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { html } from "hono/html";
-import { digest, type Resource, type Block } from "@luma/contracts";
+import { publicNote } from "./public-note";
+import { digest, type Resource } from "@luma/contracts";
 import type { Env } from "./env";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -21,12 +22,6 @@ function workspace(env: Env, path: string, body?: unknown) {
     body === undefined ? {} : { method: "POST", body: JSON.stringify(body) },
   );
 }
-const plain = (b: Block): string =>
-  b.text ??
-  (b.content
-    ?.map(plain)
-    .join(b.type === "doc" || b.type?.includes("List") ? "\n" : "") ||
-    String(b.attrs?.title ?? ""));
 app.use("*", async (c, next) => {
   const origin = c.req.header("origin");
   if (origin && origin !== new URL(c.req.url).origin)
@@ -99,6 +94,10 @@ app.get("/s/:slug", async (c) => {
     "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
   );
   c.header("Referrer-Policy", "no-referrer");
+  const english = (c.req.query("lang") ?? c.req.header("Accept-Language") ?? "")
+    .toLowerCase()
+    .startsWith("en");
+  c.header("Vary", "Accept-Language");
   const fields =
     r.kind === "table"
       ? (
@@ -112,7 +111,7 @@ app.get("/s/:slug", async (c) => {
       : [];
   return c.html(
     html`<!doctype html>
-      <html lang="zh-CN">
+      <html lang="${english ? "en" : "zh-CN"}">
         <meta charset="utf-8" /><meta
           name="viewport"
           content="width=device-width,initial-scale=1"
@@ -129,6 +128,29 @@ app.get("/s/:slug", async (c) => {
             white-space: pre-wrap;
             overflow-wrap: anywhere;
           }
+          article p {
+            min-height: 1em;
+          }
+          article blockquote {
+            margin-inline: 0;
+            padding-left: 1rem;
+            border-left: 3px solid #8886;
+          }
+          article pre {
+            padding: 1rem;
+            background: #8881;
+            overflow: auto;
+          }
+          article .tasks {
+            list-style: none;
+            padding-left: 0;
+          }
+          article .tasks > li > p:first-child {
+            display: inline;
+          }
+          article .tasks > li {
+            margin: 0.4em 0;
+          }
           table {
             border-collapse: collapse;
           }
@@ -140,11 +162,11 @@ app.get("/s/:slug", async (c) => {
           small {
             opacity: 0.7;
           }</style
-        ><small>Luma · 只读分享</small>
+        ><small>Luma · ${english ? "Read-only" : "只读分享"}</small>
         <h1>${r.title}</h1>
         ${
           r.kind === "note"
-            ? html`<article>${plain(r.doc)}</article>`
+            ? html`<article>${publicNote(r.doc, english)}</article>`
             : html`<table>
                 <thead>
                   <tr>

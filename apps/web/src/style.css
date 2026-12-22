@@ -552,3 +552,49 @@ form.table-form input {
 .row:hover > button:first-child {
   padding-right: 45px;
 }
+.tiptap p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--muted);
+  opacity: 0.68;
+  pointer-events: none;
+}
+.tiptap mark {
+  background: #fbe98d;
+  color: #302910;
+  border-radius: 2px;
+}
+.tiptap .find-other {
+  background: #ffcf4455;
+}
+.tiptap .find-current {
+  background: #fbbf24;
+  color: #1a1a1a;
+  scroll-margin-top: 160px;
+}
+.tiptap h3 {
+  font-size: 18px;
+}
+.tiptap h4,
+.tiptap h5,
+.tiptap h6 {
+  font-weight: 600;
+  line-height: 1.55;
+  margin: 18px 0 6px;
+}
+.tiptap h4 {
+  font-size: 16px;
+  color: var(--ink);
+}
+.tiptap h5 {
+  font-size: 15px;
+}
+.tiptap h6 {
+  font-size: 14px;
+  color: var(--muted);
+}
+.tiptap hr {
+  border-color: var(--line);
+  margin: 22px 0;
+}

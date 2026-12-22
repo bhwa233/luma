@@ -1,3 +1,5 @@
+import { copyNote, type NoteResource } from "@luma/contracts";
+import { RevisionConflict } from "@luma/repository";
 import { contributions } from "./contributions";
 import { fullText } from "./search";
 import { language } from "./i18n";
@@ -5,7 +7,14 @@ import { tr, locale } from "./i18n";
 import { useCloud, Share, requestSync } from "./Cloud";
 import { detailId } from "@luma/contracts";
 import { detail } from "./data";
-import { useMemo, useState, useEffect, useRef, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 import { createRoot } from "react-dom/client";
 import { Input } from "./ui/input";
 import { Note } from "./Note";
@@ -88,6 +97,7 @@ function App({ initial }: { initial: Resource[] }) {
     JSON.parse(localStorage.expanded || '["work","luma"]'),
   );
   const [pending, setPending] = useState(0);
+  const [conflicts, flag] = useState<string[]>([]);
   const [error, fail] = useState("");
   const title = useRef<HTMLInputElement>(null);
   const path = (r: Resource): Resource[] =>
@@ -112,7 +122,10 @@ function App({ initial }: { initial: Resource[] }) {
     () => [...active].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     [active],
   );
-  const index = useMemo(() => fullText(active), [active]);
+  const index = useMemo(
+    () => (panel === tr("搜索") ? fullText(active) : null),
+    [active, panel],
+  );
   function legal(r: Resource, target: string | null) {
     if (!target) return true;
     const parent = current.current.get(target);
@@ -166,6 +179,20 @@ function App({ initial }: { initial: Resource[] }) {
   }
 
   const page = pages.find((x) => x.id === id) ?? pages[0];
+  const viewport = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (!el) return;
+    if (page?.kind !== "note") {
+      el.scrollTop = 0;
+      return;
+    }
+    const key = "reading:" + page.id;
+    const remember = () => sessionStorage.setItem(key, String(el.scrollTop));
+    el.scrollTop = Number(sessionStorage.getItem(key));
+    el.addEventListener("scroll", remember);
+    return () => el.removeEventListener("scroll", remember);
+  }, [page?.id, page?.kind]);
   useEffect(() => {
     localStorage.expanded = JSON.stringify(expanded);
   }, [expanded]);
@@ -213,11 +240,11 @@ function App({ initial }: { initial: Resource[] }) {
     };
   }, []);
   useEffect(() => {
-    if (!pending && !error) return;
+    if (!pending && !error && !conflicts.length) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [pending, error]);
+  }, [pending, error, conflicts]);
   type Action = { id: string; delta: ReturnType<typeof patches.diff> };
   const [{ undo, redo }] = useState(() => ({
     undo: [] as Action[],
@@ -225,6 +252,7 @@ function App({ initial }: { initial: Resource[] }) {
   }));
   const [epoch, reset] = useState(0);
   const cloud = useCloud(db, (changes) => {
+    changes = changes.filter((item) => !conflicts.includes(item.id));
     for (const item of changes) current.current.set(item.id, item);
     if (
       changes.some((i) => i.id === page?.id || i.detailOf?.table === page?.id)
@@ -320,11 +348,51 @@ function App({ initial }: { initial: Resource[] }) {
     if (!previous && next.detailOf) change = { op: "create", initial: next };
     current.current.set(next.id, next);
     setItems([...current.current.values()]);
+    if (conflicts.includes(next.id)) return;
     setPending((n) => n + 1);
-    db.commit(next, change, related)
+    db.commit(next, change, related, previous)
       .then(() => requestSync())
-      .catch((e) => fail(tr(e.message)))
+      .catch((e) => {
+        if (e instanceof RevisionConflict && next.kind === "note") {
+          flag((ids) => [...new Set([...ids, next.id])]);
+          return;
+        }
+        fail(tr(e.message));
+      })
       .finally(() => setPending((n) => n - 1));
+  }
+  function duplicate(note: NoteResource) {
+    const copy = copyNote(note, (note.title || tr("未命名")) + tr("（副本）"));
+    save(copy, { op: "create", initial: copy });
+    open(copy);
+  }
+  async function preserve(id: string) {
+    const local = current.current.get(id);
+    if (local?.kind !== "note") return;
+    setPending((n) => n + 1);
+    try {
+      const copy = copyNote(local, local.title + tr("（冲突副本）"), null);
+      await db.commit(copy, { op: "create", initial: copy });
+      const original = await db.current(id);
+      if (current.current.get(id) !== local) {
+        current.current.set(copy.id, copy);
+        setItems([...current.current.values()]);
+        requestSync();
+        return;
+      }
+      if (original) current.current.set(id, original);
+      current.current.set(copy.id, copy);
+      setItems([...current.current.values()]);
+      undo.length = 0;
+      redo.length = 0;
+      flag((ids) => ids.filter((key) => key !== id));
+      open(copy);
+      requestSync();
+    } catch (e) {
+      fail(tr((e as Error).message));
+    } finally {
+      setPending((n) => n - 1);
+    }
   }
   function patch(
     item: Resource,
@@ -543,7 +611,7 @@ function App({ initial }: { initial: Resource[] }) {
     panel === tr("回收站")
       ? items.filter((r) => r.deleted)
       : panel === tr("搜索")
-        ? index.find(query)
+        ? index!.find(query)
         : panel === tr("收藏")
           ? pages.filter((r) => r.favorite)
           : pages;
@@ -660,7 +728,7 @@ function App({ initial }: { initial: Resource[] }) {
             </aside>
           </>
         )}
-        <main>
+        <main ref={viewport}>
           <header>
             {hidden && (
               <Button
@@ -695,7 +763,7 @@ function App({ initial }: { initial: Resource[] }) {
               <Redo2 />
             </Button>
             <small role="status">
-              {error
+              {error || conflicts.length
                 ? tr("保存异常")
                 : pending
                   ? tr("保存中…")
@@ -724,6 +792,12 @@ function App({ initial }: { initial: Resource[] }) {
                     <Ellipsis />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
+                    {page.kind === "note" && (
+                      <DropdownMenuItem onClick={() => duplicate(page)}>
+                        <Copy />
+                        {tr("复制笔记")}
+                      </DropdownMenuItem>
+                    )}
                     {contributions.commands
                       .filter((c) => c.slot === "page.more")
                       .map((c) => {
@@ -756,6 +830,25 @@ function App({ initial }: { initial: Resource[] }) {
               </>
             )}
           </header>
+          {conflicts.map((id) => (
+            <div
+              key={id}
+              role="alert"
+              className="flex gap-3 items-center text-sm"
+            >
+              <span>
+                {current.current.get(id)?.title} ·{" "}
+                {tr("其他窗口已修改此笔记，本窗口的修改尚未保存。")}
+              </span>
+              <Button
+                size="sm"
+                disabled={!!pending}
+                onClick={() => preserve(id)}
+              >
+                {tr("另存为副本")}
+              </Button>
+            </div>
+          ))}
           {error && <p role="alert">{error}</p>}
           {page ? (
             <section
@@ -887,7 +980,7 @@ function App({ initial }: { initial: Resource[] }) {
                 cloud={cloud}
                 db={db}
                 items={items}
-                disabled={!!pending || !!error}
+                disabled={!!pending || !!error || !!conflicts.length}
               >
                 <div className="choices">
                   {[
@@ -915,7 +1008,7 @@ function App({ initial }: { initial: Resource[] }) {
                       key={value}
                       variant={value === locale ? "default" : "outline"}
                       aria-pressed={value === locale}
-                      disabled={!!pending || !!error}
+                      disabled={!!pending || !!error || !!conflicts.length}
                       onClick={() => language(value)}
                     >
                       {label}
@@ -995,7 +1088,7 @@ function App({ initial }: { initial: Resource[] }) {
                             {panel === tr("搜索") && (
                               <small className="ml-auto text-muted-foreground truncate">
                                 {path(r).slice(0, -1).map(nameOf).join(" / ")} ·{" "}
-                                {index.snippet(r, query)}
+                                {index!.snippet(r, query)}
                               </small>
                             )}
                             {panel === tr("回收站") && <RotateCcw />}

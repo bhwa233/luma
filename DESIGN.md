@@ -2,6 +2,10 @@
 
 单人工作区，首版围绕写笔记和编辑多维表。布局依据 EdgeEver 原生树提交 05afaab3，视觉参考 [Design Bites · Vercel](https://github.com/educlopez/design-bites/blob/main/design-mds/vercel.com/DESIGN.md)，键盘与焦点行为参考 [Vercel Web Interface Guidelines](https://vercel.com/design/guidelines)。浅色主题沿用参考规范。两栏尺寸、中文排版和深色映射为 Luma 的适配建议。
 
+## 笔记编辑
+
+[Stitch 笔记设计稿](docs/design/Luma-writing.png) 展示正文工具栏、字数、选区操作和块菜单。查找替换沿用正文上下文，区分当前匹配和其他匹配，关闭后移除临时标记。用户主动添加的高亮随笔记保存。
+
 ## 工作台
 
 桌面默认两栏，左栏 240 px，右栏占满余宽。左栏可拖动至 208–360 px，双击分隔线重置，折叠后在内容栏左上角保留展开按钮。窄窗口下目录改为临时覆盖层。目录和内容独立滚动，切换资源时记住目录展开状态和滚动位置。

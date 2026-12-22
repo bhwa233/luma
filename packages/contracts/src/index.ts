@@ -2,7 +2,7 @@ export type Block = {
   type?: string;
   attrs?: Record<string, unknown>;
   text?: string;
-  marks?: { type: string }[];
+  marks?: { type: string; attrs?: Record<string, unknown> }[];
   content?: Block[];
 };
 export type Row = { id: string; cells: Record<string, string> };
@@ -139,3 +139,4 @@ export function detailId(table: string, row: string) {
   return "detail-" + table + "-" + row;
 }
 export * from "./cells";
+export * from "./document";

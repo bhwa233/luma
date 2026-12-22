@@ -1,3 +1,4 @@
+import { plainText as plain } from "@luma/contracts";
 import { calculate } from "./derived";
 import { project } from "./projection";
 import { displayValue } from "./field-values";
@@ -21,12 +22,7 @@ export const Workspace = createContext<{
   save: (item: Resource, c: import("@luma/contracts").Change) => void;
   open: (r: Resource) => void;
 }>(null!);
-export function plain(node: Block): string {
-  return (
-    node.text ??
-    (node.content?.map(plain).join(" ") || String(node.attrs?.title ?? ""))
-  );
-}
+export { plain };
 export function searchText(r: Resource) {
   return [
     r.title,

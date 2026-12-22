@@ -1,3 +1,4 @@
+import { cloneBlock, documentReferences, plainText } from "@luma/contracts";
 import { tr, locale } from "./i18n";
 import { cellText } from "@luma/contracts";
 import { useEffect, useMemo, useState } from "react";
@@ -5,7 +6,6 @@ import { diffChars } from "diff";
 import { Star } from "lucide-react";
 import {
   type Annotation,
-  type Block,
   type Resource,
   type Change,
   type Entry,
@@ -17,10 +17,6 @@ import type { LocalRepository } from "@luma/repository";
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
 import { initialFields } from "@luma/contracts";
-export const blockText = (b: Block): string =>
-  b.text ??
-  (b.content?.map(blockText).join(b.type === "doc" ? "\n" : "") ||
-    String(b.attrs?.title ?? b.attrs?.alt ?? ""));
 function compare(a: Resource, b: Resource) {
   const rows: string[] = [];
   function add(label: string, x: unknown, y: unknown) {
@@ -34,6 +30,14 @@ function compare(a: Resource, b: Resource) {
       );
   }
   add(tr("标题"), a.title, b.title);
+  if (a.kind === "note" && b.kind === "note") {
+    const current = documentReferences(a.doc),
+      target = documentReferences(b.doc);
+    for (const [id, name] of current)
+      if (!target.has(id)) rows.push(tr("移除引用 · ") + name);
+    for (const [id, name] of target)
+      if (!current.has(id)) rows.push(tr("添加引用 · ") + name);
+  }
   if (a.kind === "table" && b.kind === "table") {
     const fields = b.fields ?? initialFields;
     const old = a.fields ?? initialFields;
@@ -204,8 +208,8 @@ export default function Versions({
           <>
             <div className="whitespace-pre-wrap break-words leading-7">
               {diffChars(
-                before.map(blockText).join("\n"),
-                after.map(blockText).join("\n"),
+                before.map(plainText).join("\n"),
+                after.map(plainText).join("\n"),
               ).map((s, i) => (
                 <span
                   key={i}
@@ -250,7 +254,7 @@ export default function Versions({
                       : before.indexOf(old) !== i
                         ? tr("移动")
                         : "·"}{" "}
-                  · {blockText(b) || b.type}
+                  · {plainText(b) || b.type}
                 </Button>
               );
             })}
@@ -348,13 +352,4 @@ export default function Versions({
       </div>
     </div>
   );
-}
-function cloneBlock(b: Block): Block {
-  return {
-    ...b,
-    attrs: b.attrs?.block_id
-      ? { ...b.attrs, block_id: crypto.randomUUID() }
-      : b.attrs,
-    content: b.content?.map(cloneBlock),
-  };
 }

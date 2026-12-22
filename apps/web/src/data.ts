@@ -1,3 +1,6 @@
+import { FindMarks } from "./FindText";
+import Highlight from "@tiptap/extension-highlight";
+import Placeholder from "@tiptap/extension-placeholder";
 import { contributions } from "./contributions";
 import { tr } from "./i18n";
 import { initialFields, detailId } from "@luma/contracts";
@@ -16,6 +19,13 @@ contributions.install(
     editor: [
       StarterKit.configure({ trailingNode: false, codeBlock: false }),
       Markdown,
+      Highlight,
+      FindMarks,
+      Placeholder.configure({
+        placeholder: tr("输入正文，或输入 / 插入内容"),
+        showOnlyWhenEditable: true,
+        showOnlyCurrent: true,
+      }),
       ResourceEmbed,
       CodeBlockLowlight.configure({ lowlight: createLowlight(common) }),
       TaskList,

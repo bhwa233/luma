@@ -1,0 +1,50 @@
+import type { Block, Resource } from "./index";
+export type NoteResource = Extract<Resource, { kind: "note" }>;
+export function plainText(node: Block): string {
+  if (node.text !== undefined) return node.text;
+  if (node.type === "hardBreak") return "\n";
+  if (!node.content) return String(node.attrs?.title ?? node.attrs?.alt ?? "");
+  return node.content
+    .map(plainText)
+    .join(
+      ["paragraph", "heading", "codeBlock"].includes(node.type ?? "")
+        ? ""
+        : "\n",
+    );
+}
+export function cloneBlock(b: Block): Block {
+  const copy = structuredClone(b);
+  function visit(n: Block) {
+    if (n.attrs?.block_id) n.attrs.block_id = crypto.randomUUID();
+    n.content?.forEach(visit);
+  }
+  visit(copy);
+  return copy;
+}
+export function copyNote(
+  source: NoteResource,
+  title: string,
+  parent = source.parent,
+): NoteResource {
+  return {
+    id: crypto.randomUUID(),
+    kind: "note",
+    title,
+    parent,
+    revision: 0,
+    doc: cloneBlock(source.doc),
+  };
+}
+export function documentReferences(doc: Block) {
+  const links = new Map<string, string>();
+  function visit(n: Block) {
+    const a = n.attrs;
+    if (n.type === "resourceEmbed" && a) {
+      const key = JSON.stringify([a.asset, a.target, a.view, a.record]);
+      links.set(key, String(a.title || a.asset || a.target || ""));
+    }
+    n.content?.forEach(visit);
+  }
+  visit(doc);
+  return links;
+}
