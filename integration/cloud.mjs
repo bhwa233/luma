@@ -203,7 +203,21 @@ try {
     "archived segments verified, recovered conflict copy in a clean browser",
   );
 
+  const closed = one.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const ws = new WebSocket(
+          location.origin.replace("http", "ws") + "/api/socket",
+        );
+        ws.onopen = () => (document.body.dataset.sessionReady = "1");
+        ws.onclose = (e) => resolve(e.code);
+        setTimeout(() => reject(Error("Session socket still open")), 7000);
+      }),
+  );
+  await one.locator("body[data-session-ready]").waitFor();
   expect((await api("logout")).status()).toBe(200);
+  expect(await closed).toBe(4001);
+
   expect((await api("archive")).status()).toBe(401);
   console.log("archive and logout confirmed");
 } finally {

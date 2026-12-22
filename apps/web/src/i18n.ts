@@ -456,6 +456,9 @@ const messages: Record<string, string> = {
   附件尚未上传: "Attachment has not been uploaded",
   工作区写入校验失败: "Workspace write validation failed",
   语言: "Language",
+  "搜索{name}": "Search {name}",
+  "按{name}筛选": "Filter by {name}",
+  "全部{name}": "All {name}",
   设为比较起点: "Compare from this version",
   改为与当前内容比较: "Compare to current",
   导入: "Import",
@@ -470,4 +473,8 @@ export function language(value: string) {
     localStorage.setItem("luma-language", value);
     location.reload();
   }
+}
+
+export function phrase(template: string, name: string) {
+  return tr(template).replace("{name}", () => name);
 }

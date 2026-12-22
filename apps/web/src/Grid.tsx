@@ -1,4 +1,4 @@
-import { tr } from "./i18n";
+import { tr, phrase } from "./i18n";
 import { readSheet, writeSheet } from "@luma/contracts";
 import { useContext } from "react";
 import { Workspace } from "./References";
@@ -471,7 +471,7 @@ function SheetGrid(props: Props) {
       ({ col, row, changedValue }) => {
         const field = columns[col];
         const id = instance.getCellOriginRecord(col, row)?.id;
-        if (!id || !field) return;
+        if (!id || !field || special(field)) return;
         const value = parseValue(
           field,
           String(changedValue ?? ""),
@@ -642,7 +642,7 @@ function SheetGrid(props: Props) {
         <Button
           size="sm"
           variant="ghost"
-          aria-label={`搜索${fields[0].title}`}
+          aria-label={phrase("搜索{name}", fields[0].title)}
           onClick={() => setMode(mode === tr("搜索") ? "" : tr("搜索"))}
         >
           <Search />
@@ -656,10 +656,10 @@ function SheetGrid(props: Props) {
           )}
           {!!states.length && (mode === tr("筛选") || filter) && (
             <Picker
-              label={`按${status.title}筛选`}
+              label={phrase("按{name}筛选", status.title)}
               value={filter}
               options={[
-                { label: `全部${status.title}`, value: "" },
+                { label: phrase("全部{name}", status.title), value: "" },
                 ...states.map((value, i) => ({
                   value,
                   label: value,
@@ -675,7 +675,7 @@ function SheetGrid(props: Props) {
               className="max-w-60"
               value={query}
               onChange={(e) => search(e.target.value)}
-              placeholder={`搜索${fields[0].title}`}
+              placeholder={phrase("搜索{name}", fields[0].title)}
             />
           )}
           <Button

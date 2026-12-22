@@ -49,3 +49,9 @@ Geist Sans 搭配系统中文字体。界面只用 400、500、600 三档字重�
 涉及新交互的复杂组件，先在 [Google Stitch 的 Luma 项目](https://stitch.withgoogle.com/projects/240401153725006838)中设计，检查设计稿后再实现。沿用仓内 shadcn/ui（Base UI）组件与主题，React 18 下触发器需要转发 ref。表格网格使用 VTable，表单、选择器和日期浮层统一使用 shadcn/ui。
 
 [字段和日期浮层设计稿](docs/design/Luma-table-editors.png)同时展示两个状态方便比对。应用内每次打开一个浮层。列头可改名、切换类型、调整单选选项。保存前标明整列将清空的值数。日期按本地日历日保存，支持手输、点选、今天和清空。
+
+## 已采用的补充设计
+
+- [目录与工作台](docs/design/Luma-workspace.png)和[笔记工具](docs/design/Luma-note-tools.png)
+- [表格配置](docs/design/Luma-grid-tools.png)、[看板、月历与画册](docs/design/Luma-views.png)和[关联、查找与公式](docs/design/Luma-derived.png)
+- [存储与恢复](docs/design/Luma-backup.png)和[同步、分享与 MCP](docs/design/Luma-cloud.png)

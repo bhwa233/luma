@@ -9,7 +9,10 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 export { WorkspaceDO } from "./workspace";
-const app = new Hono<{ Bindings: Env }>();
+const app = new Hono<{
+  Bindings: Env;
+  Variables: { session: { id: string; expires: number } };
+}>();
 const token = () => crypto.randomUUID() + crypto.randomUUID();
 const owner = (env: Env) => env.WORKSPACE.getByName("personal");
 function workspace(env: Env, path: string, body?: unknown) {
@@ -214,21 +217,23 @@ app.post("/mcp", async (c) => {
 });
 app.use("/api/*", async (c, next) => {
   const session = getCookie(c, "luma_session");
-  if (
-    !session ||
-    !(await c.env.DB.prepare(
-      "SELECT 1 FROM sessions WHERE hash=? AND expires>?",
+  const id = session ? digest(session) : "";
+  const row =
+    id &&
+    (await c.env.DB.prepare(
+      "SELECT expires FROM sessions WHERE hash=? AND expires>?",
     )
-      .bind(digest(session), Date.now())
-      .first())
-  )
-    return c.json({ error: "请登录工作区" }, 401);
+      .bind(id, Date.now())
+      .first<{ expires: number }>());
+  if (!row) return c.json({ error: "请登录工作区" }, 401);
+  c.set("session", { id, expires: row.expires });
   await next();
 });
 app.post("/api/logout", async (c) => {
   await c.env.DB.prepare("DELETE FROM sessions WHERE hash=?")
     .bind(digest(getCookie(c, "luma_session")))
     .run();
+  await workspace(c.env, "/disconnect?session=" + c.get("session").id, {});
   deleteCookie(c, "luma_session", { path: "/" });
   return c.json({ ok: true });
 });
@@ -239,7 +244,11 @@ app.get("/api/socket", (c) => {
   )
     return c.text("Invalid upgrade", 403);
   return owner(c.env).fetch("https://workspace/socket", {
-    headers: { Upgrade: "websocket" },
+    headers: {
+      Upgrade: "websocket",
+      "X-Session": c.get("session").id,
+      "X-Expires": String(c.get("session").expires),
+    },
   });
 });
 app.get("/api/pull", (c) =>

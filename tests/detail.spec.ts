@@ -73,3 +73,22 @@ test("关闭与自动创建行详情", async ({ page: p }) => {
   await saved(p);
   expect(await details(p)).toHaveLength(1);
 });
+test("关闭行详情后画册只允许编辑字段", async ({ page: p }) => {
+  await p.getByText("列配置", { exact: true }).click();
+  await p.getByLabel("行详情模式").click();
+  await p.getByRole("option", { name: "关闭", exact: true }).click();
+  await p.keyboard.press("Escape");
+  await p.getByText("默认视图", { exact: true }).click();
+  await p.getByText("新建视图", { exact: true }).click();
+  await p.getByLabel("视图名称").fill("预览");
+  await p.getByLabel("视图布局").click();
+  await p.getByRole("option", { name: "画册" }).click();
+  await p.getByText("创建视图", { exact: true }).click();
+  await p.getByText("完成多维表视图切换交互", { exact: true }).click();
+  await expect(
+    p.getByRole("dialog").getByLabel("任务", { exact: true }),
+  ).toBeVisible();
+  await expect(p.getByText("正文历史")).toHaveCount(0);
+  await expect(p.locator(".tiptap")).toHaveCount(0);
+  expect(await details(p)).toHaveLength(0);
+});

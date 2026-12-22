@@ -54,6 +54,9 @@ export function useCloud(
         schedule(45000);
       } catch (e) {
         if (e instanceof CloudError && e.status === 401) {
+          finished = true;
+          clearTimeout(wsRetry);
+          socket?.close();
           set(tr("请重新登录"));
           return;
         }
@@ -81,7 +84,11 @@ export function useCloud(
       );
       socket.onopen = () => schedule(0);
       socket.onmessage = () => schedule(50);
-      socket.onclose = () => {
+      socket.onclose = (e) => {
+        if (e.code === 4001) {
+          schedule(0);
+          return;
+        }
         if (!finished) wsRetry = window.setTimeout(listen, 5000);
       };
     }

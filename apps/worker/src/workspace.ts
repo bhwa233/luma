@@ -185,7 +185,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const seq = this.last();
     for (const socket of this.ctx.getWebSockets())
       try {
-        socket.send(JSON.stringify({ seq }));
+        this.sendSequence(socket, seq);
       } catch {}
     const due = Date.now() + 120000;
     this.sql.exec(
@@ -246,9 +246,19 @@ export class WorkspaceDO extends DurableObject<Env> {
   async fetch(req: Request) {
     const url = new URL(req.url);
     const path = url.pathname;
+    if (path === "/disconnect" && req.method === "POST") {
+      const tag = url.searchParams.get("session");
+      if (tag)
+        for (const ws of this.ctx.getWebSockets(tag))
+          ws.close(4001, "Signed out");
+      return Response.json({ ok: true });
+    }
     if (path === "/socket") {
       const pair = new WebSocketPair();
-      this.ctx.acceptWebSocket(pair[1]);
+      this.ctx.acceptWebSocket(pair[1], [req.headers.get("X-Session")!]);
+      pair[1].serializeAttachment({
+        expires: Number(req.headers.get("X-Expires")),
+      });
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     if (path === "/history") {
@@ -370,8 +380,13 @@ export class WorkspaceDO extends DurableObject<Env> {
         : Response.json({ error: "工作区写入校验失败" }, { status: 400 });
     }
   }
+  private sendSequence(ws: WebSocket, seq: number) {
+    if (!(ws.deserializeAttachment()?.expires > Date.now()))
+      return ws.close(4001, "Session expired");
+    ws.send(JSON.stringify({ seq }));
+  }
   webSocketMessage(ws: WebSocket) {
-    ws.send(JSON.stringify({ seq: this.last() }));
+    this.sendSequence(ws, this.last());
   }
   webSocketClose(ws: WebSocket, code: number, reason: string) {
     ws.close(code, reason);

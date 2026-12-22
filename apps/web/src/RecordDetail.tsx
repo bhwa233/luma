@@ -185,6 +185,7 @@ export function RecordDetail({
 }) {
   const { all, save, db } = useContext(Workspace);
   const [draft] = useState(() => detail(table.id, row.id));
+  const allowNote = table.kind === "table" && table.detailMode !== "off";
   const stored = all.find((r) => r.id === detailId(table.id, row.id));
   const doc = stored?.kind === "note" ? stored : draft;
   const [mode, tab] = useState("");
@@ -203,7 +204,11 @@ export function RecordDetail({
       >
         <DialogTitle>{row.cells.task || tr("记录详情")}</DialogTitle>
         <div className="flex gap-1">
-          {[tr("详情"), tr("记录历史"), tr("正文历史")].map((t) => (
+          {[
+            tr("详情"),
+            tr("记录历史"),
+            ...(allowNote ? [tr("正文历史")] : []),
+          ].map((t) => (
             <Button
               key={t}
               size="sm"
@@ -241,10 +246,12 @@ export function RecordDetail({
                 </div>
               ))}
             </div>
-            <div className="border-t border-border pt-3">
-              <small>{tr("详情正文")}</small>
-              <Note item={doc} save={save} compact />
-            </div>
+            {allowNote && (
+              <div className="border-t border-border pt-3">
+                <small>{tr("详情正文")}</small>
+                <Note item={doc} save={save} compact />
+              </div>
+            )}
           </>
         )}
       </DialogContent>
