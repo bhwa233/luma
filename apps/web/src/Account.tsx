@@ -37,7 +37,7 @@ function Password({
           required
           id={name}
           name={name}
-          minLength={current ? 1 : 12}
+          minLength={current ? 1 : 8}
           maxLength={128}
           autoComplete={current ? "current-password" : "new-password"}
           type={show ? "text" : "password"}
@@ -415,7 +415,7 @@ export function AccountSettings({
                 {(register || panel === "password") && (
                   <>
                     <Password label="确认密码" name="confirm" />
-                    <small>{tr("密码长度应为 12 至 128 位")}</small>
+                    <small>{tr("密码长度应为 8 至 128 位")}</small>
                   </>
                 )}
                 {panel === "auth" && (

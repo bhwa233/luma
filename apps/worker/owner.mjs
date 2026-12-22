@@ -18,8 +18,8 @@ if (
   );
 const email = z.string().trim().email().max(254).parse(raw).toLowerCase();
 const password = (await text(process.stdin)).replace(/\r?\n$/, "");
-if (password.length < 12 || password.length > 128 || /[\r\n]/.test(password))
-  throw Error("Use 12 to 128 characters");
+if (password.length < 8 || password.length > 128 || /[\r\n]/.test(password))
+  throw Error("Use 8 to 128 characters");
 const hash = await hashPassword(password);
 const dir = mkdtempSync(join(tmpdir(), "luma-owner-"));
 const file = join(dir, "owner.sql");

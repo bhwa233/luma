@@ -170,7 +170,7 @@ const messages: Record<string, string> = {
   新密码: "New password",
   密码: "Password",
   确认密码: "Confirm password",
-  "密码长度应为 12 至 128 位": "Use 12 to 128 characters",
+  "密码长度应为 8 至 128 位": "Use 8 to 128 characters",
   记住登录状态: "Remember me",
   确认修改: "Save changes",
   创建账号并同步: "Create account and sync",
@@ -181,8 +181,8 @@ const messages: Record<string, string> = {
   其他设备: "Other device",
   退出其他设备: "Sign out other devices",
   请输入有效的邮箱和密码: "Enter a valid email and password",
-  "请填写昵称、有效邮箱和至少 12 位密码":
-    "Enter a display name, valid email and at least 12 password characters",
+  "请填写昵称、有效邮箱和至少 8 位密码":
+    "Enter a display name, valid email and at least 8 password characters",
   "注册已关闭，请登录": "Registration is closed. Sign in instead.",
   "管理员已创建，请重新登录": "Administrator created. Please sign in.",
   邮箱或密码错误: "Incorrect email or password",

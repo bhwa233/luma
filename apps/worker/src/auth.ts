@@ -26,7 +26,7 @@ const credentials = z.object({
   rememberMe: z.boolean().default(true),
 });
 const signup = credentials.extend({
-  password: z.string().min(12).max(128),
+  password: z.string().min(8).max(128),
   name: z.string().trim().min(1).max(80),
 });
 function auth(c: C) {
@@ -39,7 +39,7 @@ function auth(c: C) {
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,
-      minPasswordLength: 12,
+      minPasswordLength: 8,
     },
     session: { disableSessionRefresh: true, expiresIn: 604800 },
     logger: { disabled: true },
@@ -93,7 +93,7 @@ async function signIn(c: C, register: boolean) {
   if (register) {
     const info = signup.safeParse(raw);
     if (!info.success)
-      return c.json({ error: "请填写昵称、有效邮箱和至少 12 位密码" }, 400);
+      return c.json({ error: "请填写昵称、有效邮箱和至少 8 位密码" }, 400);
     if ((await mode(c.env)) !== "register")
       return c.json({ error: "注册已关闭，请登录" }, 409);
     const id = crypto.randomUUID(),
@@ -219,10 +219,10 @@ accounts.post("/account/password", async (c) => {
   const data = z
     .object({
       currentPassword: z.string().min(1).max(128),
-      newPassword: z.string().min(12).max(128),
+      newPassword: z.string().min(8).max(128),
     })
     .safeParse(await c.req.json().catch(() => null));
-  if (!data.success) return c.json({ error: "密码长度应为 12 至 128 位" }, 400);
+  if (!data.success) return c.json({ error: "密码长度应为 8 至 128 位" }, 400);
   const headers = c.req.raw.headers,
     api = auth(c).api;
   const response = await api.changePassword({
