@@ -81,7 +81,16 @@ export function Picker({
     </Select>
   );
 }
-const labels = { text: "文本", choice: "单选", date: "日期", note: "关联笔记" };
+const labels = {
+  number: "数字",
+  check: "复选框",
+  url: "网址",
+  multi: "多选",
+  text: "文本",
+  choice: "单选",
+  date: "日期",
+  note: "关联笔记",
+};
 export function FieldEditor({
   fields,
   field,
@@ -113,14 +122,18 @@ export function FieldEditor({
   const title = name.trim();
   const duplicate = fields.some((f) => f.id !== field?.id && f.title === title);
   const repeated =
-    type === "choice" && new Set(options).size !== options.length;
+    (type === "choice" || type === "multi") &&
+    new Set(options).size !== options.length;
   const invalid =
-    !title || duplicate || repeated || (type === "choice" && !options.length);
+    !title ||
+    duplicate ||
+    repeated ||
+    ((type === "choice" || type === "multi") && !options.length);
   const draft: Field = {
     id: field?.id ?? "",
     title,
     type,
-    ...(type === "choice" ? { options } : {}),
+    ...(type === "choice" || type === "multi" ? { options } : {}),
   };
   const renames = new Map(
     items.filter((i) => i.original).map((i) => [i.original, i.value.trim()]),
@@ -132,7 +145,7 @@ export function FieldEditor({
   }
   function changeType(next: Field["type"]) {
     setType(next);
-    if (next === "choice" && !items.length) {
+    if ((next === "choice" || next === "multi") && !items.length) {
       const unique = field
         ? [
             ...new Set(
@@ -219,7 +232,7 @@ export function FieldEditor({
               change={(v) => changeType(v as Field["type"])}
             />
           </div>
-          {type === "choice" && (
+          {(type === "choice" || type === "multi") && (
             <div>
               <small>选项</small>
               <div className="max-h-48 overflow-auto">
@@ -269,7 +282,9 @@ export function FieldEditor({
                     />
                     <Input
                       className="min-w-0 flex-1! border-transparent shadow-none"
-                      aria-label={i ? "单选选项 " + (i + 1) : "单选选项"}
+                      aria-label={
+                        labels[type] + "选项" + (i ? " " + (i + 1) : "")
+                      }
                       value={item.value}
                       placeholder="选项名称"
                       onChange={(e) => {

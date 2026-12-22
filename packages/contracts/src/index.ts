@@ -9,10 +9,25 @@ export type Row = { id: string; cells: Record<string, string> };
 export type Field = {
   id: string;
   title: string;
-  type: "text" | "date" | "choice" | "note";
+  type:
+    "text" | "date" | "choice" | "note" | "multi" | "number" | "check" | "url";
   options?: string[];
 };
+export type Condition = {
+  field: string;
+  op: "contains" | "is" | "not" | "gt" | "lt" | "empty" | "filled";
+  value: string;
+};
+export type SortRule = { field: string; desc: boolean };
 export type TableView = {
+  conditions?: Condition[];
+  matchAny?: boolean;
+  sorts?: SortRule[];
+  group?: string;
+  hidden?: string[];
+  order?: string[];
+  frozen?: number;
+  widths?: Record<string, number>;
   id: string;
   title: string;
   filter: string;

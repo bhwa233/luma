@@ -171,7 +171,16 @@ const id = z
 const field = z.looseObject({
   id,
   title: z.string(),
-  type: z.enum(["text", "choice", "note", "date"]),
+  type: z.enum([
+    "text",
+    "choice",
+    "note",
+    "date",
+    "multi",
+    "number",
+    "check",
+    "url",
+  ]),
   options: z.array(z.string()).optional(),
 });
 const base = {
@@ -204,6 +213,30 @@ export const resourceSchema = z.discriminatedUnion("kind", [
           id,
           title: z.string(),
           sort: z.boolean(),
+          conditions: z
+            .array(
+              z.object({
+                field: id,
+                op: z.enum([
+                  "contains",
+                  "is",
+                  "not",
+                  "gt",
+                  "lt",
+                  "empty",
+                  "filled",
+                ]),
+                value: z.string(),
+              }),
+            )
+            .optional(),
+          matchAny: z.boolean().optional(),
+          sorts: z.array(z.object({ field: id, desc: z.boolean() })).optional(),
+          group: z.string().optional(),
+          hidden: z.array(id).optional(),
+          order: z.array(id).optional(),
+          frozen: z.number().int().nonnegative().optional(),
+          widths: z.record(id, z.number().positive()).optional(),
           filter: z.string(),
         }),
       )

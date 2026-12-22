@@ -57,10 +57,20 @@ export const initialFields: Field[] = [
 ];
 // VTable owns focus, IME preparation and placement. React owns the shadcn input.
 function editor(field: Field, mount: HTMLDivElement) {
-  if (field.type !== "text") return;
+  if (!["text", "number", "url"].includes(field.type)) return;
   return new (class extends InputEditor {
+    override prepareEdit(ctx: Parameters<InputEditor["prepareEdit"]>[0]) {
+      super.prepareEdit(ctx);
+      if (this.element?.style.opacity === "0")
+        this.element.removeAttribute("aria-label");
+    }
+    override onStart(ctx: Parameters<InputEditor["onStart"]>[0]) {
+      super.onStart(ctx);
+      this.element?.setAttribute("aria-label", field.title);
+    }
     override createElement() {
       this.container.appendChild(mount);
+      mount.dataset.field = field.id;
       this.element = mount.querySelector("input")!;
       this.element.setAttribute("aria-label", field.title);
     }
@@ -69,8 +79,7 @@ function editor(field: Field, mount: HTMLDivElement) {
       this.createElement();
     }
     override onEnd() {
-      if (this.element?.getAttribute("aria-label") === field.title)
-        mount.remove();
+      if (mount.dataset.field === field.id) mount.remove();
       this.element = undefined;
     }
   })();
@@ -79,18 +88,25 @@ export function gridColumns(
   fields: Field[],
   notes: Resource[],
   mount: HTMLDivElement,
+  widths: Record<string, number> = {},
 ): ColumnsDefine {
   const titles = new Map(notes.map((n) => [n.id, n.title || "未命名笔记"]));
   return fields.map((f, i) => ({
     field: f.id,
     title: f.title,
-    width: ["36%", "15%", "12%", "17%", "20%"][i] ?? 180,
+    width:
+      widths[f.id] ??
+      (fields.length < 5
+        ? Math.floor(100 / fields.length) + "%"
+        : (["36%", "15%", "12%", "17%", "20%"][i] ?? 180)),
     minWidth: 85,
     editor: editor(f, mount),
     fieldFormat:
-      f.type === "note"
-        ? (record: Record<string, string>) => titles.get(record[f.id]) ?? "—"
-        : undefined,
+      f.type === "check"
+        ? (record: Record<string, string>) => (record[f.id] === "1" ? "☑" : "☐")
+        : f.type === "note"
+          ? (record: Record<string, string>) => titles.get(record[f.id]) ?? "—"
+          : undefined,
     icon: ({ dataValue }) => {
       const value = String(dataValue);
       if (f.id !== "status" || !f.options?.includes(value)) return;

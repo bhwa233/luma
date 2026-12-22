@@ -1,0 +1,134 @@
+import { test, expect, type Page } from "@playwright/test";
+const saved = (p: Page) =>
+  expect(p.getByRole("status")).toHaveText("已保存到本地");
+test.beforeEach(async ({ page: p }) => {
+  await p.goto("/#plan");
+  await expect(p.locator(".vgrid canvas")).toBeVisible();
+});
+const input = (p: Page) =>
+  p.getByRole("textbox", { name: "任务", exact: true });
+async function value(p: Page, y = 55) {
+  await p.locator("canvas").dblclick({ position: { x: 75, y } });
+  const v = await input(p).inputValue();
+  await input(p).press("Escape");
+  return v;
+}
+test("行复制删除与拖动排序保留原始 ID", async ({ page: p }) => {
+  await p.getByLabel("第 1 行操作").click();
+  await p.getByText("复制行", { exact: true }).click();
+  await expect(p.getByText("共 9 条记录")).toBeVisible();
+  expect(await value(p, 98)).toContain("多维表");
+  await p.getByLabel("第 2 行操作").click();
+  await p.getByText("删除行", { exact: true }).click();
+  await p.getByLabel("第 1 行操作").dragTo(p.getByLabel("第 3 行操作"));
+  await saved(p);
+  await p.reload();
+  expect(await value(p, 140)).toContain("多维表");
+});
+test("TSV 按当前选区批量粘贴，非法值整批拒绝", async ({ page: p, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const paste = async (text: string) => {
+    await p.locator("canvas").click({ position: { x: 75, y: 55 } });
+    await p.evaluate((s) => navigator.clipboard.writeText(s), text);
+    await p.keyboard.press("Control+v");
+  };
+  await paste("粘贴甲\t待处理\n粘贴乙\t已完成");
+  await saved(p);
+  await p.reload();
+  expect(await value(p, 98)).toBe("粘贴乙");
+  await paste("非法甲\t已完成\n非法乙\t不存在");
+  await expect(p.getByRole("alert")).toContainText("未写入");
+  expect(await value(p)).toBe("粘贴甲");
+  await expect(p.getByLabel("撤销", { exact: true })).toBeDisabled();
+});
+test("列显示、顺序、冻结和删除支持撤销", async ({ page: p }) => {
+  await p.getByText("列配置", { exact: true }).click();
+  await p.getByLabel("隐藏优先级").click();
+  await p.getByLabel("移动状态").press("ArrowUp");
+  await p.getByLabel("冻结至状态").click();
+  await p.getByLabel("删除字段截止日期").click();
+  await p.getByText("确认删除字段").click();
+  await p.keyboard.press("Escape");
+  await saved(p);
+  await expect(p.getByText("排序", { exact: true })).toBeDisabled();
+  await p.getByLabel("撤销", { exact: true }).click();
+  await saved(p);
+  await p.reload();
+  await p.getByText("列配置", { exact: true }).click();
+  await expect(p.getByLabel("显示优先级")).toBeVisible();
+  await expect(p.getByLabel("冻结至状态")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(p.getByLabel("隐藏截止日期")).toBeVisible();
+});
+test("分组后编辑以稳定 ID 落库", async ({ page: p }) => {
+  await p.getByText("分组", { exact: true }).click();
+  await p.getByLabel("分组字段").click();
+  await p.getByRole("option", { name: "状态" }).click();
+  await p.keyboard.press("Escape");
+  await expect(p.getByText("3 个分组")).toBeVisible();
+  await p.locator("canvas").dblclick({ position: { x: 75, y: 98 } });
+  const old = await input(p).inputValue();
+  expect(old.length).toBeGreaterThan(2);
+  await input(p).fill("分组修改");
+  await input(p).press("Enter");
+  await saved(p);
+  await p.reload();
+  expect(await value(p, 98)).toBe("分组修改");
+});
+test("多条件筛选与倒序", async ({ page: p }) => {
+  await p.getByText("筛选", { exact: true }).click();
+  await p.getByLabel("多条件筛选").click();
+  await p.getByText("添加条件").click();
+  await p.getByLabel("条件值 1").fill("表");
+  await p.getByText("添加条件").click();
+  await p.getByLabel("条件字段 2").click();
+  await p.getByRole("option", { name: "状态", exact: true }).click();
+  await p.getByLabel("条件值 2").fill("已完成");
+  await p.keyboard.press("Escape");
+  await expect(p.getByText("共 1 条记录")).toBeVisible();
+  await p.getByLabel("多条件排序").click();
+  await p.getByText("添加排序").click();
+  await p.getByLabel("排序方向").click();
+  await p.getByRole("option", { name: "降序" }).click();
+  await p.keyboard.press("Escape");
+  await saved(p);
+  await p.reload();
+  await expect(p.getByText("共 1 条记录")).toBeVisible();
+});
+test("新增多选、数字和复选框，统计随值变化", async ({ page: p }) => {
+  const grid = p.locator("canvas");
+  const position = { x: (await grid.boundingBox())!.width - 75, y: 56 };
+  for (const name of ["多选", "数字", "复选框"]) {
+    await p.getByLabel("新增字段").click();
+    await p.getByLabel("字段名称").fill("自定义" + name);
+    await p.getByLabel("字段类型").click();
+    await p.getByRole("option", { name, exact: true }).click();
+    if (name === "多选") await p.getByLabel("多选选项").fill("开发，设计");
+    await p.getByText("创建字段").click();
+    await saved(p);
+    if (name === "数字") {
+      await grid.dblclick({ position });
+      const number = p.getByRole("textbox", { name: "自定义数字" });
+      await number.fill("12");
+      await number.press("Enter");
+      await expect(p.getByText(/合计 12/)).toBeVisible();
+    } else if (name === "多选") {
+      await grid.click({ position });
+      const dialog = p.getByRole("dialog");
+      await dialog.getByText("开发", { exact: true }).click();
+      await dialog.getByText("设计", { exact: true }).click();
+      await dialog.getByText("完成", { exact: true }).click();
+      await grid.click({ position });
+      await expect(dialog.getByText("设计", { exact: true })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await p.keyboard.press("Escape");
+    } else {
+      await grid.click({ position });
+      await expect(p.getByText(/已勾选 1/)).toBeVisible();
+    }
+  }
+});

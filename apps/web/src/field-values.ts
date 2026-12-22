@@ -10,6 +10,7 @@ export function localDay(day: Date) {
   return formatISO(day, { representation: "date" });
 }
 export function displayValue(field: Field, value: string, notes: Resource[]) {
+  if (field.type === "check") return value === "1" ? "已勾选" : "未勾选";
   return field.type === "note"
     ? (notes.find((n) => n.id === value)?.title ?? "")
     : value;
@@ -27,7 +28,10 @@ export function convertColumn(
     after: string;
     causalParents: string[];
   }[] = [];
-  if (!before || (before.type === after.type && after.type !== "choice"))
+  if (
+    !before ||
+    (before.type === after.type && !["multi", "choice"].includes(after.type))
+  )
     return edits;
   const allowed = new Set(after.options);
   const byTitle = new Map<string, string>();
@@ -44,6 +48,18 @@ export function convertColumn(
       case "note":
         value = byTitle.get(text) ?? "";
         break;
+      case "check":
+      case "number":
+      case "url":
+        value = parseValue(after, text, notes) ?? "";
+        break;
+      case "multi":
+        value = text
+          .split(/[,，]/)
+          .map((s) => renames.get(s.trim()) ?? s.trim())
+          .filter((s) => allowed.has(s))
+          .join("，");
+        break;
       case "choice":
         value = renames.get(raw) ?? text;
         if (!allowed.has(value)) value = "";
@@ -58,4 +74,46 @@ export function convertColumn(
       });
   }
   return edits;
+}
+
+export function parseValue(
+  f: Field,
+  s: string,
+  notes: Resource[],
+): string | undefined {
+  if (!s.trim()) return "";
+  const v = s.trim();
+  switch (f.type) {
+    case "number":
+      return Number.isFinite(Number(v)) ? String(Number(v)) : undefined;
+    case "url":
+      try {
+        const u = new URL(v);
+        return ["http:", "https:"].includes(u.protocol) ? v : undefined;
+      } catch {
+        return;
+      }
+    case "date":
+      return dateValue(v) ? v : undefined;
+    case "check":
+      return ["1", "true", "是", "已勾选", "☑"].includes(v.toLowerCase())
+        ? "1"
+        : ["0", "false", "否", "未勾选", "☐"].includes(v.toLowerCase())
+          ? ""
+          : undefined;
+    case "note": {
+      const found = notes.filter((n) => n.title === v || n.id === v);
+      return found.length === 1 ? found[0].id : undefined;
+    }
+    case "choice":
+      return f.options?.includes(v) ? v : undefined;
+    case "multi": {
+      const values = Array.from(new Set(v.split(/[,，]/).map((x) => x.trim())));
+      return values.every((x) => f.options?.includes(x))
+        ? values.join("，")
+        : undefined;
+    }
+    default:
+      return s;
+  }
 }
