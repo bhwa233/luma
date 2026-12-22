@@ -12,7 +12,7 @@ import { getSchema } from "@tiptap/react";
 import { extensions } from "./data";
 export function download(
   name: string,
-  content: string,
+  content: BlobPart,
   type = "application/json",
 ) {
   const a = document.createElement("a");
@@ -92,20 +92,54 @@ export function Settings({
               导出本地备份
             </Button>
           </div>
+          <Button
+            variant="outline"
+            disabled={busy || disabled}
+            onClick={() =>
+              run(async () => {
+                const { zipSync, strToU8 } = await import("fflate");
+                const archive = zipSync({
+                  "workspace.luma": strToU8(await db.backup()),
+                });
+                download(
+                  "Luma-workspace.zip",
+                  new Uint8Array(archive),
+                  "application/zip",
+                );
+              })
+            }
+          >
+            导出工作区 ZIP
+          </Button>
           <label className="grid gap-2">
             导入备份文件
             <Input
               aria-label="导入备份文件"
               disabled={disabled || busy}
               type="file"
-              accept=".json,.luma"
+              accept=".json,.luma,.zip"
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 e.target.value = "";
                 inspect(undefined);
                 if (file)
                   run(async () => {
-                    const data = readBackup(await file.text());
+                    let raw: string;
+                    if (file.name.toLowerCase().endsWith(".zip")) {
+                      const { unzipSync, strFromU8 } = await import("fflate");
+                      const files = unzipSync(
+                        new Uint8Array(await file.arrayBuffer()),
+                        {
+                          filter: (e) =>
+                            e.name === "workspace.luma" &&
+                            e.originalSize < 268435456,
+                        },
+                      );
+                      if (!files["workspace.luma"])
+                        throw Error("ZIP 中缺少工作区文件或文件超过 256 MB");
+                      raw = strFromU8(files["workspace.luma"]);
+                    } else raw = await file.text();
+                    const data = readBackup(raw);
                     const schema = getSchema(extensions);
                     for (const r of data.resources)
                       if (r.kind === "note") schema.nodeFromJSON(r.doc).check();
@@ -121,7 +155,8 @@ export function Settings({
                   {preview.resources.filter((r) => r.kind === "note").length}{" "}
                   篇笔记 ·{" "}
                   {preview.resources.filter((r) => r.kind === "table").length}{" "}
-                  张表格 · {preview.history.length} 条历史记录
+                  张表格 · {preview.assets.length} 个附件 ·{" "}
+                  {preview.history.length} 条历史记录
                 </p>
                 <p className="text-muted-foreground">
                   校验通过 · SHA-256 {preview.checksum.slice(0, 12)}…

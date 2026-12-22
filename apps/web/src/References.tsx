@@ -1,0 +1,182 @@
+import { createContext, useContext, useEffect, useState } from "react";
+import {
+  Node,
+  NodeViewWrapper,
+  ReactNodeViewRenderer,
+  type NodeViewProps,
+} from "@tiptap/react";
+import type { Resource, Block } from "@luma/contracts";
+import type { LocalRepository, Asset } from "@luma/repository";
+import { Button } from "./ui/button";
+import { FileText, Table2, Paperclip } from "lucide-react";
+export const Workspace = createContext<{
+  db: LocalRepository;
+  items: Resource[];
+  open: (r: Resource) => void;
+}>(null!);
+export function plain(node: Block): string {
+  return (
+    node.text ??
+    (node.content?.map(plain).join(" ") || String(node.attrs?.title ?? ""))
+  );
+}
+export function searchText(r: Resource) {
+  return [
+    r.title,
+    ...(r.kind === "table"
+      ? [
+          ...(r.fields ?? []).map((f) => f.title),
+          ...r.rows.flatMap((row) => Object.values(row.cells)),
+        ]
+      : r.kind === "note"
+        ? [plain(r.doc)]
+        : []),
+  ]
+    .join(" ")
+    .toLowerCase();
+}
+export function references(b: Block, id: string): boolean {
+  return (
+    (b.type === "resourceEmbed" && b.attrs?.target === id) ||
+    !!b.content?.some((x) => references(x, id))
+  );
+}
+export function AssetLink({ id, title }: { id: string; title: string }) {
+  const { db } = useContext(Workspace);
+  const [asset, set] = useState<Asset>();
+  useEffect(() => {
+    let live = true;
+    db.asset(id).then((a) => {
+      if (live) set(a);
+    });
+    return () => {
+      live = false;
+    };
+  }, [id, db]);
+  if (!asset) return <small>附件不可用 · {title}</small>;
+  const image = /^image\/(png|gif|jpeg|webp|avif)$/.test(asset.type);
+  const url =
+    "data:" +
+    (image ? asset.type : "application/octet-stream") +
+    ";base64," +
+    asset.data;
+  return (
+    <a
+      href={url}
+      download={title || asset.name}
+      className="inline-flex items-center gap-1"
+    >
+      {image ? (
+        <img className="rounded-lg max-h-96" alt={title} src={url} />
+      ) : (
+        <>
+          <Paperclip />
+          {title || asset.name}
+        </>
+      )}
+    </a>
+  );
+}
+function Embed({ node }: NodeViewProps) {
+  const { items, open } = useContext(Workspace);
+  const { target, title, asset, record } = node.attrs;
+  const r = items.find((v) => v.id === target);
+  const fields =
+    r?.kind === "table"
+      ? (r.fields ?? [
+          { id: "task", title: "任务" },
+          { id: "status", title: "状态" },
+          { id: "due", title: "截止日期" },
+        ])
+      : [];
+  return (
+    <NodeViewWrapper
+      className="my-2 rounded-lg border border-border p-3 text-sm"
+      contentEditable={false}
+      data-drag-handle=""
+    >
+      {asset ? (
+        <AssetLink id={asset} title={title} />
+      ) : !r ? (
+        <span>引用不可用 · {title}</span>
+      ) : (
+        <>
+          <Button variant="ghost" size="sm" onClick={() => open(r)}>
+            {r.kind === "note" ? <FileText /> : <Table2 />}
+            {r.title || "未命名"}
+          </Button>
+          {r.kind === "note" && (
+            <p className="truncate text-muted-foreground">
+              {plain(r.doc).slice(0, 160)}
+            </p>
+          )}
+          {r.kind === "table" && (
+            <div className="overflow-auto">
+              <table className="text-left w-full">
+                <thead>
+                  <tr>
+                    {fields.slice(0, 4).map((f) => (
+                      <th key={f.id}>{f.title}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {r.rows
+                    .filter((row) => !record || row.id === record)
+                    .slice(0, 5)
+                    .map((row) => (
+                      <tr key={row.id}>
+                        {fields.slice(0, 4).map((f) => (
+                          <td
+                            key={f.id}
+                            className="border-t border-border max-w-56 truncate"
+                          >
+                            {row.cells[f.id]}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </NodeViewWrapper>
+  );
+}
+export const ResourceEmbed = Node.create({
+  name: "resourceEmbed",
+  group: "block",
+  atom: true,
+  draggable: true,
+  selectable: true,
+  addAttributes: () => ({
+    target: { default: null },
+    record: { default: null },
+    asset: { default: null },
+    title: { default: "" },
+  }),
+  renderHTML({ node }) {
+    return [
+      "div",
+      { "data-luma-ref": node.attrs.target ?? node.attrs.asset },
+      node.attrs.title,
+    ];
+  },
+  renderMarkdown(node) {
+    const a = node.attrs ?? {};
+    return (
+      "[" +
+      String(a.title).replace(/[\[\]]/g, "") +
+      "](luma://" +
+      (a.asset
+        ? "asset/" + a.asset
+        : "resource/" + a.target + (a.record ? "/" + a.record : "")) +
+      ")\n\n"
+    );
+  },
+  addNodeView() {
+    return ReactNodeViewRenderer(Embed);
+  },
+});

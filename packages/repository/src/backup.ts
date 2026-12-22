@@ -6,7 +6,9 @@ import {
   type Annotation,
   type Resource,
 } from "@luma/contracts";
+export type Asset = { id: string; data: string; type: string; name: string };
 export interface Backup {
+  assets: Asset[];
   format: "luma-1";
   createdAt: string;
   resources: Resource[];
@@ -25,6 +27,19 @@ export function readBackup(raw: string): Backup {
   if (data.format !== "luma-1" || digest(body) !== checksum)
     throw Error("文件格式或校验和错误");
   validateResources(data.resources);
+  if (
+    !Array.isArray(data.assets) ||
+    data.assets.some(
+      (a) =>
+        typeof a.data !== "string" ||
+        a.data.length > 28000000 ||
+        !/^[a-zA-Z0-9+/]*={0,2}$/.test(a.data) ||
+        typeof a.name !== "string" ||
+        typeof a.type !== "string" ||
+        digest(a.data) !== a.id,
+    )
+  )
+    throw Error("附件校验失败");
   const logs = new Map<string, Entry[]>();
   for (const e of data.history) {
     const list = logs.get(e.resourceId) ?? [];

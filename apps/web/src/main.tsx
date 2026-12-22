@@ -1,6 +1,7 @@
 import { useMemo, useState, useEffect, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { Note } from "./Note";
+import { Workspace, searchText } from "./References";
 import {
   ChevronDown,
   ChevronRight,
@@ -51,48 +52,6 @@ const kinds = { folder: "文件夹", note: "笔记", table: "表格" };
 const icons = { note: FileText, table: Table2, folder: Folder };
 const nameOf = (r: Resource) => r.title || "未命名" + kinds[r.kind];
 type Save = (next: Resource, change: Change) => void;
-function Note({
-  item,
-  save,
-}: {
-  item: Extract<Resource, { kind: "note" }>;
-  save: Save;
-}) {
-  const latest = useRef(item);
-  latest.current = item;
-  const editor = useEditor({
-    extensions,
-    content: item.doc,
-    editorProps: { attributes: { "aria-label": "笔记正文", role: "textbox" } },
-    onCreate({ editor }) {
-      const pos = Number(sessionStorage.getItem("cursor:" + item.id));
-      if (pos > 0)
-        editor.commands.setTextSelection(
-          Math.min(pos, editor.state.doc.content.size),
-        );
-    },
-    onSelectionUpdate({ editor }) {
-      sessionStorage.setItem(
-        "cursor:" + item.id,
-        String(editor.state.selection.from),
-      );
-    },
-    onUpdate({ editor, transaction, appendedTransactions }) {
-      save(
-        { ...latest.current, doc: editor.getJSON() },
-        {
-          op: "document",
-          format: "prosemirror-steps",
-          paste: transaction.getMeta("uiEvent") === "paste",
-          steps: [transaction, ...appendedTransactions].flatMap((t) =>
-            t.steps.map((s) => s.toJSON()),
-          ),
-        },
-      );
-    },
-  });
-  return <EditorContent editor={editor} />;
-}
 function App({ initial }: { initial: Resource[] }) {
   const [items, setItems] = useState(initial);
   const current = useRef(new Map(initial.map((r) => [r.id, r])));
@@ -356,309 +315,323 @@ function App({ initial }: { initial: Resource[] }) {
           panel === "收藏"
             ? r.favorite
             : panel === "搜索"
-              ? nameOf(r).toLowerCase().includes(query.toLowerCase())
+              ? searchText(r).includes(query.toLowerCase())
               : true,
         );
   return (
-    <div className="workspace">
-      {!hidden && (
-        <>
-          <div className="veil" onClick={() => hide(true)} />
-          <aside style={{ width }}>
-            <div className="brand">
-              <b>
-                <i />
-                Luma
-              </b>
+    <Workspace.Provider value={{ db, items: pages, open }}>
+      <div className="workspace">
+        {!hidden && (
+          <>
+            <div className="veil" onClick={() => hide(true)} />
+            <aside style={{ width }}>
+              <div className="brand">
+                <b>
+                  <i />
+                  Luma
+                </b>
+                <button
+                  className="icon"
+                  aria-label="收起目录"
+                  onClick={() => hide(true)}
+                >
+                  <PanelLeft />
+                </button>
+              </div>
+              <div className="new">
+                <button onClick={() => add("note")}>
+                  <Plus />
+                  新建
+                </button>
+                {actions(null)}
+              </div>
+              <button
+                className="nav search"
+                onClick={() => {
+                  search("");
+                  show("搜索");
+                }}
+              >
+                <Search />
+                搜索
+                <kbd>{navigator.platform.includes("Mac") ? "⌘" : "Ctrl "}K</kbd>
+              </button>
+              <button className="nav" onClick={() => show("全部笔记")}>
+                <FileText />
+                全部笔记
+              </button>
+              <button className="nav" onClick={() => show("收藏")}>
+                <Star />
+                收藏
+              </button>
+              <nav
+                aria-label="目录"
+                onKeyDown={(e) => {
+                  if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
+                  e.preventDefault();
+                  const rows = Array.from(
+                    e.currentTarget.querySelectorAll<HTMLButtonElement>(
+                      ".row>button:first-child",
+                    ),
+                  );
+                  rows[
+                    rows.indexOf(e.target as HTMLButtonElement) +
+                      (e.key === "ArrowUp" ? -1 : 1)
+                  ]?.focus();
+                }}
+              >
+                {tree(null)}
+              </nav>
+              <button className="nav" onClick={() => show("回收站")}>
+                <Trash2 />
+                回收站
+              </button>
+              <button className="nav" onClick={() => show("个人设置")}>
+                <Settings />
+                个人设置
+              </button>
+              <div
+                className="resize"
+                onDoubleClick={() => setWidth(240)}
+                onPointerDown={(e) =>
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                }
+                onPointerMove={(e) => {
+                  if (e.currentTarget.hasPointerCapture(e.pointerId))
+                    setWidth(Math.max(208, Math.min(e.clientX, 360)));
+                }}
+              />
+            </aside>
+          </>
+        )}
+        <main>
+          <header>
+            {hidden && (
               <button
                 className="icon"
-                aria-label="收起目录"
-                onClick={() => hide(true)}
+                aria-label="展开目录"
+                onClick={() => hide(false)}
               >
                 <PanelLeft />
               </button>
-            </div>
-            <div className="new">
-              <button onClick={() => add("note")}>
-                <Plus />
-                新建
-              </button>
-              {actions(null)}
-            </div>
-            <button
-              className="nav search"
-              onClick={() => {
-                search("");
-                show("搜索");
-              }}
-            >
-              <Search />
-              搜索
-              <kbd>{navigator.platform.includes("Mac") ? "⌘" : "Ctrl "}K</kbd>
-            </button>
-            <button className="nav" onClick={() => show("全部笔记")}>
-              <FileText />
-              全部笔记
-            </button>
-            <button className="nav" onClick={() => show("收藏")}>
-              <Star />
-              收藏
-            </button>
-            <nav
-              aria-label="目录"
-              onKeyDown={(e) => {
-                if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
-                e.preventDefault();
-                const rows = Array.from(
-                  e.currentTarget.querySelectorAll<HTMLButtonElement>(
-                    ".row>button:first-child",
-                  ),
-                );
-                rows[
-                  rows.indexOf(e.target as HTMLButtonElement) +
-                    (e.key === "ArrowUp" ? -1 : 1)
-                ]?.focus();
-              }}
-            >
-              {tree(null)}
-            </nav>
-            <button className="nav" onClick={() => show("回收站")}>
-              <Trash2 />
-              回收站
-            </button>
-            <button className="nav" onClick={() => show("个人设置")}>
-              <Settings />
-              个人设置
-            </button>
-            <div
-              className="resize"
-              onDoubleClick={() => setWidth(240)}
-              onPointerDown={(e) =>
-                e.currentTarget.setPointerCapture(e.pointerId)
-              }
-              onPointerMove={(e) => {
-                if (e.currentTarget.hasPointerCapture(e.pointerId))
-                  setWidth(Math.max(208, Math.min(e.clientX, 360)));
-              }}
-            />
-          </aside>
-        </>
-      )}
-      <main>
-        <header>
-          {hidden && (
-            <button
-              className="icon"
-              aria-label="展开目录"
-              onClick={() => hide(false)}
-            >
-              <PanelLeft />
-            </button>
-          )}
-          <div className="crumb">
-            {page && path(page).map((r) => <span key={r.id}>{nameOf(r)}</span>)}
-          </div>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            disabled={!undo.length || !!error}
-            aria-label="撤销"
-            onClick={() => travel(true)}
-          >
-            <Undo2 />
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            disabled={!redo.length || !!error}
-            aria-label="重做"
-            onClick={() => travel(false)}
-          >
-            <Redo2 />
-          </Button>
-          <small role="status">
-            {error ? "保存异常" : pending ? "保存中…" : "已保存到本地"}
-          </small>
-          {page && (
-            <>
-              <button
-                className="icon"
-                aria-label="收藏当前页面"
-                aria-pressed={!!page.favorite}
-                onClick={() => patch(page, { favorite: !page.favorite })}
-              >
-                <Star fill={page.favorite ? "currentColor" : "none"} />
-              </button>
-              <Button variant="outline" size="sm" onClick={() => show("分享")}>
-                分享
-              </Button>
-              <DropdownMenu>
-                <DropdownMenuTrigger className="icon" aria-label="更多">
-                  <Ellipsis />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    disabled={!!pending || !!error}
-                    onClick={() => show("版本历史")}
-                  >
-                    <History />
-                    版本历史
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => title.current?.select()}>
-                    重命名
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => patch(page, { deleted: true })}
-                  >
-                    <Trash2 />
-                    移到回收站
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </>
-          )}
-        </header>
-        {error && <p role="alert">{error}</p>}
-        {page ? (
-          <section key={page.id + ":" + epoch} className={"page-" + page.kind}>
-            <input
-              ref={title}
-              aria-label="标题"
-              placeholder={kinds[page.kind] + "标题"}
-              value={page.title}
-              onChange={(e) => patch(page, { title: e.target.value })}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing)
-                  document.querySelector<HTMLElement>(".tiptap")?.focus();
-              }}
-            />
-            {page.kind === "note" && <Note item={page} save={save} />}
-            {page.kind === "table" && (
-              <Suspense fallback={<p>正在加载表格…</p>}>
-                <Grid table={page} notes={notes} save={save} open={open} />
-              </Suspense>
             )}
-          </section>
-        ) : (
-          <section className="note">
-            <Button onClick={() => add("note")}>新建笔记</Button>
-          </section>
-        )}
-      </main>
-      <Dialog
-        open={!!panel}
-        onOpenChange={(v) => {
-          if (!v) show("");
-        }}
-      >
-        <DialogContent
-          className={
-            panel === "版本历史"
-              ? "sm:max-w-5xl"
-              : panel === "个人设置"
-                ? "sm:max-w-2xl"
-                : ""
-          }
-        >
-          <DialogTitle>{panel}</DialogTitle>
-          {panel === "版本历史" && page ? (
-            <Suspense fallback="加载历史…">
-              <Versions
-                db={db}
-                item={page}
-                save={save}
-                close={() => show("")}
-              />
-            </Suspense>
-          ) : panel === "个人设置" ? (
-            <Preferences db={db} items={items} disabled={!!pending || !!error}>
-              <div className="choices">
-                {[
-                  ["light", "浅色", Sun],
-                  ["dark", "深色", Moon],
-                  ["system", "跟随系统", Monitor],
-                ].map(([key, label, I]) => (
-                  <Button
-                    key={String(key)}
-                    variant={theme === key ? "default" : "outline"}
-                    onClick={() => setTheme(key)}
-                  >
-                    <I />
-                    {String(label)}
-                  </Button>
-                ))}
-              </div>
-            </Preferences>
-          ) : panel === "新建文件夹" ? (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const label = String(
-                  new FormData(e.currentTarget).get("folder"),
-                ).trim();
-                if (label) add("folder", parent, label);
-              }}
+            <div className="crumb">
+              {page &&
+                path(page).map((r) => <span key={r.id}>{nameOf(r)}</span>)}
+            </div>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              disabled={!undo.length || !!error}
+              aria-label="撤销"
+              onClick={() => travel(true)}
+            >
+              <Undo2 />
+            </Button>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              disabled={!redo.length || !!error}
+              aria-label="重做"
+              onClick={() => travel(false)}
+            >
+              <Redo2 />
+            </Button>
+            <small role="status">
+              {error ? "保存异常" : pending ? "保存中…" : "已保存到本地"}
+            </small>
+            {page && (
+              <>
+                <button
+                  className="icon"
+                  aria-label="收藏当前页面"
+                  aria-pressed={!!page.favorite}
+                  onClick={() => patch(page, { favorite: !page.favorite })}
+                >
+                  <Star fill={page.favorite ? "currentColor" : "none"} />
+                </button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => show("分享")}
+                >
+                  分享
+                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger className="icon" aria-label="更多">
+                    <Ellipsis />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem
+                      disabled={!!pending || !!error}
+                      onClick={() => show("版本历史")}
+                    >
+                      <History />
+                      版本历史
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => title.current?.select()}>
+                      重命名
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => patch(page, { deleted: true })}
+                    >
+                      <Trash2 />
+                      移到回收站
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </>
+            )}
+          </header>
+          {error && <p role="alert">{error}</p>}
+          {page ? (
+            <section
+              key={page.id + ":" + epoch}
+              className={"page-" + page.kind}
             >
               <input
-                required
-                autoFocus
-                name="folder"
-                placeholder="文件夹名称"
+                ref={title}
+                aria-label="标题"
+                placeholder={kinds[page.kind] + "标题"}
+                value={page.title}
+                onChange={(e) => patch(page, { title: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing)
+                    document.querySelector<HTMLElement>(".tiptap")?.focus();
+                }}
               />
-              <Button type="submit">创建</Button>
-            </form>
-          ) : panel === "分享" ? (
-            <>
-              <DialogDescription>
-                页面仅保存在当前浏览器，暂时无法生成公开链接。
-              </DialogDescription>
-              <Button
-                onClick={async () => {
-                  await navigator.clipboard.writeText(location.href);
-                  show("");
+              {page.kind === "note" && <Note item={page} save={save} />}
+              {page.kind === "table" && (
+                <Suspense fallback={<p>正在加载表格…</p>}>
+                  <Grid table={page} notes={notes} save={save} open={open} />
+                </Suspense>
+              )}
+            </section>
+          ) : (
+            <section className="note">
+              <Button onClick={() => add("note")}>新建笔记</Button>
+            </section>
+          )}
+        </main>
+        <Dialog
+          open={!!panel}
+          onOpenChange={(v) => {
+            if (!v) show("");
+          }}
+        >
+          <DialogContent
+            className={
+              panel === "版本历史"
+                ? "sm:max-w-5xl"
+                : panel === "个人设置"
+                  ? "sm:max-w-2xl"
+                  : ""
+            }
+          >
+            <DialogTitle>{panel}</DialogTitle>
+            {panel === "版本历史" && page ? (
+              <Suspense fallback="加载历史…">
+                <Versions
+                  db={db}
+                  item={page}
+                  save={save}
+                  close={() => show("")}
+                />
+              </Suspense>
+            ) : panel === "个人设置" ? (
+              <Preferences
+                db={db}
+                items={items}
+                disabled={!!pending || !!error}
+              >
+                <div className="choices">
+                  {[
+                    ["light", "浅色", Sun],
+                    ["dark", "深色", Moon],
+                    ["system", "跟随系统", Monitor],
+                  ].map(([key, label, I]) => (
+                    <Button
+                      key={String(key)}
+                      variant={theme === key ? "default" : "outline"}
+                      onClick={() => setTheme(key)}
+                    >
+                      <I />
+                      {String(label)}
+                    </Button>
+                  ))}
+                </div>
+              </Preferences>
+            ) : panel === "新建文件夹" ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const label = String(
+                    new FormData(e.currentTarget).get("folder"),
+                  ).trim();
+                  if (label) add("folder", parent, label);
                 }}
               >
-                <Copy />
-                复制本地地址
-              </Button>
-            </>
-          ) : (
-            <>
-              {panel === "搜索" && (
                 <input
+                  required
                   autoFocus
-                  placeholder="搜索标题…"
-                  value={query}
-                  onChange={(e) => search(e.target.value)}
+                  name="folder"
+                  placeholder="文件夹名称"
                 />
-              )}
-              <div className="results">
-                {list.length
-                  ? list.map((r) => {
-                      const Icon = icons[r.kind];
-                      return (
-                        <button
-                          key={r.id}
-                          className="nav"
-                          onClick={() =>
-                            panel === "回收站"
-                              ? patch(r, { deleted: false })
-                              : open(r)
-                          }
-                        >
-                          <Icon />
-                          {nameOf(r)}
-                          {panel === "回收站" && <RotateCcw />}
-                        </button>
-                      );
-                    })
-                  : "暂无内容"}
-              </div>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
-    </div>
+                <Button type="submit">创建</Button>
+              </form>
+            ) : panel === "分享" ? (
+              <>
+                <DialogDescription>
+                  页面仅保存在当前浏览器，暂时无法生成公开链接。
+                </DialogDescription>
+                <Button
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(location.href);
+                    show("");
+                  }}
+                >
+                  <Copy />
+                  复制本地地址
+                </Button>
+              </>
+            ) : (
+              <>
+                {panel === "搜索" && (
+                  <input
+                    autoFocus
+                    placeholder="搜索标题…"
+                    value={query}
+                    onChange={(e) => search(e.target.value)}
+                  />
+                )}
+                <div className="results">
+                  {list.length
+                    ? list.map((r) => {
+                        const Icon = icons[r.kind];
+                        return (
+                          <button
+                            key={r.id}
+                            className="nav"
+                            onClick={() =>
+                              panel === "回收站"
+                                ? patch(r, { deleted: false })
+                                : open(r)
+                            }
+                          >
+                            <Icon />
+                            {nameOf(r)}
+                            {panel === "回收站" && <RotateCcw />}
+                          </button>
+                        );
+                      })
+                    : "暂无内容"}
+                </div>
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
+      </div>
+    </Workspace.Provider>
   );
 }
 const root = createRoot(document.getElementById("root")!);

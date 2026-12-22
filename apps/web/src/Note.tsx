@@ -1,0 +1,548 @@
+import { useContext, useEffect, useRef, useState } from "react";
+import { EditorContent, useEditor, type Editor } from "@tiptap/react";
+import { BubbleMenu } from "@tiptap/react/menus";
+import { DragHandle } from "@tiptap/extension-drag-handle-react";
+import {
+  Bold,
+  Italic,
+  Strikethrough,
+  Link,
+  Code,
+  GripVertical,
+  Ellipsis,
+  Paperclip,
+  ListTree,
+  Plus,
+} from "lucide-react";
+import type { Resource, Change } from "@luma/contracts";
+import { extensions } from "./data";
+import { Workspace, references, plain } from "./References";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "./ui/dropdown-menu";
+import { download } from "./Storage";
+type Props = {
+  item: Extract<Resource, { kind: "note" }>;
+  save: (r: Resource, c: Change) => void;
+  compact?: boolean;
+};
+type Command = { title: string; run: () => void };
+const slashRange = (editor: Editor) => {
+  const { empty, $from } = editor.state.selection;
+  if (!empty || $from.parent.type.name === "codeBlock") return;
+  const match = $from.parent
+    .textBetween(0, $from.parentOffset)
+    .match(/(?:^|\s)(\/[^\s/]*)$/);
+  if (match)
+    return {
+      from: $from.pos - match[1].length,
+      to: $from.pos,
+      query: match[1].slice(1),
+    };
+};
+export function Note({ item, save, compact = false }: Props) {
+  const { db, items, open } = useContext(Workspace);
+  const latest = useRef(item);
+  latest.current = item;
+  const [panel, show] = useState(""),
+    [outline, toggle] = useState(false),
+    [link, url] = useState(""),
+    [error, warn] = useState("");
+  const [position, set] = useState<{ x: number; y: number; query: string }>(),
+    [index, highlight] = useState(0);
+  const file = useRef<HTMLInputElement>(null),
+    markdown = useRef<HTMLInputElement>(null);
+  const block = useRef(0),
+    handler = useRef<(e: KeyboardEvent) => boolean>(() => false);
+  const attach = useRef<(f: File) => void>(() => {});
+  function update(editor: Editor) {
+    const range = slashRange(editor);
+    if (!range || !editor.isFocused) {
+      set(undefined);
+      return;
+    }
+    const r = editor.view.coordsAtPos(range.from);
+    set({
+      x: Math.max(8, Math.min(innerWidth - 235, r.left)),
+      y: r.bottom + 275 > innerHeight ? Math.max(4, r.top - 275) : r.bottom + 5,
+      query: range.query,
+    });
+    highlight(0);
+  }
+  const editor = useEditor({
+    extensions,
+    content: item.doc,
+    editorProps: {
+      attributes: { "aria-label": "笔记正文", role: "textbox" },
+      handleKeyDown: (_, e) => handler.current(e),
+      handlePaste: (_, e) => {
+        const f = e.clipboardData?.files[0];
+        if (!f) return false;
+        attach.current(f);
+        return true;
+      },
+      handleDrop: (_, e) => {
+        const f = e.dataTransfer?.files[0];
+        if (!f) return false;
+        e.preventDefault();
+        attach.current(f);
+        return true;
+      },
+    },
+    onCreate({ editor }) {
+      const pos = Number(sessionStorage.getItem("cursor:" + item.id));
+      if (pos > 0)
+        editor.commands.setTextSelection(
+          Math.min(pos, editor.state.doc.content.size),
+        );
+    },
+    onBlur() {
+      set(undefined);
+    },
+    onSelectionUpdate({ editor }) {
+      sessionStorage.setItem(
+        "cursor:" + item.id,
+        String(editor.state.selection.from),
+      );
+      update(editor);
+    },
+    onUpdate({ editor, transaction, appendedTransactions }) {
+      save(
+        { ...latest.current, doc: editor.getJSON() },
+        {
+          op: "document",
+          format: "prosemirror-steps",
+          paste:
+            transaction.getMeta("uiEvent") === "paste" ||
+            transaction.getMeta("luma-batch"),
+          steps: [transaction, ...appendedTransactions].flatMap((t) =>
+            t.steps.map((s) => s.toJSON()),
+          ),
+        },
+      );
+      update(editor);
+    },
+  });
+  useEffect(() => {
+    const hide = () => set(undefined);
+    window.addEventListener("resize", hide);
+    return () => window.removeEventListener("resize", hide);
+  }, []);
+  if (!editor) return null;
+  function embed(attrs: Record<string, string>) {
+    editor!
+      .chain()
+      .focus()
+      .insertContent([{ type: "resourceEmbed", attrs }, { type: "paragraph" }])
+      .setMeta("luma-batch", true)
+      .run();
+    show("");
+  }
+  attach.current = async (f) => {
+    try {
+      const a = await db.putAsset(f);
+      if (!editor.isDestroyed) embed({ title: f.name, asset: a.id });
+    } catch (e) {
+      warn((e as Error).message);
+    }
+  };
+  function insertMarkdown(text: string) {
+    editor!
+      .chain()
+      .focus("end")
+      .insertContent(text, { contentType: "markdown" })
+      .setMeta("luma-batch", true)
+      .run();
+  }
+  function go(i: number) {
+    let j = 0;
+    editor!.state.doc.forEach((node, pos) => {
+      if (j++ !== i) return;
+      editor!.commands.setTextSelection(pos + 1);
+      editor!.view
+        .nodeDOM(pos)
+        ?.parentElement?.querySelector(":scope > :nth-child(" + (i + 1) + ")")
+        ?.scrollIntoView({ block: "center" });
+    });
+  }
+  function action(dir: number) {
+    const doc = editor!.state.doc,
+      from = block.current;
+    const node = doc.nodeAt(from);
+    if (!node) return;
+    const end = from + node.nodeSize;
+    if (!dir) {
+      editor!.chain().focus().deleteRange({ from, to: end }).run();
+      return;
+    }
+    const adjacent =
+      dir === 1 ? doc.resolve(end).nodeAfter : doc.resolve(from).nodeBefore;
+    if (!adjacent) return;
+    editor!.view.dispatch(
+      editor!.state.tr
+        .delete(from, end)
+        .insert(from + dir * adjacent.nodeSize, node)
+        .scrollIntoView(),
+    );
+  }
+  const chain = () => editor.chain().focus();
+  const commands: Command[] = [
+    ...([1, 2, 3] as const).map((level) => ({
+      title: "标题 " + level,
+      run: () => chain().toggleHeading({ level }).run(),
+    })),
+    { title: "无序列表", run: () => chain().toggleBulletList().run() },
+    { title: "有序列表", run: () => chain().toggleOrderedList().run() },
+    { title: "待办清单", run: () => chain().toggleTaskList().run() },
+    { title: "代码块", run: () => chain().toggleCodeBlock().run() },
+    { title: "引用段落", run: () => chain().toggleBlockquote().run() },
+    { title: "分隔线", run: () => chain().setHorizontalRule().run() },
+    { title: "图片与附件", run: () => file.current?.click() },
+    { title: "嵌入笔记或表格", run: () => show("嵌入资源") },
+  ];
+  const results = commands.filter((c) =>
+    c.title.includes(position?.query ?? ""),
+  );
+  function run(c: Command) {
+    const range = slashRange(editor!);
+    if (range) editor!.commands.deleteRange({ from: range.from, to: range.to });
+    set(undefined);
+    c.run();
+  }
+  handler.current = (e) => {
+    if (!position || e.isComposing) return false;
+    if (e.key === "Escape") {
+      set(undefined);
+      return true;
+    }
+    if (!results.length) return false;
+    if (e.key === "Enter") {
+      run(results[index]);
+      return true;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const n =
+        (index + (e.key === "ArrowUp" ? -1 : 1) + results.length) %
+        results.length;
+      highlight(n);
+      document.getElementById("cmd-" + n)?.scrollIntoView({ block: "nearest" });
+      return true;
+    }
+    return false;
+  };
+  const backlinks = items.filter(
+    (r) =>
+      r.id !== item.id &&
+      (r.kind === "note"
+        ? references(r.doc, item.id)
+        : r.kind === "table" &&
+          r.rows.some((row) => Object.values(row.cells).includes(item.id))),
+  );
+  return (
+    <div className="note-host relative">
+      <div className="flex gap-1 items-center mb-3 text-muted-foreground">
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button variant="ghost" size="icon-sm" aria-label="插入块" />
+            }
+          >
+            <Plus />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="w-48">
+            {commands.map((c) => (
+              <DropdownMenuItem key={c.title} onClick={() => run(c)}>
+                {c.title}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="添加附件"
+          onClick={() => file.current?.click()}
+        >
+          <Paperclip />
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => toggle(!outline)}
+          aria-pressed={outline}
+        >
+          <ListTree />
+          大纲
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button variant="ghost" size="icon-sm" aria-label="笔记操作" />
+            }
+          >
+            <Ellipsis />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="w-48">
+            <DropdownMenuItem onClick={() => show("嵌入资源")}>
+              嵌入资源
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => markdown.current?.click()}>
+              追加 Markdown
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                if (
+                  editor
+                    .getJSON()
+                    .content?.some((n) => n.type === "resourceEmbed")
+                )
+                  warn(
+                    "嵌入和附件将导出为 Luma 链接，完整内容请使用工作区备份。",
+                  );
+                download(
+                  (item.title || "未命名") + ".md",
+                  editor.getMarkdown(),
+                  "text/markdown",
+                );
+              }}
+            >
+              导出 Markdown
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <input
+        type="file"
+        aria-label="选择附件"
+        hidden
+        ref={file}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) attach.current(f);
+          e.target.value = "";
+        }}
+      />
+      <input
+        type="file"
+        hidden
+        aria-label="选择 Markdown"
+        ref={markdown}
+        accept=".md,.markdown"
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f)
+            try {
+              insertMarkdown(await f.text());
+            } catch {
+              warn("Markdown 导入失败");
+            }
+        }}
+      />
+      {outline && (
+        <div className="rounded-md border border-border p-2 mb-4 grid max-h-60 overflow-auto">
+          {(item.doc.content ?? []).map(
+            (b, i) =>
+              b.type === "heading" && (
+                <Button
+                  key={i}
+                  variant="ghost"
+                  size="sm"
+                  className="justify-start"
+                  style={{ paddingLeft: Number(b.attrs?.level) * 10 }}
+                  onClick={() => go(i)}
+                >
+                  {plain(b)}
+                </Button>
+              ),
+          )}
+          {!item.doc.content?.some((b) => b.type === "heading") && (
+            <small>暂无标题</small>
+          )}
+        </div>
+      )}
+      {error && (
+        <p role="alert" onClick={() => warn("")}>
+          {error}
+        </p>
+      )}
+      <BubbleMenu
+        editor={editor}
+        className="flex rounded-lg p-1 shadow-md bg-primary text-primary-foreground"
+      >
+        {[
+          [Bold, "粗体", () => chain().toggleBold().run()],
+          [Italic, "斜体", () => chain().toggleItalic().run()],
+          [Strikethrough, "删除线", () => chain().toggleStrike().run()],
+          [Code, "行内代码", () => chain().toggleCode().run()],
+          [
+            Link,
+            "编辑链接",
+            () => {
+              url(editor.getAttributes("link").href ?? "");
+              show("编辑链接");
+            },
+          ],
+        ].map(([I, label, fn]: any) => (
+          <Button
+            key={label}
+            aria-label={label}
+            variant="ghost"
+            size="icon-sm"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={fn}
+          >
+            <I />
+          </Button>
+        ))}
+      </BubbleMenu>
+      <DragHandle
+        editor={editor}
+        onNodeChange={({ pos }) => {
+          if (pos >= 0) block.current = pos;
+        }}
+      >
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label="块操作"
+            render={
+              <Button variant="ghost" size="icon-xs" className="cursor-grab" />
+            }
+          >
+            <GripVertical />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="w-36">
+            <DropdownMenuItem onClick={() => action(-1)}>
+              上移块
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => action(1)}>
+              下移块
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                const n = editor.state.doc.nodeAt(block.current);
+                if (n) navigator.clipboard.writeText(n.textContent);
+              }}
+            >
+              复制块文本
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => action(0)}>
+              删除块
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </DragHandle>
+      <EditorContent editor={editor} />
+      {position && results.length > 0 && (
+        <div
+          role="listbox"
+          aria-label="块命令"
+          className="fixed z-50 grid w-56 rounded-lg bg-popover p-1 shadow-lg ring-1 ring-border max-h-64 overflow-auto"
+          style={{ left: position.x, top: position.y }}
+        >
+          {results.map((c, i) => (
+            <Button
+              id={"cmd-" + i}
+              variant="ghost"
+              className="justify-start aria-selected:bg-muted"
+              key={c.title}
+              role="option"
+              aria-selected={i === index}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => run(c)}
+            >
+              {c.title}
+            </Button>
+          ))}
+        </div>
+      )}
+      {!compact && backlinks.length > 0 && (
+        <div className="border-t border-border pt-3">
+          <small>引用此笔记 · {backlinks.length}</small>
+          {backlinks.map((r) => (
+            <Button key={r.id} variant="ghost" onClick={() => open(r)}>
+              ↗ {r.title || "未命名"}
+            </Button>
+          ))}
+        </div>
+      )}
+      <Dialog
+        open={!!panel}
+        onOpenChange={(v) => {
+          if (!v) show("");
+        }}
+      >
+        <DialogContent>
+          <DialogTitle>{panel}</DialogTitle>
+          {panel === "编辑链接" ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (link && !/^https?:\/\//i.test(link)) return;
+                link
+                  ? chain()
+                      .extendMarkRange("link")
+                      .setLink({ href: link })
+                      .run()
+                  : chain().unsetLink().run();
+                show("");
+              }}
+            >
+              <Input
+                autoFocus
+                aria-label="网址"
+                placeholder="https://"
+                type="url"
+                pattern="https?://.+"
+                value={link}
+                onChange={(e) => url(e.target.value)}
+              />
+              <Button type="submit">保存</Button>
+            </form>
+          ) : (
+            <div className="grid max-h-80 overflow-y-auto">
+              {items
+                .filter((r) => r.id !== item.id && r.kind !== "folder")
+                .map((r) => (
+                  <div key={r.id}>
+                    <Button
+                      variant="ghost"
+                      onClick={() => embed({ title: r.title, target: r.id })}
+                    >
+                      {r.title || "未命名"}
+                    </Button>
+                    {r.kind === "table" && (
+                      <details>
+                        <summary>选择记录</summary>
+                        {r.rows.map((row) => (
+                          <Button
+                            variant="ghost"
+                            key={row.id}
+                            onClick={() =>
+                              embed({
+                                target: r.id,
+                                title: row.cells.task || "记录",
+                                record: row.id,
+                              })
+                            }
+                          >
+                            {row.cells.task || "未命名"}
+                          </Button>
+                        ))}
+                      </details>
+                    )}
+                  </div>
+                ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

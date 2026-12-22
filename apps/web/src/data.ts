@@ -1,9 +1,16 @@
+import { ResourceEmbed } from "./References";
+import { Markdown } from "@tiptap/markdown";
+import { createLowlight, common } from "lowlight";
+import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import type { Resource, Block } from "@luma/contracts";
 import { UniqueID, generateUniqueIds } from "@tiptap/extension-unique-id";
 import StarterKit from "@tiptap/starter-kit";
 import { TaskList, TaskItem } from "@tiptap/extension-list";
 export const extensions = [
-  StarterKit.configure({ trailingNode: false }),
+  StarterKit.configure({ trailingNode: false, codeBlock: false }),
+  Markdown,
+  ResourceEmbed,
+  CodeBlockLowlight.configure({ lowlight: createLowlight(common) }),
   TaskList,
   TaskItem.configure({ nested: true }),
   UniqueID.configure({ attributeName: "block_id", types: "all" }),

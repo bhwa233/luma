@@ -6,11 +6,12 @@ import {
   type Entry,
   type Annotation,
 } from "@luma/contracts";
-import { readBackup, type Backup } from "./backup";
+import { readBackup, type Backup, type Asset } from "./backup";
 export * from "./backup";
 import { openDB, type DBSchema } from "idb";
 import type { Resource, Repository, Mutation, Change } from "@luma/contracts";
 interface Schema extends DBSchema {
+  assets: { key: string; value: Asset };
   history: { key: [string, number]; value: Entry };
   annotations: { key: string; value: Annotation };
   control: { key: string; value: string };
@@ -21,8 +22,10 @@ interface Schema extends DBSchema {
 export class LocalRepository implements Repository {
   private clientId = crypto.randomUUID();
   private epoch = "";
-  private db = openDB<Schema>("luma", 2, {
+  private db = openDB<Schema>("luma", 3, {
     upgrade(db, old) {
+      db.createObjectStore("assets", { keyPath: "id" });
+      if (old >= 2) return;
       db.createObjectStore("history", { keyPath: ["resourceId", "revision"] });
       db.createObjectStore("annotations", { keyPath: "id" });
       db.createObjectStore("control");
@@ -138,17 +141,34 @@ export class LocalRepository implements Repository {
   async annotate(mark: Annotation) {
     await (await this.db).put("annotations", mark);
   }
+  async putAsset(file: File) {
+    if (file.size > 20 * 1024 * 1024) throw Error("单个附件不能超过 20 MB");
+    const data = await new Promise<string>((resolve, reject) => {
+      const r = new FileReader();
+      r.onerror = () => reject(r.error);
+      r.onload = () => resolve(String(r.result).split(",")[1]);
+      r.readAsDataURL(file);
+    });
+    const asset = { id: digest(data), data, type: file.type, name: file.name };
+    await (await this.db).put("assets", asset);
+    return asset;
+  }
+  async asset(id: string) {
+    return (await this.db).get("assets", id);
+  }
   async backup() {
     const tx = (await this.db).transaction([
       "resources",
       "history",
       "annotations",
       "cellHeads",
+      "assets",
     ]);
     const heads = tx.objectStore("cellHeads");
     const keys = await heads.getAllKeys();
     const values = await heads.getAll();
     const data = {
+      assets: await tx.objectStore("assets").getAll(),
       format: "luma-1" as const,
       createdAt: new Date().toISOString(),
       resources: await tx.objectStore("resources").getAll(),
@@ -162,7 +182,15 @@ export class LocalRepository implements Repository {
     const backup = readBackup(JSON.stringify(input));
     const db = await this.db;
     const tx = db.transaction(
-      ["resources", "history", "annotations", "cellHeads", "outbox", "control"],
+      [
+        "resources",
+        "history",
+        "annotations",
+        "cellHeads",
+        "outbox",
+        "control",
+        "assets",
+      ],
       "readwrite",
     );
     const store = tx.objectStore("resources");
@@ -180,10 +208,13 @@ export class LocalRepository implements Repository {
         "resources",
         "history",
         "annotations",
+        "assets",
         "cellHeads",
         "outbox",
       ] as const)
         await tx.objectStore(name).clear();
+      for (const asset of backup.assets)
+        await tx.objectStore("assets").add(asset);
       for (const r of backup.resources) await store.add(r);
       for (const e of backup.history) await tx.objectStore("history").add(e);
       for (const a of backup.annotations)
