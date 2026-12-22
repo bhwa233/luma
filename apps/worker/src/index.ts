@@ -251,6 +251,67 @@ app.get("/api/pull", (c) =>
 app.post("/api/push", async (c) =>
   workspace(c.env, "/push", await c.req.json()),
 );
+app.get("/api/history/:id", (c) =>
+  workspace(
+    c.env,
+    "/history?" +
+      new URLSearchParams({
+        id: c.req.param("id"),
+        after: c.req.query("after") ?? "-1",
+      }),
+  ),
+);
+app.get("/api/archives", async (c) => {
+  const result = await c.env.FILES.list({
+    prefix: "backups/",
+    limit: 1000,
+    cursor: c.req.query("cursor"),
+  });
+  return c.json({
+    items: result.objects
+      .filter((o) => /^backups\/\d+-[a-f0-9]{64}\.json$/.test(o.key))
+      .map((o) => ({ key: o.key.slice(8, -5), date: o.uploaded })),
+    cursor: result.truncated ? result.cursor : null,
+  });
+});
+app.get("/api/archives/:key", async (c) => {
+  const key = c.req.param("key");
+  if (!/^\d+-[a-f0-9]{64}$/.test(key)) return c.notFound();
+  const file = await c.env.FILES.get("backups/" + key + ".json");
+  if (!file) return c.notFound();
+  const { hash, createdAt, ...data } = await file.json<{
+    hash: string;
+    createdAt: string;
+    segments: string[];
+    seq: number;
+    assets: string[];
+    marks: unknown[];
+    schemaVersion: number;
+  }>();
+  if (
+    data.schemaVersion !== 1 ||
+    hash !== digest(data) ||
+    key !== data.seq + "-" + hash
+  )
+    return c.json({ error: "归档校验失败" }, 422);
+  const events: unknown[] = [];
+  for (const id of data.segments) {
+    const segment = await c.env.FILES.get("segments/" + id + ".gz");
+    if (!segment) return c.json({ error: "归档日志缺失" }, 422);
+    const page = await new Response(
+      segment.body.pipeThrough(new DecompressionStream("gzip")),
+    ).json<unknown[]>();
+    if (digest(page) !== id) return c.json({ error: "归档校验失败" }, 422);
+    events.push(...page);
+  }
+  return c.json({
+    events,
+    assets: data.assets,
+    marks: data.marks,
+    createdAt,
+    seq: data.seq,
+  });
+});
 app.post("/api/archive", (c) => workspace(c.env, "/archive", {}));
 app.put("/api/assets/:id", async (c) => {
   const a = await c.req.json();

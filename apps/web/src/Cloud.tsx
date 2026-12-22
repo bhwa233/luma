@@ -1,3 +1,5 @@
+import { archiveBackup } from "./sync";
+import { readBackup } from "@luma/repository";
 import { useEffect, useRef, useState } from "react";
 import { Cloud, Copy } from "lucide-react";
 import { Button } from "./ui/button";
@@ -28,6 +30,11 @@ export function useCloud(
       clearTimeout(retry);
       retry = window.setTimeout(run, ms);
     }
+    let allowTableCopy = false;
+    function resolveTable() {
+      allowTableCopy = true;
+      schedule(0);
+    }
     async function run() {
       if (finished) return;
       if (busy) {
@@ -37,7 +44,9 @@ export function useCloud(
       busy = true;
       set("同步中…");
       try {
-        const changes = await sync(db);
+        const permit = allowTableCopy;
+        allowTableCopy = false;
+        const changes = await sync(db, permit);
         if (!finished && changes.length) update.current(changes);
         set("已同步");
         delay = 1200;
@@ -80,6 +89,7 @@ export function useCloud(
       schedule(350);
     }
     window.addEventListener("luma-sync", changed);
+    window.addEventListener("luma-copy-table", resolveTable);
     window.addEventListener("online", run);
     listen();
     void run();
@@ -89,6 +99,7 @@ export function useCloud(
       clearTimeout(wsRetry);
       socket?.close();
       window.removeEventListener("luma-sync", changed);
+      window.removeEventListener("luma-copy-table", resolveTable);
       window.removeEventListener("online", run);
     };
   }, [db]);
@@ -105,6 +116,7 @@ export function CloudSettings({
   state: string;
   disabled: boolean;
 }) {
+  const [archives, list] = useState<{ date: string; key: string }[]>([]);
   const [message, report] = useState(""),
     [key, set] = useState(""),
     [confirm, ask] = useState(false),
@@ -207,7 +219,75 @@ export function CloudSettings({
               退出登录
             </Button>
           </div>
+          {state.includes("冲突") && (
+            <>
+              <p>保留云端原表，将本地表格另存为副本。行详情正文仍属于原表。</p>
+              <Button
+                disabled={busy || disabled}
+                onClick={() =>
+                  window.dispatchEvent(new Event("luma-copy-table"))
+                }
+              >
+                保留两份并继续同步
+              </Button>
+            </>
+          )}
           <small>退出后，此浏览器会保留本地数据。</small>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                let cursor: string | null = null;
+                const items: typeof archives = [];
+                do {
+                  const page: {
+                    items: typeof archives;
+                    cursor: string | null;
+                  } = await api(
+                    "archives" +
+                      (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""),
+                  );
+                  items.push(...page.items);
+                  cursor = page.cursor;
+                } while (cursor);
+                list(items.sort((a, b) => b.date.localeCompare(a.date)));
+                report(
+                  items.length
+                    ? "下载后可在「存储与备份」中预览和恢复。"
+                    : "暂无归档",
+                );
+              })
+            }
+          >
+            查看云端归档
+          </Button>
+          <div className="grid max-h-32 overflow-auto">
+            {archives.map((a) => (
+              <Button
+                disabled={busy}
+                key={a.key}
+                size="sm"
+                variant="ghost"
+                onClick={() =>
+                  run(async () => {
+                    const raw = JSON.stringify(await archiveBackup(a.key));
+                    readBackup(raw);
+                    const link = document.createElement("a");
+                    link.href = URL.createObjectURL(
+                      new Blob([raw], { type: "application/json" }),
+                    );
+                    link.download = "Luma-" + a.key.split("-")[0] + ".luma";
+                    link.click();
+                    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+                  })
+                }
+              >
+                下载归档 · {new Date(a.date).toLocaleString()}
+              </Button>
+            ))}
+          </div>
           <strong className="mt-2">远程 MCP</strong>
           <Input
             readOnly

@@ -93,29 +93,38 @@ export async function connect(
     await db.receive(local.history, local.annotations, [], seq, q);
   } else if (!replace) return false;
   else {
-    const logs = new Map<string, Entry[]>();
-    for (const e of b.events) {
-      const group = logs.get(e.resourceId) ?? [];
-      group.push(e);
-      logs.set(e.resourceId, group);
-    }
-    const data = {
-      format: "luma-1" as const,
-      createdAt: new Date().toISOString(),
-      resources: [...logs.values()].map((log) =>
-        replay(log, log.length - 1, true),
-      ),
-      history: [...logs.values()].flat(),
-      heads: [],
-      annotations: b.marks,
-      assets: await files(b.assets),
-    };
-    await db.restore({ ...data, checksum: digest(data) }, items, b.seq);
+    const data = await backupFromBatch(b);
+    await db.restore(data, items, b.seq);
   }
   localStorage.setItem("cloud", "1");
   return true;
 }
-export async function sync(db: LocalRepository) {
+async function backupFromBatch(b: Batch, createdAt = new Date().toISOString()) {
+  const logs = new Map<string, Entry[]>();
+  for (const e of b.events) {
+    const group = logs.get(e.resourceId) ?? [];
+    group.push(e);
+    logs.set(e.resourceId, group);
+  }
+  const data = {
+    format: "luma-1" as const,
+    createdAt,
+    resources: [...logs.values()].map((log) =>
+      replay(log, log.length - 1, true),
+    ),
+    history: [...logs.values()].flat(),
+    heads: [],
+    annotations: b.marks,
+    assets: await files(b.assets),
+  };
+
+  return { ...data, checksum: digest(data) };
+}
+export async function archiveBackup(key: string) {
+  const batch = await api<Batch & { createdAt: string }>("archives/" + key);
+  return backupFromBatch(batch, batch.createdAt);
+}
+export async function sync(db: LocalRepository, allowTableCopy = false) {
   const q = await db.queue();
   if (!q.since) throw new CloudError("请重新连接工作区", 401);
   let b = await pull(q.since);
@@ -135,7 +144,11 @@ export async function sync(db: LocalRepository) {
       const group = q.events.filter((a) => a.entry.resourceId === id);
       const { log } = await db.history(id);
       const item = replay(log);
-      if (item.kind !== "note" || !group.length) throw e;
+      if (
+        (item.kind !== "note" && !(allowTableCopy && item.kind === "table")) ||
+        !group.length
+      )
+        throw e;
       const key = group.at(-1)!.entry.id;
       const copy = {
         ...item,

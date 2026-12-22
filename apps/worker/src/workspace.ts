@@ -198,24 +198,41 @@ export class WorkspaceDO extends DurableObject<Env> {
   async alarm() {
     const seq = this.last();
     if (!seq) return;
-    const data = {
-      ...this.read(seq),
-      events: this.sql
-        .exec<{ data: string }>("SELECT data FROM ops_log ORDER BY seq")
-        .toArray()
-        .map((v) => JSON.parse(v.data)),
-      resources: this.list(),
-      schemaVersion: 1,
-    };
+    const { marks, assets } = this.read(seq);
+    const segments: string[] = [];
     try {
-      const compressed = new Blob([
-        JSON.stringify({ ...data, hash: digest(data) }),
-      ])
-        .stream()
-        .pipeThrough(new CompressionStream("gzip"));
+      // Immutable pages are shared by successive manifests. Seal the current tail
+      // separately so a later append never rewrites an earlier checkpoint.
+      let cursor = 0;
+      while (cursor < seq) {
+        const rows = this.sql
+          .exec<SqlEvent>(
+            "SELECT seq,data FROM ops_log WHERE seq>? AND seq<=? ORDER BY seq LIMIT 128",
+            cursor,
+            seq,
+          )
+          .toArray();
+        if (!rows.length) throw Error("归档日志缺失");
+        cursor = rows.at(-1)!.seq;
+        const events = rows.map((r) => JSON.parse(r.data));
+        const key = digest(events);
+        segments.push(key);
+        const path = "segments/" + key + ".gz";
+        if (!(await this.env.FILES.head(path))) {
+          const stream = new Blob([JSON.stringify(events)])
+            .stream()
+            .pipeThrough(new CompressionStream("gzip"));
+          await this.env.FILES.put(
+            path,
+            await new Response(stream).arrayBuffer(),
+          );
+        }
+      }
+      const data = { seq, marks, assets, segments, schemaVersion: 1 };
+      const hash = digest(data);
       await this.env.FILES.put(
-        "backups/" + seq + ".json.gz",
-        await new Response(compressed).arrayBuffer(),
+        "backups/" + seq + "-" + hash + ".json",
+        JSON.stringify({ ...data, hash, createdAt: new Date().toISOString() }),
       );
       if (this.last() === seq)
         this.sql.exec("DELETE FROM jobs WHERE id='archive'");
@@ -233,6 +250,17 @@ export class WorkspaceDO extends DurableObject<Env> {
       const pair = new WebSocketPair();
       this.ctx.acceptWebSocket(pair[1]);
       return new Response(null, { status: 101, webSocket: pair[0] });
+    }
+    if (path === "/history") {
+      const events = this.sql
+        .exec<{ data: string }>(
+          "SELECT data FROM ops_log WHERE resource=? AND revision>? ORDER BY revision LIMIT 150",
+          url.searchParams.get("id") ?? "",
+          Number(url.searchParams.get("after") ?? -1),
+        )
+        .toArray()
+        .map((r) => JSON.parse(r.data));
+      return Response.json({ events });
     }
     if (path === "/pull")
       return Response.json(
@@ -291,13 +319,11 @@ export class WorkspaceDO extends DurableObject<Env> {
           title,
           doc: {
             type: "doc",
-            content: text
-              .split("\n")
-              .map((line) => ({
-                type: "paragraph",
-                attrs: { block_id: crypto.randomUUID() },
-                ...(line ? { content: [{ type: "text", text: line }] } : {}),
-              })),
+            content: text.split("\n").map((line) => ({
+              type: "paragraph",
+              attrs: { block_id: crypto.randomUUID() },
+              ...(line ? { content: [{ type: "text", text: line }] } : {}),
+            })),
           },
         };
         const op: Mutation = {

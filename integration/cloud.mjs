@@ -108,13 +108,11 @@ try {
     one.getByText("分支B（冲突副本）", { exact: true }),
   ).toBeVisible();
   console.log("conflict copy preserved");
-  await one
-    .getByLabel("选择附件")
-    .setInputFiles({
-      name: "example.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.from("local-test"),
-    });
+  await one.getByLabel("选择附件").setInputFiles({
+    name: "example.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("local-test"),
+  });
   await expect(two.getByText("example.txt", { exact: true })).toBeVisible({
     timeout: 7500,
   });
@@ -163,7 +161,48 @@ try {
   await contexts[1].setOffline(false);
   await expect(two.getByRole("status")).toHaveText(/冲突/, { timeout: 8000 });
   console.log("same cell conflict rejected");
+  await two.getByText("个人设置").click();
+  await two.getByRole("button", { name: "云同步", exact: true }).click();
+  await two.getByText("保留两份并继续同步").click();
+  await expect(two.getByText(/已同步 · 0/)).toBeVisible({ timeout: 10000 });
+  await two.keyboard.press("Escape");
+  await expect(
+    one.getByRole("navigation").getByText("迭代计划（冲突副本）"),
+  ).toBeVisible({ timeout: 10000 });
+  const log = await one.request.get(base + "/api/history/plan");
+  expect((await log.json()).events.length).toBeGreaterThan(1);
   expect((await api("archive")).status()).toBe(200);
+  await one.getByText("个人设置").click();
+  await one.getByRole("button", { name: "云同步", exact: true }).click();
+  await one.getByText("查看云端归档").click();
+  const download = one.waitForEvent("download");
+  await one
+    .getByText(/下载归档/)
+    .first()
+    .click();
+  const path = await (await download).path();
+  const recovery = await browser.newPage();
+  await recovery.goto(base);
+  await recovery.getByText("个人设置").click();
+  await recovery.getByText("存储与备份").click();
+  await recovery.getByLabel("导入备份文件").setInputFiles(path);
+  await expect(recovery.getByText(/校验通过/)).toBeVisible();
+  await recovery.getByText("确认导入").click();
+  await expect(
+    recovery.getByRole("navigation").getByText("迭代计划（冲突副本）"),
+  ).toBeVisible();
+  await recovery
+    .getByRole("navigation")
+    .getByText("迭代计划（冲突副本）")
+    .click();
+  await recovery.locator("canvas").dblclick({ position: { x: 88, y: 56 } });
+  await expect(
+    recovery.getByRole("textbox", { name: "任务", exact: true }),
+  ).toHaveValue("冲突乙");
+  console.log(
+    "archived segments verified, recovered conflict copy in a clean browser",
+  );
+
   expect((await api("logout")).status()).toBe(200);
   expect((await api("archive")).status()).toBe(401);
   console.log("archive and logout confirmed");
