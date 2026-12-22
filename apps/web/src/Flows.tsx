@@ -1,11 +1,24 @@
 import { triggers, actions, reasonText } from "./flowText";
-import { AutomationManager } from "./AutomationManager";
+import "./workflow.css";
+import { AutomationManager, schedule } from "./AutomationManager";
 import { useConsent } from "./AIConsent";
 import { ExternalStep } from "./ExternalStep";
 import { askAI } from "./ai-client";
 import { Recycle } from "./Recycle";
-import { useContext, useState } from "react";
-import { Plus, ChevronRight, Play, Trash2, ArrowDown } from "lucide-react";
+import { useContext, useState, useRef, useLayoutEffect } from "react";
+import {
+  Clock,
+  Zap,
+  ChevronLeft,
+  Table2,
+  FileText,
+  ArrowUp,
+  Plus,
+  ChevronRight,
+  Play,
+  Trash2,
+  ArrowDown,
+} from "lucide-react";
 import {
   type Definition,
   type Flow,
@@ -95,6 +108,13 @@ export default function Flows({
   const { items, save, all: resources } = useContext(Workspace);
   const [picked, pick] = useState("");
   const [id, select] = useState(initial);
+  const [active, activate] = useState(0);
+  const navigation = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    navigation.current
+      ?.querySelector('[aria-current="step"]')
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [active]);
   const [draft, edit] = useState<Flow>();
   const [removing, remove] = useState<string>();
   const [simulation, review] = useState<{
@@ -116,6 +136,7 @@ export default function Flows({
   const def = draft?.draft;
   const error = def ? validateFlow(def, source, items) : "";
   const clear = () => {
+    activate(0);
     edit(undefined);
     review(undefined);
     inspect(undefined);
@@ -234,424 +255,553 @@ export default function Flows({
     .flatMap((r) => r.workflowRuns ?? [])
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 100);
-  if (draft && def)
+  if (draft && def) {
+    const result = active === -1 ? preview : undefined;
+    const current = result ? -1 : Math.max(0, active);
+    function move(i: number, delta: number) {
+      const actions = def!.actions.slice();
+      actions.splice(i + delta, 0, ...actions.splice(i, 1));
+      activate(i + delta + 1);
+      patch({ actions });
+    }
+    const nodes = [
+      { title: tr("触发时机"), hint: schedule(def) },
+      ...def.actions.map((a) => {
+        const field = a.external?.summary?.field ?? a.field;
+        return {
+          title: tr(actions[a.kind]),
+          hint:
+            a.external?.connection ??
+            writable(pages.find((p) => p.id === a.resource) ?? source).find(
+              (f) => f.id === field,
+            )?.title ??
+            a.value,
+        };
+      }),
+    ];
     return (
-      <div className="grid gap-3 min-w-0 w-full max-w-3xl mx-auto">
-        <div className="text-xs text-muted-foreground">
-          {dialog} {source.title} · {tr("草稿")} · v{draft.version + 1}
-        </div>
-        <Input
-          aria-label={tr("工作流名称")}
-          placeholder={tr("工作流名称")}
-          value={def.name}
-          onChange={(e) => patch({ name: e.target.value })}
-        />
-        <div className="rounded-lg border border-border p-3 grid gap-2">
-          <strong>{tr("触发时机")}</strong>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Picker
-              label={tr("触发时机")}
-              value={def.trigger}
-              options={labels(triggers).filter(
-                (o) =>
-                  ["manual", "daily"].includes(o.value) ||
-                  (table ? o.value !== "document" : o.value === "document"),
-              )}
-              change={(v) =>
-                patch({
-                  trigger: v as Definition["trigger"],
-                  interval: undefined,
-                  weekdaysOnly: undefined,
-                  weekday: undefined,
-                  monthday: undefined,
-                  dateField: undefined,
-                })
-              }
-            />
-            {def.trigger === "change" && (
-              <Picker
-                label={tr("触发字段")}
-                value={def.watch ?? ""}
-                options={options(
-                  cols.filter((f) => !["lookup", "formula"].includes(f.type)),
-                )}
-                change={(v) => patch({ watch: v })}
-              />
-            )}
-            {def.trigger === "daily" && (
-              <>
-                <Picker
-                  label={tr("重复周期")}
-                  value={
-                    def.interval
-                      ? "interval"
-                      : def.weekdaysOnly
-                        ? "weekdays"
-                        : def.weekday !== undefined
-                          ? "week"
-                          : def.monthday !== undefined
-                            ? "month"
-                            : "day"
-                  }
-                  options={labels({
-                    interval: "按分钟或小时",
-                    day: "每天",
-                    weekdays: "周一至周五",
-                    week: "每周",
-                    month: "每月",
-                  })}
-                  change={(v) =>
-                    patch({
-                      interval: v === "interval" ? 60 : undefined,
-                      dateField: undefined,
-                      weekdaysOnly: v === "weekdays" || undefined,
-                      weekday: v === "week" ? 1 : undefined,
-                      monthday: v === "month" ? 1 : undefined,
-                    })
-                  }
-                />
-                {def.weekday !== undefined && (
-                  <Picker
-                    label={tr("星期")}
-                    value={String(def.weekday)}
-                    options={Array.from({ length: 7 }, (_, i) => ({
-                      value: String(i),
-                      label: new Date(2024, 0, 7 + i).toLocaleDateString(
-                        locale,
-                        { weekday: "long" },
-                      ),
-                    }))}
-                    change={(v) => patch({ weekday: Number(v) })}
-                  />
-                )}
-                {def.monthday !== undefined && (
-                  <Picker
-                    label={tr("每月日期")}
-                    value={String(def.monthday)}
-                    options={Array.from({ length: 31 }, (_, i) => ({
-                      value: String(i + 1),
-                      label: String(i + 1),
-                    }))}
-                    change={(v) => patch({ monthday: Number(v) })}
-                  />
-                )}
-                {def.interval !== undefined && (
-                  <label>
-                    {tr("间隔分钟（60 为每小时）")}
-                    <Input
-                      type="number"
-                      min={1}
-                      max={1440}
-                      value={def.interval}
-                      onChange={(e) =>
-                        patch({ interval: Number(e.target.value) })
-                      }
-                    />
-                  </label>
-                )}
-                {table && !def.interval && (
-                  <Picker
-                    label={tr("日期字段")}
-                    value={def.dateField ?? ""}
-                    options={[
-                      { value: "", label: tr("不限定日期字段") },
-                      ...options(cols.filter((f) => f.type === "date")),
-                    ]}
-                    change={(v) => patch({ dateField: v || undefined })}
-                  />
-                )}
-                {def.dateField && (
-                  <label>
-                    {tr("偏移天数（提前为负）")}
-                    <Input
-                      type="number"
-                      min={-365}
-                      max={365}
-                      value={def.offsetDays ?? 0}
-                      onChange={(e) =>
-                        patch({ offsetDays: Number(e.target.value) })
-                      }
-                    />
-                  </label>
-                )}
-              </>
-            )}
-            {def.trigger === "daily" && !def.interval && (
-              <div className="flex gap-2 items-center min-w-0">
-                <Input
-                  aria-label={tr("每天定时")}
-                  type="time"
-                  step={60}
-                  value={[def.hour ?? 9, def.minute ?? 0]
-                    .map((n) => String(n).padStart(2, "0"))
-                    .join(":")}
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      const [hour, minute] = e.target.value
-                        .split(":")
-                        .map(Number);
-                      patch({ hour, minute });
-                    }
-                  }}
-                />
-                <Picker
-                  label={tr("时区")}
-                  value={def.zone ?? "UTC"}
-                  options={Array.from(
-                    new Set([
-                      def.zone ?? "UTC",
-                      Intl.DateTimeFormat().resolvedOptions().timeZone,
-                      "Asia/Shanghai",
-                      "UTC",
-                      ...Intl.supportedValuesOf("timeZone"),
-                    ]),
-                  ).map((value) => ({ value, label: value }))}
-                  change={(zone) => patch({ zone })}
-                />
-              </div>
-            )}
-          </div>
-          <small>
-            {tr("条件公式，留空不限")} ·{" "}
-            {cols.map((c) => "{" + c.title + "}").join(" ")}
-          </small>
+      <div className="flow-editor">
+        {dialog}
+        <div className="flow-top">
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={tr("返回")}
+            onClick={clear}
+          >
+            <ChevronLeft />
+          </Button>
+          {table ? <Table2 size={15} /> : <FileText size={15} />}
+          <span className="truncate max-w-[22%] text-muted-foreground">
+            {source.title}
+          </span>
+          <span className="text-muted-foreground">/</span>
           <Input
-            aria-label={tr("条件公式")}
-            placeholder="AND(…, …)"
-            value={display(def.condition)}
-            onChange={(e) => patch({ condition: from(e.target.value) })}
+            className="flex-1 min-w-0 max-w-md font-medium border-transparent bg-transparent shadow-none hover:border-border"
+            aria-label={tr("工作流名称")}
+            placeholder={tr("工作流名称")}
+            value={def.name}
+            onChange={(e) => patch({ name: e.target.value })}
           />
+          <span className="rounded-full bg-muted px-2 py-1 text-xs text-muted-foreground">
+            {tr("草稿")} v{draft.version + 1}
+          </span>
         </div>
-        {def.actions.map((action, i) => {
-          const dest = pages.find((p) => p.id === action.resource);
-          return (
-            <div
-              key={i}
-              className="grid gap-2 rounded-lg border border-border p-3"
-            >
-              <div className="flex items-center gap-2">
-                <strong>
-                  {tr("动作")} {i + 1}
-                </strong>
-                <div className="flex-1" />
-                {i + 1 < def.actions.length && (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={tr("下移")}
-                    onClick={() => {
-                      const actions = def.actions.slice();
-                      actions.splice(i + 1, 0, ...actions.splice(i, 1));
-                      patch({ actions });
-                    }}
-                  >
-                    <ArrowDown />
-                  </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={tr("移除动作")}
-                  disabled={def.actions.length === 1}
-                  onClick={() =>
-                    patch({ actions: def.actions.filter((_, j) => i !== j) })
-                  }
-                >
-                  <Trash2 />
-                </Button>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <Picker
-                  label={tr("动作类型")}
-                  value={action.kind}
-                  options={labels(actions).filter(
-                    (o) =>
-                      (table || !["http", "ai"].includes(o.value)) &&
-                      (def.actions.length === 1 ||
-                        !!def.actions[0].external ===
-                          ["http", "ai"].includes(o.value)) &&
-                      (o.value !== "set" || fields.length),
+        <div className="flow-body">
+          <nav ref={navigation} aria-label={tr("工作流步骤")}>
+            {nodes.map(({ title, hint }, index) => (
+              <Button
+                key={index}
+                variant="ghost"
+                className="flow-node"
+                aria-current={current === index ? "step" : undefined}
+                onClick={() => activate(index)}
+              >
+                <span>
+                  {index || (def.trigger === "daily" ? <Clock /> : <Zap />)}
+                </span>
+                <span className="grid min-w-0 gap-1 text-left">
+                  <span className="truncate">{title}</span>
+                  {hint && (
+                    <span className="truncate text-xs font-normal text-muted-foreground">
+                      {hint}
+                    </span>
                   )}
-                  change={(v) =>
-                    patch({
-                      ...(["http", "ai"].includes(v) ? { cascade: false } : {}),
-                      actions: def.actions.map((a, j) =>
-                        i === j ? blank(v as Step["kind"]) : a,
-                      ),
-                    })
-                  }
-                />
-                {["insert", "append"].includes(action.kind) && (
-                  <Picker
-                    label={tr("目标资源")}
-                    value={action.resource ?? ""}
-                    options={options(
-                      pages.filter(
-                        (r) =>
-                          r.id !== source.id &&
-                          r.kind ===
-                            (action.kind === "insert" ? "table" : "note"),
-                      ),
-                    )}
-                    change={(resource) =>
-                      step(i, {
-                        resource,
-                        field: writable(
-                          pages.find((r) => r.id === resource)!,
-                        )[0]?.id,
-                      })
-                    }
-                  />
-                )}
-                {(action.kind === "set" || action.kind === "insert") && (
-                  <Picker
-                    label={tr("写入字段")}
-                    value={action.field ?? ""}
-                    options={options(
-                      action.kind === "set"
-                        ? fields
-                        : dest
-                          ? writable(dest)
-                          : [],
-                    )}
-                    change={(field) => step(i, { field })}
-                  />
-                )}
-              </div>
-              {action.external ? (
-                <ExternalStep
-                  key={action.kind}
-                  source={source}
-                  action={action}
-                  change={(s) => step(i, s)}
-                />
-              ) : (
-                <div className="flex gap-2">
-                  <Input
-                    aria-label={tr("动作值")}
-                    placeholder={tr(
-                      action.kind === "note" ? "笔记标题" : "写入值",
-                    )}
-                    value={
-                      action.expression ? display(action.value) : action.value
-                    }
-                    onChange={(e) =>
-                      step(i, {
-                        value: action.expression
-                          ? from(e.target.value)
-                          : e.target.value,
-                      })
-                    }
-                  />
-                  <Button
-                    variant={action.expression ? "default" : "outline"}
-                    aria-pressed={!!action.expression}
-                    onClick={() =>
-                      step(i, {
-                        expression: !action.expression,
-                        value: action.expression
-                          ? display(action.value)
-                          : from(action.value),
-                      })
-                    }
-                  >
-                    ƒx {tr("公式")}
-                  </Button>
-                </div>
-              )}
-              {(!action.external || def.actions.length === 1) && (
-                <Input
-                  placeholder={tr("分支条件，留空总是执行")}
-                  aria-label={tr("分支条件")}
-                  value={display(action.when)}
-                  onChange={(e) => step(i, { when: from(e.target.value) })}
-                />
-              )}
-              {action.kind === "remind" && (
-                <label>
-                  {tr("延迟分钟")}
-                  <Input
-                    type="number"
-                    min={0}
-                    max={525600}
-                    value={action.delay ?? 60}
-                    onChange={(e) => step(i, { delay: Number(e.target.value) })}
-                  />
-                </label>
-              )}
-              {action.kind === "cancel" && (
-                <small>{tr("取消当前来源下标题相同的提醒")}</small>
-              )}
-              {action.kind === "webhook" && (
-                <small>{tr("仅向服务端预设的地址发送，联网后执行")}</small>
+                </span>
+              </Button>
+            ))}
+            <div className="grid gap-2">
+              <Button
+                className="w-full border-dashed"
+                variant="outline"
+                disabled={
+                  !!(def.actions[0].external && def.actions[0].when) ||
+                  def.actions.length >= (def.actions[0].external ? 4 : 16)
+                }
+                onClick={() => {
+                  activate(def.actions.length + 1);
+                  patch({
+                    actions: [
+                      ...def.actions,
+                      def.actions[0].external
+                        ? nextAI(def.actions.at(-1)!)
+                        : blank(fields.length ? "set" : "note"),
+                    ],
+                  });
+                }}
+              >
+                <Plus />
+                {tr("添加动作")}
+              </Button>
+              {!def.actions[0].external && (
+                <Button
+                  size="sm"
+                  variant={def.cascade ? "secondary" : "ghost"}
+                  aria-pressed={!!def.cascade}
+                  onClick={() => patch({ cascade: !def.cascade })}
+                >
+                  {def.cascade ? "✓ " : ""}
+                  {tr("允许联动其他工作流")}
+                </Button>
               )}
             </div>
-          );
-        })}
-        <div className="flex gap-2 flex-wrap">
-          <Button
-            variant="outline"
-            disabled={
-              !!(def.actions[0].external && def.actions[0].when) ||
-              def.actions.length >= (def.actions[0].external ? 4 : 16)
-            }
-            onClick={() =>
-              patch({
-                actions: [
-                  ...def.actions,
-                  def.actions[0].external
-                    ? nextAI(def.actions.at(-1)!)
-                    : blank(fields.length ? "set" : "note"),
-                ],
-              })
-            }
-          >
-            <Plus />
-            {tr("添加动作")}
-          </Button>
-          <Button
-            disabled={!!def.actions[0].external}
-            variant={def.cascade ? "secondary" : "ghost"}
-            aria-pressed={!!def.cascade}
-            onClick={() => patch({ cascade: !def.cascade })}
-          >
-            {def.cascade ? "✓ " : ""}
-            {tr("允许联动其他工作流")}
-          </Button>
+            {draft.history?.length ? (
+              <Picker
+                label={tr("恢复旧版本")}
+                value=""
+                options={[
+                  { value: "", label: tr("恢复旧版本") },
+                  ...draft.history.map((h) => ({
+                    value: String(h.version),
+                    label: "v" + h.version + " · " + h.definition.name,
+                  })),
+                ]}
+                change={(v) => {
+                  const h = draft.history?.find((h) => h.version === Number(v));
+                  if (h) {
+                    activate(0);
+                    edit({ ...draft, draft: h.definition });
+                    review(undefined);
+                  }
+                }}
+              />
+            ) : null}
+
+            {preview && (
+              <Button
+                aria-current={result ? "step" : undefined}
+                variant={result ? "secondary" : "outline"}
+                onClick={() => activate(-1)}
+              >
+                <Play />
+                {tr("模拟结果")}
+              </Button>
+            )}
+          </nav>
+          <div className="flow-inspector" key={current}>
+            {result ? (
+              <>
+                <strong>{tr("模拟结果")}</strong>
+                <small>
+                  {tr("按当前数据模拟，不会写入。最多显示 100 项变更。")}
+                </small>
+                <Summary run={result} items={items} />
+                {result.downstream.map((run) => (
+                  <Summary key={run.id} run={run} items={items} />
+                ))}
+              </>
+            ) : (
+              <>
+                {current === 0 && (
+                  <div className="grid gap-4 min-w-0">
+                    <strong>{tr("触发时机")}</strong>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <Picker
+                        label={tr("触发时机")}
+                        value={def.trigger}
+                        options={labels(triggers).filter(
+                          (o) =>
+                            ["manual", "daily"].includes(o.value) ||
+                            (table
+                              ? o.value !== "document"
+                              : o.value === "document"),
+                        )}
+                        change={(v) =>
+                          patch({
+                            trigger: v as Definition["trigger"],
+                            interval: undefined,
+                            weekdaysOnly: undefined,
+                            weekday: undefined,
+                            monthday: undefined,
+                            dateField: undefined,
+                          })
+                        }
+                      />
+                      {def.trigger === "change" && (
+                        <Picker
+                          label={tr("触发字段")}
+                          value={def.watch ?? ""}
+                          options={options(
+                            cols.filter(
+                              (f) => !["lookup", "formula"].includes(f.type),
+                            ),
+                          )}
+                          change={(v) => patch({ watch: v })}
+                        />
+                      )}
+                      {def.trigger === "daily" && (
+                        <>
+                          <Picker
+                            label={tr("重复周期")}
+                            value={
+                              def.interval
+                                ? "interval"
+                                : def.weekdaysOnly
+                                  ? "weekdays"
+                                  : def.weekday !== undefined
+                                    ? "week"
+                                    : def.monthday !== undefined
+                                      ? "month"
+                                      : "day"
+                            }
+                            options={labels({
+                              interval: "按分钟或小时",
+                              day: "每天",
+                              weekdays: "周一至周五",
+                              week: "每周",
+                              month: "每月",
+                            })}
+                            change={(v) =>
+                              patch({
+                                interval: v === "interval" ? 60 : undefined,
+                                dateField: undefined,
+                                weekdaysOnly: v === "weekdays" || undefined,
+                                weekday: v === "week" ? 1 : undefined,
+                                monthday: v === "month" ? 1 : undefined,
+                              })
+                            }
+                          />
+                          {def.weekday !== undefined && (
+                            <Picker
+                              label={tr("星期")}
+                              value={String(def.weekday)}
+                              options={Array.from({ length: 7 }, (_, i) => ({
+                                value: String(i),
+                                label: new Date(
+                                  2024,
+                                  0,
+                                  7 + i,
+                                ).toLocaleDateString(locale, {
+                                  weekday: "long",
+                                }),
+                              }))}
+                              change={(v) => patch({ weekday: Number(v) })}
+                            />
+                          )}
+                          {def.monthday !== undefined && (
+                            <Picker
+                              label={tr("每月日期")}
+                              value={String(def.monthday)}
+                              options={Array.from({ length: 31 }, (_, i) => ({
+                                value: String(i + 1),
+                                label: String(i + 1),
+                              }))}
+                              change={(v) => patch({ monthday: Number(v) })}
+                            />
+                          )}
+                          {def.interval !== undefined && (
+                            <label>
+                              {tr("间隔分钟（60 为每小时）")}
+                              <Input
+                                type="number"
+                                min={1}
+                                max={1440}
+                                value={def.interval}
+                                onChange={(e) =>
+                                  patch({ interval: Number(e.target.value) })
+                                }
+                              />
+                            </label>
+                          )}
+                          {table && !def.interval && (
+                            <Picker
+                              label={tr("日期字段")}
+                              value={def.dateField ?? ""}
+                              options={[
+                                { value: "", label: tr("不限定日期字段") },
+                                ...options(
+                                  cols.filter((f) => f.type === "date"),
+                                ),
+                              ]}
+                              change={(v) =>
+                                patch({ dateField: v || undefined })
+                              }
+                            />
+                          )}
+                          {def.dateField && (
+                            <label>
+                              {tr("偏移天数（提前为负）")}
+                              <Input
+                                type="number"
+                                min={-365}
+                                max={365}
+                                value={def.offsetDays ?? 0}
+                                onChange={(e) =>
+                                  patch({ offsetDays: Number(e.target.value) })
+                                }
+                              />
+                            </label>
+                          )}
+                        </>
+                      )}
+                      {def.trigger === "daily" && !def.interval && (
+                        <div className="flex gap-2 items-center min-w-0">
+                          <Input
+                            aria-label={tr("每天定时")}
+                            type="time"
+                            step={60}
+                            value={[def.hour ?? 9, def.minute ?? 0]
+                              .map((n) => String(n).padStart(2, "0"))
+                              .join(":")}
+                            onChange={(e) => {
+                              if (e.target.value) {
+                                const [hour, minute] = e.target.value
+                                  .split(":")
+                                  .map(Number);
+                                patch({ hour, minute });
+                              }
+                            }}
+                          />
+                          <Picker
+                            label={tr("时区")}
+                            value={def.zone ?? "UTC"}
+                            options={Array.from(
+                              new Set([
+                                def.zone ?? "UTC",
+                                Intl.DateTimeFormat().resolvedOptions()
+                                  .timeZone,
+                                "Asia/Shanghai",
+                                "UTC",
+                                ...Intl.supportedValuesOf("timeZone"),
+                              ]),
+                            ).map((value) => ({ value, label: value }))}
+                            change={(zone) => patch({ zone })}
+                          />
+                        </div>
+                      )}
+                    </div>
+                    <small>
+                      {tr("条件公式，留空不限")} ·{" "}
+                      {cols.map((c) => "{" + c.title + "}").join(" ")}
+                    </small>
+                    <Input
+                      aria-label={tr("条件公式")}
+                      placeholder="AND(…, …)"
+                      value={display(def.condition)}
+                      onChange={(e) =>
+                        patch({ condition: from(e.target.value) })
+                      }
+                    />
+                  </div>
+                )}
+                {def.actions.map((action, i) => {
+                  if (current !== i + 1) return null;
+                  const dest = pages.find((p) => p.id === action.resource);
+                  return (
+                    <div key={i} className="grid gap-3 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <div className="flow-kind">
+                          <Picker
+                            label={tr("动作类型")}
+                            value={action.kind}
+                            options={labels(actions).filter(
+                              (o) =>
+                                (table || !["http", "ai"].includes(o.value)) &&
+                                (def.actions.length === 1 ||
+                                  !!def.actions[0].external ===
+                                    ["http", "ai"].includes(o.value)) &&
+                                (o.value !== "set" || fields.length),
+                            )}
+                            change={(v) =>
+                              patch({
+                                ...(["http", "ai"].includes(v)
+                                  ? { cascade: false }
+                                  : {}),
+                                actions: def.actions.map((a, j) =>
+                                  i === j ? blank(v as Step["kind"]) : a,
+                                ),
+                              })
+                            }
+                          />
+                        </div>
+                        <div className="flex-1" />
+                        {i > 0 && (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={tr("上移")}
+                            onClick={() => move(i, -1)}
+                          >
+                            <ArrowUp />
+                          </Button>
+                        )}
+                        {i + 1 < def.actions.length && (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={tr("下移")}
+                            onClick={() => move(i, 1)}
+                          >
+                            <ArrowDown />
+                          </Button>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={tr("移除动作")}
+                          disabled={def.actions.length === 1}
+                          onClick={() => {
+                            activate(Math.min(i + 1, def.actions.length - 1));
+                            patch({
+                              actions: def.actions.filter((_, j) => i !== j),
+                            });
+                          }}
+                        >
+                          <Trash2 />
+                        </Button>
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-2 empty:hidden">
+                        {["insert", "append"].includes(action.kind) && (
+                          <Picker
+                            label={tr("目标资源")}
+                            value={action.resource ?? ""}
+                            options={options(
+                              pages.filter(
+                                (r) =>
+                                  r.id !== source.id &&
+                                  r.kind ===
+                                    (action.kind === "insert"
+                                      ? "table"
+                                      : "note"),
+                              ),
+                            )}
+                            change={(resource) =>
+                              step(i, {
+                                resource,
+                                field: writable(
+                                  pages.find((r) => r.id === resource)!,
+                                )[0]?.id,
+                              })
+                            }
+                          />
+                        )}
+                        {(action.kind === "set" ||
+                          action.kind === "insert") && (
+                          <Picker
+                            label={tr("写入字段")}
+                            value={action.field ?? ""}
+                            options={options(
+                              action.kind === "set"
+                                ? fields
+                                : dest
+                                  ? writable(dest)
+                                  : [],
+                            )}
+                            change={(field) => step(i, { field })}
+                          />
+                        )}
+                      </div>
+                      {action.external ? (
+                        <ExternalStep
+                          key={action.kind}
+                          source={source}
+                          action={action}
+                          change={(s) => step(i, s)}
+                        />
+                      ) : (
+                        <div className="flex gap-2">
+                          <Input
+                            aria-label={tr("动作值")}
+                            placeholder={tr(
+                              action.kind === "note" ? "笔记标题" : "写入值",
+                            )}
+                            value={
+                              action.expression
+                                ? display(action.value)
+                                : action.value
+                            }
+                            onChange={(e) =>
+                              step(i, {
+                                value: action.expression
+                                  ? from(e.target.value)
+                                  : e.target.value,
+                              })
+                            }
+                          />
+                          <Button
+                            variant={action.expression ? "default" : "outline"}
+                            aria-pressed={!!action.expression}
+                            onClick={() =>
+                              step(i, {
+                                expression: !action.expression,
+                                value: action.expression
+                                  ? display(action.value)
+                                  : from(action.value),
+                              })
+                            }
+                          >
+                            ƒx {tr("公式")}
+                          </Button>
+                        </div>
+                      )}
+                      {(!action.external || def.actions.length === 1) && (
+                        <Input
+                          placeholder={tr("分支条件，留空总是执行")}
+                          aria-label={tr("分支条件")}
+                          value={display(action.when)}
+                          onChange={(e) =>
+                            step(i, { when: from(e.target.value) })
+                          }
+                        />
+                      )}
+                      {action.kind === "remind" && (
+                        <label>
+                          {tr("延迟分钟")}
+                          <Input
+                            type="number"
+                            min={0}
+                            max={525600}
+                            value={action.delay ?? 60}
+                            onChange={(e) =>
+                              step(i, { delay: Number(e.target.value) })
+                            }
+                          />
+                        </label>
+                      )}
+                      {action.kind === "cancel" && (
+                        <small>{tr("取消当前来源下标题相同的提醒")}</small>
+                      )}
+                      {action.kind === "webhook" && (
+                        <small>
+                          {tr("仅向服务端预设的地址发送，联网后执行")}
+                        </small>
+                      )}
+                    </div>
+                  );
+                })}
+              </>
+            )}
+          </div>
         </div>
-        {draft.history?.length ? (
-          <Picker
-            label={tr("恢复旧版本")}
-            value=""
-            options={[
-              { value: "", label: tr("恢复旧版本") },
-              ...draft.history.map((h) => ({
-                value: String(h.version),
-                label: "v" + h.version + " · " + h.definition.name,
-              })),
-            ]}
-            change={(v) => {
-              const h = draft.history?.find((h) => h.version === Number(v));
-              if (h) {
-                edit({ ...draft, draft: h.definition });
-                review(undefined);
-              }
-            }}
-          />
-        ) : null}
-        {error && def.name && <small role="alert">{reasonText(error)}</small>}
-        {preview && (
-          <>
-            <small>
-              {tr("按当前数据模拟，不会写入。最多显示 100 项变更。")}
-            </small>
-            <Summary run={preview} items={items} />
-            {preview.downstream.map((run) => (
-              <Summary key={run.id} run={run} items={items} />
-            ))}
-          </>
+        {error && def.name && (
+          <small
+            className="px-5 py-2 text-destructive border-t border-border"
+            role="alert"
+          >
+            {reasonText(error)}
+          </small>
         )}
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="flow-footer">
           <Button variant="ghost" onClick={clear}>
             {tr("取消")}
           </Button>
@@ -665,9 +815,10 @@ export default function Flows({
           <Button
             variant="outline"
             disabled={!!error}
-            onClick={() =>
-              review({ result: simulate(def, source, resources), resources })
-            }
+            onClick={() => {
+              activate(-1);
+              review({ result: simulate(def, source, resources), resources });
+            }}
           >
             {tr("模拟执行")}
           </Button>
@@ -693,6 +844,7 @@ export default function Flows({
         </div>
       </div>
     );
+  }
   return (
     <div className="grid gap-4 min-w-0">
       <div className="flex gap-2 items-center flex-wrap">

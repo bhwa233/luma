@@ -392,6 +392,10 @@ test("定时行情配置模拟、确认发布及重载", async ({ page: p }) => 
   await pick("触发时机", "每天定时");
   await pick("重复周期", "按分钟或小时");
   await p.getByLabel("间隔分钟（60 为每小时）").fill("45");
+  await p
+    .getByRole("navigation", { name: "工作流步骤" })
+    .getByText("更新当前记录")
+    .click();
   await pick("动作类型", "HTTP 请求");
   await pick("HTTP 连接", "GET · quotes");
   await p.getByRole("button", { name: "添加映射" }).click();
@@ -407,6 +411,10 @@ test("定时行情配置模拟、确认发布及重载", async ({ page: p }) => 
   await p.getByText("工作区自动化").click();
   await p.getByRole("button", { name: "编辑工作流" }).click();
   await expect(p.getByLabel("间隔分钟（60 为每小时）")).toHaveValue("45");
+  await p
+    .getByRole("navigation", { name: "工作流步骤" })
+    .getByText("HTTP 请求")
+    .click();
   await expect(p.getByLabel("响应路径", { exact: true })).toHaveValue(
     "$.price",
   );
@@ -639,6 +647,10 @@ test("行情请求确认、响应映射、多步骤与管理页筛选", async ({
   await pick("触发时机", "每天定时");
   await pick("重复周期", "周一至周五");
   await p.locator("input[type=time]").fill("15:37");
+  await p
+    .getByRole("navigation", { name: "工作流步骤" })
+    .getByText("更新当前记录")
+    .click();
   await pick("动作类型", "HTTP 请求");
   await pick("HTTP 连接", "GET · quote");
   await p.getByText("测试请求", { exact: true }).click();

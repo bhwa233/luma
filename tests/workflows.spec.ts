@@ -164,6 +164,10 @@ test("工作区草稿、模拟、发布、手动执行及历史", async ({ page:
   await p.getByText("工作区自动化").click();
   await p.getByText("新建工作流").click();
   await p.getByLabel("工作流名称").fill("批量归档");
+  await p
+    .getByRole("navigation", { name: "工作流步骤" })
+    .getByText("更新当前记录")
+    .click();
   await p.getByLabel("动作值").fill("已归档");
   await expect(p.getByText("确认发布")).toBeDisabled();
   await p.getByText("保存草稿").click();
@@ -240,6 +244,10 @@ test("手动追加到另一篇笔记，刷新后内容持久化", async ({ page:
   await p.getByText("工作区自动化").click();
   await p.getByText("新建工作流").click();
   await p.getByLabel("工作流名称").fill("导出访谈");
+  await p
+    .getByRole("navigation", { name: "工作流步骤" })
+    .getByText("更新当前记录")
+    .click();
   await p.getByLabel("动作类型").click();
   await p.getByRole("option", { name: "追加到笔记" }).click();
   await p.getByLabel("目标资源").click();
@@ -368,4 +376,34 @@ test("按分钟跳过周末、夏令时缺口和同日重复时间", async () =>
       fall,
     ),
   ).toBe(Date.parse("2026-11-02T06:30Z"));
+});
+
+test("步骤切换保留草稿，移动和删除跟随选中动作，编辑使模拟失效", async ({
+  page: p,
+}) => {
+  await p.goto("/#plan");
+  await p.getByText("工作区自动化").click();
+  await p.getByText("新建工作流").click();
+  await p.getByLabel("工作流名称").fill("分步验证");
+  const steps = p.getByRole("navigation", { name: "工作流步骤" });
+  const nodes = steps.locator(".flow-node");
+  await nodes.nth(1).click();
+  const value = p.getByLabel("动作值");
+  await value.fill("第一步");
+  await steps.getByText("添加动作").click();
+  await value.fill("第二步");
+  await p.getByLabel("上移", { exact: true }).click();
+  await expect(nodes.nth(1)).toHaveAttribute("aria-current", "step");
+  await expect(value).toHaveValue("第二步");
+  await p.getByLabel("移除动作").click();
+  await expect(value).toHaveValue("第一步");
+  await p.getByText("模拟执行").click();
+  const publish = p.getByText("确认发布");
+  await expect(publish).toBeEnabled();
+  await expect(publish).toBeInViewport();
+  await nodes.nth(1).click();
+  await expect(value).toHaveValue("第一步");
+  await value.fill("改动");
+  await expect(publish).toBeDisabled();
+  await expect(steps.getByText("模拟结果")).toHaveCount(0);
 });
