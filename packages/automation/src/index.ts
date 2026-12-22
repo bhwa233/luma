@@ -91,6 +91,24 @@ export function validateFlow(
     if (expr && inspectFormula(expr, cols).error) return "formula";
   }
   if (
+    [
+      def.weekdaysOnly || undefined,
+      def.weekday,
+      def.monthday,
+      def.interval,
+    ].filter((v) => v !== undefined).length > 1
+  )
+    return "interval";
+  const external = def.actions.some(
+    (a) => a.kind === "http" || a.kind === "ai",
+  );
+  if (
+    external &&
+    (def.actions.length > 4 ||
+      def.actions.some((a) => a.kind !== "http" && a.kind !== "ai"))
+  )
+    return "external";
+  if (
     def.interval &&
     (def.trigger !== "daily" ||
       def.weekday !== undefined ||
@@ -105,7 +123,7 @@ export function validateFlow(
         !x ||
         !["manual", "daily"].includes(def.trigger) ||
         source.kind !== "table" ||
-        def.actions.length !== 1 ||
+        (def.actions.length > 1 && !!a.when) ||
         def.cascade ||
         a.expression
       )
@@ -139,10 +157,37 @@ export function validateFlow(
       if (
         x.summary &&
         !cols.some(
-          (f) => f.id === x.summary?.field && f.type === "note" && !f.system,
+          (f) =>
+            f.id === x.summary?.field &&
+            ["note", "text"].includes(f.type) &&
+            !f.system,
         )
       )
         return "destination";
+    }
+    if (a.snapshot) {
+      const h = a.snapshot,
+        dest = items.find((r) => r.id === h.table && !r.deleted && !r.detailOf);
+      if (
+        !["ai", "http"].includes(a.kind) ||
+        !a.external ||
+        !external ||
+        dest?.kind !== "table" ||
+        dest.id === source.id ||
+        !writable(dest).some((f) => f.id === h.date && f.type === "date") ||
+        new Set([h.date, ...h.fields.map((m) => m.to)]).size !==
+          h.fields.length + 1 ||
+        h.fields.some(
+          (m) =>
+            !cols.some(
+              (f) =>
+                f.id === m.from &&
+                !["button", "formula", "lookup", "attachment"].includes(f.type),
+            ) ||
+            !writable(dest).some((f) => f.id === m.to && f.type !== "button"),
+        )
+      )
+        return "snapshot";
     }
     const dest =
       a.kind === "set"
@@ -276,7 +321,9 @@ export function plan(
         const day = new Date(time.today);
         if (
           def.trigger === "daily" &&
-          ((def.weekday !== undefined && def.weekday !== day.getUTCDay()) ||
+          !preview &&
+          ((def.weekdaysOnly && [0, 6].includes(day.getUTCDay())) ||
+            (def.weekday !== undefined && def.weekday !== day.getUTCDay()) ||
             (def.monthday !== undefined && def.monthday !== day.getUTCDate()))
         )
           continue;
@@ -361,6 +408,7 @@ export function plan(
               field = step.kind as string,
               was = "";
             if (step.kind === "http" || step.kind === "ai") {
+              if (index > 0) continue; // One queue entry per row. Later steps use the previous step’s output.
               if (run.changes.length >= 20) throw Error("limit");
               target = "external";
               field = step.external!.connection ?? "AI";
@@ -493,19 +541,48 @@ export function simulate(def: Definition, source: Resource, items: Resource[]) {
 
 // Daily wall time in the rule's zone. A missing DST hour is skipped; a repeated
 // hour is deduplicated by local date in the scheduler.
-export function nextDaily(hour: number, zone: string, after: number) {
+export function nextDaily(
+  hour: number,
+  zone: string,
+  after: number,
+  minute = 0,
+  rule?: Pick<Definition, "weekday" | "monthday" | "weekdaysOnly">,
+) {
   const format = new Intl.DateTimeFormat("en-GB", {
     timeZone: zone,
     hourCycle: "h23",
     hour: "2-digit",
     minute: "2-digit",
   });
+  // Check the local minute after each offset transition, including half-hour DST.
   for (
-    let t = Math.floor(after / 900000) * 900000 + 900000;
-    t <= after + 50 * 3600000;
-    t += 900000
+    let t = Math.floor(after / 60000) * 60000 + 60000;
+    t <= after + 65 * 86400000;
   ) {
-    if (format.format(t) === String(hour).padStart(2, "0") + ":00") return t;
+    const [h, m] = format.format(new Date(t)).split(":").map(Number);
+    if (h === hour && m === minute) {
+      if (!rule) return t;
+      const d = new Date(clock(new Date(t), zone).today),
+        week = d.getUTCDay();
+      if (
+        (!rule.weekdaysOnly || (week > 0 && week < 6)) &&
+        (rule.weekday === undefined || rule.weekday === week) &&
+        (rule.monthday === undefined || rule.monthday === d.getUTCDate())
+      )
+        return t;
+    }
+    t += ((minute - m + 60) % 60 || 60) * 60000;
   }
   throw Error("zone");
+}
+export function nextScheduled(def: Definition, after: number, last?: number) {
+  if (def.interval) return after + def.interval * 60000;
+  const zone = def.zone ?? "UTC";
+  const next = (t: number) =>
+    nextDaily(def.hour ?? 9, zone, t, def.minute ?? 0, def);
+  const due = next(after);
+  return last !== undefined &&
+    clock(new Date(last), zone).today === clock(new Date(due), zone).today
+    ? next(due)
+    : due;
 }

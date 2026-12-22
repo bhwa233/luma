@@ -167,7 +167,7 @@ test("工作区草稿、模拟、发布、手动执行及历史", async ({ page:
   await p.getByLabel("动作值").fill("已归档");
   await expect(p.getByText("确认发布")).toBeDisabled();
   await p.getByText("保存草稿").click();
-  await expect(p.getByText("批量归档", { exact: true })).toBeVisible();
+  await expect(p.getByRole("heading", { name: "批量归档" })).toBeVisible();
   await expect(p.getByRole("status", { includeHidden: true })).toHaveText(
     "已保存到本地",
   );
@@ -336,4 +336,36 @@ test("按钮只运行当前行的手动工作流", () => {
   expect(
     result.item.kind === "table" && result.item.rows.map((r) => r.cells.task),
   ).toEqual(["Review", "processed"]);
+});
+
+test("按分钟跳过周末、夏令时缺口和同日重复时间", async () => {
+  const { nextScheduled } = await import("../packages/automation/src");
+  const def: Definition = {
+    name: "行情",
+    trigger: "daily",
+    weekdaysOnly: true,
+    zone: "Asia/Shanghai",
+    hour: 15,
+    minute: 37,
+    actions: [{ kind: "note", value: "ok" }],
+  };
+  const fri = Date.parse("2026-01-02T07:37Z");
+  expect(nextScheduled(def, fri)).toBe(Date.parse("2026-01-05T07:37Z"));
+  expect(
+    nextDaily(2, "America/New_York", Date.parse("2026-03-08T05:00Z"), 30),
+  ).toBe(Date.parse("2026-03-09T06:30Z"));
+  const fall = Date.parse("2026-11-01T05:30Z");
+  expect(
+    nextScheduled(
+      {
+        ...def,
+        weekdaysOnly: false,
+        zone: "America/New_York",
+        hour: 1,
+        minute: 30,
+      },
+      fall,
+      fall,
+    ),
+  ).toBe(Date.parse("2026-11-02T06:30Z"));
 });

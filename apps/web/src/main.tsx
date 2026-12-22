@@ -1503,7 +1503,7 @@ function App({
               panel === tr("导入与导出")
                 ? "sm:max-w-4xl grid-cols-[minmax(0,1fr)] max-h-[90dvh] overflow-auto"
                 : panel === tr("工作区自动化")
-                  ? "sm:max-w-3xl grid-cols-[minmax(0,1fr)] max-h-[90dvh] overflow-auto"
+                  ? "sm:max-w-[1060px] grid-cols-[minmax(0,1fr)] max-h-[90dvh] overflow-auto sm:p-6"
                   : panel === tr("从模板创建") || panel === tr("保存为模板")
                     ? "sm:max-w-lg grid-cols-[minmax(0,1fr)]"
                     : panel === tr("搜索")
@@ -1556,7 +1556,11 @@ function App({
               </Suspense>
             ) : panel === tr("工作区自动化") ? (
               <Suspense fallback={tr("加载中…")}>
-                <Flows initial={page?.id} />
+                <Flows
+                  initial={page?.id}
+                  close={() => show("")}
+                  connected={!!cloud && cloud !== tr("请重新登录")}
+                />
               </Suspense>
             ) : panel === tr("从模板创建") || panel === tr("保存为模板") ? (
               <Templates

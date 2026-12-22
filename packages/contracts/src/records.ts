@@ -98,6 +98,14 @@ export function fieldUsers(
             (def.watch === id || def.condition?.includes("{" + id + "}"))) ||
           def.actions.some(
             (a) =>
+              (local &&
+                (a.external?.inputs.some((i) => i.field === id) ||
+                  a.external?.outputs.some((o) => o.field === id) ||
+                  a.external?.summary?.field === id ||
+                  a.snapshot?.fields.some((m) => m.from === id))) ||
+              (a.snapshot?.table === sheet.id &&
+                (a.snapshot.date === id ||
+                  a.snapshot.fields.some((m) => m.to === id))) ||
               ((a.kind === "set" ? local : a.resource === sheet.id) &&
                 a.field === id) ||
               (local &&

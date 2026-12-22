@@ -1,6 +1,10 @@
+import { clock } from "@luma/formula";
 import { z } from "zod";
 import {
   cellText,
+  assignRecord,
+  applyRules,
+  type Definition,
   cellWire,
   scalar,
   digest,
@@ -118,6 +122,7 @@ async function request(
       if (attempt || c.method !== "GET") throw e;
       continue;
     }
+    if (!r.ok) throw Error("http-" + r.status);
     const pdf = r.headers.get("content-type")?.includes("application/pdf");
     const bytes = await bounded(r, pdf ? 4000000 : 512000);
     if (id === stock)
@@ -142,6 +147,7 @@ export async function executeExternal(
   run: FlowRun,
   step: Step,
   seen: (id: string) => boolean,
+  index = 0,
 ) {
   const x = step.external!,
     fields = table.fields ?? initialFields,
@@ -177,7 +183,7 @@ export async function executeExternal(
             env,
             x.connection!,
             args,
-            digest([table.id, run.id, row.id]),
+            digest([table.id, run.id, row.id, index]),
           );
     for (const o of x.outputs) {
       const f = fields.find((f) => f.id === o.field)!,
@@ -189,16 +195,23 @@ export async function executeExternal(
         ...change,
         target: table.id,
         field: f.title,
-        before: cellText(f, row.cells[f.id] ?? ""),
-        after,
+        before: cellText(f, row.cells[f.id] ?? "").slice(0, 500),
+        after: after.slice(0, 500),
       });
       row.cells[f.id] = cellWire(f, after);
     }
     if (x.summary) {
       const s = x.summary,
         content = JSON.stringify(atPath(data, s.path));
-      const id = digest([table.id, run.flow, row.id, content]);
-      if (seen(id)) {
+      const dest = fields.find((f) => f.id === s.field)!;
+      const id = digest([
+        table.id,
+        run.flow,
+        row.id,
+        content,
+        ...(index ? [index] : []),
+      ]);
+      if (dest.type === "note" && seen(id)) {
         changes.push({
           ...change,
           target: table.id,
@@ -214,6 +227,25 @@ export async function executeExternal(
           "\nSource (untrusted, may be truncated):\n" +
           content.slice(0, 38000),
       );
+      if (dest.type === "text") {
+        const after = scalar(dest, summary);
+        changes.push({
+          ...change,
+          target: table.id,
+          field: dest.title,
+          before: cellText(dest, row.cells[dest.id] ?? "").slice(0, 500),
+          after: after.slice(0, 500),
+        });
+        row.cells[dest.id] = cellWire(dest, after);
+        if (s.notify)
+          (table.reminders ??= []).push({
+            id: digest([run.id, row.id, index]),
+            row: row.id,
+            title: run.name,
+            due: Date.now(),
+          });
+        continue;
+      }
       const title = (
         table.title +
         " · " +
@@ -259,4 +291,134 @@ export async function executeExternal(
   }
   run.changes = changes;
   return { notes, receipts };
+}
+
+export function failureReason(e: unknown) {
+  if (e instanceof SyntaxError) return "json";
+  if (e instanceof Error) {
+    if (e.name === "TimeoutError" || e.name === "AbortError") return "timeout";
+    if (
+      /^(http-\d{3}|params|symbol|connection|path|empty|value|quota|model|provider|binding|size|limit|pdf|quote|request|server|snapshot|revision|service)$/.test(
+        e.message,
+      )
+    )
+      return e.message;
+    if (e.message.startsWith("Invalid ")) return "value";
+  }
+  return "external";
+}
+export async function pipeline(
+  env: Env,
+  ai: Assistant,
+  source: SheetResource,
+  run: FlowRun,
+  def: Definition,
+  seen: (id: string) => boolean,
+  lookup: (id: string) => Resource | undefined,
+) {
+  let table = source;
+  const changes: FlowRun["changes"] = [],
+    notes: Resource[] = [],
+    receipts: string[] = [];
+  const targets = new Map<string, SheetResource>();
+  // Capture each target before the first await. A later step may append to
+  // the same snapshot, but must never rebase earlier writes on a newer head.
+  const originals = new Map<string, SheetResource>();
+  for (const { snapshot } of def.actions) {
+    if (!snapshot || originals.has(snapshot.table)) continue;
+    const target = lookup(snapshot.table);
+    if (target?.kind !== "table") throw Error("snapshot");
+    originals.set(snapshot.table, target);
+  }
+  const day = clock(new Date(run.at), def.zone).today;
+  for (const [i, step] of def.actions.entries()) {
+    try {
+      const staged = structuredClone(table);
+      const part = {
+        ...run,
+        changes: run.changes.map((c) => ({
+          ...c,
+          field: step.external!.connection ?? "AI",
+        })),
+      };
+      const result = await executeExternal(
+        env,
+        ai,
+        staged,
+        part,
+        step,
+        seen,
+        i,
+      );
+      const h = step.snapshot;
+      if (h) {
+        const original = originals.get(h.table)!;
+        const prev = targets.get(h.table) ?? original;
+        const target = structuredClone(prev);
+        target.revision = original.revision + 1;
+        for (const c of run.changes) {
+          const row = staged.rows.find((r) => r.id === c.row)!;
+          const id = digest([source.id, run.flow, row.id, day, h.table]);
+          const cells: Record<string, string> = { [h.date]: day };
+          for (const m of h.fields)
+            cells[m.to] = cellText(
+              (staged.fields ?? initialFields).find((f) => f.id === m.from)!,
+              row.cells[m.from] ?? "",
+            );
+          const exists = target.rows.some((r) => r.id === id);
+          assignRecord(target, id, cells, !exists);
+          part.changes.push({
+            ...c,
+            target: h.table,
+            field: "snapshot",
+            before: exists ? day : "",
+            after: day,
+          });
+        }
+        targets.set(h.table, applyRules(prev, target, run.origin, run.at));
+      }
+      table = staged;
+      notes.push(...result.notes);
+      receipts.push(...result.receipts);
+      changes.push(...part.changes.map((c) => ({ ...c, step: i + 1 })));
+    } catch (e) {
+      run.failedStep = i + 1;
+      run.reason = failureReason(e);
+      if (!i) throw e;
+      run.error = "external";
+      break;
+    }
+  }
+  run.changes = changes.slice(0, 100);
+  return { table, notes, receipts, targets, run };
+}
+
+export async function previewRequest(
+  env: Env,
+  connectionId: string,
+  params: Record<string, string>,
+) {
+  const service = aliases(env).find((s) => s.id === connectionId);
+  if (service?.method !== "GET") throw Error("connection");
+  const data = await request(env, connectionId, params, "");
+  const values: { path: string; value: string }[] = [];
+  function walk(v: unknown, path: string, depth: number) {
+    if (depth > 5 || path.length > 200 || values.length >= 50) return;
+    if (v && typeof v === "object") {
+      for (const [key, item] of Object.entries(v).slice(0, 50)) {
+        if (
+          !/^[\w-]+$/.test(key) ||
+          /password|secret|token|cookie|authorization|api[_-]?key/i.test(key)
+        )
+          continue;
+        walk(
+          item,
+          path + (Array.isArray(v) ? "[" + key + "]" : "." + key),
+          depth + 1,
+        );
+      }
+    } else if (v != null) values.push({ path, value: String(v).slice(0, 200) });
+  }
+  walk(data, "$", 0);
+  return values;
 }

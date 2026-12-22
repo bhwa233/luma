@@ -1,5 +1,13 @@
-import { useEffect, useState } from "react";
-import { type Step, type Resource, initialFields } from "@luma/contracts";
+import { useConsent } from "./AIConsent";
+import { Workspace } from "./References";
+import { reasonText } from "./flowText";
+import { useContext, useEffect, useState } from "react";
+import {
+  type Step,
+  type Resource,
+  initialFields,
+  cellText,
+} from "@luma/contracts";
 import { writable } from "@luma/automation";
 import { Picker } from "./TableControls";
 import { Input } from "./ui/input";
@@ -15,6 +23,14 @@ export function ExternalStep({
   source: Resource;
   change: (s: Partial<Step>) => void;
 }) {
+  const { items } = useContext(Workspace);
+  const { confirm, dialog } = useConsent();
+  const [preview, show] = useState<{
+    values?: { path: string; value: string }[];
+    error?: string;
+  }>();
+  const [busy, wait] = useState(false);
+  const [record, choose] = useState("");
   const [services, set] = useState<
     { id: string; method: string; params: string[] }[]
   >([]);
@@ -31,15 +47,58 @@ export function ExternalStep({
         !["formula", "lookup", "attachment", "button"].includes(f.type),
     ),
     outputs = writable(source).filter((f) => f.type !== "button"),
-    links = cols.filter((f) => f.type === "note" && !f.system);
+    links = cols.filter((f) => ["text", "note"].includes(f.type) && !f.system);
+  const row = source.rows.find((r) => r.id === record) ?? source.rows[0];
+  const tables = items.filter(
+    (r) => r.kind === "table" && r.id !== source.id && !r.detailOf,
+  );
+  const h = action.snapshot;
+  const dest = tables.find((t) => t.id === h?.table);
+  const targets = dest ? writable(dest).filter((f) => f.type !== "button") : [];
+  const dates = targets.filter((f) => f.type === "date");
+  const snapshot = (v: Partial<NonNullable<Step["snapshot"]>>) =>
+    change({ snapshot: { ...h!, ...v } });
   const x = action.external!,
     ai = action.kind === "ai",
     service = services.find((s) => s.id === x.connection);
   const options = (fields: typeof cols) =>
     fields.map((f) => ({ value: f.id, label: f.title }));
   const patch = (v: Partial<typeof x>) => change({ external: { ...x, ...v } });
+  async function testRequest() {
+    if (!row || !service || service.method !== "GET") return;
+    const params = Object.fromEntries(
+      x.inputs.map((i) => [
+        i.key,
+        cellText(
+          inputs.find((f) => f.id === i.field)!,
+          row.cells[i.field] ?? "",
+        ),
+      ]),
+    );
+    if (
+      !(await confirm(
+        tr("测试将发送选中记录的参数，不会写入表格。"),
+        JSON.stringify({ connection: service.id, params }),
+      ))
+    )
+      return;
+    wait(true);
+    try {
+      show(
+        await api("ai/preview-http", "POST", {
+          connection: service.id,
+          params,
+        }),
+      );
+    } catch {
+      show({ error: "request" });
+    } finally {
+      wait(false);
+    }
+  }
   return (
     <div className="grid gap-2 min-w-0">
+      {dialog}
       <small>
         {tr("仅手动或定时，每批最多 20 行。模拟不外发，发布后由云端执行。")}
       </small>
@@ -48,11 +107,17 @@ export function ExternalStep({
           <Picker
             label={tr("HTTP 连接")}
             value={x.connection ?? ""}
-            options={services.map((s) => ({
-              value: s.id,
-              label: s.method + " · " + s.id,
-            }))}
-            change={(connection) => patch({ connection })}
+            options={[
+              { value: "", label: tr("HTTP 连接") },
+              ...services.map((s) => ({
+                value: s.id,
+                label: s.method + " · " + s.id,
+              })),
+            ]}
+            change={(connection) => {
+              show(undefined);
+              patch({ connection });
+            }}
           />
         ) : (
           <small>{tr("请在 Worker 配置 LUMA_HTTP_CONNECTIONS")}</small>
@@ -68,10 +133,12 @@ export function ExternalStep({
         {tr("输入参数")} · {service?.params.join(", ")}
       </b>
       {x.inputs.map((p, i) => {
-        const setInput = (v: Partial<typeof p>) =>
+        const setInput = (v: Partial<typeof p>) => {
+          show(undefined);
           patch({
             inputs: x.inputs.map((old, j) => (i === j ? { ...p, ...v } : old)),
           });
+        };
         return (
           <div className="flex gap-2" key={i}>
             <Input
@@ -106,6 +173,87 @@ export function ExternalStep({
       </Button>
       {!ai && (
         <>
+          {service?.method === "GET" && (
+            <>
+              <div className="flex gap-2">
+                <Picker
+                  label={tr("测试记录")}
+                  value={row?.id ?? ""}
+                  options={source.rows.map((r, i) => ({
+                    value: r.id,
+                    label:
+                      i +
+                      1 +
+                      " · " +
+                      (r.cells[x.inputs[0]?.field] ?? r.id).slice(0, 50),
+                  }))}
+                  change={(v) => {
+                    choose(v);
+                    show(undefined);
+                  }}
+                />
+                <Button
+                  variant="outline"
+                  disabled={
+                    busy ||
+                    !row ||
+                    x.inputs.some(
+                      (i) =>
+                        !service.params.includes(i.key) ||
+                        !inputs.some((f) => f.id === i.field),
+                    )
+                  }
+                  onClick={testRequest}
+                >
+                  {tr(busy ? "测试中…" : "测试请求")}
+                </Button>
+              </div>
+              {preview?.error && (
+                <small role="alert">{reasonText(preview.error)}</small>
+              )}
+              {preview?.values && (
+                <div className="rounded-lg border border-border p-2 grid min-w-0 gap-1 max-h-52 overflow-auto">
+                  <small>{tr("点击响应字段添加映射")}</small>
+                  {preview.values.map((v) => (
+                    <Button
+                      key={v.path}
+                      size="sm"
+                      variant="ghost"
+                      className="min-w-0 justify-between"
+                      disabled={x.outputs.length >= 4 || !outputs.length}
+                      onClick={() => {
+                        const available = outputs.filter(
+                          (f) => !x.outputs.some((o) => o.field === f.id),
+                        );
+                        const target =
+                          available.find((f) => f.id === v.path.slice(2)) ??
+                          available.find(
+                            (f) =>
+                              f.type ===
+                              (Number.isFinite(Number(v.value))
+                                ? "number"
+                                : "text"),
+                          ) ??
+                          available[0] ??
+                          outputs[0];
+                        patch({
+                          outputs: [
+                            ...x.outputs,
+                            { path: v.path, field: target.id },
+                          ],
+                        });
+                      }}
+                    >
+                      <code className="truncate">{v.path}</code>
+                      <span className="truncate text-muted-foreground">
+                        {v.value}
+                      </span>
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
           <b>{tr("响应路径与目标字段")}</b>
           {x.outputs.map((o, i) => {
             const setOutput = (v: Partial<typeof o>) =>
@@ -162,25 +310,32 @@ export function ExternalStep({
             aria-pressed={!!x.summary}
             onClick={() =>
               patch({
-                summary: x.summary
-                  ? undefined
-                  : { path: "$", field: links[0]?.id ?? "" },
+                summary: x.summary ? undefined : { path: "$", field: "" },
               })
             }
           >
-            {tr("AI 总结并关联笔记")}
+            {tr("AI 总结")}
           </Button>
         </>
       )}
       {x.summary && (
         <>
           {!links.length ? (
-            <small>{tr("请先创建关联笔记字段")}</small>
+            <small>{tr("请创建文本或关联笔记字段")}</small>
           ) : (
             <Picker
-              label={tr("关联笔记")}
+              label={tr("摘要写入字段")}
               value={x.summary.field}
-              options={options(links)}
+              options={[
+                { value: "", label: tr("摘要写入字段") },
+                ...links.map((f) => ({
+                  value: f.id,
+                  label:
+                    f.title +
+                    " · " +
+                    tr(f.type === "text" ? "文本" : "关联笔记"),
+                })),
+              ]}
               change={(field) => patch({ summary: { ...x.summary!, field } })}
             />
           )}
@@ -209,6 +364,107 @@ export function ExternalStep({
           >
             {x.summary.notify ? "✓ " : ""}
             {tr("生成后通知我")}
+          </Button>
+        </>
+      )}
+      <Button
+        variant={h ? "secondary" : "outline"}
+        aria-pressed={!!h}
+        onClick={() =>
+          change({
+            snapshot: h ? undefined : { table: "", date: "", fields: [] },
+          })
+        }
+      >
+        {tr("每日快照")}
+      </Button>
+      {h && (
+        <>
+          <small>
+            {tr("按来源记录和本地日期写入另一张表，同日重跑更新原快照。")}
+          </small>
+          {!tables.length && <small>{tr("请先创建含日期字段的历史表")}</small>}
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Picker
+              label={tr("历史表")}
+              value={h.table}
+              options={[
+                { value: "", label: tr("历史表") },
+                ...tables.map((t) => ({ value: t.id, label: t.title })),
+              ]}
+              change={(table) => snapshot({ table, date: "", fields: [] })}
+            />
+            <Picker
+              label={tr("快照日期")}
+              value={h.date}
+              options={[
+                { value: "", label: tr("快照日期") },
+                ...options(dates),
+              ]}
+              change={(date) => snapshot({ date })}
+            />
+          </div>
+          {dest && !dates.length && <small>{tr("请先添加日期字段")}</small>}
+          {h.fields.map((m, i) => {
+            const map = (v: Partial<typeof m>) =>
+              snapshot({
+                fields: h.fields.map((x, j) => (i === j ? { ...x, ...v } : x)),
+              });
+            return (
+              <div className="flex gap-2" key={i}>
+                <Picker
+                  label={tr("来源字段")}
+                  value={m.from}
+                  options={options(inputs)}
+                  change={(from) => map({ from })}
+                />
+                <Picker
+                  label={tr("快照字段")}
+                  value={m.to}
+                  options={options(targets.filter((t) => t.id !== h.date))}
+                  change={(to) => map({ to })}
+                />
+                <Button
+                  variant="ghost"
+                  aria-label={tr("移除映射")}
+                  onClick={() =>
+                    snapshot({ fields: h.fields.filter((x) => x !== m) })
+                  }
+                >
+                  ×
+                </Button>
+              </div>
+            );
+          })}
+          <Button
+            variant="outline"
+            disabled={
+              !dest ||
+              !h.date ||
+              !inputs.length ||
+              h.fields.length >= 16 ||
+              targets.length <= h.fields.length + 1
+            }
+            onClick={() => {
+              const target = targets.find(
+                (t) => t.id !== h.date && !h.fields.some((m) => m.to === t.id),
+              );
+              if (target)
+                snapshot({
+                  fields: [
+                    ...h.fields,
+                    {
+                      from: (
+                        inputs.find((f) => f.title === target.title) ??
+                        inputs[0]
+                      ).id,
+                      to: target.id,
+                    },
+                  ],
+                });
+            }}
+          >
+            {tr("添加快照字段")}
           </Button>
         </>
       )}

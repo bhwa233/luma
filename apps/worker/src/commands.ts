@@ -270,6 +270,13 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
       nodes.splice(pos, c.action === "insert_block" ? 0 : 1, node);
       return { blockId: node.attrs!.block_id };
     }
+    case "set_rule_enabled": {
+      check(item.kind === "table");
+      const rule = item.rules?.find((r) => r.id === c.ruleId);
+      check(rule);
+      rule.enabled = c.enabled;
+      return { ruleId: rule.id };
+    }
     case "update_workflow":
     case "publish_workflow":
     case "set_workflow_enabled":

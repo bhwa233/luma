@@ -16,6 +16,16 @@ export const actionSchema = z.object({
     "http",
     "ai",
   ]),
+  snapshot: z
+    .object({
+      table: key,
+      date: key,
+      fields: z
+        .array(z.object({ from: key, to: key }))
+        .min(1)
+        .max(16),
+    })
+    .optional(),
   external: z
     .object({
       connection: key.optional(),
@@ -63,6 +73,8 @@ export const definitionSchema = z.object({
   weekday: z.number().int().min(0).max(6).optional(),
   monthday: z.number().int().min(1).max(31).optional(),
   interval: z.number().int().min(1).max(1440).optional(),
+  weekdaysOnly: z.boolean().optional(),
+  minute: z.number().int().min(0).max(59).optional(),
   hour: z.number().int().min(0).max(23).optional(),
   zone: z
     .string()
@@ -108,6 +120,8 @@ export const runSchema = z.object({
   revision: z.number().int(),
   count: z.number().int(),
   error: z.string().optional(),
+  failedStep: z.number().int().positive().optional(),
+  reason: z.string().max(80).optional(),
   changes: z
     .array(
       z.object({

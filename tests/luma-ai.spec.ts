@@ -405,7 +405,7 @@ test("定时行情配置模拟、确认发布及重载", async ({ page: p }) => 
   );
   await p.reload();
   await p.getByText("工作区自动化").click();
-  await p.getByText("定时行情", { exact: true }).click();
+  await p.getByRole("button", { name: "编辑工作流" }).click();
   await expect(p.getByLabel("间隔分钟（60 为每小时）")).toHaveValue("45");
   await expect(p.getByLabel("响应路径", { exact: true })).toHaveValue(
     "$.price",
@@ -488,4 +488,179 @@ test("bhwa-stock 限制六位代码并将文本行情转成数字", async () => 
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test("顺序写回、快照同日去重和 AI 失败隔离", async () => {
+  const { pipeline, previewRequest } =
+    await import("../apps/worker/src/external");
+  const source: SheetResource = {
+    id: "stock",
+    kind: "table",
+    title: "行情",
+    parent: null,
+    revision: 2,
+    fields: [
+      { id: "code", title: "代码", type: "text" },
+      { id: "price", title: "价格", type: "number" },
+      { id: "brief", title: "简报", type: "text" },
+    ],
+    rows: [{ id: "m", cells: { code: "600519" } }],
+  };
+  const history: SheetResource = {
+    ...source,
+    id: "history",
+    fields: [...source.fields!, { id: "day", type: "date", title: "日期" }],
+    rows: [],
+  };
+  const def: Definition = {
+    name: "行情",
+    trigger: "manual",
+    zone: "Asia/Shanghai",
+    actions: [
+      {
+        kind: "http",
+        value: "",
+        external: {
+          connection: "bhwa-stock",
+          inputs: [{ key: "symbol", field: "code" }],
+          outputs: [{ path: "$.price", field: "price" }],
+        },
+        snapshot: {
+          table: "history",
+          date: "day",
+          fields: [{ from: "price", to: "price" }],
+        },
+      },
+      {
+        kind: "ai",
+        value: "总结",
+        external: {
+          inputs: [{ key: "price", field: "price" }],
+          outputs: [],
+          summary: { path: "$", field: "brief" },
+        },
+      },
+    ],
+  };
+  expect(validateFlow(def, source, [source, history])).toBe("");
+  const original = globalThis.fetch;
+  let price = 100;
+  globalThis.fetch = async () =>
+    Response.json({
+      content: "贵州茅台(600519): " + price + " (+1%)",
+      type: "text",
+    });
+  try {
+    const execute = (
+      table: SheetResource,
+      prev: SheetResource,
+      fail = false,
+    ) => {
+      const run = simulate(def, table, [table, prev]);
+      run.at = "2026-01-04T16:01:00Z";
+      return pipeline(
+        {} as Env,
+        {
+          complete: async (prompt: string) => {
+            expect(prompt).toContain(String(price));
+            if (fail) throw Error("quota");
+            return "价格 " + price;
+          },
+        } as Assistant,
+        table,
+        run,
+        def,
+        () => false,
+        () => prev,
+      );
+    };
+    const one = await execute(source, history);
+    expect(one.run.error).toBeUndefined();
+    expect(one.table.rows[0].cells.brief).toBe("价格 100");
+    const first = one.targets.get(history.id)!;
+    expect(first.rows[0].cells).toMatchObject({
+      day: "2026-01-05",
+      price: "100",
+    });
+    price = 105;
+    const two = await execute(one.table, first, true);
+    expect(two.run).toMatchObject({
+      error: "external",
+      failedStep: 2,
+      reason: "quota",
+    });
+    expect(two.table.rows[0].cells).toMatchObject({
+      price: "105",
+      brief: "价格 100",
+    });
+    expect(two.targets.get(history.id)?.rows).toHaveLength(1);
+    expect(two.targets.get(history.id)?.rows[0].cells.price).toBe("105");
+    expect(first.rows[0].cells.price).toBe("100");
+    expect(two.notes).toEqual([]);
+    await expect(
+      previewRequest(
+        {
+          LUMA_HTTP_CONNECTIONS: JSON.stringify({
+            post: {
+              url: "https://example.org",
+              params: ["symbol"],
+              method: "POST",
+            },
+          }),
+        } as Env,
+        "post",
+        { symbol: "600519" },
+      ),
+    ).rejects.toThrow("connection");
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("行情请求确认、响应映射、多步骤与管理页筛选", async ({ page: p }) => {
+  let calls = 0;
+  await p.route("**/api/ai/connections", (r) =>
+    r.fulfill({ json: [{ id: "quote", method: "GET", params: ["symbol"] }] }),
+  );
+  await p.route("**/api/ai/preview-http", (r) => {
+    calls++;
+    return r.fulfill({
+      json: { values: [{ path: "$.price", value: "1530" }] },
+    });
+  });
+  await p.goto("/#plan");
+  await p.getByText("工作区自动化").click();
+  await p.getByText("新建工作流").click();
+  await p.getByLabel("工作流名称").fill("自动更新股票");
+  const pick = async (name: string, value: string) => {
+    await p.getByRole("combobox", { name, exact: true }).click();
+    await p.getByRole("option", { name: value, exact: true }).click();
+  };
+  await pick("触发时机", "每天定时");
+  await pick("重复周期", "周一至周五");
+  await p.locator("input[type=time]").fill("15:37");
+  await pick("动作类型", "HTTP 请求");
+  await pick("HTTP 连接", "GET · quote");
+  await p.getByText("测试请求", { exact: true }).click();
+  expect(calls).toBe(0);
+  await p.getByText("确认发送").click();
+  await p.getByText("$.price", { exact: true }).click();
+  await expect(p.getByLabel("响应路径", { exact: true })).toHaveValue(
+    "$.price",
+  );
+  await p.getByText("添加动作").click();
+  await expect(p.getByLabel("摘要写入字段")).toBeVisible();
+  await p.getByLabel("移除动作").last().click();
+  await p.getByText("模拟执行").click();
+  await p.getByText("确认发布").click();
+  await p.getByText("确认发送").click();
+  await expect(p.getByText(/周一至周五 15:37/)).toBeVisible();
+  await p.getByLabel("搜索自动化或来源").fill("没有此任务");
+  await expect(p.getByText("没有匹配的自动化")).toBeVisible();
+  await p.getByLabel("搜索自动化或来源").clear();
+  await p.getByRole("button", { name: "停用", exact: true }).click();
+  await expect(
+    p.getByRole("button", { name: "启用", exact: true }),
+  ).toBeVisible();
+  expect(calls).toBe(1);
 });

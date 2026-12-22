@@ -331,6 +331,27 @@ async function gateway(c: Context<AppEnv>) {
     async () => call("/connections"),
   );
   register(
+    "list_automations",
+    {
+      description: "工作区所有工作流与快捷规则、最近执行及下次调度时间",
+      inputSchema: {},
+    },
+    async () => call("/automations"),
+  );
+  register(
+    "preview_http_request",
+    {
+      description:
+        "真实测试已配置的 GET 连接，仅返回响应字段样例，不写入表格。需要 publish。",
+      scope: "publish",
+      inputSchema: {
+        connection: resourceId,
+        params: z.record(resourceId, z.string().max(8192)),
+      },
+    },
+    async (input) => call("/preview-http", input),
+  );
+  register(
     "list_workflows",
     {
       description: "查看笔记或表格的草稿、发布版本和最近执行摘要",
@@ -653,6 +674,10 @@ app.post("/api/forms/public/:token", async (c) => {
   });
 });
 app.route("/api", accounts);
+app.get("/api/automations", (c) => workspace(c.env, "/automations"));
+app.post("/api/ai/preview-http", async (c) =>
+  workspace(c.env, "/preview-http", await c.req.json()),
+);
 app.get("/api/ai/connections", (c) => workspace(c.env, "/connections"));
 app.post("/api/ai/settings", async (c) =>
   workspace(c.env, "/ai/settings", await c.req.json()),

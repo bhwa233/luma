@@ -38,6 +38,12 @@ export async function operations(one, base, api) {
   expect(await rest("list_http_connections")).toEqual(
     await tool("list_http_connections"),
   );
+  const httpTest = { connection: "bhwa-stock", params: { symbol: "bad" } };
+  await rest("preview_http_request", httpTest, 403);
+  await tool("preview_http_request", httpTest, true);
+  expect(await rest("list_automations")).toEqual(
+    await tool("list_automations"),
+  );
   const prefs = await (
     await api("ai/settings", "POST", { action: "status" })
   ).json();
@@ -387,6 +393,12 @@ export async function operations(one, base, api) {
   await rest("publish_workflow", change(n, fid), 403);
   token = await make("manage", ["publish", "share", "purge"]);
   {
+    expect(await tool("preview_http_request", httpTest)).toEqual({
+      error: "symbol",
+    });
+    expect(await rest("preview_http_request", httpTest)).toEqual({
+      error: "symbol",
+    });
     let stocks = await rest("create_table", {
       ...right(),
       title: "Test quotes",
@@ -415,6 +427,11 @@ export async function operations(one, base, api) {
       })
       .toBe("external");
     expect((await tool("list_workflows", { id })).runs).toHaveLength(1);
+    const automations = await tool("list_automations");
+    expect(await rest("list_automations")).toEqual(automations);
+    expect(
+      automations.find((t) => t.id === id).workflows[0].last,
+    ).toMatchObject({ error: "external", failedStep: 1, reason: "connection" });
     expect((await rest("list_records", { id })).rows[0].cells.task).toBe("AAA");
   }
   {

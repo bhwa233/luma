@@ -266,6 +266,11 @@ export const extraTools = {
     definition: definitionSchema,
   }),
   publish_workflow: op("publish", "发布并启用已审核的工作流草稿", flow),
+  set_rule_enabled: op("publish", "启用或停用表格快捷规则", {
+    ...write,
+    ruleId: id,
+    enabled: z.boolean(),
+  }),
   set_workflow_enabled: op("publish", "启用或停用已发布的工作流", {
     ...flow,
     enabled: z.boolean(),

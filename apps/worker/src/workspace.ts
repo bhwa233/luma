@@ -1,4 +1,4 @@
-import { aliases, executeExternal } from "./external";
+import { aliases, pipeline, previewRequest, failureReason } from "./external";
 import { Assistant } from "./ai";
 import { Notifications } from "./notifications";
 import { remindersOf } from "@luma/contracts";
@@ -21,7 +21,7 @@ import { assetBytes } from "@luma/contracts";
 import { attachments, modify, query, validateFields, views } from "./commands";
 import type { Command } from "./operations";
 import { editMap, mapsIn } from "@luma/contracts";
-import { plan, nextDaily, simulate, validateFlow } from "@luma/automation";
+import { plan, nextScheduled, simulate, validateFlow } from "@luma/automation";
 import { clock, inspectFormula, calculate } from "@luma/formula";
 import { definitionSchema, type Flow } from "@luma/contracts";
 import { DurableObject } from "cloudflare:workers";
@@ -270,9 +270,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         this.sql.exec(
           "INSERT INTO jobs(id,due) VALUES(?,?)",
           key(f.id),
-          f.live.interval
-            ? Date.now() + f.live.interval * 60000
-            : nextDaily(f.live.hour ?? 9, f.live.zone ?? "UTC", Date.now()),
+          nextScheduled(f.live, Date.now()),
         );
     }
     if (!prior || !change || (change.op === "command" && change.restoredFrom))
@@ -410,7 +408,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       remove();
       return;
     }
-    let result: Awaited<ReturnType<typeof executeExternal>> | undefined;
+    let result: Awaited<ReturnType<typeof pipeline>> | undefined;
     try {
       if (
         !def ||
@@ -419,16 +417,20 @@ export class WorkspaceDO extends DurableObject<Env> {
         !["http", "ai"].includes(def.actions[0].kind)
       )
         throw Error();
-      result = await executeExternal(
+      result = await pipeline(
         this.env,
         this.assistant,
         copy,
         run,
-        def.actions[0],
+        def,
         (id) =>
           !!this.sql
             .exec("SELECT 1 FROM report_receipts WHERE id=?", id)
             .toArray().length,
+        (id) => {
+          const item = this.head(id)?.item;
+          return item && this.visible(item) ? item : undefined;
+        },
       );
     } catch {
       result = undefined;
@@ -440,13 +442,31 @@ export class WorkspaceDO extends DurableObject<Env> {
         if (!head || head.item.deleted || !this.visible(head.item)) return;
         const stale =
           head.item.revision !== source.revision ||
-          source.revision !== run.revision;
+          source.revision !== run.revision ||
+          Array.from(result?.targets.values() ?? []).some((target) => {
+            const item = this.head(target.id)?.item;
+            return (
+              !item ||
+              !this.visible(item) ||
+              item.revision !== target.revision - 1
+            );
+          });
         const success = ok && result && !stale;
-        const next = success ? copy : structuredClone(head.item);
+        const next =
+          success && result ? result.table : structuredClone(head.item);
         const log = next.workflowRuns?.find((r) => r.id === rid);
         if (!log) return;
-        if (!success) {
+        if (success && result) Object.assign(log, result.run);
+        if (!success || log.error) {
           log.error = stale ? "revision" : "external";
+          if (!success) {
+            log.reason = stale
+              ? "revision"
+              : (run.reason ?? (ok ? "external" : "snapshot"));
+            log.failedStep = run.failedStep ?? 1;
+            log.changes = [];
+            log.count = 0;
+          }
           if (
             !next.reminders?.some(
               (r) =>
@@ -460,8 +480,6 @@ export class WorkspaceDO extends DurableObject<Env> {
               title: run.name + " · " + log.error,
               due: Date.now(),
             });
-          log.changes = [];
-          log.count = 0;
         }
         next.revision++;
         const op: Mutation = {
@@ -482,7 +500,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             if (this.head(receipt)) throw Error();
             this.sql.exec("INSERT INTO report_receipts VALUES(?)", receipt);
           }
-          this.storeRelated(result.notes, op);
+          this.storeRelated([...result.notes, ...result.targets.values()], op);
         }
         validateResources(this.list());
       });
@@ -504,10 +522,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     }
     const zone = def.zone ?? "UTC";
     const day = clock(new Date(due), zone).today;
-    let next = nextDaily(def.hour ?? 9, zone, Date.now());
-    if (clock(new Date(next), zone).today === day)
-      next = nextDaily(def.hour ?? 9, zone, next);
-    if (def.interval) next = Date.now() + def.interval * 60000;
+    const next = nextScheduled(def, Date.now(), due);
     this.sql.exec("UPDATE jobs SET due=?, attempt=0 WHERE id=?", next, key);
     if (!this.visible(prev.item)) return;
     const mid = digest([key, def.interval ? due : day, flow.version]);
@@ -779,6 +794,42 @@ export class WorkspaceDO extends DurableObject<Env> {
       return Response.json(
         this.read(Math.max(0, Number(url.searchParams.get("since")) || 0)),
       );
+    if (path === "/automations") {
+      const jobs = new Map(
+        this.sql
+          .exec<{ id: string; due: number }>(
+            "SELECT id,due FROM jobs WHERE id LIKE 'daily:%'",
+          )
+          .toArray()
+          .map((j) => [j.id, j.due]),
+      );
+      return Response.json(
+        this.list()
+          .filter(
+            (r) =>
+              this.visible(r) &&
+              !r.detailOf &&
+              (r.workflows?.length || (r.kind === "table" && r.rules?.length)),
+          )
+          .map((r) => ({
+            id: r.id,
+            title: r.title,
+            revision: r.revision,
+            workflows: (r.workflows ?? []).map((f) => ({
+              ...f,
+              nextAt: jobs.get("daily:" + r.id + ":" + f.id) ?? null,
+              last: r.workflowRuns?.find((run) => run.flow === f.id),
+            })),
+            rules:
+              r.kind === "table"
+                ? r.rules?.map((f) => ({
+                    ...f,
+                    last: r.runs?.find((run) => run.id === f.id),
+                  }))
+                : undefined,
+          })),
+      );
+    }
     if (path === "/connections") return Response.json(aliases(this.env));
     if (path === "/list")
       return Response.json(
@@ -897,6 +948,23 @@ export class WorkspaceDO extends DurableObject<Env> {
           throw Error("非法属性");
         return v;
       });
+      if (path === "/preview-http") {
+        const key = z.string().regex(/^[\w-]{1,160}$/);
+        const { connection, params } = z
+          .strictObject({
+            connection: key,
+            params: z.record(key, z.string().max(8192)),
+          })
+          .parse(input);
+        if (Object.keys(params).length > 10) throw Error("params");
+        try {
+          return Response.json({
+            values: await previewRequest(this.env, connection, params),
+          });
+        } catch (e) {
+          return Response.json({ error: failureReason(e) });
+        }
+      }
       if (path === "/ai/suggest") {
         const id = z.string().uuid().parse(input.mutationId),
           prompt = z.string().trim().min(1).max(24000).parse(input.prompt);
