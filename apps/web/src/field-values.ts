@@ -30,7 +30,9 @@ export function convertColumn(
   }[] = [];
   if (
     !before ||
-    (before.type === after.type && !["multi", "choice"].includes(after.type))
+    (before.type === after.type &&
+      before.targetTable === after.targetTable &&
+      !["multi", "choice"].includes(after.type))
   )
     return edits;
   const allowed = new Set(after.options);
@@ -65,6 +67,12 @@ export function convertColumn(
         if (!allowed.has(value)) value = "";
         break;
     }
+    if (
+      ["lookup", "formula", "attachment", "relation"].some(
+        (t) => t === after.type || t === before.type,
+      )
+    )
+      value = "";
     if (value !== raw)
       edits.push({
         recordId: row.id,

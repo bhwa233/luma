@@ -1,3 +1,8 @@
+import { readSheet, writeSheet } from "@luma/contracts";
+import { useContext } from "react";
+import { Workspace } from "./References";
+import { LinkedCell } from "./LinkedCell";
+import { calculate, special } from "./derived";
 import { Layouts } from "./Layouts";
 import { RecordDetail } from "./RecordDetail";
 import { project, Rules, ColumnTools, Multi } from "./GridTools";
@@ -38,7 +43,19 @@ type Props = {
   open: (n: Resource) => void;
 };
 export default function Grid(props: Props) {
+  const table = useMemo(() => readSheet(props.table), [props.table]);
+  return (
+    <SheetGrid
+      {...props}
+      table={table}
+      save={(next, c) => props.save(...writeSheet(next, c))}
+    />
+  );
+}
+function SheetGrid(props: Props) {
   const { table, save } = props;
+  const { items } = useContext(Workspace);
+  const projected = useMemo(() => calculate(table, items), [table, items]);
   const [opened, showDetail] = useState<string>();
   const record = table.rows.find((r) => r.id === opened);
   const [mount] = useState(() => document.createElement("div"));
@@ -178,6 +195,17 @@ export default function Grid(props: Props) {
     reveal.current = !before;
     const values = new Map(edits.map((e) => [e.recordId, e.after]));
     const nextViews = views.map((v) => {
+      if (
+        v.conditions?.some((c) => c.field === after.id && renames.has(c.value))
+      )
+        v = {
+          ...v,
+          conditions: v.conditions.map((c) =>
+            c.field === after.id
+              ? { ...c, value: renames.get(c.value) ?? c.value }
+              : c,
+          ),
+        };
       if (after.id === "status" && v.filter) {
         const filter = renames.get(v.filter) ?? v.filter;
         if (!after.options?.includes(filter)) return { ...v, filter: "" };
@@ -233,8 +261,8 @@ export default function Grid(props: Props) {
   const [mode, setMode] = useState("");
 
   const rows = useMemo(
-    () => project(table.rows, fields, view, props.notes, query),
-    [table.rows, fields, view, props.notes, query],
+    () => project(projected, fields, view, props.notes, query),
+    [projected, fields, view, props.notes, query],
   );
   const grouped = view.group ? new Set(rows.map((r) => r.__group)).size : 0;
   const canMove = !view.group && !view.sort && !view.sorts?.length;
@@ -334,6 +362,7 @@ export default function Grid(props: Props) {
         const cells = { ...record.cells };
         for (let j = 0; j < width; j++) {
           const f = columns[x + j];
+          if (special(f)) return warn("关联、附件和计算字段不支持粘贴");
           const value = parseValue(f, source[j % source.length], notes);
           if (value === undefined)
             return warn(
@@ -370,6 +399,7 @@ export default function Grid(props: Props) {
           return true;
         }
         if (["text", "url", "number"].includes(field.type)) return false;
+        if (["formula", "lookup"].includes(field.type)) return true;
         if (field.type === "check") {
           write(record.id, field.id, record[field.id] === "1" ? "" : "1");
           return true;
@@ -523,7 +553,7 @@ export default function Grid(props: Props) {
         <RecordDetail
           table={table}
           fields={fields}
-          row={record}
+          row={projected.find((r) => r.id === record.id)!}
           write={write}
           close={() => {
             showDetail(undefined);
@@ -790,7 +820,20 @@ export default function Grid(props: Props) {
                   </Popover>
                 )}
                 {target &&
-                  (target.recordId && target.field.type === "multi" ? (
+                  (target.recordId && special(target.field) ? (
+                    <LinkedCell
+                      key={target.recordId + target.field.id}
+                      field={target.field}
+                      value={
+                        table.rows.find((r) => r.id === target.recordId)?.cells[
+                          target.field.id
+                        ] ?? ""
+                      }
+                      anchor={target.anchor}
+                      save={(v) => write(target.recordId!, target.field.id, v)}
+                      close={() => setTarget(undefined)}
+                    />
+                  ) : target.recordId && target.field.type === "multi" ? (
                     <Multi
                       field={target.field}
                       value={

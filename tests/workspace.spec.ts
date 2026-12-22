@@ -155,7 +155,7 @@ test("VTable 状态、日期和关联笔记保留稳定 ID", async ({ page: p })
     .filter((x) => x.resourceId === "plan")
     .map((x) => x.change);
   expect(changes.map((c) => [c.fieldId, c.after])).toEqual([
-    ["status", "进行中"],
+    ["status", "doing"],
     ["due", "2026-12-22"],
     ["note", "interview"],
   ]);
@@ -223,7 +223,7 @@ test("字段浮层改名、新增单选并重载", async ({ page: p }) => {
   expect(changes[2]).toMatchObject({
     op: "cell",
     fieldId: changes[1].after.id,
-    after: "设计",
+    after: changes[1].after.optionIds[0],
   });
   await p.reload();
   await grid.hover();
@@ -330,6 +330,11 @@ test("单选重命名同步记录和已保存的视图筛选", async ({ page: p 
   await p.getByLabel("单选选项 3").fill("已交付");
   await p.getByRole("button", { name: "保存", exact: true }).click();
   await saved(p);
+  const change = (await operations(p)).find(
+    (x) => x.change.op === "field",
+  ).change;
+  expect(change.edits).toHaveLength(0);
+  expect(change.after.optionIds).toEqual(change.before.optionIds);
   await p.reload();
   await expect(p.getByLabel("按状态筛选")).toContainText("已交付");
   await grid.click({ position: { x, y: 55 } });

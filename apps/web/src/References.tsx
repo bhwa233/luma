@@ -1,3 +1,4 @@
+import { cellText, readSheet, initialFields } from "@luma/contracts";
 import { createContext, useContext, useEffect, useState } from "react";
 import {
   Node,
@@ -28,7 +29,7 @@ export function searchText(r: Resource) {
     ...(r.kind === "table"
       ? [
           ...(r.fields ?? []).map((f) => f.title),
-          ...r.rows.flatMap((row) => Object.values(row.cells)),
+          ...readSheet(r).rows.flatMap((row) => Object.values(row.cells)),
         ]
       : r.kind === "note"
         ? [plain(r.doc)]
@@ -133,7 +134,12 @@ function Embed({ node }: NodeViewProps) {
                             key={f.id}
                             className="border-t border-border max-w-56 truncate"
                           >
-                            {row.cells[f.id]}
+                            {cellText(
+                              (r.fields ?? initialFields).find(
+                                (x) => x.id === f.id,
+                              ),
+                              row.cells[f.id],
+                            )}
                           </td>
                         ))}
                       </tr>

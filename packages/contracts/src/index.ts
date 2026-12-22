@@ -7,10 +7,26 @@ export type Block = {
 };
 export type Row = { id: string; cells: Record<string, string> };
 export type Field = {
+  targetTable?: string;
+  relation?: string;
+  targetField?: string;
+  formula?: string;
+  optionIds?: string[];
   id: string;
   title: string;
   type:
-    "text" | "date" | "choice" | "note" | "multi" | "number" | "check" | "url";
+    | "text"
+    | "date"
+    | "choice"
+    | "note"
+    | "multi"
+    | "number"
+    | "check"
+    | "url"
+    | "relation"
+    | "lookup"
+    | "formula"
+    | "attachment";
   options?: string[];
 };
 export type Condition = {
@@ -120,3 +136,4 @@ export * from "./history";
 export function detailId(table: string, row: string) {
   return "detail-" + table + "-" + row;
 }
+export * from "./cells";

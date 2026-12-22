@@ -180,7 +180,16 @@ const field = z.looseObject({
     "number",
     "check",
     "url",
+    "relation",
+    "lookup",
+    "formula",
+    "attachment",
   ]),
+  targetTable: id.optional(),
+  relation: id.optional(),
+  targetField: id.optional(),
+  formula: z.string().max(1024).optional(),
+  optionIds: z.array(id).optional(),
   options: z.array(z.string()).optional(),
 });
 const base = {

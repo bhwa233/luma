@@ -164,3 +164,46 @@ test("看板拖动、月历和画册共用记录并记住布局", async ({ page:
   await p.getByText("默认视图", { exact: true }).click();
   await expect(p.locator(".vgrid canvas")).toBeVisible();
 });
+test("跨表关联、查找、公式和附件在重载后可读", async ({ page: p }) => {
+  const grid = p.locator("canvas");
+  const position = { x: (await grid.boundingBox())!.width - 75, y: 56 };
+  for (const name of ["跨表关联", "查找引用", "公式", "附件"]) {
+    await p.getByLabel("新增字段").click();
+    await p.getByLabel("字段名称").fill("自定义" + name);
+    await p.getByLabel("字段类型").click();
+    await p.getByRole("option", { name, exact: true }).click();
+    if (name === "公式")
+      await p.getByLabel("公式表达式").fill('CONCAT({任务},"!")');
+    await p.getByText("创建字段").click();
+    await saved(p);
+    if (name === "跨表关联") {
+      await grid.click({ position });
+      await p.getByRole("button", { name: /优化编辑器大纲/ }).click();
+      await p.getByText("保存关联").click();
+      await saved(p);
+    }
+    if (name === "附件") {
+      await grid.click({ position });
+      await p
+        .getByLabel("上传表格附件")
+        .setInputFiles({
+          name: "proof.txt",
+          mimeType: "text/plain",
+          buffer: Buffer.from("ok"),
+        });
+      await expect(p.getByLabel("上传表格附件")).toHaveCount(0);
+      await saved(p);
+    }
+  }
+  await p.reload();
+  await p.getByLabel("第 1 行操作").click();
+  await p.getByText("打开详情").click();
+  await expect(
+    p.getByText("优化编辑器大纲快捷键响应", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    p.getByText("完成多维表视图切换交互!", { exact: true }),
+  ).toBeVisible();
+  await p.getByText("proof.txt").click();
+  await expect(p.locator("a[download='proof.txt']")).toBeVisible();
+});

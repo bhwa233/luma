@@ -1,3 +1,5 @@
+import { readSheet } from "@luma/contracts";
+import { LinkedCell } from "./LinkedCell";
 import { useContext, useState, useEffect } from "react";
 import {
   type Field,
@@ -30,6 +32,9 @@ function DetailValue({
   const { items } = useContext(Workspace);
   const [editing, edit] = useState(false);
   const [invalid, warn] = useState(false);
+  if (f.type === "formula" || f.type === "lookup") return <span>{value}</span>;
+  if (f.type === "relation" || f.type === "attachment")
+    return <LinkedCell field={f} value={value} save={update} />;
   if (f.type === "date" || f.type === "multi") {
     const props = {
       anchor: { inset: 0, width: "100%", height: "100%" },
@@ -120,12 +125,12 @@ function RowHistory({
         for (const [i, e] of log.entries()) {
           if (state.kind !== "table") break;
           const before = i
-            ? structuredClone(state.rows.find((r) => r.id === row))
+            ? structuredClone(readSheet(state).rows.find((r) => r.id === row))
             : undefined;
           if (i)
             state = patches.patch(state, structuredClone(e.delta)) as Resource;
           if (state.kind !== "table") break;
-          const after = state.rows.find((r) => r.id === row);
+          const after = readSheet(state).rows.find((r) => r.id === row);
           if (!before && !after) continue;
           const keys = new Set([
             ...Object.keys(before?.cells ?? {}),
@@ -171,7 +176,7 @@ export function RecordDetail({
   write,
   close,
 }: {
-  table: Resource;
+  table: Extract<Resource, { kind: "table" }>;
   fields: Field[];
   row: Row;
   write: (id: string, key: string, value: string) => void;
@@ -224,7 +229,12 @@ export function RecordDetail({
                   </span>
                   <DetailValue
                     field={f}
-                    value={row.cells[f.id] ?? ""}
+                    value={
+                      (["attachment", "relation"].includes(f.type)
+                        ? table.rows.find((r) => r.id === row.id)
+                        : row
+                      )?.cells[f.id] ?? ""
+                    }
                     update={(v) => write(row.id, f.id, v)}
                   />
                 </div>

@@ -1,4 +1,4 @@
-import { detailId } from "@luma/contracts";
+import { initialFields, detailId } from "@luma/contracts";
 import { ResourceEmbed } from "./References";
 import { Markdown } from "@tiptap/markdown";
 import { createLowlight, common } from "lowlight";
@@ -32,7 +32,8 @@ export function create(
 ): Resource {
   const meta = { id, parent, title, revision: 0 };
   if (kind === "note") return { ...meta, kind, doc: doc([p("")]) };
-  if (kind === "table") return { ...meta, kind, rows: [] };
+  if (kind === "table")
+    return { ...meta, kind, fields: initialFields, rows: [] };
   return { ...meta, kind };
 }
 export const states = ["待处理", "进行中", "已完成"];
@@ -88,8 +89,8 @@ export function seed(): Resource[] {
       id: crypto.randomUUID(),
       cells: {
         task,
-        status: states[[2, 1, 1, 0, 0, 2, 2, 0][i]],
-        priority: "P" + [0, 0, 1, 2, 1, 1, 2, 0][i],
+        status: initialFields[1].optionIds![[2, 1, 1, 0, 0, 2, 2, 0][i]],
+        priority: "priority" + [0, 0, 1, 2, 1, 1, 2, 0][i],
         due:
           "2025-" +
           [

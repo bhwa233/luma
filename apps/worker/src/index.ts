@@ -1,4 +1,5 @@
 /// <reference types="@cloudflare/workers-types" />
+import { readSheet } from "@luma/contracts";
 import { Hono } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { html } from "hono/html";
@@ -86,7 +87,8 @@ app.get("/s/:slug", async (c) => {
     "/item?id=" + encodeURIComponent(row.resource),
   );
   if (!res.ok) return c.notFound();
-  const r = (await res.json()) as Resource;
+  const item = (await res.json()) as Resource;
+  const r = item.kind === "table" ? readSheet(item) : item;
   if (r.detailOf || r.kind === "folder" || r.kind === "shortcut")
     return c.notFound();
   c.header(

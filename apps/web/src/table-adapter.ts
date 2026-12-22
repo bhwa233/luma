@@ -1,7 +1,6 @@
 import { TYPES, themes, type ColumnsDefine } from "@visactor/vtable";
 import { InputEditor } from "@visactor/vtable-editors";
 import type { Resource, Field } from "@luma/contracts";
-import { states } from "./data";
 
 export const statusColors = ["#ff990a", "#0072f5", "#398e4a"];
 export const headerHeight = 36;
@@ -43,18 +42,7 @@ export function gridTheme(host: HTMLElement) {
   });
 }
 
-export const initialFields: Field[] = [
-  { id: "task", title: "任务", type: "text" },
-  { id: "status", title: "状态", type: "choice", options: states },
-  {
-    id: "priority",
-    title: "优先级",
-    type: "choice",
-    options: ["P0", "P1", "P2"],
-  },
-  { id: "due", title: "截止日期", type: "date" },
-  { id: "note", title: "关联笔记", type: "note" },
-];
+export { initialFields } from "@luma/contracts";
 // VTable owns focus, IME preparation and placement. React owns the shadcn input.
 function editor(field: Field, mount: HTMLDivElement) {
   if (!["text", "number", "url"].includes(field.type)) return;

@@ -1,3 +1,13 @@
+import { useContext } from "react";
+import { Workspace } from "./References";
+import { initialFields } from "./table-adapter";
+import {
+  displayFormula,
+  encodeFormula,
+  validFormula,
+  refName,
+  type Sheet,
+} from "./derived";
 import { convertColumn, displayValue } from "./field-values";
 import { statusColors } from "./table-adapter";
 import { useState, type CSSProperties } from "react";
@@ -82,6 +92,10 @@ export function Picker({
   );
 }
 const labels = {
+  relation: "跨表关联",
+  lookup: "查找引用",
+  formula: "公式",
+  attachment: "附件",
   number: "数字",
   check: "复选框",
   url: "网址",
@@ -115,8 +129,45 @@ export function FieldEditor({
   const [open, setOpen] = useState(!!field);
   const [name, setName] = useState(field?.title ?? "");
   const [type, setType] = useState<Field["type"]>(field?.type ?? "text");
+  const tables = useContext(Workspace).items.filter(
+    (i): i is Sheet => i.kind === "table",
+  );
+  const [config, configure] = useState<Partial<Field>>(field ?? {});
+  const [expr, expression] = useState(
+    displayFormula(field?.formula ?? "", fields),
+  );
+  const formula = encodeFormula(expr, fields);
+  const links = fields.filter(
+    (f) => f.type === "relation" && f.id !== field?.id,
+  );
+  const link = links.find((f) => f.id === config.relation) ?? links[0];
+  const dest =
+    tables.find(
+      (t) =>
+        t.id === (type === "lookup" ? link?.targetTable : config.targetTable),
+    ) ?? (type === "relation" ? tables[0] : undefined);
+  const outputs = dest ? (dest.fields ?? initialFields) : [];
+  const output = outputs.find((f) => f.id === config.targetField) ?? outputs[0];
+  const picker = (
+    label: string,
+    list: { id: string; title: string }[],
+    id: string,
+    change: (v: string) => void,
+  ) => (
+    <Picker
+      label={label}
+      value={id}
+      options={list.map((v) => ({ value: v.id, label: v.title }))}
+      change={change}
+    />
+  );
   const [items, setItems] = useState(
-    () => field?.options?.map((v) => ({ id: v, original: v, value: v })) ?? [],
+    () =>
+      field?.options?.map((v, i) => ({
+        id: field.optionIds?.[i] ?? crypto.randomUUID(),
+        original: v,
+        value: v,
+      })) ?? [],
   );
   const options = items.map((o) => o.value.trim()).filter(Boolean);
   const title = name.trim();
@@ -125,6 +176,9 @@ export function FieldEditor({
     (type === "choice" || type === "multi") &&
     new Set(options).size !== options.length;
   const invalid =
+    (type === "relation" && !dest) ||
+    (type === "lookup" && (!link || !output)) ||
+    (type === "formula" && !validFormula(formula)) ||
     !title ||
     duplicate ||
     repeated ||
@@ -133,7 +187,19 @@ export function FieldEditor({
     id: field?.id ?? "",
     title,
     type,
-    ...(type === "choice" || type === "multi" ? { options } : {}),
+    ...(type === "relation"
+      ? { targetTable: dest?.id }
+      : type === "lookup"
+        ? { relation: link?.id, targetField: output?.id }
+        : type === "formula"
+          ? { formula }
+          : {}),
+    ...(type === "choice" || type === "multi"
+      ? {
+          options,
+          optionIds: items.filter((o) => o.value.trim()).map((o) => o.id),
+        }
+      : {}),
   };
   const renames = new Map(
     items.filter((i) => i.original).map((i) => [i.original, i.value.trim()]),
@@ -163,6 +229,8 @@ export function FieldEditor({
     setName("");
     setType("text");
     setItems([]);
+    configure({});
+    expression("");
     close();
   }
   function move(from: number, to: number) {
@@ -232,6 +300,58 @@ export function FieldEditor({
               change={(v) => changeType(v as Field["type"])}
             />
           </div>
+          {type === "relation" && dest && (
+            <>
+              <small>目标表</small>
+              {picker("目标表", tables, dest.id, (targetTable) =>
+                configure({ targetTable }),
+              )}
+            </>
+          )}
+          {type === "lookup" &&
+            (link && output ? (
+              <>
+                <small>关联字段</small>
+                {picker("关联字段", links, link.id, (relation) =>
+                  configure({ relation }),
+                )}
+                <small>目标列</small>
+                {picker("目标列", outputs, output.id, (targetField) =>
+                  configure({ ...config, targetField }),
+                )}
+              </>
+            ) : (
+              <small role="alert">请先创建跨表关联</small>
+            ))}
+          {type === "formula" && (
+            <>
+              <Input
+                aria-label="公式表达式"
+                placeholder="DATE_DIFF({截止日期}, TODAY())"
+                value={expr}
+                onChange={(e) => expression(e.target.value)}
+              />
+              <div className="flex gap-1 flex-wrap">
+                {fields
+                  .filter((f) => f.id !== field?.id)
+                  .map((f) => (
+                    <Button
+                      key={f.id}
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() => expression(expr + refName(f))}
+                    >
+                      {f.title}
+                    </Button>
+                  ))}
+              </div>
+              <small>SUM · IF · CONCAT · TODAY · DATE_DIFF</small>
+              {expr && !validFormula(formula) && (
+                <small role="alert">公式或字段引用无效</small>
+              )}
+            </>
+          )}
           {(type === "choice" || type === "multi") && (
             <div>
               <small>选项</small>

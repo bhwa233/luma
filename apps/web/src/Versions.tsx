@@ -1,3 +1,4 @@
+import { cellText } from "@luma/contracts";
 import { useEffect, useMemo, useState } from "react";
 import { diffChars } from "diff";
 import { Star } from "lucide-react";
@@ -66,8 +67,14 @@ function compare(a: Resource, b: Resource) {
       ]))
         add(
           title + " / " + [...fields, ...old].find((f) => f.id === k)?.title,
-          v.r.cells[k],
-          r.cells[k],
+          cellText(
+            old.find((f) => f.id === k),
+            v.r.cells[k],
+          ),
+          cellText(
+            fields.find((f) => f.id === k),
+            r.cells[k],
+          ),
         );
     }
     for (const { r } of prev.values())
