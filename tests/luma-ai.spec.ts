@@ -411,3 +411,81 @@ test("定时行情配置模拟、确认发布及重载", async ({ page: p }) => 
     "$.price",
   );
 });
+test("bhwa-stock 限制六位代码并将文本行情转成数字", async () => {
+  const { parseStock } = await import("../apps/worker/src/external");
+  const payload = {
+    content: "🇨🇳 贵州茅台(600519): 1530 (📈+1.94%)",
+    type: "text",
+  };
+  expect(parseStock(payload, "600519")).toMatchObject({
+    symbol: "600519",
+    name: "贵州茅台",
+    price: 1530,
+    changePercent: 1.94,
+  });
+  expect(
+    parseStock(
+      { ...payload, content: "某公司(000001): 10.20 (📉-0.5%)" },
+      "000001",
+    ),
+  ).toMatchObject({ price: 10.2, changePercent: -0.5 });
+  expect(() => parseStock(payload, "000001")).toThrow();
+  expect(() =>
+    parseStock({ ...payload, content: "未找到股票" }, "600519"),
+  ).toThrow();
+  const table: SheetResource = {
+    kind: "table",
+    title: "报价",
+    id: "quotes",
+    revision: 0,
+    parent: null,
+    fields: [
+      { id: "code", type: "text", title: "代码" },
+      { id: "price", type: "number", title: "价格" },
+    ],
+    rows: [{ id: "one", cells: { code: "600519" } }],
+  };
+  const def: Definition = {
+    name: "报价",
+    trigger: "manual",
+    actions: [
+      {
+        kind: "http",
+        value: "",
+        external: {
+          connection: "bhwa-stock",
+          inputs: [{ key: "symbol", field: "code" }],
+          outputs: [{ path: "$.price", field: "price" }],
+        },
+      },
+    ],
+  };
+  const run = () =>
+    executeExternal(
+      {} as Env,
+      {} as Assistant,
+      table,
+      simulate(def, table, [table]),
+      def.actions[0],
+      () => false,
+    );
+  const original = globalThis.fetch;
+  let calls = 0;
+  try {
+    globalThis.fetch = async (url, options) => {
+      calls++;
+      expect(String(url)).toBe(
+        "https://api.bhwa233.com/api/command?command=s%20600519",
+      );
+      expect(options?.redirect).toBe("manual");
+      return Response.json(payload);
+    };
+    await run();
+    expect(table.rows[0].cells.price).toBe("1530");
+    table.rows[0].cells.code = "600519&command=x";
+    await expect(run()).rejects.toThrow("symbol");
+    expect(calls).toBe(1);
+  } finally {
+    globalThis.fetch = original;
+  }
+});

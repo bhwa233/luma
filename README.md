@@ -207,7 +207,7 @@ Luma 使用 [GNU Affero General Public License v3.0](./LICENSE)（AGPL-3.0-only�
 
 ## Luma AI 与外部数据
 
-登录后在「个人设置 → AI → 模型与权限」选择默认服务并测试连接。模型调用按 UTC 日计数，默认每天 50 次，连接测试和工作流摘要也计入。工作区的 Worker 生产配置需要添加 `"ai": {"binding":"AI"}`。开发配置默认不请求真实 Workers AI。可用 `LUMA_AI_MODELS` 指定逗号分隔的 Workers AI 模型 ID，默认 `@cf/meta/llama-3.3-70b-instruct-fp8-fast`。OpenAI 兼容服务的 Base URL 必须与 `LUMA_AI_BASES` 中某个 HTTPS 地址精确匹配，默认包含 OpenAI、DeepSeek 和 OpenRouter。凭据只通过登录后的账号接口设置，保存在工作区 Durable Object 的 SQLite 中。请只授权你信任的服务。
+登录后在「个人设置 → AI → 模型与权限」选择默认服务并测试连接。模型调用按 UTC 日计数，默认每天 50 次，连接测试和工作流摘要也计入。Worker 使用 `AI` 绑定。用 `pnpm preview:worker --port 8788` 连接真实 Workers AI，需先登录 Wrangler。即使在本地调用也可能计费。使用 `--local` 进行不访问远程绑定的回归。可用 `LUMA_AI_MODELS` 指定逗号分隔的 Workers AI 模型 ID，默认 `@cf/deepseek-ai/deepseek-v4.1-flash-1214`。OpenAI 兼容服务的 Base URL 必须与 `LUMA_AI_BASES` 中某个 HTTPS 地址精确匹配，默认包含 OpenAI、DeepSeek 和 OpenRouter。凭据只通过登录后的账号接口设置，保存在工作区 Durable Object 的 SQLite 中。请只授权你信任的服务。
 
 用 ⌘J 或 Ctrl+J 打开面板。也可以选中文字后点 AI、输入 /ai、从搜索进入「问 AI」或使用表格的 AI 菜单。发送确认框可展开实际载荷。对话最多携带最近四轮的截取内容，每份笔记取前 18,000 字符，表格按视图顺序取前 50 行，单元格取前 300 字符。@ 可选页面、工作区目录的前 100 项和本地附件。附件最多 3 个，每个 8 MB，提取前 16,000 字符，PDF 最多读取前 25 页文本。请求总长上限 48,000 字符。
 
@@ -215,7 +215,9 @@ Luma 使用 [GNU Affero General Public License v3.0](./LICENSE)（AGPL-3.0-only�
 
 ### 行情与财报工作流
 
-先启用云同步，在 Worker Secret `LUMA_HTTP_CONNECTIONS` 中按连接名配置固定 HTTPS 服务。以下为占位示例，需换为自己的数据服务，凭据请勿放入工作流或提交到 Git。
+先启用云同步。内置连接 `GET · bhwa-stock` 接受一个参数 `symbol`，绑定存放六位股票代码的文本列（保留前导零）。例如输入 600519 后请求 `https://api.bhwa233.com/api/command?command=s%20600519`。映射 `$.price` 到价格数字列，`$.name` 到名称文本列，`$.changePercent` 到涨跌幅数字列（+1.94% 写入 1.94）。校验返回代码和格式后才会写入。数据源不返回时间戳，无法据此确定行情时效。此连接不需要模型参与报价解析，启用 AI 总结后才调用模型。
+
+其他数据源在 Worker Secret `LUMA_HTTP_CONNECTIONS` 中按连接名配置固定 HTTPS 服务。以下为占位示例，需换为自己的数据服务，凭据请勿放入工作流或提交到 Git。
 
 ```json
 {

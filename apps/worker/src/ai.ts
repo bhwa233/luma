@@ -177,7 +177,7 @@ export class Assistant {
       const r = await fetch(this.base(p.base) + "/models", {
         headers: { Authorization: "Bearer " + p.key },
         signal: AbortSignal.timeout(8000),
-        redirect: "error",
+        redirect: "manual",
       });
       const list = z
         .object({ data: z.array(z.object({ id: z.string() })) })
@@ -244,7 +244,7 @@ export class Assistant {
         name: service.id,
         baseURL: this.base(service.base),
         apiKey: service.key,
-        fetch: (u, init) => fetch(u, { ...init, redirect: "error" }),
+        fetch: (u, init) => fetch(u, { ...init, redirect: "manual" }),
       });
       const result = streamText({
         model: provider(m),

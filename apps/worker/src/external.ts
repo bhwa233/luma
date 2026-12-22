@@ -107,7 +107,7 @@ async function request(
         signal: AbortSignal.timeout(10000),
         method: c.method,
         headers,
-        redirect: "error",
+        redirect: "manual",
         body:
           c.method === "POST"
             ? JSON.stringify({ ...c.body, ...params })
