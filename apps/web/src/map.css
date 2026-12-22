@@ -44,7 +44,7 @@
   z-index: 0;
   background: #e7e9e6;
 }
-.place-surface.marking {
+.place-surface[data-picking="true"] {
   cursor: crosshair;
 }
 .place-bar {

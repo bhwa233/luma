@@ -324,7 +324,9 @@ export default function MapPanel({ data, save }: Props) {
       <div className="place-stage">
         <div
           ref={host}
-          className={"place-surface" + (picking ? " marking" : "")}
+          // Leaflet adds its own classes to this host. Keep className stable.
+          className="place-surface"
+          data-picking={picking}
           role="region"
           aria-label={tr("地图")}
         />

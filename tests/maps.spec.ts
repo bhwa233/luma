@@ -1,8 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 import { publicNote } from "../apps/worker/src/public-note";
 import { mapsIn, editMap, type Block } from "../packages/contracts/src/index";
-async function insert(p: Page) {
-  await p.route("https://tile.openstreetmap.org/**", (route) => route.abort());
+async function insert(p: Page, withTiles = false) {
+  await p.route("https://tile.openstreetmap.org/**", (route) =>
+    withTiles
+      ? route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="teal"/></svg>',
+        })
+      : route.abort(),
+  );
   await p.goto("/");
   if ((p.viewportSize()?.width ?? 1000) < 760)
     await p.getByLabel("展开目录").click();
@@ -136,4 +143,17 @@ test("窄屏地图展开与收起，输入和保存不撑宽页面", async ({ pa
       .locator(".place-card")
       .evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBeLessThanOrEqual(1);
+});
+
+test("标点和取消标点后底图仍正常显示", async ({ page: p }) => {
+  await p.emulateMedia({ colorScheme: "dark" });
+  await insert(p, true);
+  const tile = p.locator(".place-surface .leaflet-tile-loaded").first();
+  await expect(tile).toBeVisible();
+  const width = (await tile.boundingBox())!.width;
+  for (const name of ["标点", "取消"]) {
+    await p.getByRole("button", { name, exact: true }).click();
+    await expect(tile).toBeVisible();
+    expect((await tile.boundingBox())!.width).toBe(width);
+  }
 });
