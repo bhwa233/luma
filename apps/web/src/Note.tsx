@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { useContext, useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
@@ -79,7 +80,7 @@ export function Note({ item, save, compact = false }: Props) {
     extensions,
     content: item.doc,
     editorProps: {
-      attributes: { "aria-label": "笔记正文", role: "textbox" },
+      attributes: { "aria-label": tr("笔记正文"), role: "textbox" },
       handleKeyDown: (_, e) => handler.current(e),
       handlePaste: (_, e) => {
         const f = e.clipboardData?.files[0];
@@ -149,7 +150,7 @@ export function Note({ item, save, compact = false }: Props) {
       const a = await db.putAsset(f);
       if (!editor.isDestroyed) embed({ title: f.name, asset: a.id });
     } catch (e) {
-      warn((e as Error).message);
+      warn(tr((e as Error).message));
     }
   };
   function insertMarkdown(text: string) {
@@ -194,17 +195,17 @@ export function Note({ item, save, compact = false }: Props) {
   const chain = () => editor.chain().focus();
   const commands: Command[] = [
     ...([1, 2, 3] as const).map((level) => ({
-      title: "标题 " + level,
+      title: tr("标题 ") + level,
       run: () => chain().toggleHeading({ level }).run(),
     })),
-    { title: "无序列表", run: () => chain().toggleBulletList().run() },
-    { title: "有序列表", run: () => chain().toggleOrderedList().run() },
-    { title: "待办清单", run: () => chain().toggleTaskList().run() },
-    { title: "代码块", run: () => chain().toggleCodeBlock().run() },
-    { title: "引用段落", run: () => chain().toggleBlockquote().run() },
-    { title: "分隔线", run: () => chain().setHorizontalRule().run() },
-    { title: "图片与附件", run: () => file.current?.click() },
-    { title: "嵌入笔记或表格", run: () => show("嵌入资源") },
+    { title: tr("无序列表"), run: () => chain().toggleBulletList().run() },
+    { title: tr("有序列表"), run: () => chain().toggleOrderedList().run() },
+    { title: tr("待办清单"), run: () => chain().toggleTaskList().run() },
+    { title: tr("代码块"), run: () => chain().toggleCodeBlock().run() },
+    { title: tr("引用段落"), run: () => chain().toggleBlockquote().run() },
+    { title: tr("分隔线"), run: () => chain().setHorizontalRule().run() },
+    { title: tr("图片与附件"), run: () => file.current?.click() },
+    { title: tr("嵌入笔记或表格"), run: () => show(tr("嵌入资源")) },
   ];
   const results = commands.filter((c) =>
     c.title.includes(position?.query ?? ""),
@@ -250,7 +251,11 @@ export function Note({ item, save, compact = false }: Props) {
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
-              <Button variant="ghost" size="icon-sm" aria-label="插入块" />
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={tr("插入块")}
+              />
             }
           >
             <Plus />
@@ -266,7 +271,7 @@ export function Note({ item, save, compact = false }: Props) {
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="添加附件"
+          aria-label={tr("添加附件")}
           onClick={() => file.current?.click()}
         >
           <Paperclip />
@@ -278,22 +283,26 @@ export function Note({ item, save, compact = false }: Props) {
           aria-pressed={outline}
         >
           <ListTree />
-          大纲
+          {tr("大纲")}
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
-              <Button variant="ghost" size="icon-sm" aria-label="笔记操作" />
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={tr("笔记操作")}
+              />
             }
           >
             <Ellipsis />
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-48">
-            <DropdownMenuItem onClick={() => show("嵌入资源")}>
-              嵌入资源
+            <DropdownMenuItem onClick={() => show(tr("嵌入资源"))}>
+              {tr("嵌入资源")}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => markdown.current?.click()}>
-              追加 Markdown
+              {tr("追加 Markdown")}
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {
@@ -303,23 +312,26 @@ export function Note({ item, save, compact = false }: Props) {
                     .content?.some((n) => n.type === "resourceEmbed")
                 )
                   warn(
-                    "嵌入和附件将导出为 Luma 链接，完整内容请使用工作区备份。",
+                    tr(
+                      "嵌入和附件将导出为 Luma 链接，完整内容请使用工作区备份。",
+                    ),
                   );
                 download(
-                  (item.title || "未命名") + ".md",
+                  (item.title || tr("未命名")) + ".md",
                   editor.getMarkdown(),
                   "text/markdown",
                 );
               }}
             >
-              导出 Markdown
+              {tr("导出 Markdown")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <input
+      <Input
+        plain
         type="file"
-        aria-label="选择附件"
+        aria-label={tr("选择附件")}
         hidden
         ref={file}
         onChange={(e) => {
@@ -328,10 +340,11 @@ export function Note({ item, save, compact = false }: Props) {
           e.target.value = "";
         }}
       />
-      <input
+      <Input
+        plain
         type="file"
         hidden
-        aria-label="选择 Markdown"
+        aria-label={tr("选择 Markdown")}
         ref={markdown}
         accept=".md,.markdown"
         onChange={async (e) => {
@@ -341,7 +354,7 @@ export function Note({ item, save, compact = false }: Props) {
             try {
               insertMarkdown(await f.text());
             } catch {
-              warn("Markdown 导入失败");
+              warn(tr("Markdown 导入失败"));
             }
         }}
       />
@@ -363,7 +376,7 @@ export function Note({ item, save, compact = false }: Props) {
               ),
           )}
           {!item.doc.content?.some((b) => b.type === "heading") && (
-            <small>暂无标题</small>
+            <small>{tr("暂无标题")}</small>
           )}
         </div>
       )}
@@ -377,16 +390,16 @@ export function Note({ item, save, compact = false }: Props) {
         className="flex rounded-lg p-1 shadow-md bg-primary text-primary-foreground"
       >
         {[
-          [Bold, "粗体", () => chain().toggleBold().run()],
-          [Italic, "斜体", () => chain().toggleItalic().run()],
-          [Strikethrough, "删除线", () => chain().toggleStrike().run()],
-          [Code, "行内代码", () => chain().toggleCode().run()],
+          [Bold, tr("粗体"), () => chain().toggleBold().run()],
+          [Italic, tr("斜体"), () => chain().toggleItalic().run()],
+          [Strikethrough, tr("删除线"), () => chain().toggleStrike().run()],
+          [Code, tr("行内代码"), () => chain().toggleCode().run()],
           [
             Link,
-            "编辑链接",
+            tr("编辑链接"),
             () => {
               url(editor.getAttributes("link").href ?? "");
-              show("编辑链接");
+              show(tr("编辑链接"));
             },
           ],
         ].map(([I, label, fn]: any) => (
@@ -410,7 +423,7 @@ export function Note({ item, save, compact = false }: Props) {
       >
         <DropdownMenu>
           <DropdownMenuTrigger
-            aria-label="块操作"
+            aria-label={tr("块操作")}
             render={
               <Button variant="ghost" size="icon-xs" className="cursor-grab" />
             }
@@ -419,10 +432,10 @@ export function Note({ item, save, compact = false }: Props) {
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-36">
             <DropdownMenuItem onClick={() => action(-1)}>
-              上移块
+              {tr("上移块")}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => action(1)}>
-              下移块
+              {tr("下移块")}
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {
@@ -430,10 +443,10 @@ export function Note({ item, save, compact = false }: Props) {
                 if (n) navigator.clipboard.writeText(n.textContent);
               }}
             >
-              复制块文本
+              {tr("复制块文本")}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => action(0)}>
-              删除块
+              {tr("删除块")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -442,7 +455,7 @@ export function Note({ item, save, compact = false }: Props) {
       {position && results.length > 0 && (
         <div
           role="listbox"
-          aria-label="块命令"
+          aria-label={tr("块命令")}
           className="fixed z-50 grid w-56 rounded-lg bg-popover p-1 shadow-lg ring-1 ring-border max-h-64 overflow-auto"
           style={{ left: position.x, top: position.y }}
         >
@@ -464,10 +477,13 @@ export function Note({ item, save, compact = false }: Props) {
       )}
       {!compact && backlinks.length > 0 && (
         <div className="border-t border-border pt-3">
-          <small>引用此笔记 · {backlinks.length}</small>
+          <small>
+            {tr("引用此笔记 ·")}
+            {backlinks.length}
+          </small>
           {backlinks.map((r) => (
             <Button key={r.id} variant="ghost" onClick={() => open(r)}>
-              ↗ {r.title || "未命名"}
+              ↗ {r.title || tr("未命名")}
             </Button>
           ))}
         </div>
@@ -480,7 +496,7 @@ export function Note({ item, save, compact = false }: Props) {
       >
         <DialogContent>
           <DialogTitle>{panel}</DialogTitle>
-          {panel === "编辑链接" ? (
+          {panel === tr("编辑链接") ? (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -496,14 +512,14 @@ export function Note({ item, save, compact = false }: Props) {
             >
               <Input
                 autoFocus
-                aria-label="网址"
+                aria-label={tr("网址")}
                 placeholder="https://"
                 type="url"
                 pattern="https?://.+"
                 value={link}
                 onChange={(e) => url(e.target.value)}
               />
-              <Button type="submit">保存</Button>
+              <Button type="submit">{tr("保存")}</Button>
             </form>
           ) : (
             <div className="grid max-h-80 overflow-y-auto">
@@ -515,11 +531,11 @@ export function Note({ item, save, compact = false }: Props) {
                       variant="ghost"
                       onClick={() => embed({ title: r.title, target: r.id })}
                     >
-                      {r.title || "未命名"}
+                      {r.title || tr("未命名")}
                     </Button>
                     {r.kind === "table" && (
                       <details>
-                        <summary>选择记录</summary>
+                        <summary>{tr("选择记录")}</summary>
                         {r.rows.map((row) => (
                           <Button
                             variant="ghost"
@@ -527,12 +543,12 @@ export function Note({ item, save, compact = false }: Props) {
                             onClick={() =>
                               embed({
                                 target: r.id,
-                                title: row.cells.task || "记录",
+                                title: row.cells.task || tr("记录"),
                                 record: row.id,
                               })
                             }
                           >
-                            {row.cells.task || "未命名"}
+                            {row.cells.task || tr("未命名")}
                           </Button>
                         ))}
                       </details>

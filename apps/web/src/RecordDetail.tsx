@@ -1,3 +1,4 @@
+import { tr, locale } from "./i18n";
 import { readSheet } from "@luma/contracts";
 import { LinkedCell } from "./LinkedCell";
 import { useContext, useState, useEffect } from "react";
@@ -49,7 +50,7 @@ function DetailValue({
           className="justify-start w-full"
           onClick={() => edit(true)}
         >
-          {value || "未填写"}
+          {value || tr("未填写")}
         </Button>
         {editing &&
           (f.type === "date" ? (
@@ -67,12 +68,12 @@ function DetailValue({
         value={value}
         change={update}
         options={[
-          { value: "", label: "未填写" },
+          { value: "", label: tr("未填写") },
           ...(f.type === "choice"
             ? (f.options ?? []).map((s) => ({ label: s, value: s }))
             : items
                 .filter((n) => n.kind === "note")
-                .map((n) => ({ label: n.title || "未命名", value: n.id }))),
+                .map((n) => ({ label: n.title || tr("未命名"), value: n.id }))),
         ]}
       />
     );
@@ -83,7 +84,7 @@ function DetailValue({
         variant="ghost"
         onClick={() => update(value ? "" : "1")}
       >
-        {value ? "已勾选" : "未勾选"}
+        {value ? tr("已勾选") : tr("未勾选")}
       </Button>
     );
   return (
@@ -102,7 +103,7 @@ function DetailValue({
           else e.target.value = value;
         }}
       />
-      {invalid && <small role="alert">输入格式有误，已保留原值</small>}
+      {invalid && <small role="alert">{tr("输入格式有误，已保留原值")}</small>}
     </div>
   );
 }
@@ -148,16 +149,16 @@ function RowHistory({
             );
           if (changes.length || !before || !after)
             result.unshift(
-              new Date(e.createdAt).toLocaleString() +
+              new Date(e.createdAt).toLocaleString(locale) +
                 " · " +
-                e.summary +
+                tr(e.summary) +
                 " · " +
                 changes.join("，"),
             );
         }
         set(result);
       })
-      .catch((e) => set([e.message]));
+      .catch((e) => set([tr(e.message)]));
   }, [table, row, db, fields]);
   return (
     <div className="grid gap-2">
@@ -197,27 +198,27 @@ export function RecordDetail({
       <DialogContent
         className={
           "max-h-[85vh] overflow-auto p-6 " +
-          (mode === "正文历史" ? "sm:max-w-5xl" : "sm:max-w-xl")
+          (mode === tr("正文历史") ? "sm:max-w-5xl" : "sm:max-w-xl")
         }
       >
-        <DialogTitle>{row.cells.task || "记录详情"}</DialogTitle>
+        <DialogTitle>{row.cells.task || tr("记录详情")}</DialogTitle>
         <div className="flex gap-1">
-          {["详情", "记录历史", "正文历史"].map((t) => (
+          {[tr("详情"), tr("记录历史"), tr("正文历史")].map((t) => (
             <Button
               key={t}
               size="sm"
               variant="ghost"
-              aria-pressed={(mode || "详情") === t}
-              disabled={!stored && t === "正文历史"}
+              aria-pressed={(mode || tr("详情")) === t}
+              disabled={!stored && t === tr("正文历史")}
               onClick={() => tab(t)}
             >
               {t}
             </Button>
           ))}
         </div>
-        {mode === "正文历史" ? (
+        {mode === tr("正文历史") ? (
           <Versions db={db} item={doc} save={save} close={() => tab("")} />
-        ) : mode === "记录历史" ? (
+        ) : mode === tr("记录历史") ? (
           <RowHistory table={table.id} row={row.id} fields={fields} />
         ) : (
           <>
@@ -241,7 +242,7 @@ export function RecordDetail({
               ))}
             </div>
             <div className="border-t border-border pt-3">
-              <small>详情正文</small>
+              <small>{tr("详情正文")}</small>
               <Note item={doc} save={save} compact />
             </div>
           </>

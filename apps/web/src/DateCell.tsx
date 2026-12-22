@@ -1,3 +1,4 @@
+import { tr, locale } from "./i18n";
 import { useState, type CSSProperties } from "react";
 import { zhCN } from "date-fns/locale/zh-CN";
 import { Calendar } from "./ui/calendar";
@@ -36,11 +37,11 @@ export function DateCell({
       <PopoverTrigger
         className="absolute opacity-0"
         style={anchor}
-        aria-label="选择日期"
+        aria-label={tr("选择日期")}
       />
       <PopoverContent
         align="start"
-        aria-label="日期选择"
+        aria-label={tr("日期选择")}
         className="w-72 max-h-[var(--available-height)] overflow-auto gap-2 p-3"
       >
         <Input
@@ -65,22 +66,29 @@ export function DateCell({
           }}
         />
         {text && !day && (
-          <small role="alert">请输入有效日期，格式为 YYYY-MM-DD</small>
+          <small role="alert">{tr("请输入有效日期，格式为 YYYY-MM-DD")}</small>
         )}
         <Calendar
           mode="single"
-          locale={zhCN}
+          locale={locale === "en" ? undefined : zhCN}
           weekStartsOn={1}
           month={month}
           onMonthChange={setMonth}
           selected={day}
           required
           onSelect={(d) => commit(localDay(d))}
-          formatters={{
-            formatCaption: (d) =>
-              d.getFullYear() + " 年 " + (d.getMonth() + 1) + " 月",
-            formatWeekdayName: (d) => "日一二三四五六"[d.getDay()],
-          }}
+          formatters={
+            locale === "en"
+              ? undefined
+              : {
+                  formatCaption: (d) =>
+                    d.getFullYear() +
+                    tr(" 年 ") +
+                    (d.getMonth() + 1) +
+                    tr(" 月"),
+                  formatWeekdayName: (d) => tr("日一二三四五六")[d.getDay()],
+                }
+          }
           className="w-full p-0 [--cell-size:2rem]"
           classNames={{
             month: "flex w-full flex-col gap-1",
@@ -95,10 +103,10 @@ export function DateCell({
             size="sm"
             onClick={() => commit(localDay(new Date()))}
           >
-            今天
+            {tr("今天")}
           </Button>
           <Button variant="ghost" size="sm" onClick={() => commit("")}>
-            清空
+            {tr("清空")}
           </Button>
         </div>
       </PopoverContent>

@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { TYPES, themes, type ColumnsDefine } from "@visactor/vtable";
 import { InputEditor } from "@visactor/vtable-editors";
 import type { Resource, Field } from "@luma/contracts";
@@ -78,7 +79,7 @@ export function gridColumns(
   mount: HTMLDivElement,
   widths: Record<string, number> = {},
 ): ColumnsDefine {
-  const titles = new Map(notes.map((n) => [n.id, n.title || "未命名笔记"]));
+  const titles = new Map(notes.map((n) => [n.id, n.title || tr("未命名笔记")]));
   return fields.map((f, i) => ({
     field: f.id,
     title: f.title,

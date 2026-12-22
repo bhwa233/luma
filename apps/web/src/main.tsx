@@ -1,3 +1,5 @@
+import { language } from "./i18n";
+import { tr, locale } from "./i18n";
 import { useCloud, Share, requestSync } from "./Cloud";
 import { detailId } from "@luma/contracts";
 import { detail } from "./data";
@@ -57,10 +59,10 @@ import "@fontsource-variable/geist";
 import "./style.css";
 const db = new LocalRepository();
 const kinds = {
-  shortcut: "快捷方式",
-  folder: "文件夹",
-  note: "笔记",
-  table: "表格",
+  shortcut: tr("快捷方式"),
+  folder: tr("文件夹"),
+  note: tr("笔记"),
+  table: tr("表格"),
 };
 const icons = {
   shortcut: ArrowUpRight,
@@ -68,7 +70,7 @@ const icons = {
   table: Table2,
   folder: Folder,
 };
-const nameOf = (r: Resource) => r.title || "未命名" + kinds[r.kind];
+const nameOf = (r: Resource) => r.title || tr("未命名") + kinds[r.kind];
 type Save = (next: Resource, change: Change) => void;
 function App({ initial }: { initial: Resource[] }) {
   const [items, setItems] = useState(initial);
@@ -145,7 +147,7 @@ function App({ initial }: { initial: Resource[] }) {
     } else
       save(
         { ...r, parent: target, order },
-        { op: "command", label: "移动资源" },
+        { op: "command", label: tr("移动资源") },
       );
     if (target)
       expand([
@@ -186,7 +188,7 @@ function App({ initial }: { initial: Resource[] }) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         search("");
-        show("搜索");
+        show(tr("搜索"));
       }
     };
     const hash = () => setId(location.hash.slice(1));
@@ -237,7 +239,11 @@ function App({ initial }: { initial: Resource[] }) {
             )) as Resource)
       : { ...value, deleted: back };
     (back ? redo : undo).push(action);
-    commit(next, { op: "command", label: back ? "撤销" : "重做" }, true);
+    commit(
+      next,
+      { op: "command", label: back ? tr("撤销") : tr("重做") },
+      true,
+    );
     if (!next.detailOf && next.kind !== "folder" && !next.deleted) open(next);
   }
   useEffect(() => {
@@ -308,7 +314,7 @@ function App({ initial }: { initial: Resource[] }) {
     setPending((n) => n + 1);
     db.commit(next, change, related)
       .then(() => requestSync())
-      .catch((e) => fail(e.message))
+      .catch((e) => fail(tr(e.message)))
       .finally(() => setPending((n) => n - 1));
   }
   function patch(
@@ -324,7 +330,7 @@ function App({ initial }: { initial: Resource[] }) {
         (v) => v.id === shortcutId && v.kind !== "shortcut",
       );
       if (!target) {
-        show("快捷方式失效");
+        show(tr("快捷方式失效"));
         return;
       }
       r = target;
@@ -366,7 +372,7 @@ function App({ initial }: { initial: Resource[] }) {
     return (
       <DropdownMenu>
         <DropdownMenuTrigger
-          aria-label={target ? "在文件夹中新建" : "新建类型"}
+          aria-label={target ? tr("在文件夹中新建") : tr("新建类型")}
           className="icon"
         >
           {target ? <Plus /> : <ChevronDown />}
@@ -380,12 +386,13 @@ function App({ initial }: { initial: Resource[] }) {
                 onClick={() => {
                   if (k === "folder") {
                     setParent(target ?? page?.parent ?? null);
-                    show("新建文件夹");
+                    show(tr("新建文件夹"));
                   } else add(k, target ?? page?.parent ?? null);
                 }}
               >
                 <Icon />
-                新建{kinds[k]}
+                {tr("新建")}
+                {kinds[k]}
               </DropdownMenuItem>
             );
           })}
@@ -435,7 +442,8 @@ function App({ initial }: { initial: Resource[] }) {
                 }
               }}
             >
-              <button
+              <Button
+                variant="plain"
                 title={nameOf(r)}
                 aria-expanded={isFolder ? opened : undefined}
                 aria-current={r.id === page?.id ? "page" : undefined}
@@ -462,33 +470,37 @@ function App({ initial }: { initial: Resource[] }) {
                     {pages.filter((p) => path(p).includes(r)).length}
                   </small>
                 )}
-              </button>
+              </Button>
               <DropdownMenu
                 open={context === r.id}
                 onOpenChange={(v) => menu(v ? r.id : undefined)}
               >
                 <DropdownMenuTrigger
-                  aria-label={nameOf(r) + "操作"}
+                  aria-label={nameOf(r) + tr("操作")}
                   className="icon"
                   style={{ right: isFolder ? 26 : 0 }}
                 >
                   <Ellipsis />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-44">
-                  <DropdownMenuItem onClick={() => resourceAction(r, "重命名")}>
+                  <DropdownMenuItem
+                    onClick={() => resourceAction(r, tr("重命名"))}
+                  >
                     <Pencil />
-                    重命名
+                    {tr("重命名")}
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => resourceAction(r, "移动到")}>
+                  <DropdownMenuItem
+                    onClick={() => resourceAction(r, tr("移动到"))}
+                  >
                     <FolderInput />
-                    移动到
+                    {tr("移动到")}
                   </DropdownMenuItem>
                   {r.kind !== "shortcut" && (
                     <DropdownMenuItem
-                      onClick={() => resourceAction(r, "创建快捷方式")}
+                      onClick={() => resourceAction(r, tr("创建快捷方式"))}
                     >
                       <ArrowUpRight />
-                      创建快捷方式
+                      {tr("创建快捷方式")}
                     </DropdownMenuItem>
                   )}
                   {r.kind !== "folder" && (
@@ -502,12 +514,12 @@ function App({ initial }: { initial: Resource[] }) {
                       }
                     >
                       <Link2 />
-                      复制链接
+                      {tr("复制链接")}
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuItem onClick={() => patch(r, { deleted: true })}>
                     <Trash2 />
-                    移到回收站
+                    {tr("移到回收站")}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -519,12 +531,12 @@ function App({ initial }: { initial: Resource[] }) {
       });
   }
   const list =
-    panel === "回收站"
+    panel === tr("回收站")
       ? items.filter((r) => r.deleted)
-      : (panel === "搜索" ? active : pages).filter((r) =>
-          panel === "收藏"
+      : (panel === tr("搜索") ? active : pages).filter((r) =>
+          panel === tr("收藏")
             ? r.favorite
-            : panel === "搜索"
+            : panel === tr("搜索")
               ? index.get(r.id)?.includes(query.toLowerCase())
               : true,
         );
@@ -540,42 +552,52 @@ function App({ initial }: { initial: Resource[] }) {
                   <i />
                   Luma
                 </b>
-                <button
+                <Button
+                  variant="plain"
                   className="icon"
-                  aria-label="收起目录"
+                  aria-label={tr("收起目录")}
                   onClick={() => hide(true)}
                 >
                   <PanelLeft />
-                </button>
+                </Button>
               </div>
               <div className="new">
-                <button onClick={() => add("note")}>
+                <Button variant="plain" onClick={() => add("note")}>
                   <Plus />
-                  新建
-                </button>
+                  {tr("新建")}
+                </Button>
                 {actions(null)}
               </div>
-              <button
+              <Button
+                variant="plain"
                 className="nav search"
                 onClick={() => {
                   search("");
-                  show("搜索");
+                  show(tr("搜索"));
                 }}
               >
                 <Search />
-                搜索
+                {tr("搜索")}
                 <kbd>{navigator.platform.includes("Mac") ? "⌘" : "Ctrl "}K</kbd>
-              </button>
-              <button className="nav" onClick={() => show("全部笔记")}>
+              </Button>
+              <Button
+                variant="plain"
+                className="nav"
+                onClick={() => show(tr("全部笔记"))}
+              >
                 <FileText />
-                全部笔记
-              </button>
-              <button className="nav" onClick={() => show("收藏")}>
+                {tr("全部笔记")}
+              </Button>
+              <Button
+                variant="plain"
+                className="nav"
+                onClick={() => show(tr("收藏"))}
+              >
                 <Star />
-                收藏
-              </button>
+                {tr("收藏")}
+              </Button>
               <nav
-                aria-label="目录"
+                aria-label={tr("目录")}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
                   e.preventDefault();
@@ -601,14 +623,22 @@ function App({ initial }: { initial: Resource[] }) {
               >
                 {tree(null)}
               </nav>
-              <button className="nav" onClick={() => show("回收站")}>
+              <Button
+                variant="plain"
+                className="nav"
+                onClick={() => show(tr("回收站"))}
+              >
                 <Trash2 />
-                回收站
-              </button>
-              <button className="nav" onClick={() => show("个人设置")}>
+                {tr("回收站")}
+              </Button>
+              <Button
+                variant="plain"
+                className="nav"
+                onClick={() => show(tr("个人设置"))}
+              >
                 <Settings />
-                个人设置
-              </button>
+                {tr("个人设置")}
+              </Button>
               <div
                 className="resize"
                 onDoubleClick={() => setWidth(240)}
@@ -626,13 +656,14 @@ function App({ initial }: { initial: Resource[] }) {
         <main>
           <header>
             {hidden && (
-              <button
+              <Button
+                variant="plain"
                 className="icon"
-                aria-label="展开目录"
+                aria-label={tr("展开目录")}
                 onClick={() => hide(false)}
               >
                 <PanelLeft />
-              </button>
+              </Button>
             )}
             <div className="crumb">
               {page &&
@@ -642,7 +673,7 @@ function App({ initial }: { initial: Resource[] }) {
               size="icon-sm"
               variant="ghost"
               disabled={!undo.length || !!error}
-              aria-label="撤销"
+              aria-label={tr("撤销")}
               onClick={() => travel(true)}
             >
               <Undo2 />
@@ -651,55 +682,56 @@ function App({ initial }: { initial: Resource[] }) {
               size="icon-sm"
               variant="ghost"
               disabled={!redo.length || !!error}
-              aria-label="重做"
+              aria-label={tr("重做")}
               onClick={() => travel(false)}
             >
               <Redo2 />
             </Button>
             <small role="status">
               {error
-                ? "保存异常"
+                ? tr("保存异常")
                 : pending
-                  ? "保存中…"
-                  : cloud || "已保存到本地"}
+                  ? tr("保存中…")
+                  : cloud || tr("已保存到本地")}
             </small>
             {page && (
               <>
-                <button
+                <Button
+                  variant="plain"
                   className="icon"
-                  aria-label="收藏当前页面"
+                  aria-label={tr("收藏当前页面")}
                   aria-pressed={!!page.favorite}
                   onClick={() => patch(page, { favorite: !page.favorite })}
                 >
                   <Star fill={page.favorite ? "currentColor" : "none"} />
-                </button>
+                </Button>
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => show("分享")}
+                  onClick={() => show(tr("分享"))}
                 >
-                  分享
+                  {tr("分享")}
                 </Button>
                 <DropdownMenu>
-                  <DropdownMenuTrigger className="icon" aria-label="更多">
+                  <DropdownMenuTrigger className="icon" aria-label={tr("更多")}>
                     <Ellipsis />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem
                       disabled={!!pending || !!error}
-                      onClick={() => show("版本历史")}
+                      onClick={() => show(tr("版本历史"))}
                     >
                       <History />
-                      版本历史
+                      {tr("版本历史")}
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => title.current?.select()}>
-                      重命名
+                      {tr("重命名")}
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       onClick={() => patch(page, { deleted: true })}
                     >
                       <Trash2 />
-                      移到回收站
+                      {tr("移到回收站")}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -712,10 +744,11 @@ function App({ initial }: { initial: Resource[] }) {
               key={page.id + ":" + epoch}
               className={"page-" + page.kind}
             >
-              <input
+              <Input
+                plain
                 ref={title}
-                aria-label="标题"
-                placeholder={kinds[page.kind] + "标题"}
+                aria-label={tr("标题")}
+                placeholder={kinds[page.kind] + tr("标题")}
                 value={page.title}
                 onChange={(e) => patch(page, { title: e.target.value })}
                 onKeyDown={(e) => {
@@ -725,14 +758,14 @@ function App({ initial }: { initial: Resource[] }) {
               />
               {page.kind === "note" && <Note item={page} save={save} />}
               {page.kind === "table" && (
-                <Suspense fallback={<p>正在加载表格…</p>}>
+                <Suspense fallback={<p>{tr("正在加载表格…")}</p>}>
                   <Grid table={page} notes={notes} save={save} open={open} />
                 </Suspense>
               )}
             </section>
           ) : (
             <section className="note">
-              <Button onClick={() => add("note")}>新建笔记</Button>
+              <Button onClick={() => add("note")}>{tr("新建笔记")}</Button>
             </section>
           )}
         </main>
@@ -744,15 +777,15 @@ function App({ initial }: { initial: Resource[] }) {
         >
           <DialogContent
             className={
-              panel === "版本历史"
+              panel === tr("版本历史")
                 ? "sm:max-w-5xl"
-                : panel === "个人设置"
+                : panel === tr("个人设置")
                   ? "sm:max-w-2xl"
                   : ""
             }
           >
             <DialogTitle>{panel}</DialogTitle>
-            {panel === "重命名" && moving ? (
+            {panel === tr("重命名") && moving ? (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -762,21 +795,21 @@ function App({ initial }: { initial: Resource[] }) {
               >
                 <Input
                   autoFocus
-                  aria-label="新名称"
+                  aria-label={tr("新名称")}
                   value={rename}
                   onChange={(e) => label(e.target.value)}
                 />
                 <Button disabled={!rename.trim()} type="submit">
-                  保存
+                  {tr("保存")}
                 </Button>
               </form>
-            ) : panel === "快捷方式失效" ? (
-              <p>原资源已移入回收站，恢复后可以重新打开。</p>
-            ) : moving && ["移动到", "创建快捷方式"].includes(panel) ? (
+            ) : panel === tr("快捷方式失效") ? (
+              <p>{tr("原资源已移入回收站，恢复后可以重新打开。")}</p>
+            ) : moving && [tr("移动到"), tr("创建快捷方式")].includes(panel) ? (
               <>
                 <Input
                   autoFocus
-                  placeholder="筛选文件夹…"
+                  placeholder={tr("筛选文件夹…")}
                   value={query}
                   onChange={(e) => search(e.target.value)}
                 />
@@ -787,7 +820,7 @@ function App({ initial }: { initial: Resource[] }) {
                     className="justify-start aria-pressed:bg-muted"
                     onClick={() => choose(null)}
                   >
-                    根目录
+                    {tr("根目录")}
                   </Button>
                   {sorted
                     .filter(
@@ -815,15 +848,15 @@ function App({ initial }: { initial: Resource[] }) {
                       moving,
                       directory,
                       undefined,
-                      panel === "创建快捷方式",
+                      panel === tr("创建快捷方式"),
                     )
                   }
                 >
-                  {panel === "移动到" ? "确认移动" : "创建快捷方式"}
+                  {panel === tr("移动到") ? tr("确认移动") : tr("创建快捷方式")}
                 </Button>
               </>
-            ) : panel === "版本历史" && page ? (
-              <Suspense fallback="加载历史…">
+            ) : panel === tr("版本历史") && page ? (
+              <Suspense fallback={tr("加载历史…")}>
                 <Versions
                   db={db}
                   item={page}
@@ -831,7 +864,7 @@ function App({ initial }: { initial: Resource[] }) {
                   close={() => show("")}
                 />
               </Suspense>
-            ) : panel === "个人设置" ? (
+            ) : panel === tr("个人设置") ? (
               <Preferences
                 cloud={cloud}
                 db={db}
@@ -840,9 +873,9 @@ function App({ initial }: { initial: Resource[] }) {
               >
                 <div className="choices">
                   {[
-                    ["light", "浅色", Sun],
-                    ["dark", "深色", Moon],
-                    ["system", "跟随系统", Monitor],
+                    ["light", tr("浅色"), Sun],
+                    ["dark", tr("深色"), Moon],
+                    ["system", tr("跟随系统"), Monitor],
                   ].map(([key, label, I]) => (
                     <Button
                       key={String(key)}
@@ -854,8 +887,25 @@ function App({ initial }: { initial: Resource[] }) {
                     </Button>
                   ))}
                 </div>
+                <p className="mt-4 text-sm">{tr("语言")}</p>
+                <div className="choices">
+                  {[
+                    ["zh-CN", "简体中文"],
+                    ["en", "English"],
+                  ].map(([value, label]) => (
+                    <Button
+                      key={value}
+                      variant={value === locale ? "default" : "outline"}
+                      aria-pressed={value === locale}
+                      disabled={!!pending || !!error}
+                      onClick={() => language(value)}
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </div>
               </Preferences>
-            ) : panel === "新建文件夹" ? (
+            ) : panel === tr("新建文件夹") ? (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -865,23 +915,26 @@ function App({ initial }: { initial: Resource[] }) {
                   if (label) add("folder", parent, label);
                 }}
               >
-                <input
+                <Input
+                  plain
                   required
                   autoFocus
                   name="folder"
-                  placeholder="文件夹名称"
+                  placeholder={tr("文件夹名称")}
                 />
-                <Button type="submit">创建</Button>
+                <Button type="submit">{tr("创建")}</Button>
               </form>
-            ) : panel === "分享" && page && cloud ? (
+            ) : panel === tr("分享") && page && cloud ? (
               <Share
                 item={page}
-                synced={cloud === "已同步" && !pending && !error}
+                synced={cloud === tr("已同步") && !pending && !error}
               />
-            ) : panel === "分享" ? (
+            ) : panel === tr("分享") ? (
               <>
                 <DialogDescription>
-                  页面保存在当前浏览器。在个人设置中连接云同步后可以创建只读链接。
+                  {tr(
+                    "页面保存在当前浏览器。在个人设置中连接云同步后可以创建只读链接。",
+                  )}
                 </DialogDescription>
                 <Button
                   onClick={async () => {
@@ -890,15 +943,16 @@ function App({ initial }: { initial: Resource[] }) {
                   }}
                 >
                   <Copy />
-                  复制本地地址
+                  {tr("复制本地地址")}
                 </Button>
               </>
             ) : (
               <>
-                {panel === "搜索" && (
-                  <input
+                {panel === tr("搜索") && (
+                  <Input
+                    plain
                     autoFocus
-                    placeholder="搜索标题和正文…"
+                    placeholder={tr("搜索标题和正文…")}
                     value={query}
                     onChange={(e) => search(e.target.value)}
                   />
@@ -908,18 +962,19 @@ function App({ initial }: { initial: Resource[] }) {
                     ? list.map((r) => {
                         const Icon = icons[r.kind];
                         return (
-                          <button
+                          <Button
+                            variant="plain"
                             key={r.id}
                             className="nav"
                             onClick={() =>
-                              panel === "回收站"
+                              panel === tr("回收站")
                                 ? patch(r, { deleted: false })
                                 : open(r)
                             }
                           >
                             <Icon />
                             <span className="text-left">{nameOf(r)}</span>
-                            {panel === "搜索" && (
+                            {panel === tr("搜索") && (
                               <small className="ml-auto text-muted-foreground truncate">
                                 {path(r).slice(0, -1).map(nameOf).join(" / ")} ·{" "}
                                 {query &&
@@ -937,11 +992,11 @@ function App({ initial }: { initial: Resource[] }) {
                                   )}
                               </small>
                             )}
-                            {panel === "回收站" && <RotateCcw />}
-                          </button>
+                            {panel === tr("回收站") && <RotateCcw />}
+                          </Button>
                         );
                       })
-                    : "暂无内容"}
+                    : tr("暂无内容")}
                 </div>
               </>
             )}
@@ -955,5 +1010,10 @@ const root = createRoot(document.getElementById("root")!);
 db.load(seed().map((item, order) => ({ ...item, order })))
   .then((initial) => root.render(<App initial={initial} />))
   .catch((e) =>
-    root.render(<p role="alert">无法打开本地工作区：{String(e)}</p>),
+    root.render(
+      <p role="alert">
+        {tr("无法打开本地工作区：")}
+        {String(e)}
+      </p>,
+    ),
   );

@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { CloudSettings } from "./Cloud";
 import { Cloud } from "lucide-react";
 import { useState } from "react";
@@ -47,7 +48,7 @@ export function Settings({
     try {
       await fn();
     } catch (e) {
-      warn(e instanceof Error ? e.message : "操作失败");
+      warn(e instanceof Error ? tr(e.message) : tr("操作失败"));
     } finally {
       wait(false);
     }
@@ -64,7 +65,7 @@ export function Settings({
           className="justify-start"
         >
           <Palette />
-          外观
+          {tr("外观")}
         </Button>
         <Button
           variant={storage ? "secondary" : "ghost"}
@@ -75,7 +76,7 @@ export function Settings({
           className="justify-start"
         >
           <HardDrive />
-          存储与备份
+          {tr("存储与备份")}
         </Button>
         <Button
           variant={account ? "secondary" : "ghost"}
@@ -83,7 +84,7 @@ export function Settings({
           onClick={() => manage(true)}
         >
           <Cloud />
-          云同步
+          {tr("云同步")}
         </Button>
       </div>
       {account ? (
@@ -95,13 +96,13 @@ export function Settings({
         />
       ) : !storage ? (
         <div>
-          <p className="mb-3 font-medium">主题</p>
+          <p className="mb-3 font-medium">{tr("主题")}</p>
           {children}
         </div>
       ) : (
         <div className="grid gap-4">
           <div className="flex items-center justify-between gap-2">
-            <p>备份此浏览器中的工作区、回收站与版本历史。</p>
+            <p>{tr("备份此浏览器中的工作区、回收站与版本历史。")}</p>
             <Button
               variant="outline"
               disabled={busy || disabled}
@@ -115,7 +116,7 @@ export function Settings({
               }
             >
               <Download />
-              导出本地备份
+              {tr("导出本地备份")}
             </Button>
           </div>
           <Button
@@ -135,12 +136,12 @@ export function Settings({
               })
             }
           >
-            导出工作区 ZIP
+            {tr("导出工作区 ZIP")}
           </Button>
           <label className="grid gap-2">
-            导入备份文件
+            {tr("导入备份文件")}
             <Input
-              aria-label="导入备份文件"
+              aria-label={tr("导入备份文件")}
               disabled={disabled || busy}
               type="file"
               accept=".json,.luma,.zip"
@@ -162,7 +163,9 @@ export function Settings({
                         },
                       );
                       if (!files["workspace.luma"])
-                        throw Error("ZIP 中缺少工作区文件或文件超过 256 MB");
+                        throw Error(
+                          tr("ZIP 中缺少工作区文件或文件超过 256 MB"),
+                        );
                       raw = strFromU8(files["workspace.luma"]);
                     } else raw = await file.text();
                     const data = readBackup(raw);
@@ -179,22 +182,26 @@ export function Settings({
               <div className="rounded-md border border-border p-3 text-sm">
                 <p>
                   {preview.resources.filter((r) => r.kind === "note").length}{" "}
-                  篇笔记 ·{" "}
+                  {tr("篇笔记 ·")}{" "}
                   {preview.resources.filter((r) => r.kind === "table").length}{" "}
-                  张表格 · {preview.assets.length} 个附件 ·{" "}
-                  {preview.history.length} 条历史记录
+                  {tr("张表格 ·")}
+                  {preview.assets.length}
+                  {tr("个附件 ·")} {preview.history.length}
+                  {tr("条历史记录")}
                 </p>
                 <p className="text-muted-foreground">
-                  校验通过 · SHA-256 {preview.checksum.slice(0, 12)}…
+                  {tr("校验通过 · SHA-256")}
+                  {preview.checksum.slice(0, 12)}…
                 </p>
               </div>
               <p>
-                导入将覆盖当前工作区的 {items.length}{" "}
-                项资源、历史及待同步修改。建议先导出本地备份。
+                {tr("导入将覆盖当前工作区的")}
+                {items.length}{" "}
+                {tr("项资源、历史及待同步修改。建议先导出本地备份。")}
               </p>
               <div className="flex justify-end gap-2">
                 <Button variant="outline" onClick={() => inspect(undefined)}>
-                  取消
+                  {tr("取消")}
                 </Button>
                 <Button
                   disabled={disabled || busy}
@@ -207,7 +214,7 @@ export function Settings({
                   }
                 >
                   <Upload />
-                  确认导入
+                  {tr("确认导入")}
                 </Button>
               </div>
             </>

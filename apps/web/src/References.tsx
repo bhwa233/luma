@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { cellText, readSheet, initialFields } from "@luma/contracts";
 import { createContext, useContext, useEffect, useState } from "react";
 import {
@@ -56,7 +57,13 @@ export function AssetLink({ id, title }: { id: string; title: string }) {
       live = false;
     };
   }, [id, db]);
-  if (!asset) return <small>附件不可用 · {title}</small>;
+  if (!asset)
+    return (
+      <small>
+        {tr("附件不可用 ·")}
+        {title}
+      </small>
+    );
   const image = /^image\/(png|gif|jpeg|webp|avif)$/.test(asset.type);
   const url =
     "data:" +
@@ -87,9 +94,9 @@ function Embed({ node }: NodeViewProps) {
   const fields =
     r?.kind === "table"
       ? (r.fields ?? [
-          { id: "task", title: "任务" },
-          { id: "status", title: "状态" },
-          { id: "due", title: "截止日期" },
+          { id: "task", title: tr("任务") },
+          { id: "status", title: tr("状态") },
+          { id: "due", title: tr("截止日期") },
         ])
       : [];
   return (
@@ -101,12 +108,15 @@ function Embed({ node }: NodeViewProps) {
       {asset ? (
         <AssetLink id={asset} title={title} />
       ) : !r ? (
-        <span>引用不可用 · {title}</span>
+        <span>
+          {tr("引用不可用 ·")}
+          {title}
+        </span>
       ) : (
         <>
           <Button variant="ghost" size="sm" onClick={() => open(r)}>
             {r.kind === "note" ? <FileText /> : <Table2 />}
-            {r.title || "未命名"}
+            {r.title || tr("未命名")}
           </Button>
           {r.kind === "note" && (
             <p className="truncate text-muted-foreground">

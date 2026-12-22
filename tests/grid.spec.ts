@@ -25,10 +25,33 @@ test("行复制删除与拖动排序保留原始 ID", async ({ page: p }) => {
   await p.reload();
   expect(await value(p, 140)).toContain("多维表");
 });
-test("TSV 按当前选区批量粘贴，非法值整批拒绝", async ({ page: p, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+test("TSV 按当前选区批量粘贴，非法值整批拒绝", async ({
+  page: p,
+  context,
+  browserName,
+}) => {
+  if (browserName === "chromium")
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const paste = async (text: string) => {
     await p.locator("canvas").click({ position: { x: 75, y: 55 } });
+    if (browserName !== "chromium") {
+      await p.locator("canvas").evaluate((el, s) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData("text/plain", s);
+        const event = new ClipboardEvent("paste", {
+          clipboardData,
+          bubbles: true,
+          cancelable: true,
+        });
+        // Firefox ignores clipboardData passed to the constructor.
+        if (!event.clipboardData?.getData("text/plain"))
+          Object.defineProperty(event, "clipboardData", {
+            value: clipboardData,
+          });
+        el.dispatchEvent(event);
+      }, text);
+      return;
+    }
     await p.evaluate((s) => navigator.clipboard.writeText(s), text);
     await p.keyboard.press("Control+v");
   };
@@ -184,13 +207,11 @@ test("跨表关联、查找、公式和附件在重载后可读", async ({ page:
     }
     if (name === "附件") {
       await grid.click({ position });
-      await p
-        .getByLabel("上传表格附件")
-        .setInputFiles({
-          name: "proof.txt",
-          mimeType: "text/plain",
-          buffer: Buffer.from("ok"),
-        });
+      await p.getByLabel("上传表格附件").setInputFiles({
+        name: "proof.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("ok"),
+      });
       await expect(p.getByLabel("上传表格附件")).toHaveCount(0);
       await saved(p);
     }
@@ -206,4 +227,51 @@ test("跨表关联、查找、公式和附件在重载后可读", async ({ page:
   ).toBeVisible();
   await p.getByText("proof.txt").click();
   await expect(p.locator("a[download='proof.txt']")).toBeVisible();
+});
+test("系统剪贴板复制矩形选区为可重用 TSV", async ({
+  page: p,
+  context,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "系统剪贴板授权仅用于 Chromium");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const box = (await p.locator("canvas").boundingBox())!;
+  await p.mouse.move(box.x + 86, box.y + 56);
+  await p.mouse.down();
+  await p.mouse.move(box.x + box.width * 0.43, box.y + 98, { steps: 12 });
+  await p.mouse.up();
+  await p.keyboard.press("Control+c");
+  await expect
+    .poll(() => p.evaluate(() => navigator.clipboard.readText()))
+    .toContain("完成多维表视图切换交互\t已完成");
+  expect(await p.evaluate(() => navigator.clipboard.readText())).toContain(
+    "优化编辑器大纲快捷键响应\t进行中",
+  );
+});
+test("中文输入法组合时回车不提交未完成的内容", async ({
+  page: p,
+  context,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "输入法协议使用 Chromium CDP");
+  const session = await context.newCDPSession(p);
+  await p.locator("canvas").dblclick({ position: { x: 85, y: 55 } });
+  const field = input(p);
+  await field.fill("");
+  await session.send("Input.imeSetComposition", {
+    text: "zhong",
+    selectionStart: 5,
+    selectionEnd: 5,
+  });
+  await field.dispatchEvent("keydown", {
+    key: "Enter",
+    isComposing: true,
+    bubbles: true,
+  });
+  await expect(field).toBeVisible();
+  await session.send("Input.insertText", { text: "中文输入" });
+  await field.press("Enter");
+  await saved(p);
+  await p.reload();
+  expect(await value(p)).toBe("中文输入");
 });

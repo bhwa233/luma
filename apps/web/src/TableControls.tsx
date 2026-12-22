@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { useContext } from "react";
 import { Workspace } from "./References";
 import { initialFields } from "./table-adapter";
@@ -92,18 +93,18 @@ export function Picker({
   );
 }
 const labels = {
-  relation: "跨表关联",
-  lookup: "查找引用",
-  formula: "公式",
-  attachment: "附件",
-  number: "数字",
-  check: "复选框",
-  url: "网址",
-  multi: "多选",
-  text: "文本",
-  choice: "单选",
-  date: "日期",
-  note: "关联笔记",
+  relation: tr("跨表关联"),
+  lookup: tr("查找引用"),
+  formula: tr("公式"),
+  attachment: tr("附件"),
+  number: tr("数字"),
+  check: tr("复选框"),
+  url: tr("网址"),
+  multi: tr("多选"),
+  text: tr("文本"),
+  choice: tr("单选"),
+  date: tr("日期"),
+  note: tr("关联笔记"),
 };
 export function FieldEditor({
   fields,
@@ -250,18 +251,18 @@ export function FieldEditor({
         render={<Button variant="ghost" size="sm" />}
         style={anchor}
         className={anchor ? "absolute opacity-0" : ""}
-        aria-label={field ? "编辑字段" : "新增字段"}
+        aria-label={field ? tr("编辑字段") : tr("新增字段")}
       >
         {!field && (
           <>
             <Plus />
-            字段
+            {tr("字段")}
           </>
         )}
       </PopoverTrigger>
       <PopoverContent
         align={field ? "start" : "end"}
-        aria-label="字段设置"
+        aria-label={tr("字段设置")}
         className="w-80 max-h-[var(--available-height)] overflow-auto p-3"
       >
         <form
@@ -278,20 +279,20 @@ export function FieldEditor({
           }}
         >
           <label className="grid gap-1.5">
-            <small>字段名称</small>
+            <small>{tr("字段名称")}</small>
             <Input
               autoFocus
-              aria-label="字段名称"
-              placeholder="字段名称"
+              aria-label={tr("字段名称")}
+              placeholder={tr("字段名称")}
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
           </label>
-          {duplicate && <small role="alert">字段名称已存在</small>}
+          {duplicate && <small role="alert">{tr("字段名称已存在")}</small>}
           <div className="grid gap-1.5">
-            <small>字段类型</small>
+            <small>{tr("字段类型")}</small>
             <Picker
-              label="字段类型"
+              label={tr("字段类型")}
               value={type}
               options={Object.entries(labels).map(([value, label]) => ({
                 value,
@@ -302,8 +303,8 @@ export function FieldEditor({
           </div>
           {type === "relation" && dest && (
             <>
-              <small>目标表</small>
-              {picker("目标表", tables, dest.id, (targetTable) =>
+              <small>{tr("目标表")}</small>
+              {picker(tr("目标表"), tables, dest.id, (targetTable) =>
                 configure({ targetTable }),
               )}
             </>
@@ -311,23 +312,23 @@ export function FieldEditor({
           {type === "lookup" &&
             (link && output ? (
               <>
-                <small>关联字段</small>
-                {picker("关联字段", links, link.id, (relation) =>
+                <small>{tr("关联字段")}</small>
+                {picker(tr("关联字段"), links, link.id, (relation) =>
                   configure({ relation }),
                 )}
-                <small>目标列</small>
-                {picker("目标列", outputs, output.id, (targetField) =>
+                <small>{tr("目标列")}</small>
+                {picker(tr("目标列"), outputs, output.id, (targetField) =>
                   configure({ ...config, targetField }),
                 )}
               </>
             ) : (
-              <small role="alert">请先创建跨表关联</small>
+              <small role="alert">{tr("请先创建跨表关联")}</small>
             ))}
           {type === "formula" && (
             <>
               <Input
-                aria-label="公式表达式"
-                placeholder="DATE_DIFF({截止日期}, TODAY())"
+                aria-label={tr("公式表达式")}
+                placeholder={tr("DATE_DIFF({截止日期}, TODAY())")}
                 value={expr}
                 onChange={(e) => expression(e.target.value)}
               />
@@ -348,13 +349,13 @@ export function FieldEditor({
               </div>
               <small>SUM · IF · CONCAT · TODAY · DATE_DIFF</small>
               {expr && !validFormula(formula) && (
-                <small role="alert">公式或字段引用无效</small>
+                <small role="alert">{tr("公式或字段引用无效")}</small>
               )}
             </>
           )}
           {(type === "choice" || type === "multi") && (
             <div>
-              <small>选项</small>
+              <small>{tr("选项")}</small>
               <div className="max-h-48 overflow-auto">
                 {items.map((item, i) => (
                   <div
@@ -378,7 +379,7 @@ export function FieldEditor({
                       variant="ghost"
                       size="icon-xs"
                       draggable
-                      aria-label={"移动选项 " + (i + 1)}
+                      aria-label={tr("移动选项 ") + (i + 1)}
                       onDragStart={(e) =>
                         e.dataTransfer.setData(
                           "application/x-luma-option",
@@ -403,10 +404,10 @@ export function FieldEditor({
                     <Input
                       className="min-w-0 flex-1! border-transparent shadow-none"
                       aria-label={
-                        labels[type] + "选项" + (i ? " " + (i + 1) : "")
+                        labels[type] + tr("选项") + (i ? " " + (i + 1) : "")
                       }
                       value={item.value}
-                      placeholder="选项名称"
+                      placeholder={tr("选项名称")}
                       onChange={(e) => {
                         const [value, ...rest] = e.target.value.split(/[,，]/);
                         setItems([
@@ -421,7 +422,7 @@ export function FieldEditor({
                       type="button"
                       variant="ghost"
                       size="icon-xs"
-                      aria-label={"删除选项 " + (i + 1)}
+                      aria-label={tr("删除选项 ") + (i + 1)}
                       onClick={() => setItems(items.filter((x) => x !== item))}
                     >
                       <X />
@@ -436,9 +437,9 @@ export function FieldEditor({
                 onClick={() => setItems([...items, newOption()])}
               >
                 <Plus />
-                添加选项
+                {tr("添加选项")}
               </Button>
-              {repeated && <small role="alert">选项名称不能重复</small>}
+              {repeated && <small role="alert">{tr("选项名称不能重复")}</small>}
             </div>
           )}
           {lost > 0 && (
@@ -447,15 +448,16 @@ export function FieldEditor({
               className="flex gap-2 rounded-md bg-muted p-2 text-xs"
             >
               <TriangleAlert className="size-4 shrink-0 text-amber-500" />
-              保存后，{lost} 条无法转换的值将被清空。
+              {tr("保存后，")}
+              {lost} {tr("条无法转换的值将被清空。")}
             </div>
           )}
           <div className="flex justify-end gap-2 border-t border-border pt-3">
             <Button type="button" variant="outline" size="sm" onClick={dismiss}>
-              取消
+              {tr("取消")}
             </Button>
             <Button type="submit" size="sm" disabled={invalid}>
-              {field ? (lost ? "确认保存" : "保存") : "创建字段"}
+              {field ? (lost ? tr("确认保存") : tr("保存")) : tr("创建字段")}
             </Button>
           </div>
         </form>
@@ -510,7 +512,7 @@ export function Views({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        aria-label="表格视图"
+        aria-label={tr("表格视图")}
         className="w-60 gap-1"
       >
         {mode === "list" ? (
@@ -542,7 +544,7 @@ export function Views({
               }}
             >
               <Plus />
-              新建视图
+              {tr("新建视图")}
             </Button>
             <Button
               variant="ghost"
@@ -555,7 +557,7 @@ export function Views({
               }}
             >
               <Pencil />
-              编辑当前视图
+              {tr("编辑当前视图")}
             </Button>
           </>
         ) : (
@@ -580,29 +582,29 @@ export function Views({
             }}
           >
             <Input
-              aria-label="视图名称"
-              placeholder="视图名称"
+              aria-label={tr("视图名称")}
+              placeholder={tr("视图名称")}
               autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
             <Picker
-              label="视图布局"
+              label={tr("视图布局")}
               value={layout}
               change={(v) => {
                 layoutChange(v as typeof layout);
                 setKey(undefined);
               }}
               options={Object.entries({
-                grid: "表格",
-                board: "看板",
-                calendar: "月历",
-                gallery: "画册",
+                grid: tr("表格"),
+                board: tr("看板"),
+                calendar: tr("月历"),
+                gallery: tr("画册"),
               }).map(([value, label]) => ({ value, label }))}
             />
             {layoutField && (
               <Picker
-                label="布局字段"
+                label={tr("布局字段")}
                 value={layoutField}
                 change={setKey}
                 options={choices.map((f) => ({ value: f.id, label: f.title }))}
@@ -610,12 +612,14 @@ export function Views({
             )}
             {invalid && (
               <small role="alert">
-                {layout === "board" ? "请先添加单选字段" : "请先添加日期字段"}
+                {layout === "board"
+                  ? tr("请先添加单选字段")
+                  : tr("请先添加日期字段")}
               </small>
             )}
-            {duplicate && <small role="alert">视图名称已存在</small>}
+            {duplicate && <small role="alert">{tr("视图名称已存在")}</small>}
             <Button type="submit" disabled={!title || duplicate || invalid}>
-              {mode === "new" ? "创建视图" : "保存"}
+              {mode === "new" ? tr("创建视图") : tr("保存")}
             </Button>
             {mode === "edit" && view.id !== "default" && (
               <Button
@@ -627,7 +631,7 @@ export function Views({
                 }}
               >
                 <Trash2 />
-                删除视图，保留记录
+                {tr("删除视图，保留记录")}
               </Button>
             )}
           </form>

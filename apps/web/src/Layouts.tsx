@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { useState } from "react";
 import {
   format,
@@ -44,7 +45,7 @@ export function Layouts({
   const title = columns[0];
   function card(r: Card) {
     const value = (f: Field) => displayValue(f, r[f.id] ?? "", notes);
-    const label = value(title) || "未命名记录";
+    const label = value(title) || tr("未命名记录");
     return (
       <Button
         key={r.id}
@@ -84,11 +85,11 @@ export function Layouts({
         {rows.map(card)}
         <Button variant="outline" onClick={() => add()}>
           <Plus />
-          新增行
+          {tr("新增行")}
         </Button>
       </div>
     );
-  if (!field) return <p role="alert">布局字段不可用，请编辑当前视图</p>;
+  if (!field) return <p role="alert">{tr("布局字段不可用，请编辑当前视图")}</p>;
   function lane(key: string, day?: Date, index = 0) {
     const list = rows.filter((r) => (r[field!.id] || "") === key);
     return (
@@ -128,14 +129,14 @@ export function Layouts({
                 className="size-2 rounded-full"
                 style={{ background: statusColors[index] ?? "gray" }}
               />
-              {key || "未填写"} · {list.length}
+              {key || tr("未填写")} · {list.length}
             </>
           )}
           <Button
             variant="ghost"
             size="icon-xs"
             className="ml-auto"
-            aria-label={"新增记录 " + key}
+            aria-label={tr("新增记录 ") + key}
             onClick={() => add({ [field!.id]: key })}
           >
             <Plus />
@@ -160,12 +161,12 @@ export function Layouts({
   return (
     <div className="min-w-[720px] p-2">
       <div className="flex gap-2 items-center mb-2 text-sm">
-        {format(month, "yyyy 年 M 月")}
+        {format(month, tr("yyyy 年 M 月"))}
         <Button
           className="ml-auto"
           size="icon-xs"
           variant="outline"
-          aria-label="上个月"
+          aria-label={tr("上个月")}
           onClick={() => setMonth(addMonths(month, -1))}
         >
           <ChevronLeft />
@@ -175,11 +176,11 @@ export function Layouts({
           variant="outline"
           onClick={() => setMonth(startOfMonth(new Date()))}
         >
-          今天
+          {tr("今天")}
         </Button>
         <Button
           size="icon-xs"
-          aria-label="下个月"
+          aria-label={tr("下个月")}
           variant="outline"
           onClick={() => setMonth(addMonths(month, 1))}
         >
@@ -187,10 +188,10 @@ export function Layouts({
         </Button>
       </div>
       <div className="grid grid-cols-7 border-t border-l border-border">
-        {Array.from("一二三四五六日").map((d) => (
+        {Array.from(tr("一二三四五六日")).map((d, i) => (
           <span
             className="text-center text-xs py-2 border-r border-b border-border"
-            key={d}
+            key={i}
           >
             {d}
           </span>

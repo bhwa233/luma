@@ -1,3 +1,4 @@
+import { tr, locale } from "./i18n";
 import { archiveBackup } from "./sync";
 import { readBackup } from "@luma/repository";
 import { useEffect, useRef, useState } from "react";
@@ -14,7 +15,7 @@ export function useCloud(
   db: LocalRepository,
   receive: (items: Resource[]) => void,
 ) {
-  const [state, set] = useState(localStorage.cloud ? "等待同步" : "");
+  const [state, set] = useState(localStorage.cloud ? tr("等待同步") : "");
   const update = useRef(receive);
   update.current = receive;
   useEffect(() => {
@@ -42,24 +43,24 @@ export function useCloud(
         return;
       }
       busy = true;
-      set("同步中…");
+      set(tr("同步中…"));
       try {
         const permit = allowTableCopy;
         allowTableCopy = false;
         const changes = await sync(db, permit);
         if (!finished && changes.length) update.current(changes);
-        set("已同步");
+        set(tr("已同步"));
         delay = 1200;
         schedule(45000);
       } catch (e) {
         if (e instanceof CloudError && e.status === 401) {
-          set("请重新登录");
+          set(tr("请重新登录"));
           return;
         }
         set(
           e instanceof CloudError && e.status === 409
-            ? "同步冲突，请检查本地修改"
-            : "离线 · 等待重试",
+            ? tr("同步冲突，请检查本地修改")
+            : tr("离线 · 等待重试"),
         );
         schedule(delay);
         delay = Math.min(delay * 2, 60000);
@@ -85,7 +86,7 @@ export function useCloud(
       };
     }
     function changed() {
-      set("等待同步");
+      set(tr("等待同步"));
       schedule(350);
     }
     window.addEventListener("luma-sync", changed);
@@ -126,7 +127,7 @@ export function CloudSettings({
   useEffect(() => {
     db.queue()
       .then((q) => total(q.keys.length))
-      .catch(() => report("请检查本地队列"));
+      .catch(() => report(tr("请检查本地队列")));
   }, [state, db]);
   async function run(fn: () => Promise<void>) {
     lock(true);
@@ -134,7 +135,7 @@ export function CloudSettings({
     try {
       await fn();
     } catch (e) {
-      report((e as Error).message);
+      report(tr((e as Error).message));
     } finally {
       lock(false);
     }
@@ -154,22 +155,25 @@ export function CloudSettings({
     <div className="grid gap-3">
       <strong className="flex gap-2 items-center">
         <Cloud />
-        云同步与账号
+        {tr("云同步与账号")}
       </strong>
-      {!state || state === "请重新登录" ? (
+      {!state || state === tr("请重新登录") ? (
         <>
           {confirm ? (
             <p>
-              云端已有工作区。连接将用云端内容替换此浏览器中的工作区和历史。请先在「存储与备份」导出本地备份。
+              {tr(
+                "云端已有工作区。连接将用云端内容替换此浏览器中的工作区和历史。请先在「存储与备份」导出本地备份。",
+              )}
             </p>
           ) : (
             <>
               <p>
-                使用此 Luma
-                服务的工作区密钥登录。首次连接空工作区会上传本地笔记、表格、附件及历史。
+                {tr(
+                  "使用此 Luma 服务的工作区密钥登录。首次连接空工作区会上传本地笔记、表格、附件及历史。",
+                )}
               </p>
               <Input
-                aria-label="工作区密钥"
+                aria-label={tr("工作区密钥")}
                 type="password"
                 autoComplete="current-password"
                 value={key}
@@ -181,17 +185,17 @@ export function CloudSettings({
             disabled={disabled || busy || (!confirm && !key)}
             onClick={() => run(login)}
           >
-            {confirm ? "确认使用云端工作区" : "登录并连接"}
+            {confirm ? tr("确认使用云端工作区") : tr("登录并连接")}
           </Button>
         </>
       ) : (
         <>
           <p>
-            {state} · {count} 项待发送
+            {state} · {count} {tr("项待发送")}
           </p>
           <div className="flex gap-2">
             <Button size="sm" onClick={requestSync}>
-              立即同步
+              {tr("立即同步")}
             </Button>
             <Button
               size="sm"
@@ -199,11 +203,11 @@ export function CloudSettings({
               onClick={() =>
                 run(async () => {
                   await api("archive", "POST");
-                  report("已请求云端归档");
+                  report(tr("已请求云端归档"));
                 })
               }
             >
-              云端归档
+              {tr("云端归档")}
             </Button>
             <Button
               size="sm"
@@ -216,23 +220,27 @@ export function CloudSettings({
                 })
               }
             >
-              退出登录
+              {tr("退出登录")}
             </Button>
           </div>
-          {state.includes("冲突") && (
+          {state.includes(tr("冲突")) && (
             <>
-              <p>保留云端原表，将本地表格另存为副本。行详情正文仍属于原表。</p>
+              <p>
+                {tr(
+                  "保留云端原表，将本地表格另存为副本。行详情正文仍属于原表。",
+                )}
+              </p>
               <Button
                 disabled={busy || disabled}
                 onClick={() =>
                   window.dispatchEvent(new Event("luma-copy-table"))
                 }
               >
-                保留两份并继续同步
+                {tr("保留两份并继续同步")}
               </Button>
             </>
           )}
-          <small>退出后，此浏览器会保留本地数据。</small>
+          <small>{tr("退出后，此浏览器会保留本地数据。")}</small>
           <Button
             variant="outline"
             size="sm"
@@ -255,13 +263,13 @@ export function CloudSettings({
                 list(items.sort((a, b) => b.date.localeCompare(a.date)));
                 report(
                   items.length
-                    ? "下载后可在「存储与备份」中预览和恢复。"
-                    : "暂无归档",
+                    ? tr("下载后可在「存储与备份」中预览和恢复。")
+                    : tr("暂无归档"),
                 );
               })
             }
           >
-            查看云端归档
+            {tr("查看云端归档")}
           </Button>
           <div className="grid max-h-32 overflow-auto">
             {archives.map((a) => (
@@ -284,22 +292,23 @@ export function CloudSettings({
                   })
                 }
               >
-                下载归档 · {new Date(a.date).toLocaleString()}
+                {tr("下载归档 ·")}
+                {new Date(a.date).toLocaleString(locale)}
               </Button>
             ))}
           </div>
-          <strong className="mt-2">远程 MCP</strong>
+          <strong className="mt-2">{tr("远程 MCP")}</strong>
           <Input
             readOnly
-            aria-label="MCP 地址"
+            aria-label={tr("MCP 地址")}
             value={location.origin + "/mcp"}
           />
-          <p>令牌可以读取个人工作区和创建笔记，仅展示一次。</p>
+          <p>{tr("令牌可以读取个人工作区和创建笔记，仅展示一次。")}</p>
           {secret && (
             <Input
               type="password"
               readOnly
-              aria-label="MCP 令牌"
+              aria-label={tr("MCP 令牌")}
               value={secret}
               onFocus={(e) => e.target.select()}
             />
@@ -314,7 +323,7 @@ export function CloudSettings({
                 )
               }
             >
-              创建令牌
+              {tr("创建令牌")}
             </Button>
             {secret && (
               <Button
@@ -323,12 +332,12 @@ export function CloudSettings({
                 onClick={() =>
                   run(async () => {
                     await navigator.clipboard.writeText(secret);
-                    report("已复制");
+                    report(tr("已复制"));
                   })
                 }
               >
                 <Copy />
-                复制令牌
+                {tr("复制令牌")}
               </Button>
             )}
             <Button
@@ -338,11 +347,11 @@ export function CloudSettings({
                 run(async () => {
                   await api("tokens", "DELETE");
                   reveal("");
-                  report("令牌已全部撤销");
+                  report(tr("令牌已全部撤销"));
                 })
               }
             >
-              撤销所有令牌
+              {tr("撤销所有令牌")}
             </Button>
           </div>
         </>
@@ -357,16 +366,18 @@ export function Share({ item, synced }: { item: Resource; synced: boolean }) {
   return (
     <div className="grid gap-3">
       <p>
-        只读分享会公开此页正文或整张表的记录，包括筛选隐藏的记录。附件和关联资源不会公开。
+        {tr(
+          "只读分享会公开此页正文或整张表的记录，包括筛选隐藏的记录。附件和关联资源不会公开。",
+        )}
       </p>
-      {link && <Input aria-label="只读链接" readOnly value={link} />}
+      {link && <Input aria-label={tr("只读链接")} readOnly value={link} />}
       <Button
         disabled={!synced}
         onClick={async () => {
           try {
             if (link) {
               await navigator.clipboard.writeText(link);
-              report("已复制");
+              report(tr("已复制"));
               return;
             }
             const { slug } = await api<{ slug: string }>(
@@ -376,11 +387,11 @@ export function Share({ item, synced }: { item: Resource; synced: boolean }) {
             set(location.origin + "/s/" + slug);
             report("");
           } catch {
-            report("创建或复制链接失败");
+            report(tr("创建或复制链接失败"));
           }
         }}
       >
-        {link ? "复制只读链接" : "创建只读链接"}
+        {link ? tr("复制只读链接") : tr("创建只读链接")}
       </Button>
       <Button
         variant="outline"
@@ -388,13 +399,13 @@ export function Share({ item, synced }: { item: Resource; synced: boolean }) {
           try {
             await api("shares/" + item.id, "DELETE");
             set("");
-            report("分享已撤销");
+            report(tr("分享已撤销"));
           } catch {
-            report("撤销失败");
+            report(tr("撤销失败"));
           }
         }}
       >
-        撤销分享
+        {tr("撤销分享")}
       </Button>
       {message && <small>{message}</small>}
     </div>

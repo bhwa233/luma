@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { readSheet, writeSheet } from "@luma/contracts";
 import { useContext } from "react";
 import { Workspace } from "./References";
@@ -28,7 +29,7 @@ import { Button } from "./ui/button";
 import { Picker, FieldEditor, Views } from "./TableControls";
 import { Input } from "./ui/input";
 const defaults: TableView[] = [
-  { id: "default", title: "默认视图", filter: "", sort: false },
+  { id: "default", title: tr("默认视图"), filter: "", sort: false },
 ];
 type Target = {
   field: Field;
@@ -110,7 +111,7 @@ function SheetGrid(props: Props) {
           return { ...r, cells };
         }),
       },
-      { op: "command", label: "删除字段" },
+      { op: "command", label: tr("删除字段") },
     );
   }
   function rowAction(
@@ -152,9 +153,11 @@ function SheetGrid(props: Props) {
       {
         op: "command",
         copyFrom: action === "copy" ? id : undefined,
-        label: { delete: "删除记录", copy: "复制记录", move: "拖动记录" }[
-          action
-        ],
+        label: {
+          delete: tr("删除记录"),
+          copy: tr("复制记录"),
+          move: tr("拖动记录"),
+        }[action],
       },
     );
   }
@@ -181,7 +184,7 @@ function SheetGrid(props: Props) {
     if (after?.id !== view.id) select(after?.id ?? "default");
   }
   const status = fields.find((f) => f.id === "status") ?? {
-    title: "状态",
+    title: tr("状态"),
     options: [],
   };
   const states = status.options ?? [];
@@ -272,6 +275,17 @@ function SheetGrid(props: Props) {
   useLayoutEffect(() => {
     const el = host.current;
     if (!el) return;
+    // Keep IME candidate confirmation inside the input; VTable otherwise
+    // commits the pre-edit text on Enter before compositionend.
+    function composing(e: KeyboardEvent) {
+      if (
+        (e.isComposing || e.keyCode === 229) &&
+        e.target instanceof HTMLInputElement &&
+        mount.contains(e.target)
+      )
+        e.stopImmediatePropagation();
+    }
+    window.addEventListener("keydown", composing, true);
     const instance = new ListTable(el, {
       columns: gridColumns(columns, latest.current.notes, mount, view.widths),
       records: [],
@@ -326,7 +340,7 @@ function SheetGrid(props: Props) {
       const parsed = Papa.parse<string[]>(text.replace(/\r?\n$/, ""), {
         delimiter: "\t",
       });
-      if (parsed.errors.length) return warn("剪贴板内容格式错误");
+      if (parsed.errors.length) return warn(tr("剪贴板内容格式错误"));
       const { table, notes, save } = latest.current;
       const { view } = actions.current;
       const list = table.rows.slice();
@@ -345,14 +359,14 @@ function SheetGrid(props: Props) {
         x + width > columns.length ||
         parsed.data.some((r) => r.length !== parsed.data[0].length)
       )
-        return warn("粘贴区域超出可见列或列数不一致");
+        return warn(tr("粘贴区域超出可见列或列数不一致"));
       for (let i = 0; i < height; i++) {
         const source = parsed.data[i % parsed.data.length];
         const id =
           y + i < instance.rowCount
             ? instance.getCellOriginRecord(0, y + i)?.id
             : undefined;
-        if (!id && view.group) return warn("不能跨分组标题粘贴");
+        if (!id && view.group) return warn(tr("不能跨分组标题粘贴"));
         const index = id ? indexes.get(id) : list.length;
         if (index === undefined) return;
         const record = list[index] ?? {
@@ -362,15 +376,15 @@ function SheetGrid(props: Props) {
         const cells = { ...record.cells };
         for (let j = 0; j < width; j++) {
           const f = columns[x + j];
-          if (special(f)) return warn("关联、附件和计算字段不支持粘贴");
+          if (special(f)) return warn(tr("关联、附件和计算字段不支持粘贴"));
           const value = parseValue(f, source[j % source.length], notes);
           if (value === undefined)
             return warn(
-              "第 " +
+              tr("第 ") +
                 (i + 1) +
-                " 行的「" +
+                tr(" 行的「") +
                 f.title +
-                "」格式不正确，未写入任何值",
+                tr("」格式不正确，未写入任何值"),
             );
           cells[f.id] = value;
         }
@@ -379,7 +393,7 @@ function SheetGrid(props: Props) {
       warn("");
       save(
         { ...table, rows: list },
-        { op: "command", label: "批量粘贴 " + height + " 行" },
+        { op: "command", label: tr("批量粘贴 ") + height + tr(" 行") },
       );
     }
     document.addEventListener("paste", paste, true);
@@ -464,7 +478,7 @@ function SheetGrid(props: Props) {
           latest.current.notes,
         );
         if (value === undefined) {
-          warn("「" + field.title + "」格式不正确，已保留原值");
+          warn("「" + field.title + tr("」格式不正确，已保留原值"));
           const record = instance.getCellOriginRecord(col, row);
           record[field.id] =
             latest.current.table.rows.find((r) => r.id === id)?.cells[
@@ -485,6 +499,7 @@ function SheetGrid(props: Props) {
       attributeFilter: ["data-theme"],
     });
     return () => {
+      window.removeEventListener("keydown", composing, true);
       el.removeEventListener("keydown", key, true);
       document.removeEventListener("paste", paste, true);
       observer.disconnect();
@@ -591,7 +606,7 @@ function SheetGrid(props: Props) {
                 ...table,
                 detailMode: v as import("@luma/contracts").DetailMode,
               },
-              { op: "command", label: "设置行详情模式" },
+              { op: "command", label: tr("设置行详情模式") },
             )
           }
           remove={removeField}
@@ -606,12 +621,12 @@ function SheetGrid(props: Props) {
         <Button
           size="sm"
           variant="ghost"
-          onClick={() => setMode(mode === "筛选" ? "" : "筛选")}
+          onClick={() => setMode(mode === tr("筛选") ? "" : tr("筛选"))}
 
           aria-pressed={!!filter || !!view.conditions?.length}
         >
           <Filter />
-          筛选
+          {tr("筛选")}
         </Button>
         <Button
           size="sm"
@@ -621,25 +636,25 @@ function SheetGrid(props: Props) {
           aria-pressed={sort}
         >
           <ArrowDownUp />
-          {sort ? "日期升序" : "排序"}
+          {sort ? tr("日期升序") : tr("排序")}
         </Button>
         <Rules sort fields={fields} view={view} save={saveView} />
         <Button
           size="sm"
           variant="ghost"
           aria-label={`搜索${fields[0].title}`}
-          onClick={() => setMode(mode === "搜索" ? "" : "搜索")}
+          onClick={() => setMode(mode === tr("搜索") ? "" : tr("搜索"))}
         >
           <Search />
-          搜索
+          {tr("搜索")}
         </Button>
       </div>
       {(mode || query || filter) && (
         <div className="tools">
-          {(mode === "筛选" || filter) && (
+          {(mode === tr("筛选") || filter) && (
             <Rules fields={fields} view={view} save={saveView} />
           )}
-          {!!states.length && (mode === "筛选" || filter) && (
+          {!!states.length && (mode === tr("筛选") || filter) && (
             <Picker
               label={`按${status.title}筛选`}
               value={filter}
@@ -654,7 +669,7 @@ function SheetGrid(props: Props) {
               change={(filter) => saveView({ ...view, filter })}
             />
           )}
-          {(mode === "搜索" || query) && (
+          {(mode === tr("搜索") || query) && (
             <Input
               autoFocus
               className="max-w-60"
@@ -666,7 +681,7 @@ function SheetGrid(props: Props) {
           <Button
             variant="ghost"
             size="icon"
-            aria-label="关闭并清除"
+            aria-label={tr("关闭并清除")}
             onClick={() => {
               setMode("");
               search("");
@@ -719,7 +734,7 @@ function SheetGrid(props: Props) {
                             height: rowHeight,
                             top: headerHeight + index * rowHeight - offset,
                           }}
-                          aria-label={"第 " + (index + 1) + " 行操作"}
+                          aria-label={tr("第 ") + (index + 1) + tr(" 行操作")}
                           draggable={canMove}
                           onDragStart={(e) =>
                             e.dataTransfer.setData(
@@ -761,7 +776,7 @@ function SheetGrid(props: Props) {
                   ref={host}
                   className="vgrid"
                   role="region"
-                  aria-label="任务表格，方向键选择，回车编辑"
+                  aria-label={tr("任务表格，方向键选择，回车编辑")}
                   style={{
                     height:
                       headerHeight + rowHeight * (rows.length + grouped) + 1,
@@ -778,7 +793,7 @@ function SheetGrid(props: Props) {
                     }}
                   >
                     <PopoverTrigger
-                      aria-label="当前行"
+                      aria-label={tr("当前行")}
                       className="absolute opacity-0"
                       style={{
                         left: menu.left,
@@ -797,7 +812,7 @@ function SheetGrid(props: Props) {
                             rowMenu(undefined);
                           }}
                         >
-                          打开详情
+                          {tr("打开详情")}
                         </Button>
                       )}
                       <Button
@@ -806,7 +821,7 @@ function SheetGrid(props: Props) {
                         onClick={() => rowAction("copy", menu.id)}
                       >
                         <Copy />
-                        复制行
+                        {tr("复制行")}
                       </Button>
                       <Button
                         variant="ghost"
@@ -814,7 +829,7 @@ function SheetGrid(props: Props) {
                         onClick={() => rowAction("delete", menu.id)}
                       >
                         <Trash2 />
-                        删除行
+                        {tr("删除行")}
                       </Button>
                     </PopoverContent>
                   </Popover>
@@ -872,11 +887,11 @@ function SheetGrid(props: Props) {
                         ] ?? ""
                       }
                       options={[
-                        { label: "清空", value: "" },
+                        { label: tr("清空"), value: "" },
                         ...(target.field.type === "note"
                           ? props.notes.map((n) => ({
                               value: n.id,
-                              label: n.title || "未命名笔记",
+                              label: n.title || tr("未命名笔记"),
                             }))
                           : (target.field.options ?? []).map((value, i) => ({
                               value,
@@ -907,23 +922,29 @@ function SheetGrid(props: Props) {
             </div>{" "}
             {rows.length === 0 && (
               <p className="empty">
-                {table.rows.length ? "没有符合条件的任务" : "暂无任务"}
+                {table.rows.length ? tr("没有符合条件的任务") : tr("暂无任务")}
               </p>
             )}
             <Button variant="ghost" className="addrow" onClick={() => add()}>
               <Plus />
-              新增行
+              {tr("新增行")}
             </Button>
             <div className="flex flex-wrap gap-4 text-xs border-t border-border text-muted-foreground px-3 py-2 bg-muted">
-              <span>共 {rows.length} 条记录</span>
-              {!!grouped && <span>{grouped} 个分组</span>}
+              <span>
+                {tr("共")} {rows.length} {tr("条记录")}
+              </span>
+              {!!grouped && (
+                <span>
+                  {grouped} {tr("个分组")}
+                </span>
+              )}
               {columns
                 .filter((f) => ["number", "check", "choice"].includes(f.type))
                 .map((f) => (
                   <span key={f.id}>
                     {f.title} ·{" "}
                     {f.type === "number"
-                      ? "合计 " +
+                      ? tr("合计 ") +
                         rows.reduce(
                           (sum, r) =>
                             sum +
@@ -931,7 +952,7 @@ function SheetGrid(props: Props) {
                           0,
                         )
                       : f.type === "check"
-                        ? "已勾选 " +
+                        ? tr("已勾选 ") +
                           rows.filter(
                             (r) => (r as Record<string, string>)[f.id] === "1",
                           ).length

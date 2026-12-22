@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import {
   type LocalRepository,
   type Backup,
@@ -38,7 +39,7 @@ export async function api<T>(
   if (!res.ok)
     throw new CloudError(
       json.error ??
-        (json.conflict ? "修改冲突，已保留本地内容" : "云端连接失败"),
+        (json.conflict ? tr("修改冲突，已保留本地内容") : tr("云端连接失败")),
       res.status,
       json.conflict,
     );
@@ -65,7 +66,7 @@ async function files(ids: string[]) {
     ids.map(async (id) => {
       const asset = await api<Asset>("assets/" + id);
       if (digest(asset.data) !== id || asset.id !== id)
-        throw Error("附件校验失败");
+        throw Error(tr("附件校验失败"));
       return asset;
     }),
   );
@@ -126,9 +127,9 @@ export async function archiveBackup(key: string) {
 }
 export async function sync(db: LocalRepository, allowTableCopy = false) {
   const q = await db.queue();
-  if (!q.since) throw new CloudError("请重新连接工作区", 401);
+  if (!q.since) throw new CloudError(tr("请重新连接工作区"), 401);
   let b = await pull(q.since);
-  if (b.latest < q.since) throw Error("云端工作区已变化，请重新连接");
+  if (b.latest < q.since) throw Error(tr("云端工作区已变化，请重新连接"));
   const extras = q.assets.filter((a) => !b.assets.includes(a));
   if (q.events.length || q.marks.length || extras.length) {
     await upload(db, extras);
@@ -156,7 +157,7 @@ export async function sync(db: LocalRepository, allowTableCopy = false) {
         revision: 0,
         parent: null,
         detailOf: undefined,
-        title: item.title + "（冲突副本）",
+        title: item.title + tr("（冲突副本）"),
         conflictOf: { id, revision: item.revision },
       };
       const fork = entry(copy);
@@ -164,7 +165,7 @@ export async function sync(db: LocalRepository, allowTableCopy = false) {
         ...fork,
         id: "conflict-" + key,
         createdAt: group.at(-1)!.entry.createdAt,
-        summary: "创建冲突副本",
+        summary: tr("创建冲突副本"),
       };
       const { hash, ...payload } = header;
       await api("push", "POST", {

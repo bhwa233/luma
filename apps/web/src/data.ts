@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { initialFields, detailId } from "@luma/contracts";
 import { ResourceEmbed } from "./References";
 import { Markdown } from "@tiptap/markdown";
@@ -33,24 +34,36 @@ export function create(
   const meta = { id, parent, title, revision: 0 };
   if (kind === "note") return { ...meta, kind, doc: doc([p("")]) };
   if (kind === "table")
-    return { ...meta, kind, fields: initialFields, rows: [] };
+    return {
+      ...meta,
+      kind,
+      fields: initialFields.map((f) => ({
+        ...f,
+        title: tr(f.title),
+        ...(f.options ? { options: f.options.map(tr) } : {}),
+      })),
+      rows: [],
+    };
   return { ...meta, kind };
 }
-export const states = ["待处理", "进行中", "已完成"];
+export const states = [tr("待处理"), tr("进行中"), tr("已完成")];
 export function seed(): Resource[] {
-  const note = create("note", "luma", "产品设计原则", "intro");
+  const note = create("note", "luma", tr("产品设计原则"), "intro");
   if (note.kind === "note")
     note.doc = doc([
-      p("从目录打开一篇笔记，光标就能落在上次停下的位置。"),
-      { type: "heading", attrs: { level: 2 }, content: [text("减少切换")] },
+      p(tr("从目录打开一篇笔记，光标就能落在上次停下的位置。")),
+      { type: "heading", attrs: { level: 2 }, content: [text(tr("减少切换"))] },
       {
         type: "orderedList",
         attrs: { start: 1 },
         content: [
-          ["保持上下文连续", "编辑与阅读在同一画布内完成，避免弹窗打断思路。"],
           [
-            "结构与内容共生",
-            "多维表与长文笔记共享同一套目录与快捷键体系，按需切换视图。",
+            tr("保持上下文连续"),
+            tr("编辑与阅读在同一画布内完成，避免弹窗打断思路。"),
+          ],
+          [
+            tr("结构与内容共生"),
+            tr("多维表与长文笔记共享同一套目录与快捷键体系，按需切换视图。"),
           ],
         ].map(([a, b]) => ({
           type: "listItem",
@@ -59,14 +72,14 @@ export function seed(): Resource[] {
           ],
         })),
       },
-      { type: "heading", attrs: { level: 4 }, content: [text("验收清单")] },
+      { type: "heading", attrs: { level: 4 }, content: [text(tr("验收清单"))] },
       {
         type: "taskList",
         content: [
-          "目录点击后直接定位到上次编辑光标位置",
-          "支持 ⌘K 全局快速跳转笔记与多维表",
-          "离线编辑冲突自动合并与状态提示",
-          "表格视图与文档视图之间保持双向引用同步",
+          tr("目录点击后直接定位到上次编辑光标位置"),
+          tr("支持 ⌘K 全局快速跳转笔记与多维表"),
+          tr("离线编辑冲突自动合并与状态提示"),
+          tr("表格视图与文档视图之间保持双向引用同步"),
         ].map((s, i) => ({
           type: "taskItem",
           attrs: { checked: i < 2 },
@@ -74,17 +87,17 @@ export function seed(): Resource[] {
         })),
       },
     ]);
-  const table = create("table", "luma", "迭代计划", "plan");
+  const table = create("table", "luma", tr("迭代计划"), "plan");
   if (table.kind === "table")
     table.rows = [
-      "完成多维表视图切换交互",
-      "优化编辑器大纲快捷键响应",
-      "接入本地离线缓存与增量同步",
-      "设计深色模式色彩 Token 映射",
-      "修复表格列宽拖拽边界抖动",
-      "完善 Markdown 粘贴格式转换",
-      "整理第一批内测用户访谈反馈",
-      "发布 v0.4.2 桌面端构建版本",
+      tr("完成多维表视图切换交互"),
+      tr("优化编辑器大纲快捷键响应"),
+      tr("接入本地离线缓存与增量同步"),
+      tr("设计深色模式色彩 Token 映射"),
+      tr("修复表格列宽拖拽边界抖动"),
+      tr("完善 Markdown 粘贴格式转换"),
+      tr("整理第一批内测用户访谈反馈"),
+      tr("发布 v0.4.2 桌面端构建版本"),
     ].map((task, i) => ({
       id: crypto.randomUUID(),
       cells: {
@@ -116,13 +129,13 @@ export function seed(): Resource[] {
       },
     }));
   return [
-    create("folder", null, "工作项目", "work"),
+    create("folder", null, tr("工作项目"), "work"),
     create("folder", "work", "Luma", "luma"),
     note,
     table,
-    create("note", "luma", "用户访谈", "interview"),
-    create("folder", null, "灵感创作", "ideas"),
-    create("folder", null, "生活手记", "life"),
+    create("note", "luma", tr("用户访谈"), "interview"),
+    create("folder", null, tr("灵感创作"), "ideas"),
+    create("folder", null, tr("生活手记"), "life"),
   ];
 }
 
@@ -132,7 +145,7 @@ export function detail(
 ): Extract<Resource, { kind: "note" }> {
   return {
     kind: "note",
-    title: "记录详情",
+    title: tr("记录详情"),
     id: detailId(table, row),
     parent: null,
     revision: 0,

@@ -1,3 +1,4 @@
+import { tr, locale } from "./i18n";
 import { useState, type CSSProperties } from "react";
 import type {
   Field,
@@ -26,19 +27,19 @@ import {
   Filter,
 } from "lucide-react";
 const ops = {
-  contains: "包含",
-  is: "等于",
-  not: "不等于",
-  gt: "大于",
-  lt: "小于",
-  empty: "为空",
-  filled: "不为空",
+  contains: tr("包含"),
+  is: tr("等于"),
+  not: tr("不等于"),
+  gt: tr("大于"),
+  lt: tr("小于"),
+  empty: tr("为空"),
+  filled: tr("不为空"),
 };
 type Props = { fields: Field[]; view: TableView; save: (v: TableView) => void };
 const opts = (fields: Field[]) =>
   fields.map((f) => ({ value: f.id, label: f.title }));
 const cmp = (a: string, b: string) =>
-  a.localeCompare(b, "zh-CN", { numeric: true, sensitivity: "base" });
+  a.localeCompare(b, locale, { numeric: true, sensitivity: "base" });
 export function project(
   rows: Row[],
   fields: Field[],
@@ -104,7 +105,7 @@ export function project(
   return visible.map((r) => ({
     ...r.cells,
     id: r.id,
-    ...(view.group ? { __group: cell(r, view.group) || "未填写" } : {}),
+    ...(view.group ? { __group: cell(r, view.group) || tr("未填写") } : {}),
   }));
 }
 export function Rules({
@@ -122,26 +123,26 @@ export function Rules({
       <PopoverTrigger
         render={<Button variant="ghost" size="sm" />}
         aria-pressed={!!count}
-        aria-label={sort ? "多条件排序" : "多条件筛选"}
+        aria-label={sort ? tr("多条件排序") : tr("多条件筛选")}
       >
         {sort ? <ChevronDown /> : <Filter />}
-        {sort ? "" : "条件"}
+        {sort ? "" : tr("条件")}
         {count || ""}
       </PopoverTrigger>
       <PopoverContent
-        aria-label={sort ? "排序规则" : "筛选条件"}
+        aria-label={sort ? tr("排序规则") : tr("筛选条件")}
         align="end"
         className="w-[min(440px,94vw)] max-h-[70vh] overflow-auto p-3"
       >
         {sort ? (
-          <strong>依次按以下字段排序</strong>
+          <strong>{tr("依次按以下字段排序")}</strong>
         ) : (
           <Picker
-            label="匹配方式"
+            label={tr("匹配方式")}
             value={view.matchAny ? "any" : "all"}
             options={[
-              { value: "all", label: "满足所有条件" },
-              { value: "any", label: "满足任一条件" },
+              { value: "all", label: tr("满足所有条件") },
+              { value: "any", label: tr("满足任一条件") },
             ]}
             change={(v) => save({ ...view, matchAny: v === "any" })}
           />
@@ -165,25 +166,25 @@ export function Rules({
           return (
             <div className="flex gap-1 items-center" key={i}>
               <Picker
-                label={"条件字段 " + (i + 1)}
+                label={tr("条件字段 ") + (i + 1)}
                 value={r.field}
                 options={opts(fields)}
                 change={(field) => update({ field })}
               />
               {"desc" in r ? (
                 <Picker
-                  label="排序方向"
+                  label={tr("排序方向")}
                   value={r.desc ? "desc" : "asc"}
                   options={[
-                    { value: "asc", label: "升序" },
-                    { value: "desc", label: "降序" },
+                    { value: "asc", label: tr("升序") },
+                    { value: "desc", label: tr("降序") },
                   ]}
                   change={(v) => update({ desc: v === "desc" })}
                 />
               ) : (
                 <>
                   <Picker
-                    label="匹配运算"
+                    label={tr("匹配运算")}
                     value={r.op}
                     options={Object.entries(ops).map(([value, label]) => ({
                       value,
@@ -193,7 +194,7 @@ export function Rules({
                   />
                   {!["empty", "filled"].includes(r.op) && (
                     <Input
-                      aria-label={"条件值 " + (i + 1)}
+                      aria-label={tr("条件值 ") + (i + 1)}
                       value={r.value}
                       onChange={(e) => update({ value: e.target.value })}
                     />
@@ -203,7 +204,7 @@ export function Rules({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="移除条件"
+                aria-label={tr("移除条件")}
                 onClick={() =>
                   save(
                     sort
@@ -242,7 +243,7 @@ export function Rules({
             }
           >
             <Plus />
-            {sort ? "添加排序" : "添加条件"}
+            {sort ? tr("添加排序") : tr("添加条件")}
           </Button>
           <Button
             size="sm"
@@ -255,7 +256,7 @@ export function Rules({
               )
             }
           >
-            清空
+            {tr("清空")}
           </Button>
         </div>
       </PopoverContent>
@@ -293,12 +294,12 @@ export function ColumnTools({
           aria-pressed={!!view.group}
         >
           <Layers />
-          分组
+          {tr("分组")}
         </PopoverTrigger>
         <PopoverContent align="end">
           <Picker
-            label="分组字段"
-            options={[{ value: "", label: "不分组" }, ...opts(fields)]}
+            label={tr("分组字段")}
+            options={[{ value: "", label: tr("不分组") }, ...opts(fields)]}
             value={view.group ?? ""}
             change={(group) => save({ ...view, group })}
           />
@@ -307,21 +308,21 @@ export function ColumnTools({
       <Popover onOpenChange={() => set("")}>
         <PopoverTrigger render={<Button variant="ghost" size="sm" />}>
           <Columns3 />
-          列配置
+          {tr("列配置")}
         </PopoverTrigger>
         <PopoverContent
           align="end"
-          aria-label="列配置"
+          aria-label={tr("列配置")}
           className="max-h-[70vh] overflow-y-auto"
         >
-          <small>行详情模式</small>
+          <small>{tr("行详情模式")}</small>
           <Picker
-            label="行详情模式"
+            label={tr("行详情模式")}
             value={mode}
             options={[
-              { value: "off", label: "关闭" },
-              { value: "on_demand", label: "按需创建" },
-              { value: "auto", label: "自动创建" },
+              { value: "off", label: tr("关闭") },
+              { value: "on_demand", label: tr("按需创建") },
+              { value: "auto", label: tr("自动创建") },
             ]}
             change={setMode}
           />
@@ -342,7 +343,7 @@ export function ColumnTools({
                   size="icon-xs"
                   variant="ghost"
                   draggable
-                  aria-label={"移动" + f.title}
+                  aria-label={tr("移动") + f.title}
                   onDragStart={(e) =>
                     e.dataTransfer.setData("application/x-field", f.id)
                   }
@@ -361,7 +362,7 @@ export function ColumnTools({
                   size="icon-xs"
                   aria-pressed={!!n && n <= (view.frozen ?? 0)}
                   disabled={!show || n === visible.length}
-                  aria-label={"冻结至" + f.title}
+                  aria-label={tr("冻结至") + f.title}
                   onClick={() =>
                     save({ ...view, frozen: view.frozen === n ? 0 : n })
                   }
@@ -371,7 +372,7 @@ export function ColumnTools({
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  aria-label={(show ? "隐藏" : "显示") + f.title}
+                  aria-label={(show ? tr("隐藏") : tr("显示")) + f.title}
                   disabled={show && visible.length === 1}
                   onClick={() =>
                     save({
@@ -388,7 +389,7 @@ export function ColumnTools({
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    aria-label={"删除字段" + f.title}
+                    aria-label={tr("删除字段") + f.title}
                     onClick={() => set(f.id)}
                   >
                     <Trash2 />
@@ -400,8 +401,9 @@ export function ColumnTools({
           {deleting && (
             <div className="border-t border-border pt-2 grid gap-2">
               <p>
-                将删除「{fields.find((f) => f.id === deleting)?.title}
-                」及整列数据，影响所有视图。
+                {tr("将删除「")}
+                {fields.find((f) => f.id === deleting)?.title}
+                {tr("」及整列数据，影响所有视图。")}
               </p>
               <Button
                 onClick={() => {
@@ -409,10 +411,10 @@ export function ColumnTools({
                   set("");
                 }}
               >
-                确认删除字段
+                {tr("确认删除字段")}
               </Button>
               <Button variant="ghost" onClick={() => set("")}>
-                取消
+                {tr("取消")}
               </Button>
             </div>
           )}
@@ -475,7 +477,7 @@ export function Multi({
             close();
           }}
         >
-          完成
+          {tr("完成")}
         </Button>
       </PopoverContent>
     </Popover>

@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { useContext, useState, type CSSProperties } from "react";
 import { Workspace, AssetLink } from "./References";
 import { ids, type Sheet } from "./derived";
@@ -48,7 +49,9 @@ export function LinkedCell({
         className={anchor ? "absolute opacity-0" : ""}
         render={<Button variant="outline" size="sm" />}
       >
-        {file ? ids(value)[1] || "上传附件" : "关联记录 · " + ids(value).length}
+        {file
+          ? ids(value)[1] || tr("上传附件")
+          : tr("关联记录 · ") + ids(value).length}
       </PopoverTrigger>
       <PopoverContent
         align="start"
@@ -59,7 +62,7 @@ export function LinkedCell({
             {selected[0] && <AssetLink id={selected[0]} title={selected[1]} />}
             <Input
               type="file"
-              aria-label="上传表格附件"
+              aria-label={tr("上传表格附件")}
               onChange={async (e) => {
                 const file = e.target.files?.[0];
                 if (file)
@@ -67,7 +70,7 @@ export function LinkedCell({
                     const a = await db.putAsset(file);
                     done(JSON.stringify([a.id, a.name]));
                   } catch (e) {
-                    warn(String(e));
+                    warn(e instanceof Error ? tr(e.message) : String(e));
                   }
               }}
             />
@@ -76,7 +79,7 @@ export function LinkedCell({
         ) : (
           <>
             <Input
-              placeholder="搜索关联记录"
+              placeholder={tr("搜索关联记录")}
               value={query}
               onChange={(e) => search(e.target.value)}
             />
@@ -97,7 +100,7 @@ export function LinkedCell({
                   }
                 >
                   {selected.includes(r.id) ? "✓ " : ""}
-                  {r.cells[title] || "未命名记录"}
+                  {r.cells[title] || tr("未命名记录")}
                 </Button>
               ))}
             <Button
@@ -105,12 +108,12 @@ export function LinkedCell({
                 done(selected.length ? JSON.stringify(selected) : "")
               }
             >
-              保存关联
+              {tr("保存关联")}
             </Button>
           </>
         )}
         <Button variant="ghost" onClick={() => done("")}>
-          清空
+          {tr("清空")}
         </Button>
       </PopoverContent>
     </Popover>

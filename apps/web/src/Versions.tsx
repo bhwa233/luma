@@ -1,3 +1,4 @@
+import { tr, locale } from "./i18n";
 import { cellText } from "@luma/contracts";
 import { useEffect, useMemo, useState } from "react";
 import { diffChars } from "diff";
@@ -32,7 +33,7 @@ function compare(a: Resource, b: Resource) {
           (typeof y === "string" ? y : (JSON.stringify(y) ?? "—")),
       );
   }
-  add("标题", a.title, b.title);
+  add(tr("标题"), a.title, b.title);
   if (a.kind === "table" && b.kind === "table") {
     const fields = b.fields ?? initialFields;
     const old = a.fields ?? initialFields;
@@ -45,20 +46,20 @@ function compare(a: Resource, b: Resource) {
         old.find((v) => v.id === f.id),
         fields.find((v) => v.id === f.id),
       );
-    add("视图", a.views, b.views);
+    add(tr("视图"), a.views, b.views);
     const prev = new Map(a.rows.map((r, i) => [r.id, { r, i }]));
     let created = 0,
       edited = 0;
     for (const [i, r] of b.rows.entries()) {
       const v = prev.get(r.id);
       prev.delete(r.id);
-      const title = r.cells.task || v?.r.cells.task || "记录 " + (i + 1);
+      const title = r.cells.task || v?.r.cells.task || tr("记录 ") + (i + 1);
       if (!v) {
-        rows.push("新增 · " + title);
+        rows.push(tr("新增 · ") + title);
         created++;
         continue;
       }
-      if (v.i !== i) rows.push(title + " · 移到第 " + (i + 1) + " 行");
+      if (v.i !== i) rows.push(title + tr(" · 移到第 ") + (i + 1) + tr(" 行"));
       if (digest(v.r.cells) === digest(r.cells)) continue;
       edited++;
       for (const k of new Set([
@@ -78,15 +79,15 @@ function compare(a: Resource, b: Resource) {
         );
     }
     for (const { r } of prev.values())
-      rows.push("移除 · " + (r.cells.task || r.id));
+      rows.push(tr("移除 · ") + (r.cells.task || r.id));
     rows.unshift(
-      "新增 " +
+      tr("新增 ") +
         created +
-        " · 修改 " +
+        tr(" · 修改 ") +
         edited +
-        " · 移除 " +
+        tr(" · 移除 ") +
         prev.size +
-        " 条记录",
+        tr(" 条记录"),
     );
   }
   return rows;
@@ -116,15 +117,21 @@ export default function Versions({
         setMarks(marks);
         set(log.length - 1);
       })
-      .catch((e) => fail(e.message));
+      .catch((e) => fail(tr(e.message)));
   }, [item.id]);
   const current = log[index];
   const preview = useMemo(
     () => (current ? replay(log, index) : null),
     [log, index],
   );
-  if (error) return <p role="alert">{error}，历史记录只读。</p>;
-  if (!preview || !current) return <p>正在校验版本…</p>;
+  if (error)
+    return (
+      <p role="alert">
+        {error}
+        {tr("，历史记录只读。")}
+      </p>
+    );
+  if (!preview || !current) return <p>{tr("正在校验版本…")}</p>;
   const versions = all
     ? log.map((_, end) => ({ end })).reverse()
     : timeline(log, marks);
@@ -137,7 +144,7 @@ export default function Versions({
   function update(p: Partial<Annotation>) {
     const next = { ...mark, ...p };
     setMarks(new Map(marks).set(current.id, next));
-    db.annotate(next).catch((e) => fail(e.message));
+    db.annotate(next).catch((e) => fail(tr(e.message)));
   }
   const before = item.kind === "note" ? (item.doc.content ?? []) : [];
   const after = preview.kind === "note" ? (preview.doc.content ?? []) : [];
@@ -163,7 +170,7 @@ export default function Versions({
       };
     save(next, {
       op: "command",
-      label: copy ? "提取历史块" : "恢复版本",
+      label: copy ? tr("提取历史块") : tr("恢复版本"),
       restoredFrom: current.id,
     });
     close();
@@ -172,11 +179,12 @@ export default function Versions({
     <div className="grid h-[68vh] gap-4 grid-rows-[1fr_40%] sm:grid-cols-[1fr_246px] sm:grid-rows-1">
       <div className="overflow-auto p-2">
         <p className="text-xs text-muted-foreground">
-          当前内容 → 所选版本 · <span className="text-red-500">移除</span> /{" "}
-          <span className="text-green-600">添加</span>
+          {tr("当前内容 → 所选版本 ·")}
+          <span className="text-red-500">{tr("移除")}</span> /{" "}
+          <span className="text-green-600">{tr("添加")}</span>
         </p>
         <h2 className="text-xl font-semibold py-3">
-          {preview.title || "未命名"}
+          {preview.title || tr("未命名")}
         </h2>
         {lines.map((line, i) => (
           <p key={i} className="py-1 break-all">
@@ -204,7 +212,9 @@ export default function Versions({
                 </span>
               ))}
             </div>
-            <div className="mt-5 border-t border-border pt-3">所选版本的块</div>
+            <div className="mt-5 border-t border-border pt-3">
+              {tr("所选版本的块")}
+            </div>
             {after.map((b, i) => {
               const old = before.find(
                 (x) => x.attrs?.block_id === b.attrs?.block_id,
@@ -225,25 +235,27 @@ export default function Versions({
                 >
                   {selected.includes(i) ? "✓ " : ""}
                   {!old
-                    ? "新增"
+                    ? tr("新增")
                     : digest(old) !== digest(b)
-                      ? "修改"
+                      ? tr("修改")
                       : before.indexOf(old) !== i
-                        ? "移动"
+                        ? tr("移动")
                         : "·"}{" "}
                   · {blockText(b) || b.type}
                 </Button>
               );
             })}
             {selected.length > 0 && (
-              <Button onClick={() => apply(true)}>复制所选块到当前笔记</Button>
+              <Button onClick={() => apply(true)}>
+                {tr("复制所选块到当前笔记")}
+              </Button>
             )}
           </>
         )}
       </div>
       <div className="flex flex-col gap-2 min-h-0 border-l border-border pl-3">
         <Button variant="ghost" size="sm" onClick={() => expand(!all)}>
-          {all ? "合并连续编辑" : "查看逐次修改"}
+          {all ? tr("合并连续编辑") : tr("查看逐次修改")}
         </Button>
         <div className="overflow-auto flex-1 min-h-16">
           {versions.map(({ end }) => {
@@ -263,11 +275,11 @@ export default function Versions({
               >
                 <span>
                   {m?.starred ? "★ " : ""}
-                  {m?.name || e.summary}{" "}
-                  {end === log.length - 1 ? "· 当前" : ""}
+                  {m?.name || tr(e.summary)}{" "}
+                  {end === log.length - 1 ? tr("· 当前") : ""}
                 </span>
                 <small className="text-muted-foreground">
-                  {new Date(e.createdAt).toLocaleString()} · {e.source}
+                  {new Date(e.createdAt).toLocaleString(locale)} · {e.source}
                 </small>
               </Button>
             );
@@ -275,14 +287,14 @@ export default function Versions({
         </div>
         <div className="flex gap-1">
           <Input
-            placeholder="版本名称"
+            placeholder={tr("版本名称")}
             value={mark.name}
             onChange={(e) => update({ name: e.target.value })}
           />
           <Button
             size="icon"
             variant="ghost"
-            aria-label="收藏版本"
+            aria-label={tr("收藏版本")}
             aria-pressed={mark.starred}
             onClick={() => update({ starred: !mark.starred })}
           >
@@ -290,21 +302,21 @@ export default function Versions({
           </Button>
         </div>
         <Input
-          placeholder="版本备注"
+          placeholder={tr("版本备注")}
           value={mark.message}
           onChange={(e) => update({ message: e.target.value })}
         />
         {confirm && (
           <p>
-            将以左侧预览替换当前内容并生成新版本，保留后续历史。
-            {item.kind === "table" ? "行详情正文保持不变。" : ""}
+            {tr("将以左侧预览替换当前内容并生成新版本，保留后续历史。")}
+            {item.kind === "table" ? tr("行详情正文保持不变。") : ""}
           </p>
         )}
         <Button
           disabled={index === log.length - 1}
           onClick={() => (confirm ? apply() : ask(true))}
         >
-          {confirm ? "确认恢复" : "预览恢复"}
+          {confirm ? tr("确认恢复") : tr("预览恢复")}
         </Button>
       </div>
     </div>

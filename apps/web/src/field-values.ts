@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import type { Field, Resource, Row } from "@luma/contracts";
 import { formatISO, parseISO, isValid } from "date-fns";
 
@@ -10,7 +11,8 @@ export function localDay(day: Date) {
   return formatISO(day, { representation: "date" });
 }
 export function displayValue(field: Field, value: string, notes: Resource[]) {
-  if (field.type === "check") return value === "1" ? "已勾选" : "未勾选";
+  if (field.type === "check")
+    return value === "1" ? tr("已勾选") : tr("未勾选");
   return field.type === "note"
     ? (notes.find((n) => n.id === value)?.title ?? "")
     : value;
@@ -104,9 +106,21 @@ export function parseValue(
     case "date":
       return dateValue(v) ? v : undefined;
     case "check":
-      return ["1", "true", "是", "已勾选", "☑"].includes(v.toLowerCase())
+      return [
+        "1",
+        "true",
+        tr("是").toLowerCase(),
+        tr("已勾选").toLowerCase(),
+        "☑",
+      ].includes(v.toLowerCase())
         ? "1"
-        : ["0", "false", "否", "未勾选", "☐"].includes(v.toLowerCase())
+        : [
+              "0",
+              "false",
+              tr("否").toLowerCase(),
+              tr("未勾选").toLowerCase(),
+              "☐",
+            ].includes(v.toLowerCase())
           ? ""
           : undefined;
     case "note": {

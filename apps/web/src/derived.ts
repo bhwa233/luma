@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { readSheet } from "@luma/contracts";
 import jsep from "jsep";
 import type { Field, Resource, Row } from "@luma/contracts";
@@ -165,7 +166,7 @@ export function calculate(table: Sheet, items: Resource[]) {
         text = ids(r.cells[link.id])
           .map((k) => {
             const row = target.rows.find((v) => v.id === k);
-            return row ? cell(target, row, dest) || "未命名记录" : "#REF!";
+            return row ? cell(target, row, dest) || tr("未命名记录") : "#REF!";
           })
           .join("，");
       }
