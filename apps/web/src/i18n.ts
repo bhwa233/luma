@@ -2,6 +2,12 @@ export const locale =
   localStorage.getItem("luma-language") === "en" ? "en" : "zh-CN";
 document.documentElement.lang = locale;
 const messages: Record<string, string> = {
+  "发现新版本，点击刷新": "Update available. Click to refresh",
+  "发现新版本，保存后可刷新":
+    "Update available. Save changes before refreshing",
+  "正在刷新…": "Refreshing…",
+  发现新版本: "Update available",
+  收起更新提示: "Minimize update notification",
   "股票代码使用六位文本。价格 $.price，涨跌幅（百分点）$.changePercent，名称 $.name":
     "Use a six-digit text symbol. Price $.price, change in percentage points $.changePercent, name $.name.",
   请选择目标字段: "Choose a target field",

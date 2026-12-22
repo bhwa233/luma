@@ -1,3 +1,4 @@
+import { UpdateNotice } from "./UpdateNotice";
 import { askAI, type Intent } from "./ai-client";
 import { Bell, Sparkles } from "lucide-react";
 import { space, profile, switchSpace, online } from "./spaces";
@@ -1742,6 +1743,11 @@ function App({
           </DialogContent>
         </Dialog>
       </div>
+      {import.meta.env.PROD && (
+        <UpdateNotice
+          blocked={!ready || !!pending || !!error || conflicts.length > 0}
+        />
+      )}
     </Workspace.Provider>
   );
 }
