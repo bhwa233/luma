@@ -7,7 +7,7 @@ import type { Resource, Field } from "@luma/contracts";
 import { optionColor } from "./optionColors";
 export const headerHeight = 36;
 export const rowHeight = 42;
-export function gridTheme(host: HTMLElement) {
+export function gridTheme(host: HTMLElement, list = false) {
   const style = getComputedStyle(host);
   const color = (key: string) => style.getPropertyValue("--" + key).trim();
   const paper = color("paper"),
@@ -15,12 +15,13 @@ export function gridTheme(host: HTMLElement) {
     blue = color("blue");
   const common = {
     borderColor: line,
+    ...(list ? { borderLineWidth: [1, 0, 1, 0] } : {}),
     fontFamily: style.fontFamily,
     fontWeight: 400,
     padding: [0, 12, 0, 12],
     hover: {
       cellBgColor: color("hover"),
-      inlineRowBgColor: paper,
+      inlineRowBgColor: list ? color("hover") : paper,
       inlineColumnBgColor: paper,
     },
   };
@@ -28,7 +29,7 @@ export function gridTheme(host: HTMLElement) {
     underlayBackgroundColor: paper,
     headerStyle: {
       ...common,
-      bgColor: color("bar"),
+      bgColor: list ? paper : color("bar"),
       fontSize: 13,
       color: color("muted"),
       hover: { ...common.hover, inlineRowBgColor: color("bar") },

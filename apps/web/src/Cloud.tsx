@@ -1,3 +1,10 @@
+import {
+  Select,
+  SelectTrigger,
+  SelectContent,
+  SelectItem,
+  SelectValue,
+} from "./ui/select";
 import { online } from "./spaces";
 import { Devices } from "./Account";
 import { prefix } from "./spaces";
@@ -134,7 +141,8 @@ export function CloudSettings({
   const [archives, list] = useState<{ date: string; key: string }[]>([]);
   const [message, report] = useState(""),
     [busy, lock] = useState(false),
-    [edit, allowEdit] = useState(false),
+    [level, setLevel] = useState("read"),
+    [scopes, setScopes] = useState<string[]>([]),
     [secret, reveal] = useState(""),
     [count, total] = useState(0);
   useEffect(() => {
@@ -292,17 +300,101 @@ export function CloudSettings({
               data-search={tr("MCP 地址")}
               value={location.origin + "/mcp"}
             />
-            <p>{tr("令牌可以读取个人工作区和创建笔记，仅展示一次。")}</p>
-            <Button
-              data-search={tr("允许新令牌追加笔记和增改记录")}
-              className="whitespace-normal h-auto min-h-9"
-              variant={edit ? "secondary" : "outline"}
-              aria-pressed={edit}
-              onClick={() => allowEdit(!edit)}
-            >
-              {edit ? "✓ " : ""}
-              {tr("允许新令牌追加笔记和增改记录")}
-            </Button>
+            <Input
+              readOnly
+              aria-label={tr("API 地址")}
+              value={location.origin + "/api/v1"}
+            />
+            <div className="grid gap-2 border-t border-border pt-3">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm font-medium">{tr("密钥权限")}</span>
+                <Select
+                  disabled={busy}
+                  items={{
+                    read: tr("只读"),
+                    edit: tr("编辑"),
+                    manage: tr("管理"),
+                  }}
+                  value={level}
+                  onValueChange={(v) => {
+                    if (v && v !== level) {
+                      setLevel(v);
+                      setScopes([]);
+                      reveal("");
+                    }
+                  }}
+                >
+                  <SelectTrigger className="w-32" aria-label={tr("密钥权限")}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {["read", "edit", "manage"].map((v, i) => (
+                      <SelectItem key={v} value={v}>
+                        {tr(["只读", "编辑", "管理"][i])}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <p className="settings-copy">
+                {tr(
+                  level === "manage"
+                    ? "包含编辑权限，可管理表结构、视图、记录删除和版本恢复。"
+                    : level === "edit"
+                      ? "包含只读权限，可创建和编辑内容、上传附件、保存草稿。"
+                      : "仅可查询和导出，包括历史版本、附件和操作记录。",
+                )}
+              </p>
+              {level === "manage" && (
+                <fieldset className="grid gap-1 border-t border-border pt-2">
+                  <legend className="text-xs text-muted-foreground">
+                    {tr("额外授权，默认关闭")}
+                  </legend>
+                  {Object.entries({
+                    share: "公开分享与撤销",
+                    publish: "发布、运行与管理自动化",
+                    purge: "永久移出回收站",
+                  }).map(([key, label]) => {
+                    const checked = scopes.includes(key);
+                    return (
+                      <Button
+                        disabled={busy}
+                        role="checkbox"
+                        aria-checked={checked}
+                        key={key}
+                        variant="ghost"
+                        size="sm"
+                        className="justify-start font-normal"
+                        onClick={() => {
+                          setScopes(
+                            checked
+                              ? scopes.filter((v) => v !== key)
+                              : [...scopes, key],
+                          );
+                          reveal("");
+                        }}
+                      >
+                        <span
+                          aria-hidden
+                          className={
+                            "size-4 rounded border inline-grid place-items-center " +
+                            (checked
+                              ? "bg-foreground text-background"
+                              : "border-input")
+                          }
+                        >
+                          {checked ? "✓" : ""}
+                        </span>
+                        {tr(label)}
+                      </Button>
+                    );
+                  })}
+                </fieldset>
+              )}
+              <small className="text-muted-foreground">
+                {tr("MCP 和 API 共用密钥，仅在创建时显示。")}
+              </small>
+            </div>
             {secret && (
               <Input
                 type="password"
@@ -320,8 +412,12 @@ export function CloudSettings({
                 onClick={() =>
                   run(async () =>
                     reveal(
-                      (await api<{ key: string }>("tokens", "POST", { edit }))
-                        .key,
+                      (
+                        await api<{ key: string }>("tokens", "POST", {
+                          level,
+                          scopes,
+                        })
+                      ).key,
                     ),
                   )
                 }

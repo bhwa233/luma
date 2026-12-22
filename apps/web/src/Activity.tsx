@@ -30,27 +30,8 @@ const statuses: Record<string, string> = {
 };
 import type { ChangeDetail } from "@luma/contracts";
 import { RefreshCw, History } from "lucide-react";
-const names: Record<string, string> = {
-  list_maps: "查询地图",
-  search_places: "搜索地点",
-  create_map: "创建地图",
-  add_place: "添加地点",
-  update_place: "编辑地点",
-  delete_place: "删除地点",
-  draft_formula: "公式草稿",
-  preview_formula: "预览公式",
-  list_workflows: "查询工作流",
-  simulate_workflow: "模拟执行",
-  draft_workflow: "保存草稿",
-  create_note: "创建笔记",
-  read_resource: "读取资源",
-  list_resources: "列出资源",
-  search_resources: "搜索资源",
-  list_records: "查询记录",
-  append_note: "追加笔记",
-  create_record: "新增记录",
-  update_record: "更新记录",
-};
+import { operationNames } from "@luma/contracts";
+const names: Record<string, string> = operationNames;
 function Outcome({ value }: { value: string }) {
   return (
     <span className="inline-flex items-center gap-1.5 text-xs">
@@ -106,7 +87,7 @@ function Inspector({
     >
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-xl font-semibold">
-          {tr(names[r.tool] ?? r.method)}
+          {tr(names[r.tool] ?? (r.tool || r.method))}
         </h2>
         <Outcome value={r.outcome} />
       </div>
@@ -196,7 +177,7 @@ function Inspector({
         </summary>
         <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 mt-4 text-xs">
           {Object.entries({
-            MCP: r.method,
+            [r.method === "api" ? "API" : "MCP"]: r.method,
             Token: r.client,
             Code: r.code,
             resourceId: r.resource,
@@ -379,10 +360,11 @@ export function Activity({
                     onClick={() => select(r.seq)}
                   >
                     <span className="flex items-center justify-between">
-                      <span>{tr(names[r.tool] ?? r.method)}</span>
+                      <span>{tr(names[r.tool] ?? (r.tool || r.method))}</span>
                       <Outcome value={r.outcome} />
                     </span>
                     <span className="truncate text-xs text-muted-foreground">
+                      {r.method === "api" ? "API" : "MCP"} ·{" "}
                       {new Date(r.started).toLocaleTimeString(locale)} ·{" "}
                       {items.find((i) => i.id === r.resource)?.title ||
                         r.resource ||

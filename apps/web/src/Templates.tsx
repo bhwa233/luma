@@ -35,6 +35,7 @@ export function Templates({
     saving && source ? { mode: "save", page: source } : undefined,
   );
   const [name, setName] = useState(source?.title ?? "");
+  const [trash, showTrash] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [presets] = useState(builtins);
@@ -68,7 +69,8 @@ export function Templates({
       if (mode === "save")
         await db.addTemplate(fromTemplate(page, title, null));
       if (mode === "rename") await db.renameTemplate(page.id, title);
-      if (mode === "delete") await db.deleteTemplate(page.id);
+      if (mode === "delete")
+        await db.trashTemplate(page.id, page.revision, true);
       if (saving) close();
       else {
         setTemplates(undefined);
@@ -145,6 +147,30 @@ export function Templates({
     );
   }
   function row(item: TemplatePage, index?: number) {
+    if (item.deleted)
+      return (
+        <div key={item.id} className="flex justify-between items-center p-2">
+          <span>{item.title}</span>
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await db.trashTemplate(item.id, item.revision, false);
+                setTemplates(await db.templates());
+                showTrash(false);
+              } catch {
+                setError(tr("无法更新模板，请重试"));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {tr("恢复")}
+          </Button>
+        </div>
+      );
     const custom = index === undefined;
     const Icon = custom
       ? item.kind === "note"
@@ -209,6 +235,14 @@ export function Templates({
         <span className="text-xs text-muted-foreground">
           {tr("我的模板 · 仅本机")}
         </span>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-pressed={trash}
+          onClick={() => showTrash(!trash)}
+        >
+          {tr(trash ? "我的模板 · 仅本机" : "模板回收站")}
+        </Button>
         {source && (
           <Button
             size="sm"
@@ -224,8 +258,14 @@ export function Templates({
         <p role="alert">{error}</p>
       ) : !templates ? (
         <p className="p-2">{tr("加载中…")}</p>
-      ) : templates.length ? (
-        templates.map((item) => row(item))
+      ) : trash ? (
+        templates.filter((t) => t.deleted).length ? (
+          templates.filter((t) => t.deleted).map((item) => row(item))
+        ) : (
+          <p>{tr("暂无内容")}</p>
+        )
+      ) : templates.some((t) => !t.deleted) ? (
+        templates.filter((t) => !t.deleted).map((item) => row(item))
       ) : (
         <p className="p-2 text-sm text-muted-foreground">
           {tr("将笔记或表格保存为模板，方便下次复用。")}

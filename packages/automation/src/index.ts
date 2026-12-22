@@ -107,7 +107,7 @@ export function validateFlow(
   return "";
 }
 export type Trigger = {
-  origin: "web" | "mcp" | "manual" | "daily" | "preview";
+  origin: "web" | "api" | "mcp" | "manual" | "daily" | "preview";
   now?: string;
   flow?: string;
   event?: string;

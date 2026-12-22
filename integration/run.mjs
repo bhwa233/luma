@@ -57,6 +57,7 @@ try {
       "INSERT INTO sessions VALUES ('old',9999999999999); INSERT INTO api_tokens(hash,created) VALUES('legacy-token',1);",
     );
     execute("--file", "migrations/0003_accounts.sql");
+    execute("--file", "migrations/0004_scopes.sql");
   } else
     execFileSync(
       process.execPath,

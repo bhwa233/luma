@@ -1,0 +1,57 @@
+.crumb.breadcrumb-path {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 1px;
+}
+.breadcrumb-path > b {
+  color: var(--muted);
+  opacity: 0.55;
+  font-weight: 400;
+}
+.breadcrumb-path button {
+  display: flex;
+  align-items: center;
+  position: relative;
+  height: 28px;
+  border-radius: 5px;
+  padding: 0 18px 0 5px;
+  min-width: 0;
+  max-width: 14rem;
+}
+.breadcrumb-path .crumb-more {
+  flex: none;
+  padding: 0 4px;
+}
+.crumb.breadcrumb-path .crumb-item span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.breadcrumb-path .crumb-item > svg {
+  position: absolute;
+  right: 3px;
+  width: 13px;
+  opacity: 0;
+}
+.breadcrumb-path button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  background: var(--hover);
+  color: var(--ink);
+}
+.breadcrumb-path
+  .crumb-item:is(:hover, :focus-visible, [aria-expanded="true"])
+  svg {
+  opacity: 1;
+}
+.breadcrumb-path .crumb-item[aria-current] {
+  color: var(--ink);
+  font-weight: 500;
+}
+.breadcrumb-picker {
+  max-width: calc(100vw - 20px);
+  max-height: min(420px, var(--available-height));
+}
+.breadcrumb-picker [role="option"][data-highlighted] {
+  background: var(--hover);
+}

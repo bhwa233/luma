@@ -215,6 +215,48 @@
         overflow: hidden;
         margin: 20px 0;
       }
+      .recent-notes {
+        padding-bottom: 10px;
+        margin-bottom: 10px;
+        border-bottom: 1px solid var(--line, #80808030);
+      }
+      .recent-notes :is(.recent-heading, .recent-link, small) {
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 8px;
+        width: 100%;
+        padding: 0 8px;
+        box-sizing: border-box;
+        height: 30px;
+        border-radius: 6px;
+        color: var(--muted, inherit);
+        font-size: 12px;
+        font-weight: 500;
+      }
+      .recent-notes .recent-heading svg {
+        margin-left: auto;
+        width: 13px;
+        height: 13px;
+      }
+      .recent-notes .recent-link {
+        height: 32px;
+        font-size: 14px;
+        font-weight: 400;
+      }
+      .recent-notes button:hover {
+        background: var(--hover);
+        color: var(--ink);
+      }
+      .recent-notes .recent-link[aria-current] {
+        background: var(--selected, #e5e5e5);
+        color: var(--ink, #171717);
+        font-weight: 500;
+      }
+      .recent-notes small {
+        opacity: 0.72;
+        font-weight: 400;
+      }
       .boot-tree > div {
         height: 33px;
         gap: 8px;

@@ -26,7 +26,28 @@
 2. 运行 `pnpm build` 和 `pnpm --filter @luma/worker exec wrangler d1 migrations apply luma --local`。
 3. 运行 `pnpm preview:worker --port 8788`，打开 http://localhost:8788 ，从左下角工作区菜单进入登录同步或个人设置。新实例首位注册者成为管理员，随后关闭注册。首次注册应在受控网络完成。其他设备用同一邮箱和密码登录。开发服务器也可代理至 8788。
 
-一个实例对应一个所有者。分享链接可匿名访问，撤销前持有者均能读取分享内容。在设置中创建独立令牌，通过同源 /mcp 的 Streamable HTTP 连接，使用 Authorization Bearer 请求头。客户端可列出、读取资源和新建笔记。写入重试需复用 mutationId。用完可在设置撤销。
+一个实例对应一个所有者。分享链接可匿名访问，撤销前持有者均能读取分享内容。
+
+## 最近编辑
+
+左侧目录上方显示最近 5 篇新建、修改标题或修改正文的笔记，可折叠。浏览、收藏和移动不改变顺序，回收站、表格及记录详情不显示。MCP 和 HTTP API 可调用 `list_recent_notes` 查询已同步的笔记，`limit` 默认为 5，最多为 100，`editedAt` 使用毫秒时间戳。
+
+## MCP 与 HTTP API 本地测试
+
+在独立测试浏览器中连接本地 Worker，进入「个人设置 → 远程 MCP」，选择密钥权限后创建令牌。两个入口都只访问已同步到当前实例的工作区。请勿在测试实例导入正式数据。
+
+| 密钥权限 | 可执行操作 |
+| --- | --- |
+| 只读（默认） | 查询、导出、下载附件、查看历史和操作记录 |
+| 编辑 | 包含只读，可新建和修改内容、批量增改记录、保存公式和自动化草稿 |
+| 管理 | 包含编辑，可管理字段和视图、删除记录、操作回收站、恢复版本、应用公式 |
+| 管理的额外授权 | 公开分享与撤销、发布与运行自动化、永久移出回收站分别勾选，默认关闭 |
+
+两个入口共用 `Authorization: Bearer <密钥>`。MCP 使用 `/mcp` 的 Streamable HTTP。HTTP 客户端用 `GET /api/v1` 获取操作名、权限和输入结构，再将 JSON 参数直接发往 `POST /api/v1/{操作名}`。例如向 `/api/v1/list_resources` 发送 `{}`。身份凭据和令牌管理仅供已登录的所有者使用。
+
+修改既有资源时传入 `id`、`expectedRevision` 和唯一的 UUID `mutationId`。同一写入重试复用参数及 UUID，版本冲突时重新读取资源。单次 `batch_records` 最多处理同一表的 200 条操作，包含删除时需管理权限。永久移出回收站须确认标题，旧历史和归档仍保留。云端模板与浏览器本机模板分别保存。
+
+应用 `0004_scopes.sql` 后，旧令牌按原有编辑标志映射到只读或编辑，管理和额外授权默认关闭。旧只读令牌不再允许创建笔记。使用 `pnpm build` 后运行 `pnpm test:operations`，测试在临时的本地 Worker 和数据库中执行，不连接生产工作区。
 
 ### 本地与云端数据
 
@@ -77,7 +98,7 @@ unset owner_password
 
 - 本地支持记录新增、字段变化、首次满足条件、笔记变化与手动触发。动作包括更新当前字段、向另一张表新增一条单字段记录、创建笔记和向另一篇笔记追加段落。联动默认关闭，最多向下四层。跨资源操作分别保留版本，同时清空当前撤销和重做栈。
 - 每日整点任务和 Webhook 需要连接云端。部署者可在 Worker 上设置 HTTPS 地址 LUMA_WEBHOOK_URL。禁止重定向。接收端应按 Idempotency-Key 去重。未配置时不会发送，结果不明时不会自动重发。请避免把敏感内容写入发送值。
-- MCP 提供 preview_formula、draft_formula、list_workflows、simulate_workflow、draft_workflow。草稿写入需要编辑授权、expectedRevision 和 mutationId。AI 客户端可以提议草稿，用户在 Luma 内确认应用公式或模拟后发布工作流。list_workflows 返回最近运行和投递状态。单个来源最多保存 100 次运行摘要，每次最多展示 100 项变化，单值截取前 500 个字符。
+- MCP 提供 preview_formula、draft_formula、list_workflows、simulate_workflow、draft_workflow。草稿写入需要编辑授权、expectedRevision 和 mutationId。应用公式需要管理权限，发布或运行工作流还需单独的自动化授权。list_workflows 返回最近运行和投递状态。单个来源最多保存 100 次运行摘要，每次最多展示 100 项变化，单值截取前 500 个字符。
 
 ## 笔记地图与 POI
 
@@ -91,3 +112,22 @@ unset owner_password
 ## 许可证
 
 Luma 使用 [GNU Affero General Public License v3.0](./LICENSE)（AGPL-3.0-only）。第三方依赖和资源保留各自的许可证。
+
+### 资源视图与删除恢复
+
+侧栏的「全部笔记」「收藏」「回收站」分别打开 `#/all`、`#/favorites`、`#/trash`。列宽、列显隐、行高与规则按工作区和视图保存在本机。收藏切换到自定义排序后，在「全部」下清除搜索和筛选即可拖动左侧手柄。导出下载所选资源的 JSON，附件保留引用。完整备份请使用个人设置。
+
+删除默认可恢复，当前没有自动清空任务。文件夹删除时隐藏其子树，恢复时保留原层级；原目录仍不可用的独立条目恢复到根目录。永久删除需要确认，会清空当前资源并保留同步删除标记，历史和备份可能仍含旧内容。
+
+表格回收站可以单独恢复记录、字段及视图。自动化回收站按来源页面恢复工作流和表格规则，恢复后默认停用。两者从版本增量读取，恢复会产生新版本。正文块、地图标点和附件引用通过页面历史恢复。本机模板从「从模板创建」中的模板回收站恢复，云端模板通过下列接口恢复。
+
+以下操作同时适用于 MCP 和 `POST /api/v1/{操作名}`，写入需提供唯一 `mutationId`。使用 `GET /api/v1` 查看完整输入结构。
+
+| 操作 | 权限与参数 |
+| --- | --- |
+| `list_resources`、`list_trash` | 读取资源、收藏标志和排序，或分页查看回收站 |
+| `batch_resources` | 用 `targets` 列出 1 到 500 个资源的 `id` 和 `expectedRevision`。编辑权限允许 `patch` 指定 favorite、parent 或 reorder，管理权限允许 deleted。reorder 为 true 时按输入顺序排列收藏。整批原子提交 |
+| `preview_trash` | 管理权限，传 id 获取资源和含子项版本的 targets |
+| `purge_resources` | 单独授权 purge，传完整 targets 及 `confirm` 值 `PURGE`。单项 `purge_resource` 仍需确认标题 |
+| `list_removed`、`restore_removed` | 传资源 id 查询可恢复项。管理权限恢复时传 id、expectedRevision、key、event 和 itemId，对应查询结果中的删除类型、事件和条目 ID |
+| `list_deleted_templates`、`restore_template` | 查询已删除云端模板。管理权限恢复时传 templateId 和 expectedRevision |

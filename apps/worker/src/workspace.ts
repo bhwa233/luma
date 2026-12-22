@@ -1,3 +1,18 @@
+import {
+  patchResources,
+  purgeTargets,
+  removedItems,
+  restoreRemoved,
+} from "@luma/contracts";
+import {
+  builtinTemplates,
+  fromTemplate,
+  plainText,
+  isNoteEdit,
+  replay,
+} from "@luma/contracts";
+import { attachments, modify, query, validateFields, views } from "./commands";
+import type { Command } from "./operations";
 import { editMap, mapsIn } from "@luma/contracts";
 import { plan, nextDaily, simulate, validateFlow } from "@luma/automation";
 import { clock, inspectFormula, calculate } from "@luma/formula";
@@ -57,6 +72,7 @@ export class WorkspaceDO extends DurableObject<Env> {
  CREATE TABLE IF NOT EXISTS ops_log(seq INTEGER PRIMARY KEY AUTOINCREMENT,mid TEXT NOT NULL UNIQUE,resource TEXT NOT NULL,revision INTEGER NOT NULL,data TEXT NOT NULL,UNIQUE(resource,revision));
  CREATE TABLE IF NOT EXISTS annotations(id TEXT PRIMARY KEY,body TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS attachments(id TEXT PRIMARY KEY);
+ CREATE TABLE IF NOT EXISTS templates(id TEXT PRIMARY KEY,body TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS mcp_receipts(mid TEXT PRIMARY KEY, fingerprint TEXT, result TEXT);
  CREATE TABLE IF NOT EXISTS deliveries(id TEXT PRIMARY KEY,body TEXT NOT NULL,status TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,due INTEGER NOT NULL,attempt INTEGER DEFAULT 0);
@@ -118,6 +134,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     )
       return;
     const prev = this.head(e.resourceId);
+    if (prev?.item.purged) throw new Conflict(e.resourceId);
     let next: Resource;
     if (!prev) {
       if (!e.snapshot || e.parent !== null || e.beforeHash !== "")
@@ -321,6 +338,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (clock(new Date(next), zone).today === day)
       next = nextDaily(def.hour ?? 9, zone, next);
     this.sql.exec("UPDATE jobs SET due=?, attempt=0 WHERE id=?", next, key);
+    if (!this.visible(prev.item)) return;
     const mid = digest([key, day, flow.version]);
     if (
       this.sql.exec("SELECT 1 FROM ops_log WHERE mid=?", mid).toArray().length
@@ -458,6 +476,36 @@ export class WorkspaceDO extends DurableObject<Env> {
         Date.now() + 120000,
       );
   }
+  private templates(deleted = false) {
+    return [
+      ...builtinTemplates(),
+      ...this.sql
+        .exec<{ body: string }>("SELECT body FROM templates")
+        .toArray()
+        .map(
+          (r) =>
+            JSON.parse(r.body) as Extract<Resource, { kind: "table" | "note" }>,
+        ),
+    ].filter((t) => !!t.deleted === deleted);
+  }
+  private log(id: string) {
+    return this.sql
+      .exec<{ data: string }>(
+        "SELECT data FROM ops_log WHERE resource=? ORDER BY revision",
+        id,
+      )
+      .toArray()
+      .map((r) => JSON.parse(r.data) as Entry);
+  }
+  private visible(item: Resource) {
+    let r: Resource | undefined = item;
+    while (r) {
+      if (r.deleted) return false;
+      if (!r.parent) return true;
+      r = this.head(r.parent)?.item;
+    }
+    return false;
+  }
   async fetch(req: Request) {
     const url = new URL(req.url);
     const path = url.pathname;
@@ -499,13 +547,42 @@ export class WorkspaceDO extends DurableObject<Env> {
         .toArray()
         .map((v) => JSON.parse(v.data) as Entry);
       try {
-        return Response.json(
-          changeDetail(
-            events,
-            args.get("mutation")!,
-            args.get("record") ?? undefined,
-          ),
+        const mutation = args.get("mutation")!;
+        const detail = changeDetail(
+          events,
+          mutation,
+          args.get("record") || undefined,
         );
+        if (
+          ["batch_resources", "purge_resources"].includes(
+            events.at(-1)!.summary,
+          )
+        ) {
+          const receipt = this.sql
+            .exec<{ result: string }>(
+              "SELECT result FROM mcp_receipts WHERE mid=?",
+              mutation,
+            )
+            .toArray()[0];
+          const batch = JSON.parse(receipt.result).items as {
+            id: string;
+            revision: number;
+          }[];
+          detail.changes = batch.flatMap(({ id, revision }, i) => {
+            const log = i
+              ? this.log(id).filter((e) => e.revision <= revision)
+              : events;
+            const info = changeDetail(
+              log,
+              i ? digest([mutation, id]) : mutation,
+            );
+            return info.changes.map((c) => ({
+              ...c,
+              field: (info.title || id) + " · " + c.field,
+            }));
+          });
+        }
+        return Response.json(detail);
       } catch {
         return new Response(null, { status: 404 });
       }
@@ -530,19 +607,45 @@ export class WorkspaceDO extends DurableObject<Env> {
         this.list()
           .filter(
             (r) =>
-              !r.deleted &&
+              this.visible(r) &&
               !r.detailOf &&
-              r.title
+              (
+                r.title +
+                " " +
+                (url.searchParams.has("q")
+                  ? r.kind === "note"
+                    ? plainText(r.doc)
+                    : r.kind === "table"
+                      ? readSheet(r)
+                          .rows.map((row) => Object.values(row.cells).join(" "))
+                          .join(" ")
+                      : ""
+                  : "")
+              )
                 .toLowerCase()
                 .includes((url.searchParams.get("q") ?? "").toLowerCase()),
           )
-          .map(({ id, kind, title, revision, parent }) => ({
-            id,
-            kind,
-            title,
-            revision,
-            parent,
-          })),
+          .map(
+            ({
+              id,
+              kind,
+              title,
+              revision,
+              parent,
+              order,
+              favorite,
+              favoriteOrder,
+            }) => ({
+              favoriteOrder,
+              order,
+              favorite,
+              id,
+              kind,
+              title,
+              revision,
+              parent,
+            }),
+          ),
       );
     if (path === "/item") {
       const r = this.head(url.searchParams.get("id") ?? "")?.item;
@@ -616,6 +719,152 @@ export class WorkspaceDO extends DurableObject<Env> {
           throw Error("非法属性");
         return v;
       });
+      if (path === "/query") {
+        const q = input as Command;
+        if (q.action === "list_recent_notes") {
+          const recent = [];
+          for (const note of this.list()) {
+            if (note.kind !== "note" || note.detailOf || !this.visible(note))
+              continue;
+            const { id, title, parent, revision } = note;
+            for (const row of this.sql.exec<{ data: string }>(
+              "SELECT data FROM ops_log WHERE resource=? ORDER BY revision DESC",
+              id,
+            )) {
+              const event = JSON.parse(row.data) as Entry;
+              if (!isNoteEdit(event)) continue;
+              recent.push({
+                id,
+                title,
+                parent,
+                revision,
+                editedAt: event.createdAt,
+              });
+              break;
+            }
+          }
+          return Response.json(
+            recent
+              .sort(
+                (a, b) => b.editedAt - a.editedAt || a.id.localeCompare(b.id),
+              )
+              .slice(0, q.limit),
+          );
+        }
+        if (q.action === "preview_trash") {
+          const r = this.head(q.id)?.item;
+          if (!r?.deleted || r.purged || r.detailOf)
+            return new Response(null, { status: 404 });
+          return Response.json({
+            resource: r,
+            targets: purgeTargets([r], this.list()).map(({ id, revision }) => ({
+              id,
+              expectedRevision: revision,
+            })),
+          });
+        }
+        if (
+          q.action === "list_templates" ||
+          q.action === "list_deleted_templates"
+        )
+          return Response.json(
+            this.templates(q.action === "list_deleted_templates").map(
+              ({ id, title, kind, revision }) => ({
+                id,
+                title,
+                kind,
+                revision,
+              }),
+            ),
+          );
+        if (q.action === "list_trash")
+          return Response.json(
+            this.list()
+              .filter((v) => v.deleted && !v.purged)
+              .slice(q.offset, q.offset + q.limit)
+              .map(({ id, title, kind, parent, revision }) => ({
+                id,
+                title,
+                kind,
+                parent,
+                revision,
+              })),
+          );
+        const item = this.head(input.id)?.item;
+        if (!item || !this.visible(item))
+          return new Response(null, { status: 404 });
+        if (item.kind === "table") {
+          if (q.action === "list_fields")
+            return Response.json({
+              revision: item.revision,
+              fields: item.fields ?? initialFields,
+            });
+          if (q.action === "list_views")
+            return Response.json({
+              revision: item.revision,
+              views: views(item),
+            });
+          if (q.action === "read_record") {
+            const t = readSheet(item),
+              row = t.rows.find((r) => r.id === q.recordId);
+            if (!row) return new Response(null, { status: 404 });
+            return Response.json({
+              revision: t.revision,
+              row,
+              computed: calculate(t, this.list()).find(
+                (r) => r.id === q.recordId,
+              )?.cells,
+            });
+          }
+          if (q.action === "query_records")
+            return Response.json(query(item, q, this.list()));
+        }
+        if (q.action === "list_blocks" && item.kind === "note") {
+          const nodes = item.doc.content ?? [];
+          return Response.json({
+            revision: item.revision,
+            total: nodes.length,
+            blocks: nodes
+              .slice(q.offset, q.offset + q.limit)
+              .map((node, i) => ({
+                blockId: node.attrs?.block_id ?? "index-" + (q.offset + i),
+                node,
+              })),
+          });
+        }
+        if (q.action === "list_attachments")
+          return Response.json(attachments(item));
+        const log = this.log(item.id);
+        if (q.action === "list_removed") {
+          const items = removedItems(item, log);
+          return Response.json({
+            revision: item.revision,
+            total: items.length,
+            items: items.slice(q.offset, q.offset + q.limit),
+          });
+        }
+        if (q.action === "list_history")
+          return Response.json({
+            total: log.length,
+            items: log
+              .reverse()
+              .slice(q.offset, q.offset + q.limit)
+              .map(({ id, revision, summary, source, createdAt }) => ({
+                id,
+                revision,
+                summary,
+                source,
+                createdAt,
+              })),
+          });
+        if (q.action === "read_version")
+          return Response.json(replay(log, q.revision));
+        if (q.action === "compare_versions")
+          return Response.json({
+            delta: patches.diff(replay(log, q.from), replay(log, q.to)) ?? null,
+          });
+        throw Error("query");
+      }
       if (path === "/simulate") {
         const item = this.head(input.id)?.item;
         if (!item || item.deleted) return new Response(null, { status: 404 });
@@ -660,9 +909,17 @@ export class WorkspaceDO extends DurableObject<Env> {
       if (path === "/mcp-create" || path === "/mcp-edit") {
         const create = path === "/mcp-create";
         const mutationId = z.string().uuid().parse(input.mutationId);
-        const id = create ? "mcp-" + mutationId : input.id;
+        const id = create
+          ? "mcp-" + mutationId
+          : (input.id ?? input.templateId ?? input.targets?.[0]?.id);
+        if (input.action === "upload_attachment") {
+          const assetId = digest(input.data);
+          if (!(await this.env.FILES.head("assets/" + assetId)))
+            throw Error("missing asset");
+        }
         const prev = this.head(id);
-        const fingerprint = digest({ path, input });
+        const { channel, ...args } = input;
+        const fingerprint = digest({ path, input: args });
         const receipt = this.sql
           .exec<{ fingerprint: string; result: string }>(
             "SELECT fingerprint,result FROM mcp_receipts WHERE mid=?",
@@ -682,10 +939,141 @@ export class WorkspaceDO extends DurableObject<Env> {
         )
           throw new Conflict(id);
         if (
+          input.action === "batch_resources" ||
+          input.action === "purge_resources"
+        ) {
+          const cmd = input as Extract<
+            Command,
+            { action: "batch_resources" | "purge_resources" }
+          >;
+          const heads = cmd.targets.map((t) => {
+            const h = this.head(t.id);
+            if (!h || h.item.revision !== t.expectedRevision)
+              throw new Conflict(t.id);
+            return h;
+          });
+          const updated = patchResources(
+            heads.map((h) => h.item),
+            cmd.action === "purge_resources" ? { purge: true } : cmd.patch,
+            this.list(),
+          );
+          const result = {
+            revision: updated[0].revision,
+            items: updated.map(({ id, revision }) => ({ id, revision })),
+          };
+          this.ctx.storage.transactionSync(() => {
+            updated.forEach((item, i) => {
+              const op: Mutation = {
+                workspaceId: "personal",
+                actorId: "owner",
+                source: channel === "api" ? "api" : "mcp",
+                clientId: channel ?? "mcp",
+                resourceId: item.id,
+                schemaVersion: 1,
+                occurredAt: new Date().toISOString(),
+                baseRevision: heads[i].item.revision,
+                mutationId: i ? digest([mutationId, item.id]) : mutationId,
+                change: { op: "command", label: cmd.action },
+              };
+              this.accept(
+                entry(item, heads[i].item, heads[i].event, op),
+                op.change,
+              );
+            });
+            validateResources(this.list());
+            this.sql.exec(
+              "INSERT INTO mcp_receipts VALUES(?,?,?)",
+              mutationId,
+              fingerprint,
+              JSON.stringify(result),
+            );
+          });
+          await this.notify();
+          return Response.json(result);
+        }
+        if (
+          [
+            "save_template",
+            "rename_template",
+            "delete_template",
+            "restore_template",
+          ].includes(input.action)
+        ) {
+          const save = input.action === "save_template";
+          const templateId = save ? "tpl-" + mutationId : input.templateId;
+          const source = prev?.item;
+          if (
+            save &&
+            (!source ||
+              source.revision !== input.expectedRevision ||
+              !this.visible(source))
+          )
+            throw new Conflict(id);
+          const existing = save
+            ? undefined
+            : this.templates(input.action === "restore_template").find(
+                (t) => t.id === templateId,
+              );
+          if (
+            !save &&
+            (!existing ||
+              !templateId.startsWith("tpl-") ||
+              existing.revision !== input.expectedRevision)
+          )
+            throw new Conflict(templateId);
+          const result = {
+            templateId,
+            templateRevision: existing ? existing.revision + 1 : 0,
+          };
+          this.ctx.storage.transactionSync(() => {
+            if (
+              save &&
+              source &&
+              (source.kind === "note" || source.kind === "table")
+            ) {
+              const t = fromTemplate(source, input.title, null, templateId);
+              this.sql.exec(
+                "INSERT INTO templates VALUES(?,?)",
+                templateId,
+                JSON.stringify(t),
+              );
+            } else if (input.action === "rename_template" && existing) {
+              this.sql.exec(
+                "UPDATE templates SET body=? WHERE id=?",
+                JSON.stringify({
+                  ...existing,
+                  title: input.title,
+                  revision: existing.revision + 1,
+                }),
+                templateId,
+              );
+            } else if (existing) {
+              this.sql.exec(
+                "UPDATE templates SET body=? WHERE id=?",
+                JSON.stringify({
+                  ...existing,
+                  deleted: input.action === "delete_template",
+                  revision: existing.revision + 1,
+                }),
+                templateId,
+              );
+            } else throw Error("invalid");
+            this.sql.exec(
+              "INSERT INTO mcp_receipts VALUES(?,?,?)",
+              mutationId,
+              fingerprint,
+              JSON.stringify(result),
+            );
+          });
+          return Response.json(result);
+        }
+        if (
           create
             ? !!prev
             : !prev ||
-              prev.item.deleted ||
+              prev.item.purged ||
+              (!["restore_resource", "purge_resource"].includes(input.action) &&
+                !this.visible(prev.item)) ||
               prev.item.revision !== input.expectedRevision
         )
           throw new Conflict(id);
@@ -700,16 +1088,56 @@ export class WorkspaceDO extends DurableObject<Env> {
               attrs: { block_id: crypto.randomUUID() },
               ...(line ? { content: [{ type: "text", text: line }] } : {}),
             }));
+        const base = {
+          id,
+          revision: 0,
+          title: input.title,
+          parent: input.parent ?? null,
+        };
+        if (
+          create &&
+          base.parent &&
+          !this.visible(this.head(base.parent)!.item)
+        )
+          throw Error("parent");
+        function newItem(
+          templates: ReturnType<WorkspaceDO["templates"]>,
+        ): Resource {
+          if (input.action === "create_folder")
+            return { ...base, kind: "folder" };
+          if (input.action === "create_shortcut")
+            return { ...base, kind: "shortcut", target: input.target };
+          if (input.action === "create_table")
+            return {
+              ...base,
+              kind: "table",
+              fields: input.fields ?? structuredClone(initialFields),
+              rows: [],
+            };
+          if (input.action === "create_from_template") {
+            const t = templates.find((t) => t.id === input.templateId);
+            if (!t) throw Error("template");
+            return fromTemplate(t, base.title, base.parent, id);
+          }
+          if (input.action === "import_resource")
+            return { ...input.page, ...base };
+          return {
+            ...base,
+            kind: "note",
+            doc: { type: "doc", content: paragraphs() },
+          };
+        }
+        if (
+          input.action === "create_shortcut" &&
+          !this.visible(this.head(input.target)!.item)
+        )
+          throw Error("target");
         const item: Resource = create
-          ? {
-              id,
-              kind: "note",
-              revision: 0,
-              parent: null,
-              title: z.string().max(500).parse(input.title),
-              doc: { type: "doc", content: paragraphs() },
-            }
+          ? newItem(
+              input.action === "create_from_template" ? this.templates() : [],
+            )
           : structuredClone(prev!.item);
+        if (create && item.kind === "table") validateFields(item, this.list());
         let mapResult: {} | undefined;
         let recordId: string | undefined;
         if (!create) {
@@ -768,28 +1196,77 @@ export class WorkspaceDO extends DurableObject<Env> {
               input.cells,
               input.action === "create_record",
             );
-          } else throw Error("Invalid edit");
+          } else if (input.action === "restore_version") {
+            const past = replay(this.log(id), input.revision);
+            if (past.kind !== item.kind) throw Error("kind");
+            const restored = {
+              ...past,
+              revision: item.revision,
+              deleted: false,
+              workflows: item.workflows,
+              workflowRuns: item.workflowRuns,
+            };
+            for (const key of Object.keys(item))
+              Reflect.deleteProperty(item, key);
+            Object.assign(item, restored);
+          } else if (input.action === "restore_removed") {
+            Object.assign(
+              item,
+              restoreRemoved(item, this.log(id), {
+                id: input.itemId,
+                key: input.key,
+                event: input.event,
+              }),
+            );
+          } else if (input.action === "restore_resource") {
+            Object.assign(
+              item,
+              patchResources([prev!.item], { deleted: false }, this.list())[0],
+            );
+          } else mapResult = modify(item, input, this.list());
         }
-        if (item.kind === "table" && prev?.item.kind === "table")
-          Object.assign(item, applyRules(prev.item, item, "mcp"));
+        if (
+          item.kind === "table" &&
+          prev?.item.kind === "table" &&
+          input.action !== "restore_removed" &&
+          !item.deleted
+        )
+          Object.assign(item, applyRules(prev.item, item, channel ?? "mcp"));
         const op: Mutation = {
           workspaceId: "personal",
           actorId: "owner",
-          clientId: "mcp",
+          clientId: channel ?? "mcp",
           resourceId: id,
           mutationId,
-          source: "mcp",
+          source: channel === "api" ? "api" : "mcp",
           schemaVersion: 1,
           baseRevision: prev?.item.revision ?? -1,
           occurredAt: new Date().toISOString(),
           change: create
             ? { op: "create", initial: item }
-            : { op: "command", label: input.action },
+            : {
+                op: "command",
+                label: input.action,
+                restoredFrom:
+                  input.action === "restore_removed" ? input.event : undefined,
+              },
         };
         const effects =
-          prev && item.workflows?.length && !input.action?.startsWith("draft_")
+          prev &&
+          item.workflows?.length &&
+          input.action !== "restore_removed" &&
+          !input.action?.startsWith("draft_") &&
+          (!input.action?.endsWith("workflow") ||
+            input.action === "run_workflow") &&
+          input.action !== "set_workflow_enabled"
             ? plan(prev.item, item, this.list(), {
-                origin: "mcp",
+                origin:
+                  input.action === "run_workflow"
+                    ? "manual"
+                    : channel === "api"
+                      ? "api"
+                      : "mcp",
+                flow: input.flowId,
                 event: mutationId,
                 now: op.occurredAt,
               })
@@ -800,6 +1277,11 @@ export class WorkspaceDO extends DurableObject<Env> {
             entry(effects?.item ?? item, prev?.item, prev?.event, op),
             op.change,
           );
+          if (input.action === "upload_attachment")
+            this.sql.exec(
+              "INSERT OR IGNORE INTO attachments VALUES(?)",
+              digest(input.data),
+            );
           if (effects) this.storeRelated(effects.related, op);
           validateResources(this.list());
           this.sql.exec(

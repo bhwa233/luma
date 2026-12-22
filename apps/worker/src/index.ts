@@ -8,8 +8,17 @@ import { html } from "hono/html";
 import { publicNote } from "./public-note";
 import { digest, type Resource } from "@luma/contracts";
 import type { Env } from "./env";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { registry } from "./registry";
+import type { Context } from "hono";
+import { attachments } from "./commands";
+import { decodeFile, encodeFile } from "./exchange";
+import {
+  extraTools,
+  grants,
+  id as resourceId,
+  type Command,
+} from "./operations";
+
 import { z } from "zod";
 export { WorkspaceDO } from "./workspace";
 const app = new Hono<AppEnv>();
@@ -22,6 +31,7 @@ function workspace(env: Env, path: string, body?: unknown) {
   );
 }
 app.use("/mcp", audit);
+app.use("/api/v1/*", audit);
 app.use("*", async (c, next) => {
   const origin = c.req.header("origin");
   if (origin && origin !== new URL(c.req.url).origin)
@@ -29,6 +39,7 @@ app.use("*", async (c, next) => {
   if (
     c.req.method !== "GET" &&
     c.req.path !== "/mcp" &&
+    !c.req.path.startsWith("/api/v1/") &&
     c.req.header("x-luma") !== "1"
   )
     return c.json({ error: "无效请求" }, 403);
@@ -174,12 +185,17 @@ app.get("/s/:slug", async (c) => {
       </html>`,
   );
 });
-app.post("/mcp", async (c) => {
+async function gateway(c: Context<AppEnv>) {
   const trace = c.get("trace");
-  const resourceId = z.string().regex(/^[a-zA-Z0-9_-]{1,160}$/);
-  const server = new McpServer({ name: "luma", version: "1.0.0" });
+  const { register, serve, fail } = registry(c);
   const call = async (path: string, body?: unknown) => {
-    const res = await workspace(c.env, path, body);
+    const res = await workspace(
+      c.env,
+      path,
+      path.startsWith("/mcp-")
+        ? { ...(body as object), channel: trace.api ? "api" : "mcp" }
+        : body,
+    );
     trace.code = res.status;
     trace.retry = res.headers.get("X-Replay") === "1";
     const result = await res.text();
@@ -202,12 +218,12 @@ app.post("/mcp", async (c) => {
       isError: !res.ok,
     };
   };
-  server.registerTool(
+  register(
     "list_resources",
     { description: "列出个人工作区资源", inputSchema: {} },
     async () => call("/list"),
   );
-  server.registerTool(
+  register(
     "read_resource",
     { description: "读取笔记或表格", inputSchema: { id: resourceId } },
     async ({ id }) => {
@@ -215,13 +231,14 @@ app.post("/mcp", async (c) => {
       return call("/item?id=" + encodeURIComponent(id));
     },
   );
-  server.registerTool(
+  register(
     "create_note",
     {
       description: "新建纯文本笔记，同一请求重试使用相同 UUID",
       inputSchema: {
-        title: z.string(),
-        text: z.string(),
+        title: z.string().trim().min(1).max(500),
+        parent: resourceId.nullable().optional(),
+        text: z.string().max(100000),
         mutationId: z.string().uuid(),
       },
     },
@@ -231,15 +248,15 @@ app.post("/mcp", async (c) => {
       return call("/mcp-create", input);
     },
   );
-  server.registerTool(
+  register(
     "search_resources",
     {
-      description: "按标题搜索工作区资源",
+      description: "按标题、笔记全文或表格单元格搜索",
       inputSchema: { query: z.string().min(1).max(200) },
     },
     async ({ query }) => call("/list?q=" + encodeURIComponent(query)),
   );
-  server.registerTool(
+  register(
     "list_records",
     {
       description: "按页读取表格字段与记录，使用字段 ID 写入，选项值使用标签",
@@ -285,7 +302,7 @@ app.post("/mcp", async (c) => {
     }
     return call("/mcp-edit", { action, ...input });
   };
-  server.registerTool(
+  register(
     "list_maps",
     {
       description: "查看笔记地图、地点 ID 与版本号。block_id 为 mapId。",
@@ -296,7 +313,7 @@ app.post("/mcp", async (c) => {
       return call("/item?id=" + id + "&maps=1");
     },
   );
-  server.registerTool(
+  register(
     "search_places",
     {
       description:
@@ -329,7 +346,7 @@ app.post("/mcp", async (c) => {
       }
     },
   );
-  server.registerTool(
+  register(
     "create_map",
     {
       description:
@@ -338,7 +355,7 @@ app.post("/mcp", async (c) => {
     },
     async (input) => edit("create_map", input),
   );
-  server.registerTool(
+  register(
     "add_place",
     {
       description:
@@ -347,7 +364,7 @@ app.post("/mcp", async (c) => {
     },
     async (input) => edit("add_place", input),
   );
-  server.registerTool(
+  register(
     "update_place",
     {
       description:
@@ -361,7 +378,7 @@ app.post("/mcp", async (c) => {
     },
     async (input) => edit("update_place", input),
   );
-  server.registerTool(
+  register(
     "delete_place",
     {
       description: "按用户要求从笔记地图删除指定地点",
@@ -369,7 +386,7 @@ app.post("/mcp", async (c) => {
     },
     async (input) => edit("delete_place", input),
   );
-  server.registerTool(
+  register(
     "preview_formula",
     {
       description: "用字段 ID 校验公式并预览前五条结果，不保存",
@@ -380,7 +397,7 @@ app.post("/mcp", async (c) => {
       return call("/simulate", input);
     },
   );
-  server.registerTool(
+  register(
     "draft_formula",
     {
       description: "保存公式字段草稿，字段引用使用 {字段ID}，等待用户预览确认",
@@ -392,7 +409,7 @@ app.post("/mcp", async (c) => {
     },
     async (input) => edit("draft_formula", input),
   );
-  server.registerTool(
+  register(
     "list_workflows",
     {
       description: "查看笔记或表格的草稿、发布版本和最近执行摘要",
@@ -403,7 +420,7 @@ app.post("/mcp", async (c) => {
       return call("/item?id=" + id + "&workflows=1");
     },
   );
-  server.registerTool(
+  register(
     "simulate_workflow",
     {
       description:
@@ -415,7 +432,7 @@ app.post("/mcp", async (c) => {
       return call("/simulate", input);
     },
   );
-  server.registerTool(
+  register(
     "draft_workflow",
     {
       description:
@@ -424,7 +441,7 @@ app.post("/mcp", async (c) => {
     },
     async (input) => edit("draft_workflow", input),
   );
-  server.registerTool(
+  register(
     "append_note",
     {
       description: "追加纯文本段落，需编辑令牌、当前修订号及唯一请求 UUID",
@@ -432,7 +449,7 @@ app.post("/mcp", async (c) => {
     },
     async (input) => edit("append_note", input),
   );
-  server.registerTool(
+  register(
     "create_record",
     {
       description:
@@ -441,7 +458,7 @@ app.post("/mcp", async (c) => {
     },
     async (input) => edit("create_record", input),
   );
-  server.registerTool(
+  register(
     "update_record",
     {
       description:
@@ -450,13 +467,150 @@ app.post("/mcp", async (c) => {
     },
     async (input) => edit("update_record", input),
   );
-  const transport = new WebStandardStreamableHTTPServerTransport({
-    sessionIdGenerator: undefined,
-    enableJsonResponse: true,
+  const ok = (data: unknown) => ({
+    content: [{ type: "text" as const, text: JSON.stringify(data) }],
   });
-  await server.connect(transport);
-  return transport.handleRequest(c.req.raw);
-});
+  async function extra(cmd: Command) {
+    const db = c.env.DB;
+    if ("id" in cmd) trace.resource = cmd.id;
+    if (cmd.action === "batch_resources" || cmd.action === "purge_resources")
+      trace.resource = cmd.targets[0].id;
+    if (
+      cmd.action === "batch_resources" &&
+      "deleted" in cmd.patch &&
+      !trace.scopes.includes("manage")
+    )
+      return fail(403, "缺少管理权限");
+    if ("mutationId" in cmd) trace.mutation = cmd.mutationId;
+    if ("recordId" in cmd) trace.record = cmd.recordId;
+    if ("fieldId" in cmd) trace.field = cmd.fieldId;
+    if ("field" in cmd) trace.field = cmd.field.id;
+    if (
+      cmd.action === "batch_records" &&
+      cmd.changes.some((v) => v.op === "delete") &&
+      !trace.scopes.includes("manage")
+    )
+      return fail(403, "缺少管理权限");
+    switch (cmd.action) {
+      case "list_activity": {
+        const rows = await db
+          .prepare(
+            "SELECT * FROM ai_activity WHERE seq<? AND (?='' OR tool=?) ORDER BY seq DESC LIMIT 50",
+          )
+          .bind(
+            cmd.before ?? Number.MAX_SAFE_INTEGER,
+            cmd.tool ?? "",
+            cmd.tool ?? "",
+          )
+          .all();
+        return ok(rows.results);
+      }
+      case "activity_detail": {
+        const res = await detail(c.env, cmd.seq);
+        return res.ok ? ok(await res.json()) : fail(404, "没有变更详情");
+      }
+      case "list_shares":
+        return ok(
+          (await db.prepare("SELECT resource,slug,created FROM shares").all())
+            .results,
+        );
+      case "revoke_share":
+      case "create_share": {
+        const fingerprint = digest(cmd);
+        const receipt = await db
+          .prepare(
+            "SELECT fingerprint,result FROM api_share_receipts WHERE mutation=?",
+          )
+          .bind(cmd.mutationId)
+          .first<{ fingerprint: string; result: string }>();
+        if (receipt) {
+          if (receipt.fingerprint !== fingerprint)
+            return fail(409, "请求 ID 冲突");
+          trace.retry = true;
+          return ok(JSON.parse(receipt.result));
+        }
+        const res = await workspace(c.env, "/item?id=" + cmd.id);
+        if (!res.ok) return fail(404, "资源不存在");
+        const r = await res.json<Resource>();
+        if (r.revision !== cmd.expectedRevision) return fail(409, "版本冲突");
+        if (r.detailOf || !(r.kind === "note" || r.kind === "table"))
+          return fail(400, "不支持分享");
+        const slug = token();
+        const snapshot =
+          cmd.action === "create_share" && r.kind === "table"
+            ? shareSnapshot(r, {
+                rows: cmd.rows,
+                fields: cmd.fields,
+                revision: cmd.expectedRevision,
+              })
+            : null;
+        const result = cmd.action === "create_share" ? { slug } : { ok: true };
+        await db.batch([
+          db
+            .prepare("INSERT INTO api_share_receipts VALUES(?,?,?)")
+            .bind(cmd.mutationId, fingerprint, JSON.stringify(result)),
+          cmd.action === "create_share"
+            ? db
+                .prepare(
+                  "INSERT OR REPLACE INTO shares(slug,resource,created,snapshot) VALUES(?,?,?,?)",
+                )
+                .bind(slug, cmd.id, Date.now(), snapshot)
+            : db.prepare("DELETE FROM shares WHERE resource=?").bind(cmd.id),
+        ]);
+        return ok(result);
+      }
+      case "export_resource":
+      case "download_attachment": {
+        const res = await workspace(c.env, "/item?id=" + cmd.id);
+        if (!res.ok) return fail(404, "资源不存在");
+        const item = await res.json<Resource>();
+        if (cmd.action === "export_resource")
+          return ok(await encodeFile(item, cmd.format));
+        if (!attachments(item).some((a) => a.id === cmd.assetId))
+          return fail(404, "附件不存在");
+        const obj = await c.env.FILES.get("assets/" + cmd.assetId);
+        return obj ? ok(await obj.json()) : fail(404, "附件不可用");
+      }
+      case "upload_attachment": {
+        const { name, data } = cmd;
+        const id = digest(data);
+        await c.env.FILES.put(
+          "assets/" + id,
+          JSON.stringify({
+            name,
+            data,
+            id,
+            type: data.slice(5, data.indexOf(";")),
+          }),
+          { onlyIf: { etagDoesNotMatch: "*" } },
+        );
+        break;
+      }
+      case "create_folder":
+      case "create_shortcut":
+      case "create_table":
+      case "create_from_template":
+      case "import_resource": {
+        trace.resource = "mcp-" + cmd.mutationId;
+        if (cmd.action === "import_resource") {
+          const { data, ...rest } = cmd;
+          return call("/mcp-create", { ...rest, page: await decodeFile(cmd) });
+        }
+        return call("/mcp-create", cmd);
+      }
+    }
+    return call("mutationId" in cmd ? "/mcp-edit" : "/query", cmd);
+  }
+  for (const [action, config] of Object.entries(extraTools)) {
+    register(action, config, async (args) =>
+      extra({ ...args, action } as Command),
+    );
+  }
+  return serve();
+}
+app.post("/mcp", gateway);
+app.get("/api/v1", gateway);
+app.post("/api/v1/:operation", gateway);
 app.route("/api", accounts);
 app.get("/api/socket", (c) => {
   if (
@@ -566,20 +720,21 @@ app.get("/api/assets/:id", async (c) => {
   });
 });
 app.get("/api/activity", activity);
-app.get("/api/activity/:seq", async (c) => {
-  const row = await c.env.DB.prepare(
+app.get("/api/activity/:seq", (c) => detail(c.env, Number(c.req.param("seq"))));
+async function detail(env: Env, seq: number) {
+  const row = await env.DB.prepare(
     "SELECT resource,revision,mutation_id,record_id FROM ai_activity WHERE seq=? AND outcome IN ('success','replay') AND mutation_id IS NOT NULL AND revision IS NOT NULL",
   )
-    .bind(c.req.param("seq"))
+    .bind(seq)
     .first<{
       resource: string;
       revision: number;
       mutation_id: string;
       record_id: string | null;
     }>();
-  if (!row) return c.notFound();
+  if (!row) return new Response(null, { status: 404 });
   return workspace(
-    c.env,
+    env,
     "/activity-detail?" +
       new URLSearchParams({
         resource: row.resource,
@@ -588,14 +743,34 @@ app.get("/api/activity/:seq", async (c) => {
         record: row.record_id ?? "",
       }),
   );
-});
+}
 app.post("/api/tokens", async (c) => {
-  const edit = (await c.req.json().catch(() => null))?.edit === true;
+  const parsed = z
+    .object({
+      level: z.enum(["read", "edit", "manage"]).optional(),
+      edit: z.boolean().optional(),
+      scopes: grants.optional(),
+    })
+    .strict()
+    .safeParse(await c.req.json().catch(() => ({})));
+  if (!parsed.success) return c.json({ error: "授权参数无效" }, 400);
+  const level = parsed.data.level ?? (parsed.data.edit ? "edit" : "read");
+  const permissions = new Set(parsed.data.scopes ?? []);
+  if (permissions.size && level !== "manage")
+    return c.json({ error: "需要管理权限" }, 400);
+  if (level === "manage") permissions.add("manage");
+  const edit = level !== "read";
   const key = "luma_" + token();
   await c.env.DB.prepare(
-    "INSERT INTO api_tokens(hash,created,edit,user_id) VALUES (?,?,?,?)",
+    "INSERT INTO api_tokens(hash,created,edit,user_id,scopes) VALUES (?,?,?,?,?)",
   )
-    .bind(digest(key), Date.now(), edit ? 1 : 0, c.get("session").userId)
+    .bind(
+      digest(key),
+      Date.now(),
+      edit ? 1 : 0,
+      c.get("session").userId,
+      JSON.stringify([...permissions]),
+    )
     .run();
   return c.json({ key });
 });
@@ -610,47 +785,15 @@ app.post("/api/shares/:id", async (c) => {
   const r = (await item.json()) as Resource;
   if (r.detailOf || !["table", "note"].includes(r.kind)) return c.notFound();
   if (r.kind === "table") {
-    const scope = z
-      .object({
-        revision: z.number().int(),
-        rows: z.array(z.string()),
-        fields: z.array(z.string()).min(1),
-      })
-      .safeParse(await c.req.json().catch(() => null));
-    if (!scope.success || scope.data.revision !== r.revision)
-      return c.json({ error: "请重新预览" }, 409);
-    const t = readSheet(r),
-      byId = new Map(t.rows.map((row) => [row.id, row]));
-    const fields = scope.data.fields
-      .map((key) => (t.fields ?? initialFields).find((f) => f.id === key))
-      .filter(
-        (f) =>
-          !!f &&
-          !["note", "attachment", "relation", "lookup", "formula"].includes(
-            f.type,
-          ),
+    let snapshot: string;
+    try {
+      snapshot = shareSnapshot(r, await c.req.json());
+    } catch (e) {
+      return c.json(
+        { error: "无效分享范围" },
+        e instanceof Error && e.message === "revision" ? 409 : 400,
       );
-    if (
-      !fields.length ||
-      new Set(scope.data.rows).size !== scope.data.rows.length ||
-      new Set(scope.data.fields).size !== scope.data.fields.length ||
-      scope.data.rows.some((id) => !byId.has(id))
-    )
-      return c.json({ error: "无效分享范围" }, 400);
-    const snapshot = JSON.stringify({
-      kind: "table",
-      title: t.title,
-      fields: fields.map((f) => ({
-        id: f!.id,
-        title: f!.title,
-        type: f!.type,
-      })),
-      rows: scope.data.rows.map((id) => ({
-        cells: Object.fromEntries(
-          fields.map((f) => [f!.id, byId.get(id)!.cells[f!.id] ?? ""]),
-        ),
-      })),
-    });
+    }
     const slug = token();
     await c.env.DB.prepare(
       "INSERT OR REPLACE INTO shares(slug,resource,created,snapshot) VALUES(?,?,?,?)",
@@ -678,3 +821,50 @@ app.delete("/api/shares/:id", async (c) => {
   return c.json({ ok: true });
 });
 export default app;
+
+function shareSnapshot(
+  r: Extract<Resource, { kind: "table" }>,
+  input: unknown,
+) {
+  const scope = z
+    .object({
+      revision: z.number().int(),
+      rows: z.array(z.string()),
+      fields: z.array(z.string()).min(1),
+    })
+    .safeParse(input);
+  if (!scope.success || scope.data.revision !== r.revision)
+    throw Error("revision");
+  const t = readSheet(r),
+    byId = new Map(t.rows.map((row) => [row.id, row]));
+  const fields = scope.data.fields
+    .map((key) => (t.fields ?? initialFields).find((f) => f.id === key))
+    .filter(
+      (f) =>
+        !!f &&
+        !["note", "attachment", "relation", "lookup", "formula"].includes(
+          f.type,
+        ),
+    );
+  if (
+    !fields.length ||
+    new Set(scope.data.rows).size !== scope.data.rows.length ||
+    new Set(scope.data.fields).size !== scope.data.fields.length ||
+    scope.data.rows.some((id) => !byId.has(id))
+  )
+    throw Error("scope");
+  return JSON.stringify({
+    kind: "table",
+    title: t.title,
+    fields: fields.map((f) => ({
+      id: f!.id,
+      title: f!.title,
+      type: f!.type,
+    })),
+    rows: scope.data.rows.map((id) => ({
+      cells: Object.fromEntries(
+        fields.map((f) => [f!.id, byId.get(id)!.cells[f!.id] ?? ""]),
+      ),
+    })),
+  });
+}

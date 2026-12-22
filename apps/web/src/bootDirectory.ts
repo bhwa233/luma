@@ -1,3 +1,4 @@
+import { recentIds } from "./recentCache";
 import type { DirectoryItem } from "@luma/repository";
 
 declare const BOOT_ICONS: Record<string, string>;
@@ -95,6 +96,42 @@ export function paintDirectory(
     }
     return count;
   }
+  const recent = document.createElement("section");
+  recent.className = "recent-notes";
+  const collapsed = localStorage.getItem(prefix + "recent-collapsed") === "1";
+  const heading = document.createElement("div");
+  heading.className = "recent-heading";
+  heading.textContent = en ? "Recently edited" : "最近编辑";
+  heading.insertAdjacentHTML(
+    "beforeend",
+    BOOT_ICONS[collapsed ? "ChevronRight" : "ChevronDown"],
+  );
+  recent.appendChild(heading);
+  if (!collapsed) {
+    const byId = new Map(items.map((i) => [i.id, i]));
+    for (const key of recentIds(prefix)) {
+      const note = byId.get(key);
+      if (note?.kind !== "note") continue;
+      let ancestor = note;
+      while (ancestor.parent && byId.has(ancestor.parent))
+        ancestor = byId.get(ancestor.parent)!;
+      if (ancestor.parent) continue;
+      const link = document.createElement("div");
+      link.className = "recent-link";
+      if (key === id) link.setAttribute("aria-current", "page");
+      link.innerHTML = BOOT_ICONS.note;
+      const label = document.createElement("span");
+      label.textContent = note.title || (en ? "Untitled Note" : "未命名笔记");
+      link.appendChild(label);
+      recent.appendChild(link);
+    }
+    if (recent.childElementCount === 1) {
+      const empty = document.createElement("small");
+      empty.textContent = en ? "No recent edits" : "暂无编辑记录";
+      recent.appendChild(empty);
+    }
+  }
+  tree.appendChild(recent);
   visit(null, 0, true);
   rail.appendChild(menu);
   tree.scrollTop = Number(sessionStorage.getItem(prefix + "tree-scroll"));

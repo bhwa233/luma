@@ -42,7 +42,8 @@ export function Rules({
   save,
   sort = false,
   secondary = false,
-}: Props & { secondary?: boolean; sort?: boolean }) {
+  label,
+}: Props & { label?: string; secondary?: boolean; sort?: boolean }) {
   const conditions = view.conditions ?? [],
     sorts = view.sorts ?? [];
   const count = sort ? sorts.length : conditions.length;
@@ -53,15 +54,24 @@ export function Rules({
         render={<Button variant="ghost" size="sm" />}
         aria-pressed={!!count}
         aria-label={
-          sort
+          label ??
+          (sort
             ? tr("多条件排序")
             : secondary
               ? tr("条件组二")
-              : tr("多条件筛选")
+              : tr("多条件筛选"))
         }
       >
         {sort ? <ChevronDown /> : <Filter />}
-        {sort ? "" : secondary ? tr("条件组二") : tr("条件")}
+        {label ? (
+          <span className="hidden md:inline">{label}</span>
+        ) : sort ? (
+          ""
+        ) : secondary ? (
+          tr("条件组二")
+        ) : (
+          tr("条件")
+        )}
         {count || ""}
       </PopoverTrigger>
       <PopoverContent
@@ -294,16 +304,7 @@ export function ColumnTools({
             )}
             change={changePrimary}
           />
-          <small>{tr("行高")}</small>
-          <Picker
-            label={tr("行高")}
-            value={String(view.height ?? 42)}
-            change={(height) => save({ ...view, height: Number(height) })}
-            options={[32, 42, 72, 108].map((n, i) => ({
-              value: String(n),
-              label: tr(["紧凑", "默认行高", "宽松", "超高"][i]),
-            }))}
-          />
+          <RowHeight view={view} save={save} />
           <small>{tr("行详情模式")}</small>
           <Picker
             label={tr("行详情模式")}
@@ -409,6 +410,23 @@ export function ColumnTools({
           )}
         </PopoverContent>
       </Popover>
+    </>
+  );
+}
+
+export function RowHeight({ view, save }: Pick<Props, "view" | "save">) {
+  return (
+    <>
+      <small>{tr("行高")}</small>
+      <Picker
+        label={tr("行高")}
+        value={String(view.height ?? 42)}
+        change={(height) => save({ ...view, height: Number(height) })}
+        options={[32, 42, 72, 108].map((n, i) => ({
+          value: String(n),
+          label: tr(["紧凑", "默认行高", "宽松", "超高"][i]),
+        }))}
+      />
     </>
   );
 }

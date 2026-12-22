@@ -1,8 +1,11 @@
 import type { MiddlewareHandler } from "hono";
 import type { Env } from "./env";
-import { digest } from "@luma/contracts";
+import { grants } from "./operations";
+import { digest, operationNames } from "@luma/contracts";
 export type Trace = {
   edit: boolean;
+  scopes: string[];
+  api: boolean;
   resource?: string;
   record?: string;
   field?: string;
@@ -22,27 +25,7 @@ const methods = new Set([
   "resources/list",
   "prompts/list",
 ]);
-export const tools = [
-  "list_maps",
-  "search_places",
-  "create_map",
-  "add_place",
-  "update_place",
-  "delete_place",
-  "draft_formula",
-  "preview_formula",
-  "list_workflows",
-  "simulate_workflow",
-  "draft_workflow",
-  "create_note",
-  "read_resource",
-  "list_resources",
-  "append_note",
-  "update_record",
-  "create_record",
-  "list_records",
-  "search_resources",
-] as const;
+const tools = Object.keys(operationNames);
 // Reserve a durable row before dispatch, even for invalid credentials and SDK validation errors.
 // Only allowlisted protocol labels and server-validated identifiers belong in the audit log.
 export const audit: MiddlewareHandler<Context> = async (c, next) => {
@@ -50,22 +33,26 @@ export const audit: MiddlewareHandler<Context> = async (c, next) => {
     db = c.env.DB;
   const auth = c.req.header("Authorization") ?? "";
   const hash = auth.startsWith("Bearer ") ? digest(auth.slice(7)) : "";
+  const api = c.req.path.startsWith("/api/v1");
   const body =
-    c.req.method === "POST"
+    !api && c.req.method === "POST"
       ? await c.req.raw
           .clone()
           .json<{ method?: string; params?: { name?: string } }>()
           .catch(() => null)
       : null;
-  const method = Array.isArray(body)
-    ? "batch"
-    : body?.method && methods.has(body.method)
-      ? body.method
-      : c.req.method === "POST"
-        ? "unknown"
-        : c.req.method;
-  const tool =
-    method === "tools/call"
+  const method = api
+    ? "api"
+    : Array.isArray(body)
+      ? "batch"
+      : body?.method && methods.has(body.method)
+        ? body.method
+        : c.req.method === "POST"
+          ? "unknown"
+          : c.req.method;
+  const tool = api
+    ? (tools.find((t) => t === c.req.path.split("/").pop()) ?? "unknown")
+    : method === "tools/call"
       ? (tools.find((t) => t === body?.params?.name) ?? "unknown")
       : "";
   const row = await db
@@ -75,7 +62,7 @@ export const audit: MiddlewareHandler<Context> = async (c, next) => {
     .bind(started, hash ? digest(hash).slice(0, 12) : "—", method, tool)
     .first<{ seq: number }>();
   if (!row) return c.json({ error: "Audit unavailable" }, 503);
-  const trace: Trace = { edit: false };
+  const trace: Trace = { edit: false, api, scopes: [] };
   c.set("trace", trace);
   let user: string | null = null;
   let status = 500,
@@ -84,10 +71,10 @@ export const audit: MiddlewareHandler<Context> = async (c, next) => {
     const token = hash
       ? await db
           .prepare(
-            "SELECT edit,user_id FROM api_tokens JOIN workspace_members USING(user_id) WHERE hash=? AND workspace_id='personal'",
+            "SELECT edit,user_id,scopes FROM api_tokens JOIN workspace_members USING(user_id) WHERE hash=? AND workspace_id='personal'",
           )
           .bind(hash)
-          .first<{ edit: number; user_id: string }>()
+          .first<{ edit: number; user_id: string; scopes: string }>()
       : null;
     if (!token) {
       status = 401;
@@ -96,6 +83,8 @@ export const audit: MiddlewareHandler<Context> = async (c, next) => {
     }
     user = token.user_id;
     trace.edit = !!token.edit;
+    trace.scopes = grants.parse(JSON.parse(token.scopes));
+    if (trace.edit) trace.scopes.push("edit");
     if (Array.isArray(body)) {
       status = 400;
       return c.json({ error: "One RPC per request" }, 400);
@@ -110,7 +99,7 @@ export const audit: MiddlewareHandler<Context> = async (c, next) => {
           .json<{ error?: { code: number }; result?: { isError?: boolean } }>()
           .catch(() => null)
       : null;
-    if (reply?.error) status = reply.error.code;
+    if (!api && reply?.error?.code) status = reply.error.code;
     outcome =
       status === 401 || status === 403
         ? "denied"

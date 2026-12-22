@@ -10,6 +10,11 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
 });
 try {
+  await runCloud();
+} finally {
+  await browser.close();
+}
+async function runCloud() {
   await offline(browser, base);
   const contexts = [];
   async function login(replace) {
@@ -81,6 +86,8 @@ try {
       headers: { "X-Luma": "1" },
       data,
     });
+  if (process.env.LUMA_OPS_ONLY)
+    return (await import("./operations.mjs")).operations(one, base, api);
   const slug = (await (await api("shares/intro")).json()).slug;
   expect(slug).toBeTruthy();
   const published = await fetch(base + "/s/" + slug);
@@ -96,7 +103,9 @@ try {
   await api("shares/intro", "DELETE");
   expect((await fetch(base + "/s/" + slug)).status).toBe(404);
   console.log("read-only share and revocation confirmed");
-  let token = (await (await api("tokens")).json()).key;
+  const readKey = (await (await api("tokens")).json()).key;
+  let token = (await (await api("tokens", "POST", { level: "edit" })).json())
+    .key;
   const mcp = (method, params) =>
     fetch(base + "/mcp", {
       method: "POST",
@@ -119,9 +128,18 @@ try {
     ).json();
     expect(r.result.isError).toBeFalsy();
   }
-  await expect(two.getByText("MCP 测试", { exact: true })).toHaveCount(1, {
+  await expect(
+    two
+      .getByRole("navigation", { name: "目录" })
+      .getByText("MCP 测试", { exact: true }),
+  ).toHaveCount(1, {
     timeout: 7000,
   });
+  await expect(
+    two
+      .getByRole("region", { name: "最近编辑" })
+      .getByText("MCP 测试", { exact: true }),
+  ).toHaveCount(1);
   const tool = async (name, args) =>
     (await (await mcp("tools/call", { name, arguments: args })).json()).result;
   const note = "mcp-" + mutationId;
@@ -131,6 +149,7 @@ try {
     expectedRevision: 0,
     text: "private-value-do-not-log",
   };
+  token = readKey;
   expect((await tool("append_note", append)).isError).toBeTruthy();
   token = (await (await api("tokens", "POST", { edit: true })).json()).key;
   expect((await tool("append_note", append)).isError).toBeFalsy();
@@ -266,12 +285,16 @@ try {
     { timeout: 5000 },
   );
   await contexts[1].setOffline(false);
-  await expect(two.getByText("分支B（冲突副本）", { exact: true })).toBeVisible(
-    { timeout: 10000 },
-  );
+  await expect(
+    two
+      .getByRole("navigation", { name: "目录" })
+      .getByText("分支B（冲突副本）", { exact: true }),
+  ).toBeVisible({ timeout: 10000 });
   await expect(title(two)).toHaveValue("分支A");
   await expect(
-    one.getByText("分支B（冲突副本）", { exact: true }),
+    one
+      .getByRole("navigation", { name: "目录" })
+      .getByText("分支B（冲突副本）", { exact: true }),
   ).toBeVisible();
   console.log("conflict copy preserved");
   await one.getByLabel("选择附件").setInputFiles({
@@ -314,6 +337,7 @@ try {
   await expect(async () => {
     await grid.dblclick({ position: { x: 88, y: 56 } });
     const cell = one.getByRole("textbox", { name: "任务", exact: true });
+    await expect(cell).toBeVisible({ timeout: 1000 });
     const v = await cell.inputValue();
     await cell.press("Escape");
     expect(v).toBe("设备乙");
@@ -681,6 +705,4 @@ try {
   console.log(
     "Merge history, references, independent local space, revoke, change password and clear confirmed",
   );
-} finally {
-  await browser.close();
 }

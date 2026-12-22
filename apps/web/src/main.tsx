@@ -2,13 +2,19 @@ import { space, profile, switchSpace, online } from "./spaces";
 import { prefix } from "./spaces";
 import { BrandMark, Wordmark } from "./Brand";
 import { plan } from "@luma/automation";
-import { applyRules } from "@luma/contracts";
+import {
+  applyRules,
+  patchResources,
+  type ResourcePatch,
+} from "@luma/contracts";
 import { Activity } from "./Activity";
 import { copyNote, type NoteResource } from "@luma/contracts";
 import { RevisionConflict } from "@luma/repository";
 import { contributions } from "./contributions";
 import { Templates } from "./Templates";
 import { fromTemplate } from "./pageTemplates";
+import { Breadcrumbs } from "./Breadcrumbs";
+import { RecentNotes } from "./RecentNotes";
 import { SearchDialog } from "./SearchDialog";
 
 import { tr } from "./i18n";
@@ -50,7 +56,6 @@ import {
   Sun,
   Moon,
   Monitor,
-  RotateCcw,
   ArrowUpRight,
   Pencil,
   FolderInput,
@@ -68,6 +73,7 @@ import { Settings as Preferences } from "./Storage";
 import { patches, clean } from "@luma/contracts";
 const Versions = lazy(() => import("./Versions"));
 const Flows = lazy(() => import("./Flows"));
+const ResourceLibrary = lazy(() => import("./ResourceLibrary"));
 const Grid = lazy(() => import("./Grid"));
 import { Button } from "./ui/button";
 import {
@@ -143,8 +149,9 @@ function App({
     () => active.filter((r) => r.kind === "note"),
     [active],
   );
-  const pages = active.filter(
-    (r) => r.kind !== "folder" && r.kind !== "shortcut",
+  const pages = useMemo(
+    () => active.filter((r) => r.kind !== "folder" && r.kind !== "shortcut"),
+    [active],
   );
   const [context, menu] = useState<string>();
   const [moving, move] = useState<Resource>();
@@ -208,13 +215,34 @@ function App({
   }
 
   const auditing = id === "/activity";
-  const page = auditing
-    ? undefined
-    : (pages.find((x) => x.id === id) ?? pages[0]);
+  const library =
+    id === "/all" || id === "/favorites" || id === "/trash" ? id : undefined;
+  const browsing = !!library;
+  const libraryTitle =
+    library === "/trash"
+      ? tr("回收站")
+      : library === "/favorites"
+        ? tr("收藏")
+        : tr("全部笔记");
+  function libraryLink(route: string) {
+    return {
+      className: "nav aria-pressed:bg-muted",
+      "aria-pressed": id === route,
+      onClick: () => {
+        location.hash = route;
+        setId(route);
+        if (innerWidth <= 760) hide(true);
+      },
+    };
+  }
+  const page =
+    auditing || browsing
+      ? undefined
+      : (pages.find((x) => x.id === id) ?? pages[0]);
   useEffect(() => {
     if (ready && page) sessionStorage.setItem(prefix + "last-page", page.id);
   }, [ready, page?.id]);
-  const directoryView = useRef<HTMLElement>(null);
+  const directoryView = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const nav = directoryView.current;
     if (nav)
@@ -368,6 +396,7 @@ function App({
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (
+        browsing ||
         auditing ||
         panel ||
         e.isComposing ||
@@ -502,6 +531,45 @@ function App({
       })
       .finally(() => setPending((n) => n - 1));
   }
+  async function batchResources(
+    resources: Resource[],
+    patch: ResourcePatch,
+    label: string,
+  ) {
+    if (
+      pending ||
+      error ||
+      !ready ||
+      resources.some(
+        (r) => current.current.get(r.id) !== r || conflicts.includes(r.id),
+      )
+    )
+      return false;
+    setPending((n) => n + 1);
+    try {
+      const next = patchResources(resources, patch, items);
+      await db.commit(
+        next[0],
+        { op: "command", label },
+        next.slice(1),
+        resources[0],
+        new Map(resources.map((r) => [r.id, r])),
+        label,
+      );
+      for (const r of next)
+        if (current.current.get(r.id)?.revision === r.revision - 1)
+          current.current.set(r.id, r);
+      setItems([...current.current.values()]);
+      undo.length = redo.length = 0;
+      requestSync();
+      return true;
+    } catch (e) {
+      fail(tr((e as Error).message));
+      return false;
+    } finally {
+      setPending((n) => n - 1);
+    }
+  }
   function duplicate(note: NoteResource) {
     const copy = copyNote(note, (note.title || tr("未命名")) + tr("（副本）"));
     save(copy, { op: "create", initial: copy });
@@ -576,7 +644,9 @@ function App({
     folder = page?.parent ?? null,
     label = "",
   ) {
-    insert(create(kind, folder, label));
+    const resource = create(kind, folder, label);
+    insert(resource);
+    return resource.id;
   }
   function insert(resource: Resource) {
     const r = {
@@ -764,12 +834,6 @@ function App({
         );
       });
   }
-  const list =
-    panel === tr("回收站")
-      ? items.filter((r) => r.deleted)
-      : panel === tr("收藏")
-        ? pages.filter((r) => r.favorite)
-        : pages;
   return (
     <Workspace.Provider
       value={{ db, items: pages, open, all: items, save, ready }}
@@ -814,19 +878,11 @@ function App({
                 {tr("搜索")}
                 <kbd>{navigator.platform.includes("Mac") ? "⌘" : "Ctrl "}K</kbd>
               </Button>
-              <Button
-                variant="plain"
-                className="nav"
-                onClick={() => show(tr("全部笔记"))}
-              >
+              <Button variant="plain" {...libraryLink("/all")}>
                 <FileText />
                 {tr("全部笔记")}
               </Button>
-              <Button
-                variant="plain"
-                className="nav"
-                onClick={() => show(tr("收藏"))}
-              >
+              <Button variant="plain" {...libraryLink("/favorites")}>
                 <Star />
                 {tr("收藏")}
               </Button>
@@ -851,7 +907,8 @@ function App({
                 <Zap />
                 {tr("工作区自动化")}
               </Button>
-              <nav
+              <div
+                className="sidebar-pages"
                 ref={directoryView}
                 onScroll={(e) =>
                   sessionStorage.setItem(
@@ -859,46 +916,55 @@ function App({
                     String(e.currentTarget.scrollTop),
                   )
                 }
-                aria-label={tr("目录")}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  over("");
-                  const from = current.current.get(
-                    e.dataTransfer.getData("application/x-luma-resource"),
-                  );
-                  if (from) relocate(from, null);
-                }}
-                onKeyDown={(e) => {
-                  if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
-                  e.preventDefault();
-                  const rows = Array.from(
-                    e.currentTarget.querySelectorAll<HTMLButtonElement>(
-                      ".row>button:first-child",
-                    ),
-                  );
-                  rows[
-                    rows.indexOf(e.target as HTMLButtonElement) +
-                      (e.key === "ArrowUp" ? -1 : 1)
-                  ]?.focus();
-                }}
               >
-                {ready ? (
-                  tree(null)
-                ) : (
-                  <div
-                    aria-hidden="true"
-                    ref={(el) => {
-                      if (el && previewTree) el.replaceChildren(previewTree);
-                    }}
+                {ready && (
+                  <RecentNotes
+                    notes={notes}
+                    db={db}
+                    pending={pending > 0}
+                    active={page?.id}
+                    open={open}
+                    nameOf={nameOf}
                   />
                 )}
-              </nav>
-              <Button
-                variant="plain"
-                className="nav"
-                onClick={() => show(tr("回收站"))}
-              >
+                <nav
+                  aria-label={tr("目录")}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    over("");
+                    const from = current.current.get(
+                      e.dataTransfer.getData("application/x-luma-resource"),
+                    );
+                    if (from) relocate(from, null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
+                    e.preventDefault();
+                    const rows = Array.from(
+                      e.currentTarget.querySelectorAll<HTMLButtonElement>(
+                        ".row>button:first-child",
+                      ),
+                    );
+                    rows[
+                      rows.indexOf(e.target as HTMLButtonElement) +
+                        (e.key === "ArrowUp" ? -1 : 1)
+                    ]?.focus();
+                  }}
+                >
+                  {ready ? (
+                    tree(null)
+                  ) : (
+                    <div
+                      aria-hidden="true"
+                      ref={(el) => {
+                        if (el && previewTree) el.replaceChildren(previewTree);
+                      }}
+                    />
+                  )}
+                </nav>
+              </div>
+              <Button variant="plain" {...libraryLink("/trash")}>
                 <Trash2 />
                 {tr("回收站")}
               </Button>
@@ -1032,17 +1098,32 @@ function App({
                 <BrandMark />
               </Button>
             )}
-            {auditing ? (
-              <div className="crumb">
-                <span>{tr("工作区")}</span>
-                <span>{tr("AI 操作记录")} · MCP</span>
-              </div>
-            ) : (
+            <Breadcrumbs
+              key={page?.id ?? id}
+              path={page ? path(page) : []}
+              section={
+                browsing
+                  ? libraryTitle
+                  : auditing
+                    ? tr("AI 操作记录") + " · MCP"
+                    : undefined
+              }
+              items={sorted}
+              ready={ready}
+              nameOf={nameOf}
+              open={open}
+              add={add}
+            />
+            {browsing ? (
+              <small
+                role="status"
+                data-tone={saveStatus.tone}
+                aria-busy={!!pending}
+              >
+                {saveStatus.text}
+              </small>
+            ) : auditing ? null : (
               <>
-                <div className="crumb">
-                  {page &&
-                    path(page).map((r) => <span key={r.id}>{nameOf(r)}</span>)}
-                </div>
                 <Button
                   size="icon-sm"
                   variant="ghost"
@@ -1172,7 +1253,58 @@ function App({
             </div>
           ))}
           {error && <p role="alert">{error}</p>}
-          {auditing ? (
+          {library ? (
+            <Suspense fallback={null}>
+              <ResourceLibrary
+                key={library}
+                route={library}
+                title={libraryTitle}
+                active={active}
+                batch={batchResources}
+                create={() => add("note")}
+                rename={(r) => resourceAction(r, tr("重命名"))}
+                copy={(r) => {
+                  if (r.kind === "note") duplicate(r);
+                  if (r.kind === "table") {
+                    const {
+                      id,
+                      title,
+                      kind,
+                      parent,
+                      fields,
+                      views,
+                      rows,
+                      primary,
+                      detailMode,
+                      counters,
+                    } = r;
+                    const newId = crypto.randomUUID();
+                    insert(
+                      clean({
+                        id: newId,
+                        title: title + tr("（副本）"),
+                        kind,
+                        parent,
+                        fields: fields?.map((f) => ({
+                          ...f,
+                          targetTable:
+                            f.targetTable === id ? newId : f.targetTable,
+                          inverse: undefined,
+                        })),
+                        views,
+                        rows,
+                        primary,
+                        detailMode,
+                        counters,
+                        revision: 0,
+                      }),
+                    );
+                  }
+                }}
+                disabled={!!pending || !!error || !ready}
+              />
+            </Suspense>
+          ) : auditing ? (
             <Activity
               items={pages}
               connected={!!cloud && cloud !== tr("请重新登录")}
@@ -1430,33 +1562,7 @@ function App({
                 open={open}
                 close={() => show("")}
               />
-            ) : (
-              <>
-                <div className="results">
-                  {list.length
-                    ? list.map((r) => {
-                        const Icon = icons[r.kind];
-                        return (
-                          <Button
-                            variant="plain"
-                            key={r.id}
-                            className="nav"
-                            onClick={() =>
-                              panel === tr("回收站")
-                                ? patch(r, { deleted: false })
-                                : open(r)
-                            }
-                          >
-                            <Icon />
-                            <span className="text-left">{nameOf(r)}</span>
-                            {panel === tr("回收站") && <RotateCcw />}
-                          </Button>
-                        );
-                      })
-                    : tr("暂无内容")}
-                </div>
-              </>
-            )}
+            ) : null}
           </DialogContent>
         </Dialog>
       </div>

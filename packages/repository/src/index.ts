@@ -1,4 +1,5 @@
 import {
+  isNoteEdit,
   validateResources,
   digest,
   entry,
@@ -110,11 +111,21 @@ export class LocalRepository implements Repository {
   async renameTemplate(id: string, title: string) {
     const tx = (await this.db).transaction("templates", "readwrite");
     const page = await tx.store.get(id);
-    if (!page) throw Error("模板已删除");
-    await Promise.all([tx.store.put({ ...page, title }), tx.done]);
+    if (!page || page.deleted) throw Error("模板已删除");
+    await Promise.all([
+      tx.store.put({ ...page, title, revision: page.revision + 1 }),
+      tx.done,
+    ]);
   }
-  async deleteTemplate(id: string) {
-    await (await this.db).delete("templates", id);
+  async trashTemplate(id: string, revision: number, deleted: boolean) {
+    const tx = (await this.db).transaction("templates", "readwrite");
+    const page = await tx.store.get(id);
+    if (!page || page.revision !== revision || !!page.deleted === deleted)
+      throw Error("资源不可用");
+    await Promise.all([
+      tx.store.put({ ...page, deleted, revision: revision + 1 }),
+      tx.done,
+    ]);
   }
   async close() {
     (await this.db).close();
@@ -175,6 +186,7 @@ export class LocalRepository implements Repository {
     related: Resource[] = [],
     expected?: Resource,
     expectedTargets?: Map<string, Resource>,
+    relatedLabel = "自动化",
   ) {
     next = clean(next);
     const tx = (await this.db).transaction(
@@ -277,7 +289,7 @@ export class LocalRepository implements Repository {
           baseRevision: prior?.revision ?? -1,
           mutationId: crypto.randomUUID(),
           change: prior
-            ? { op: "command", label: "自动化" }
+            ? { op: "command", label: relatedLabel }
             : { op: "create", initial: child },
         };
         const childEvent = entry(child, prior, head, op);
@@ -299,6 +311,49 @@ export class LocalRepository implements Repository {
   }
   async current(id: string) {
     return (await this.db).get("resources", id);
+  }
+  async noteEditTimes(notes: Pick<Resource, "id" | "revision">[]) {
+    const log = (await this.db).transaction("history").store;
+    const times = new Map<string, number>();
+    await Promise.all(
+      notes.map(async ({ id, revision }) => {
+        const range = IDBKeyRange.bound([id, 0], [id, revision]);
+        let cursor = await log.openCursor(range, "prev");
+        while (cursor && !isNoteEdit(cursor.value))
+          cursor = await cursor.continue();
+        times.set(id, cursor?.value.createdAt ?? 0);
+      }),
+    );
+    return times;
+  }
+  async libraryTimes(items: Resource[], flag?: "favorite" | "deleted") {
+    const log = (await this.db).transaction("history").store;
+    return new Map(
+      await Promise.all(
+        items.map(async (r) => {
+          const range = IDBKeyRange.bound([r.id, 0], [r.id, r.revision]);
+          const first = await log.openCursor(range);
+          let head = await log.openCursor(range, "prev");
+          const edited = head?.value.createdAt ?? 0;
+          if (flag && r[flag]) {
+            while (
+              head &&
+              head.value.revision !== first?.value.revision &&
+              !(head.value.delta && flag in head.value.delta)
+            )
+              head = await head.continue();
+          }
+          return [
+            r.id,
+            {
+              created: first?.value.createdAt ?? 0,
+              edited,
+              marked: head?.value.createdAt ?? 0,
+            },
+          ] as const;
+        }),
+      ),
+    );
   }
   async editTimes(items: Resource[]) {
     const log = (await this.db).transaction("history").store;

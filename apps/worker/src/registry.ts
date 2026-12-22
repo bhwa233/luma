@@ -1,0 +1,90 @@
+import { z } from "zod";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import type { Context } from "hono";
+import type { AppEnv } from "./auth";
+import type { Scope } from "./operations";
+type Result = { content: { type: "text"; text: string }[]; isError?: boolean };
+export function registry(c: Context<AppEnv>) {
+  const trace = c.get("trace");
+  const ops = new Map<
+    string,
+    {
+      description: string;
+      scope: Scope;
+      schema: z.ZodObject;
+      run: (arg: unknown) => Promise<Result>;
+    }
+  >();
+  function fail(code: number, text: string): Result {
+    trace.code = code;
+    return { isError: true, content: [{ type: "text", text }] };
+  }
+  function register<S extends z.ZodRawShape>(
+    name: string,
+    config: { description: string; inputSchema: S; scope?: Scope },
+    handle: (arg: z.output<z.ZodObject<S>>) => Promise<Result>,
+  ) {
+    const schema = z.strictObject(config.inputSchema);
+    const scope =
+      config.scope ?? ("mutationId" in config.inputSchema ? "edit" : "read");
+    ops.set(name, {
+      schema,
+      scope,
+      description: config.description,
+      run: async (arg) => {
+        const parsed = schema.safeParse(arg);
+        if (!parsed.success) return fail(400, "参数无效");
+        const ids = parsed.data as { mutationId?: string; id?: string };
+        if (ids.id) trace.resource = ids.id;
+        if (ids.mutationId) trace.mutation = ids.mutationId;
+        if (scope !== "read" && !trace.scopes.includes(scope))
+          return fail(403, "缺少权限 " + scope);
+        try {
+          return await handle(parsed.data);
+        } catch {
+          return fail(400, "操作失败，请检查参数或资源状态");
+        }
+      },
+    });
+  }
+  async function serve() {
+    if (trace.api) {
+      const name = c.req.param("operation");
+      if (c.req.method === "GET" && !name)
+        return c.json({
+          operations: Array.from(ops, ([name, o]) => ({
+            name,
+            description: o.description,
+            scope: o.scope,
+            inputSchema: z.toJSONSchema(o.schema, { io: "input" }),
+          })),
+        });
+      const op = name && ops.get(name);
+      if (!op) return c.json({ error: "Unknown operation" }, 404);
+      const result = await op.run(await c.req.json().catch(() => null));
+      const value = result.content[0].text;
+      return Response.json(
+        result.isError ? { error: value } : JSON.parse(value),
+        { status: trace.code ?? (result.isError ? 400 : 200) },
+      );
+    }
+    const server = new McpServer({ name: "luma", version: "1.1.0" });
+    for (const [name, o] of ops)
+      server.registerTool(
+        name,
+        {
+          description: o.description + " [" + o.scope + "]",
+          inputSchema: o.schema,
+        },
+        async (input) => o.run(input),
+      );
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      enableJsonResponse: true,
+    });
+    await server.connect(transport);
+    return transport.handleRequest(c.req.raw);
+  }
+  return { register, serve, fail };
+}

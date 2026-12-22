@@ -1,0 +1,457 @@
+import { tombstone } from "@luma/contracts";
+import {
+  digest,
+  assignRecord,
+  cellText,
+  cellWire,
+  fieldUsers,
+  initialFields,
+  primaryField,
+  readSheet,
+  selectRows,
+  scalar,
+  type Block,
+  type Field,
+  type Resource,
+  type SheetResource,
+  type TableView,
+} from "@luma/contracts";
+import { calculate, inspectFormula } from "@luma/formula";
+import { publish, validateFlow } from "@luma/automation";
+import type { Command } from "./operations";
+
+function check(ok: unknown): asserts ok {
+  if (!ok) throw Error("Invalid operation");
+}
+export function block(
+  text: string,
+  type = "paragraph",
+  level = 2,
+  block_id: string = crypto.randomUUID(),
+): Block {
+  const content: Block[] =
+    type === "blockquote"
+      ? [block(text)]
+      : text
+        ? [{ type: "text", text }]
+        : [];
+  return {
+    type,
+    attrs: { block_id, ...(type === "heading" ? { level } : {}) },
+    content,
+  };
+}
+export function validateFields(table: SheetResource, all: Resource[]) {
+  const fields = table.fields ?? initialFields;
+  check(new Set(fields.map((f) => f.title)).size === fields.length);
+  for (const f of fields) {
+    if (f.type === "choice" || f.type === "multi") {
+      const values = f.options ?? [];
+      check(new Set(values).size === values.length);
+      if (!f.optionIds) f.optionIds = values.map(() => crypto.randomUUID());
+      check(f.optionIds.length === values.length);
+    }
+    if (f.type === "formula") {
+      const report = inspectFormula(f.formula ?? "", fields, f.id);
+      check(!report.error);
+      f.dependencies = report.refs;
+    }
+    if (f.type === "relation")
+      check(
+        [table, ...all].some(
+          (r) => r.kind === "table" && !r.deleted && r.id === f.targetTable,
+        ),
+      );
+    if (f.type === "lookup") {
+      const rel = fields.find(
+        (g) => g.id === f.relation && g.type === "relation",
+      );
+      const target = [table, ...all].find(
+        (r) => r.id === rel?.targetTable && !r.deleted,
+      );
+      check(
+        target?.kind === "table" &&
+          (target.fields ?? initialFields).some((g) => g.id === f.targetField),
+      );
+    }
+  }
+}
+function validateView(v: TableView, fields: Field[]) {
+  const refs = [
+    ...(v.hidden ?? []),
+    ...(v.order ?? []),
+    v.group,
+    v.subgroup,
+    v.layoutField,
+    ...[
+      ...(v.conditions ?? []),
+      ...(v.extraConditions ?? []),
+      ...(v.sorts ?? []),
+    ].map((c) => c.field),
+  ];
+  check(refs.every((k) => !k || fields.some((f) => f.id === k)));
+  if (v.layout === "board" || v.layout === "calendar")
+    check(
+      fields.some(
+        (f) =>
+          f.id === v.layoutField &&
+          f.type === (v.layout === "board" ? "choice" : "date"),
+      ),
+    );
+}
+export function views(t: SheetResource): TableView[] {
+  return (
+    t.views ?? [{ id: "default", title: "默认视图", filter: "", sort: false }]
+  );
+}
+export function query(
+  table: SheetResource,
+  q: Extract<Command, { action: "query_records" }>,
+  all: Resource[],
+) {
+  const t = readSheet(table),
+    fields = t.fields ?? initialFields;
+  const saved = views(table).find((v) => v.id === q.viewId);
+  if (q.viewId) check(saved);
+  const view = {
+    id: "query",
+    title: "",
+    filter: "",
+    sort: false,
+    ...saved,
+    conditions: q.conditions ?? saved?.conditions,
+    matchAny: q.matchAny ?? saved?.matchAny,
+    sorts: q.sorts ?? saved?.sorts,
+  };
+  validateView(view, fields);
+  const rows = selectRows(
+    calculate(t, all),
+    fields,
+    view,
+    (row, id) => row.cells[id] ?? "",
+  );
+  return {
+    id: t.id,
+    revision: t.revision,
+    fields,
+    total: rows.length,
+    rows: rows.slice(q.offset, q.offset + q.limit),
+  };
+}
+export function attachments(item: Resource, remove?: string) {
+  const files = new Map<string, string>();
+  if (item.kind === "note") {
+    const visit = (b: Block) => {
+      if (!b.content) return;
+      b.content = b.content.filter((n) => {
+        if (n.type === "resourceEmbed" && typeof n.attrs?.asset === "string") {
+          files.set(n.attrs.asset, String(n.attrs.title));
+          return n.attrs.asset !== remove;
+        }
+        visit(n);
+        return true;
+      });
+    };
+    visit(item.doc);
+    if (!item.doc.content?.length) item.doc.content = [block("")];
+  }
+  if (item.kind === "table")
+    for (const f of item.fields ?? [])
+      if (f.type === "attachment")
+        for (const row of item.rows) {
+          const list: string[] = JSON.parse(
+              cellText(f, row.cells[f.id]) || "[]",
+            ),
+            keep: string[] = [];
+          for (let i = 0; i < list.length; i += 2) {
+            files.set(list[i], list[i + 1]);
+            if (list[i] !== remove) keep.push(list[i], list[i + 1]);
+          }
+          if (keep.length !== list.length)
+            row.cells[f.id] = keep.length
+              ? cellWire(f, JSON.stringify(keep))
+              : "";
+        }
+  if (remove) check(files.has(remove));
+  return Array.from(files, ([id, name]) => ({ id, name }));
+}
+export function modify(item: Resource, c: Command, all: Resource[]) {
+  switch (c.action) {
+    case "update_resource":
+      for (const key of ["parent", "favorite", "order", "title"] as const)
+        if (c[key] !== undefined) Object.assign(item, { [key]: c[key] });
+      if (c.parent)
+        check(
+          all.some(
+            (p) => p.id === c.parent && !p.deleted && p.kind === "folder",
+          ),
+        );
+      return;
+    case "purge_resource": {
+      check(
+        item.deleted &&
+          item.title === c.confirmTitle &&
+          !all.some((r) => r.parent === item.id && !r.purged),
+      );
+      check(!all.some((r) => r.detailOf?.table === item.id && !r.purged));
+      const cleared = tombstone(item);
+      for (const key of Object.keys(item)) Reflect.deleteProperty(item, key);
+      Object.assign(item, cleared);
+      return;
+    }
+    case "trash_resource":
+      item.deleted = true;
+      return;
+    case "restore_resource":
+      check(item.deleted);
+      delete item.deleted;
+      return;
+    case "replace_note":
+      check(item.kind === "note");
+      item.doc = {
+        type: "doc",
+        content: c.text.split("\n").map((line) => block(line)),
+      };
+      return;
+    case "move_block": {
+      check(item.kind === "note");
+      const nodes = item.doc.content ?? [];
+      const index = nodes.findIndex(
+        (n, i) => (n.attrs?.block_id ?? "index-" + i) === c.blockId,
+      );
+      check(index >= 0 && c.index < nodes.length);
+      nodes.splice(c.index, 0, ...nodes.splice(index, 1));
+      return;
+    }
+    case "insert_block":
+    case "update_block":
+    case "delete_block": {
+      check(item.kind === "note");
+      const nodes = (item.doc.content ??= []);
+      const pos =
+        c.action === "insert_block"
+          ? (c.index ?? nodes.length)
+          : nodes.findIndex(
+              (b, i) => (b.attrs?.block_id ?? "index-" + i) === c.blockId,
+            );
+      check(pos >= 0 && pos <= nodes.length);
+      if (c.action === "delete_block") {
+        nodes.splice(pos, 1);
+        if (!nodes.length) nodes.push(block(""));
+        return;
+      }
+      const node = block(
+        c.text,
+        c.type,
+        c.level,
+        c.action === "update_block" ? c.blockId : undefined,
+      );
+      nodes.splice(pos, c.action === "insert_block" ? 0 : 1, node);
+      return { blockId: node.attrs!.block_id };
+    }
+    case "update_workflow":
+    case "publish_workflow":
+    case "set_workflow_enabled":
+    case "run_workflow":
+    case "delete_workflow": {
+      const flow = item.workflows?.find((f) => f.id === c.flowId);
+      check(flow);
+      if (c.action === "delete_workflow")
+        item.workflows = item.workflows!.filter((f) => f !== flow);
+      if (c.action === "update_workflow") {
+        check(!validateFlow(c.definition, item, all));
+        flow.draft = c.definition;
+      }
+      if (c.action === "publish_workflow") {
+        check(flow.draft && !validateFlow(flow.draft, item, all));
+        item.workflows = item.workflows!.map((f) =>
+          f === flow ? publish(flow) : f,
+        );
+      }
+      if (c.action === "set_workflow_enabled") {
+        check(flow.live && (!c.enabled || !validateFlow(flow.live, item, all)));
+        flow.enabled = c.enabled;
+      }
+      if (c.action === "run_workflow")
+        check(
+          flow.live &&
+            flow.enabled &&
+            flow.live.trigger === "manual" &&
+            !validateFlow(flow.live, item, all),
+        );
+      return { flowId: flow.id };
+    }
+    case "upload_attachment": {
+      const assetId = digest(c.data);
+      if (item.kind === "note")
+        (item.doc.content ??= []).push({
+          type: "resourceEmbed",
+          attrs: {
+            title: c.name,
+            asset: assetId,
+            block_id: crypto.randomUUID(),
+          },
+        });
+      else {
+        check(item.kind === "table");
+        const row = item.rows.find((r) => r.id === c.recordId),
+          f = item.fields?.find(
+            (f) => f.id === c.fieldId && f.type === "attachment",
+          );
+        check(row && f);
+        row.cells[f.id] = cellWire(
+          f,
+          JSON.stringify([
+            ...JSON.parse(cellText(f, row.cells[f.id]) || "[]"),
+            assetId,
+            c.name,
+          ]),
+        );
+      }
+      return { assetId };
+    }
+    case "remove_attachment":
+      attachments(item, c.assetId);
+      return;
+  }
+  check(item.kind === "table");
+  const fields = (item.fields ??= structuredClone(initialFields));
+  switch (c.action) {
+    case "move_record": {
+      const at = item.rows.findIndex((r) => r.id === c.recordId);
+      check(at >= 0 && c.index < item.rows.length);
+      item.rows.splice(c.index, 0, ...item.rows.splice(at, 1));
+      return;
+    }
+    case "set_links": {
+      const r = item.rows.find((r) => r.id === c.recordId),
+        f = fields.find((f) => f.id === c.fieldId);
+      check(
+        f && r && !f.inverse && new Set(c.targets).size === c.targets.length,
+      );
+      if (f.type === "note") {
+        check(
+          c.targets.length <= 1 &&
+            c.targets.every((k) =>
+              all.some((n) => n.id === k && n.kind === "note" && !n.deleted),
+            ),
+        );
+        r.cells[f.id] = c.targets[0] ?? "";
+      } else {
+        const dest = all.find((t) => t.id === f.targetTable && !t.deleted);
+        check(
+          f.type === "relation" &&
+            dest?.kind === "table" &&
+            (!f.single || c.targets.length <= 1) &&
+            c.targets.every((k) => dest.rows.some((row) => row.id === k)),
+        );
+        r.cells[f.id] = c.targets.length
+          ? cellWire(f, JSON.stringify(c.targets))
+          : "";
+      }
+      return;
+    }
+    case "delete_record":
+    case "batch_records": {
+      const ids: string[] = [];
+      for (const change of c.action === "batch_records"
+        ? c.changes
+        : [{ op: "delete" as const, recordId: c.recordId }]) {
+        const rowId = change.recordId ?? crypto.randomUUID();
+        if (change.op === "delete") {
+          const pos = item.rows.findIndex((r) => r.id === rowId);
+          check(pos >= 0);
+          item.rows.splice(pos, 1);
+        } else assignRecord(item, rowId, change.cells, change.op === "insert");
+        ids.push(rowId);
+      }
+      return { recordIds: ids };
+    }
+    case "create_view":
+    case "update_view":
+    case "delete_view": {
+      const views = (item.views ??= [
+        { id: "default", title: "默认视图", filter: "", sort: false },
+      ]);
+      const viewId = c.action === "delete_view" ? c.viewId : c.view.id;
+      const pos = views.findIndex((v) => v.id === viewId);
+      check(c.action === "create_view" ? pos < 0 : pos >= 0);
+      if (c.action === "delete_view") {
+        check(views.length > 1);
+        views.splice(pos, 1);
+      } else {
+        validateView(c.view, fields);
+        check(!views.some((v) => v.id !== viewId && v.title === c.view.title));
+        if (pos < 0) views.push(c.view);
+        else views[pos] = c.view;
+      }
+      return { viewId };
+    }
+    case "apply_formula": {
+      const draft = item.formulaDrafts?.find((d) => d.id === c.draftId);
+      check(draft);
+      fields.push({
+        id: draft.id,
+        title: draft.title,
+        type: "formula",
+        formula: draft.formula,
+      });
+      item.formulaDrafts = item.formulaDrafts!.filter((d) => d !== draft);
+      validateFields(item, all);
+      return { fieldId: draft.id };
+    }
+    case "delete_field": {
+      const pos = fields.findIndex((f) => f.id === c.fieldId);
+      check(
+        pos >= 0 &&
+          primaryField(item).id !== c.fieldId &&
+          !fieldUsers(all, item, c.fieldId).length,
+      );
+      fields.splice(pos, 1);
+      for (const row of item.rows) delete row.cells[c.fieldId];
+      for (const v of item.views ?? []) {
+        for (const key of ["hidden", "order"] as const)
+          if (v[key]) v[key] = v[key].filter((k) => k !== c.fieldId);
+        if (v.widths) delete v.widths[c.fieldId];
+        if (v.stats) delete v.stats[c.fieldId];
+        validateView(v, fields);
+      }
+      return;
+    }
+    case "create_field":
+    case "update_field": {
+      const f = c.field,
+        idx = fields.findIndex((g) => g.id === f.id);
+      if (c.action === "create_field") {
+        check(idx < 0);
+        fields.push(f);
+      } else {
+        check(idx >= 0);
+        const old = fields[idx];
+        if (["choice", "multi"].includes(f.type) && !f.optionIds)
+          f.optionIds = f.options?.map(
+            (label) =>
+              old.optionIds?.[old.options?.indexOf(label) ?? -1] ??
+              crypto.randomUUID(),
+          );
+        for (const r of item.rows) {
+          const val = r.cells[f.id];
+          if (!val) continue;
+          if (old.type !== f.type)
+            r.cells[f.id] = cellWire(f, scalar(f, cellText(old, val)));
+          else if (["choice", "multi"].includes(f.type))
+            r.cells[f.id] = cellWire(
+              f,
+              scalar(f, cellText(f, cellWire(old, cellText(old, val)))),
+            );
+        }
+        fields[idx] = f;
+      }
+      validateFields(item, all);
+      for (const v of item.views ?? []) validateView(v, fields);
+      return { fieldId: f.id };
+    }
+    default:
+      throw Error("Unsupported action");
+  }
+}

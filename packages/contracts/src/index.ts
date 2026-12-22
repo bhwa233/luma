@@ -91,8 +91,10 @@ export type Resource = {
   title: string;
   order?: number;
   revision: number;
+  favoriteOrder?: number;
   favorite?: boolean;
   deleted?: boolean;
+  purged?: boolean;
 } & (
   | { kind: "note"; doc: Block }
   | { kind: "folder" }
@@ -158,7 +160,7 @@ export interface Mutation {
   workspaceId: string;
   actorId: string;
   clientId: string;
-  source: "web" | "mcp" | "import";
+  source: "web" | "mcp" | "api" | "import";
   mutationId: string;
   resourceId: string;
   baseRevision: number;
@@ -181,3 +183,8 @@ export * from "./records";
 export * from "./activity";
 export * from "./workflow";
 export * from "./maps";
+export * from "./templates";
+export * from "./projection";
+export * from "./operationNames";
+export * from "./resourceBatch";
+export * from "./recycle";

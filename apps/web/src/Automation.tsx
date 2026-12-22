@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Recycle } from "./Recycle";
 import Flows from "./Flows";
 import { Zap } from "lucide-react";
 import {
@@ -76,6 +77,7 @@ export function Automation({
               >
                 {tr("工作流")}
               </Button>
+              {!advanced && <Recycle resource={table} flows />}
             </div>
           )}
           {advanced ? (

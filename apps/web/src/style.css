@@ -183,7 +183,8 @@ kbd {
   font-size: 11px;
   padding: 1px 5px;
 }
-aside nav {
+.sidebar-pages {
+  overflow-anchor: none;
   flex: 1;
   overflow: auto;
   margin: 20px 0;
@@ -1413,3 +1414,5 @@ main:has(> .page-table) > header {
 .choice-entry[data-active] {
   background: var(--hover);
 }
+.library {height:calc(100dvh - 64px);min-height:320px}
+.library .relative.z-10 {background:var(--paper)}

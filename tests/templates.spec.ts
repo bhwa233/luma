@@ -102,6 +102,9 @@ test("笔记模板可重命名、删除，内容独立，重载后仍可复用",
   await expect(title(p)).toHaveValue("新名字");
   await choose(p);
   await expect(dialog(p).getByText("新名字")).toHaveCount(0);
+  await dialog(p).getByText("模板回收站").click();
+  await dialog(p).getByRole("button", { name: "恢复", exact: true }).click();
+  await expect(p.getByLabel("删除模板 新名字")).toBeVisible();
 });
 test("表格模板不带原记录，支持从模板弹窗保存", async ({ page: p }) => {
   await p.goto("/#plan");

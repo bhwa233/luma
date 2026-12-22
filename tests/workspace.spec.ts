@@ -80,10 +80,14 @@ test("目录、新建、搜索、收藏和回收站", async ({ page: p }) => {
   await p.getByLabel("更多").click();
   await p.getByText("移到回收站").click();
   await p.getByText("回收站", { exact: true }).click();
-  await p.getByRole("dialog").getByText("测试表").click();
-  await p.keyboard.press("Escape");
+  const trash = p.getByRole("region", { name: "回收站" });
+  await trash.locator("canvas").click({ position: { x: 80, y: 58 } });
+  const preview = p.getByRole("dialog");
+  await expect(preview).toContainText("测试表");
+  await preview.getByRole("button", { name: "恢复", exact: true }).click();
+  await expect(trash).not.toContainText("测试表");
   await p.getByText("收藏", { exact: true }).click();
-  await expect(p.getByRole("dialog")).toContainText("测试表");
+  await expect(p.getByRole("region", { name: "收藏" })).toContainText("测试表");
 });
 test("双窗口写入冲突不会静默覆盖", async ({ page: p, context }) => {
   const other = await context.newPage();

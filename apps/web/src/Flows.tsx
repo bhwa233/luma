@@ -1,3 +1,4 @@
+import {Recycle} from "./Recycle";
 import { useContext, useState } from "react";
 import { Plus, ChevronRight, Play, Trash2, ArrowDown } from "lucide-react";
 import {
@@ -493,6 +494,7 @@ export default function Flows({
               {tr("完成时填写日期")}
             </Button>
           )}
+        <Recycle resource={source} flows/>
         <Button size="sm" onClick={() => start()}>
           <Plus />
           {tr("新建工作流")}

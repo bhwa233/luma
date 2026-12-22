@@ -171,7 +171,7 @@ const id = z
   .string()
   .regex(/^[\w-]{1,160}$/)
   .refine((s) => !["constructor", "prototype", "__proto__"].includes(s));
-const field = z.looseObject({
+export const fieldSchema = z.looseObject({
   id,
   title: z.string(),
   type: z.enum([
@@ -230,6 +230,30 @@ const conditionsSchema = z
     }),
   )
   .optional();
+export const viewSchema = z.looseObject({
+  id,
+  title: z.string(),
+  sort: z.boolean(),
+  layout: z
+    .enum(["grid", "board", "calendar", "gallery", "list", "form"])
+    .optional(),
+  layoutField: z.string().optional(),
+  conditions: conditionsSchema,
+  extraConditions: conditionsSchema,
+  extraAny: z.boolean().optional(),
+  eitherGroup: z.boolean().optional(),
+  height: z.number().positive().optional(),
+  subgroup: z.string().optional(),
+  stats: z.record(id, z.string()).optional(),
+  matchAny: z.boolean().optional(),
+  sorts: z.array(z.object({ field: id, desc: z.boolean() })).optional(),
+  group: z.string().optional(),
+  hidden: z.array(id).optional(),
+  order: z.array(id).optional(),
+  frozen: z.number().int().nonnegative().optional(),
+  widths: z.record(id, z.number().positive()).optional(),
+  filter: z.string(),
+});
 const base = {
   workflows: z.array(flowSchema).max(100).optional(),
   workflowRuns: z.array(runSchema).max(100).optional(),
@@ -238,8 +262,10 @@ const base = {
   revision: z.number().int().nonnegative(),
   parent: id.nullable(),
   order: z.number().optional(),
+  favoriteOrder: z.number().optional(),
   favorite: z.boolean().optional(),
   deleted: z.boolean().optional(),
+  purged: z.boolean().optional(),
 };
 export const resourceSchema = z.discriminatedUnion("kind", [
   z.looseObject({ ...base, kind: z.literal("folder") }),
@@ -297,36 +323,8 @@ export const resourceSchema = z.discriminatedUnion("kind", [
       .optional(),
     detailMode: z.enum(["off", "auto", "on_demand"]).optional(),
     rows: z.array(z.object({ id, cells: z.record(id, z.string()) })),
-    fields: z.array(field).min(1).optional(),
-    views: z
-      .array(
-        z.looseObject({
-          id,
-          title: z.string(),
-          sort: z.boolean(),
-          layout: z
-            .enum(["grid", "board", "calendar", "gallery", "list", "form"])
-            .optional(),
-          layoutField: z.string().optional(),
-          conditions: conditionsSchema,
-          extraConditions: conditionsSchema,
-          extraAny: z.boolean().optional(),
-          eitherGroup: z.boolean().optional(),
-          height: z.number().positive().optional(),
-          subgroup: z.string().optional(),
-          stats: z.record(id, z.string()).optional(),
-          matchAny: z.boolean().optional(),
-          sorts: z.array(z.object({ field: id, desc: z.boolean() })).optional(),
-          group: z.string().optional(),
-          hidden: z.array(id).optional(),
-          order: z.array(id).optional(),
-          frozen: z.number().int().nonnegative().optional(),
-          widths: z.record(id, z.number().positive()).optional(),
-          filter: z.string(),
-        }),
-      )
-      .min(1)
-      .optional(),
+    fields: z.array(fieldSchema).min(1).optional(),
+    views: z.array(viewSchema).min(1).optional(),
   }),
 ]);
 export function validateResources(items: Resource[]) {
@@ -335,6 +333,7 @@ export function validateResources(items: Resource[]) {
     throw Error("资源为空或 ID 重复");
   for (const item of items) {
     if (!resourceSchema.safeParse(item).success) throw Error("资源格式不正确");
+    if (item.purged && !item.deleted) throw Error("Invalid tombstone");
     if (item.kind === "note") mapsIn(item.doc);
     if (item.kind === "table") {
       for (const f of item.fields ?? []) {
@@ -360,4 +359,11 @@ export function validateResources(items: Resource[]) {
       p = parent.parent;
     }
   }
+}
+
+// The initial demo baseline, favorites, moves and trash changes aren't note edits.
+export function isNoteEdit(e: Pick<Entry, "op" | "delta">) {
+  return (
+    e.op === "create" || !!(e.delta && ("title" in e.delta || "doc" in e.delta))
+  );
 }

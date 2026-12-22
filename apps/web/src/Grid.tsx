@@ -1,3 +1,4 @@
+import { Recycle } from "./Recycle";
 import { FormulaCache } from "@luma/formula";
 import { prefix } from "./spaces";
 import { Exchange } from "./Exchange";
@@ -38,7 +39,8 @@ import {
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useState, useRef, useLayoutEffect, useMemo } from "react";
-import { ListTable, TABLE_EVENT_TYPE } from "@visactor/vtable";
+import { useCanvasGrid, GridGutter } from "./CanvasGrid";
+import { TABLE_EVENT_TYPE } from "@visactor/vtable";
 import { Plus, Search, ArrowDownUp, Filter, X } from "lucide-react";
 import type { Resource, Change, Field, TableView } from "@luma/contracts";
 import { DateCell } from "./DateCell";
@@ -46,7 +48,6 @@ import { parseValue, displayValue } from "./field-values";
 import {
   initialFields,
   gridColumns,
-  gridTheme,
   headerHeight,
   rowHeight as defaultHeight,
 } from "./table-adapter";
@@ -92,8 +93,7 @@ function SheetGrid(props: Props) {
   const [opened, showDetail] = useState<string>();
   const record = table.rows.find((r) => r.id === opened);
   const [mount] = useState(() => document.createElement("div"));
-  const host = useRef<HTMLDivElement>(null);
-  const grid = useRef<ListTable | null>(null);
+
   const latest = useRef(props);
   const inserted = useRef<string>();
   const fields = table.fields ?? initialFields;
@@ -460,23 +460,9 @@ function SheetGrid(props: Props) {
   useLayoutEffect(() => {
     latest.current = props;
   });
-  useLayoutEffect(() => {
-    const el = host.current;
-    if (!el) return;
-    // Keep IME candidate confirmation inside the input; VTable otherwise
-    // commits the pre-edit text on Enter before compositionend.
-    function composing(e: KeyboardEvent) {
-      if (
-        (e.isComposing || e.keyCode === 229) &&
-        e.target instanceof HTMLInputElement &&
-        mount.contains(e.target)
-      )
-        e.stopImmediatePropagation();
-    }
-    window.addEventListener("keydown", composing, true);
-    const instance = new ListTable(el, {
+  const { host, grid } = useCanvasGrid(
+    () => ({
       columns: gridColumns(columns, latest.current.notes, mount, view.widths),
-      records: [],
       groupBy: view.group
         ? view.subgroup
           ? ["__group", "__subgroup"]
@@ -485,12 +471,8 @@ function SheetGrid(props: Props) {
       excelOptions: { fillHandle: !view.group },
       hierarchyExpandLevel: 3,
       frozenColCount: Math.min(view.frozen ?? 0, columns.length - 1),
-      // Adaptive width ends active edits on delayed container resize after filtering. Use percentage widths.
-      widthMode: "standard",
-      defaultHeaderRowHeight: headerHeight,
       defaultRowHeight: rowHeight,
       autoWrapText: rowHeight > 42,
-      theme: gridTheme(el),
       hover: { highlightMode: "cell" },
       editCellTrigger: ["doubleclick", "keydown"],
       keyboardOptions: {
@@ -500,381 +482,373 @@ function SheetGrid(props: Props) {
         moveFocusCellOnTab: true,
         copySelected: true,
       },
-    });
-    grid.current = instance;
-    type Range = {
-      start: { col: number; row: number };
-      end: { col: number; row: number };
-    };
-    function selected() {
-      const r = instance.getSelectedCellRanges()[0];
-      if (!r || r.start.row < 1 || r.end.row < 1) return;
-      return {
-        start: {
-          col: Math.min(r.start.col, r.end.col),
-          row: Math.min(r.start.row, r.end.row),
-        },
-        end: {
-          col: Math.max(r.start.col, r.end.col),
-          row: Math.max(r.start.row, r.end.row),
-        },
-      };
-    }
-    let source: Range | undefined;
-    function applyRange(fill?: Range) {
-      const range = selected();
-      if (!range) return;
-      const edits = new Map<string, Record<string, string>>();
-      for (let y = range.start.row; y <= range.end.row; y++) {
-        const row = instance.getCellOriginRecord(0, y);
-        if (!row?.id) return;
-        const cells: Record<string, string> = {};
-        for (let x = range.start.col; x <= range.end.col; x++) {
-          if (
-            fill &&
-            x >= fill.start.col &&
-            x <= fill.end.col &&
-            y >= fill.start.row &&
-            y <= fill.end.row
-          )
-            continue;
-          const f = columns[x];
-          if (!f || special(f) || f.system) return warn(tr("选区包含只读字段"));
-          let raw = "";
-          if (fill) {
-            const wrap = (n: number, start: number, end: number) =>
-              start +
-              ((((n - start) % (end - start + 1)) + end - start + 1) %
-                (end - start + 1));
-            const col = wrap(x, fill.start.col, fill.end.col),
-              r = wrap(y, fill.start.row, fill.end.row);
-            raw = instance.getCellOriginRecord(col, r)?.[columns[col].id] ?? "";
-          }
-          const parsed = parseValue(f, raw, latest.current.notes);
-          if (parsed === undefined) return warn(tr("输入格式有误，已保留原值"));
-          cells[f.id] = parsed;
-        }
-        edits.set(row.id, cells);
-      }
-      const { table, save } = latest.current;
-      save(
-        {
-          ...table,
-          rows: table.rows.map((r) =>
-            edits.has(r.id)
-              ? { ...r, cells: { ...r.cells, ...edits.get(r.id) } }
-              : r,
-          ),
-        },
-        { op: "command", label: tr(fill ? "填充选区" : "清空选区") },
-      );
-    }
-    instance.on(TABLE_EVENT_TYPE.MOUSEDOWN_FILL_HANDLE, () => {
-      source = structuredClone(selected());
-    });
-    instance.on(TABLE_EVENT_TYPE.DRAG_FILL_HANDLE_END, () => {
-      if (source) applyRange(source);
-      source = undefined;
-    });
-    instance.on(TABLE_EVENT_TYPE.SELECTED_CELL, () => {
-      const range = selected(),
-        ns: number[] = [];
-      if (
-        range &&
-        (range.start.col !== range.end.col || range.start.row !== range.end.row)
-      )
-        for (let r = range.start.row; r <= range.end.row; r++)
-          for (let c = range.start.col; c <= range.end.col; c++) {
-            const v = instance.getCellOriginRecord(c, r)?.[columns[c]?.id];
-            if (v && Number.isFinite(Number(v))) ns.push(+v);
-          }
-      showStats(
-        ns.length
-          ? tr("选区合计") +
-              " " +
-              ns.reduce((a, b) => a + b, 0) +
-              " · " +
-              tr("平均值") +
-              " " +
-              aggregate(ns.map(String), "avg")
-          : "",
-      );
-    });
-    function openMenu(
-      col: number,
-      row: number,
-      event?: MouseEvent | PointerEvent | TouchEvent,
-    ) {
-      const field = columns[col];
-      if (!field || row < 0) return;
-      const { left, top, width, height } = instance.getCellRelativeRect(
-        col,
-        row,
-      );
-      const rect = instance.getElement().getBoundingClientRect();
-      const point =
-        event && "clientX" in event && event.button === 2
-          ? { left: event.clientX - rect.left, top: event.clientY - rect.top }
-          : { left, top: top + height };
-      setTarget(undefined);
-      if (row === 0)
-        setMenu({ ...point, field, anchor: { left, top, width, height } });
-      else {
-        const id = instance.getCellOriginRecord(col, row)?.id;
-        if (id) setMenu({ ...point, id });
-      }
-    }
-    instance.on(TABLE_EVENT_TYPE.CONTEXTMENU_CELL, ({ col, row, event }) => {
-      event?.preventDefault();
-      openMenu(col, row, event);
-    });
-    scroll(0);
-    instance.on(TABLE_EVENT_TYPE.RESIZE_COLUMN_END, ({ col, colWidths }) => {
-      const { view, saveView } = actions.current;
-      if (columns[col])
-        saveView({
-          ...view,
-          widths: { ...view.widths, [columns[col].id]: colWidths[col] },
-        });
-    });
-
-    function paste(e: ClipboardEvent) {
-      const target = e.target as HTMLElement;
-      if (
-        !el?.contains(target) ||
-        target.isContentEditable ||
-        (target instanceof HTMLInputElement && target.style.opacity !== "0")
-      )
-        return;
-      const range = instance.getSelectedCellRanges()[0];
-      if (!range || range.start.row < 1) return;
-      const text = e.clipboardData?.getData("text/plain");
-      if (!text) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const parsed = Papa.parse<string[]>(text.replace(/\r?\n$/, ""), {
-        delimiter: "\t",
-      });
-      if (parsed.errors.length) return warn(tr("剪贴板内容格式错误"));
-      const { table, notes, save } = latest.current;
-      const { view } = actions.current;
-      const list = table.rows.slice();
-      const indexes = new Map(list.map((r, i) => [r.id, i]));
-      const height = Math.max(
-        parsed.data.length,
-        Math.abs(range.end.row - range.start.row) + 1,
-      );
-      const width = Math.max(
-        parsed.data[0].length,
-        Math.abs(range.end.col - range.start.col) + 1,
-      );
-      const x = Math.min(range.start.col, range.end.col),
-        y = Math.min(range.start.row, range.end.row);
-      if (
-        x + width > columns.length ||
-        parsed.data.some((r) => r.length !== parsed.data[0].length)
-      )
-        return warn(tr("粘贴区域超出可见列或列数不一致"));
-      for (let i = 0; i < height; i++) {
-        const source = parsed.data[i % parsed.data.length];
-        const id =
-          y + i < instance.rowCount
-            ? instance.getCellOriginRecord(0, y + i)?.id
-            : undefined;
-        if (!id && view.group) return warn(tr("不能跨分组标题粘贴"));
-        const index = id ? indexes.get(id) : list.length;
-        if (index === undefined) return;
-        const record = list[index] ?? {
-          id: crypto.randomUUID(),
-          cells: states.length ? { status: view.filter || states[0] } : {},
-        };
-        const cells = { ...record.cells };
-        for (let j = 0; j < width; j++) {
-          const f = columns[x + j];
-          if (special(f) || f.system)
-            return warn(tr("关联、附件和计算字段不支持粘贴"));
-          const value = parseValue(f, source[j % source.length], notes);
-          if (value === undefined)
-            return warn(
-              tr("第 ") +
-                (i + 1) +
-                tr(" 行的「") +
-                f.title +
-                tr("」格式不正确，未写入任何值"),
-            );
-          cells[f.id] = value;
-        }
-        list[index] = { ...record, cells };
-      }
-      warn("");
-      save(
-        { ...table, rows: list },
-        { op: "command", label: tr("批量粘贴 ") + height + tr(" 行") },
-      );
-    }
-    document.addEventListener("paste", paste, true);
-
-    function showCell(col: number, row: number, event?: MouseEvent) {
-      const field = columns[col];
-      if (!field || row < 0) return false;
-      const record = instance.getCellOriginRecord(col, row);
-      if (row > 0) {
-        if (!record?.id) return false;
+    }),
+    (instance, el) => {
+      // Keep IME candidate confirmation inside the input; VTable otherwise
+      // commits the pre-edit text on Enter before compositionend.
+      function composing(e: KeyboardEvent) {
         if (
-          field.type === "url" &&
-          (event?.ctrlKey || event?.metaKey) &&
-          /^https?:\/\//i.test(record[field.id])
-        ) {
-          window.open(record[field.id], "_blank", "noopener,noreferrer");
-          return true;
-        }
-        if (field.system || field.inverse) return true;
-        if (field.multiline) {
-          showDetail(record.id);
-          return true;
-        }
-        if (["text", "url", "number"].includes(field.type)) return false;
-        if (["formula", "lookup"].includes(field.type)) return true;
-        if (field.type === "check") {
-          write(record.id, field.id, record[field.id] === "1" ? "" : "1");
-          return true;
-        }
-        if (field.type === "note" && (event?.ctrlKey || event?.metaKey)) {
-          const linked = latest.current.notes.find(
-            (n) => n.id === record[field.id],
-          );
-          if (linked) latest.current.open(linked);
-          return true;
-        }
+          (e.isComposing || e.keyCode === 229) &&
+          e.target instanceof HTMLInputElement &&
+          mount.contains(e.target)
+        )
+          e.stopImmediatePropagation();
       }
-      const { left, top, width, height } = instance.getCellRelativeRect(
-        col,
-        row,
-      );
-      setTarget({
-        field,
-        recordId: row ? record.id : undefined,
-        anchor: { left, top, width, height },
-      });
-      return true;
-    }
-    instance.on(TABLE_EVENT_TYPE.CLICK_CELL, ({ col, row, event }) =>
-      showCell(col, row, event as MouseEvent),
-    );
-    function key(e: KeyboardEvent) {
-      if (
-        (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) &&
-        !e.isComposing &&
-        !(e.target instanceof HTMLInputElement)
-      ) {
-        const cell = instance.getSelectedCellRanges()[0]?.start;
-        if (cell) {
-          e.preventDefault();
-          e.stopPropagation();
-          openMenu(cell.col, cell.row);
+      window.addEventListener("keydown", composing, true);
+      type Range = {
+        start: { col: number; row: number };
+        end: { col: number; row: number };
+      };
+      function selected() {
+        const r = instance.getSelectedCellRanges()[0];
+        if (!r || r.start.row < 1 || r.end.row < 1) return;
+        return {
+          start: {
+            col: Math.min(r.start.col, r.end.col),
+            row: Math.min(r.start.row, r.end.row),
+          },
+          end: {
+            col: Math.max(r.start.col, r.end.col),
+            row: Math.max(r.start.row, r.end.row),
+          },
+        };
+      }
+      let source: Range | undefined;
+      function applyRange(fill?: Range) {
+        const range = selected();
+        if (!range) return;
+        const edits = new Map<string, Record<string, string>>();
+        for (let y = range.start.row; y <= range.end.row; y++) {
+          const row = instance.getCellOriginRecord(0, y);
+          if (!row?.id) return;
+          const cells: Record<string, string> = {};
+          for (let x = range.start.col; x <= range.end.col; x++) {
+            if (
+              fill &&
+              x >= fill.start.col &&
+              x <= fill.end.col &&
+              y >= fill.start.row &&
+              y <= fill.end.row
+            )
+              continue;
+            const f = columns[x];
+            if (!f || special(f) || f.system)
+              return warn(tr("选区包含只读字段"));
+            let raw = "";
+            if (fill) {
+              const wrap = (n: number, start: number, end: number) =>
+                start +
+                ((((n - start) % (end - start + 1)) + end - start + 1) %
+                  (end - start + 1));
+              const col = wrap(x, fill.start.col, fill.end.col),
+                r = wrap(y, fill.start.row, fill.end.row);
+              raw =
+                instance.getCellOriginRecord(col, r)?.[columns[col].id] ?? "";
+            }
+            const parsed = parseValue(f, raw, latest.current.notes);
+            if (parsed === undefined)
+              return warn(tr("输入格式有误，已保留原值"));
+            cells[f.id] = parsed;
+          }
+          edits.set(row.id, cells);
         }
-        return;
-      }
-      if (
-        e.key === "Delete" &&
-        !e.isComposing &&
-        !(e.target instanceof HTMLInputElement)
-      ) {
-        e.preventDefault();
-        applyRange();
-        return;
-      }
-      if (
-        e.key !== "Enter" ||
-        e.isComposing ||
-        e.target instanceof HTMLInputElement
-      )
-        return;
-      const cell = instance.getSelectedCellRanges()[0]?.start;
-      if (cell && showCell(cell.col, cell.row)) {
-        e.stopPropagation();
-        e.preventDefault();
-      }
-    }
-    el.addEventListener("keydown", key, true);
-    // Resize also emits scroll events without changing the visible cells.
-    let left = instance.scrollLeft,
-      top = instance.scrollTop;
-    instance.on(TABLE_EVENT_TYPE.SCROLL, () => {
-      if (left !== instance.scrollLeft || top !== instance.scrollTop) {
-        setTarget(undefined);
-        setMenu(undefined);
-      }
-      left = instance.scrollLeft;
-      top = instance.scrollTop;
-      scroll(top);
-    });
-    instance.on(
-      TABLE_EVENT_TYPE.CHANGE_CELL_VALUE,
-      ({ col, row, changedValue }) => {
-        const field = columns[col];
-        const id = instance.getCellOriginRecord(col, row)?.id;
-        if (!id || !field || special(field) || field.system) return;
-        const value = parseValue(
-          field,
-          String(changedValue ?? ""),
-          latest.current.notes,
+        const { table, save } = latest.current;
+        save(
+          {
+            ...table,
+            rows: table.rows.map((r) =>
+              edits.has(r.id)
+                ? { ...r, cells: { ...r.cells, ...edits.get(r.id) } }
+                : r,
+            ),
+          },
+          { op: "command", label: tr(fill ? "填充选区" : "清空选区") },
         );
-        if (value === undefined) {
-          warn("「" + field.title + tr("」格式不正确，已保留原值"));
-          const record = instance.getCellOriginRecord(col, row);
-          record[field.id] =
-            latest.current.table.rows.find((r) => r.id === id)?.cells[
-              field.id
-            ] ?? "";
-          instance.setRecords([...instance.records]);
+      }
+      instance.on(TABLE_EVENT_TYPE.MOUSEDOWN_FILL_HANDLE, () => {
+        source = structuredClone(selected());
+      });
+      instance.on(TABLE_EVENT_TYPE.DRAG_FILL_HANDLE_END, () => {
+        if (source) applyRange(source);
+        source = undefined;
+      });
+      instance.on(TABLE_EVENT_TYPE.SELECTED_CELL, () => {
+        const range = selected(),
+          ns: number[] = [];
+        if (
+          range &&
+          (range.start.col !== range.end.col ||
+            range.start.row !== range.end.row)
+        )
+          for (let r = range.start.row; r <= range.end.row; r++)
+            for (let c = range.start.col; c <= range.end.col; c++) {
+              const v = instance.getCellOriginRecord(c, r)?.[columns[c]?.id];
+              if (v && Number.isFinite(Number(v))) ns.push(+v);
+            }
+        showStats(
+          ns.length
+            ? tr("选区合计") +
+                " " +
+                ns.reduce((a, b) => a + b, 0) +
+                " · " +
+                tr("平均值") +
+                " " +
+                aggregate(ns.map(String), "avg")
+            : "",
+        );
+      });
+      function openMenu(
+        col: number,
+        row: number,
+        event?: MouseEvent | PointerEvent | TouchEvent,
+      ) {
+        const field = columns[col];
+        if (!field || row < 0) return;
+        const { left, top, width, height } = instance.getCellRelativeRect(
+          col,
+          row,
+        );
+        const rect = instance.getElement().getBoundingClientRect();
+        const point =
+          event && "clientX" in event && event.button === 2
+            ? { left: event.clientX - rect.left, top: event.clientY - rect.top }
+            : { left, top: top + height };
+        setTarget(undefined);
+        if (row === 0)
+          setMenu({ ...point, field, anchor: { left, top, width, height } });
+        else {
+          const id = instance.getCellOriginRecord(col, row)?.id;
+          if (id) setMenu({ ...point, id });
+        }
+      }
+      instance.on(TABLE_EVENT_TYPE.CONTEXTMENU_CELL, ({ col, row, event }) => {
+        event?.preventDefault();
+        openMenu(col, row, event);
+      });
+      scroll(0);
+      instance.on(TABLE_EVENT_TYPE.RESIZE_COLUMN_END, ({ col, colWidths }) => {
+        const { view, saveView } = actions.current;
+        if (columns[col])
+          saveView({
+            ...view,
+            widths: { ...view.widths, [columns[col].id]: colWidths[col] },
+          });
+      });
+
+      function paste(e: ClipboardEvent) {
+        const target = e.target as HTMLElement;
+        if (
+          !el?.contains(target) ||
+          target.isContentEditable ||
+          (target instanceof HTMLInputElement && target.style.opacity !== "0")
+        )
           return;
+        const range = instance.getSelectedCellRanges()[0];
+        if (!range || range.start.row < 1) return;
+        const text = e.clipboardData?.getData("text/plain");
+        if (!text) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const parsed = Papa.parse<string[]>(text.replace(/\r?\n$/, ""), {
+          delimiter: "\t",
+        });
+        if (parsed.errors.length) return warn(tr("剪贴板内容格式错误"));
+        const { table, notes, save } = latest.current;
+        const { view } = actions.current;
+        const list = table.rows.slice();
+        const indexes = new Map(list.map((r, i) => [r.id, i]));
+        const height = Math.max(
+          parsed.data.length,
+          Math.abs(range.end.row - range.start.row) + 1,
+        );
+        const width = Math.max(
+          parsed.data[0].length,
+          Math.abs(range.end.col - range.start.col) + 1,
+        );
+        const x = Math.min(range.start.col, range.end.col),
+          y = Math.min(range.start.row, range.end.row);
+        if (
+          x + width > columns.length ||
+          parsed.data.some((r) => r.length !== parsed.data[0].length)
+        )
+          return warn(tr("粘贴区域超出可见列或列数不一致"));
+        for (let i = 0; i < height; i++) {
+          const source = parsed.data[i % parsed.data.length];
+          const id =
+            y + i < instance.rowCount
+              ? instance.getCellOriginRecord(0, y + i)?.id
+              : undefined;
+          if (!id && view.group) return warn(tr("不能跨分组标题粘贴"));
+          const index = id ? indexes.get(id) : list.length;
+          if (index === undefined) return;
+          const record = list[index] ?? {
+            id: crypto.randomUUID(),
+            cells: states.length ? { status: view.filter || states[0] } : {},
+          };
+          const cells = { ...record.cells };
+          for (let j = 0; j < width; j++) {
+            const f = columns[x + j];
+            if (special(f) || f.system)
+              return warn(tr("关联、附件和计算字段不支持粘贴"));
+            const value = parseValue(f, source[j % source.length], notes);
+            if (value === undefined)
+              return warn(
+                tr("第 ") +
+                  (i + 1) +
+                  tr(" 行的「") +
+                  f.title +
+                  tr("」格式不正确，未写入任何值"),
+              );
+            cells[f.id] = value;
+          }
+          list[index] = { ...record, cells };
         }
         warn("");
-        write(id, field.id, value);
-      },
-    );
-    // VTable's continuous auto-fill can end an active edit on height-only
-    // changes. Refit percentage columns only when the actual width changes.
-    let lastWidth = el.clientWidth;
-    const fitColumns = new ResizeObserver(() => {
-      const width = el.clientWidth;
-      if (!width || width === lastWidth) return;
-      lastWidth = width;
-      instance.autoFillWidth = true;
-      try {
-        instance.resize();
-      } finally {
-        instance.autoFillWidth = false;
+        save(
+          { ...table, rows: list },
+          { op: "command", label: tr("批量粘贴 ") + height + tr(" 行") },
+        );
       }
-    });
-    if (!columns.some((field) => view.widths?.[field.id]))
-      fitColumns.observe(el);
-    const observer = new MutationObserver(() =>
-      instance.updateTheme(gridTheme(el)),
-    );
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme"],
-    });
-    return () => {
-      window.removeEventListener("keydown", composing, true);
-      el.removeEventListener("keydown", key, true);
-      document.removeEventListener("paste", paste, true);
-      fitColumns.disconnect();
-      observer.disconnect();
-      instance.release();
-      grid.current = null;
-    };
-  }, [
-    columns,
-    view.subgroup,
-    view.group,
-    view.frozen,
-    view.widths,
-    view.layout,
-    rowHeight,
-  ]);
+      document.addEventListener("paste", paste, true);
+
+      function showCell(col: number, row: number, event?: MouseEvent) {
+        const field = columns[col];
+        if (!field || row < 0) return false;
+        const record = instance.getCellOriginRecord(col, row);
+        if (row > 0) {
+          if (!record?.id) return false;
+          if (
+            field.type === "url" &&
+            (event?.ctrlKey || event?.metaKey) &&
+            /^https?:\/\//i.test(record[field.id])
+          ) {
+            window.open(record[field.id], "_blank", "noopener,noreferrer");
+            return true;
+          }
+          if (field.system || field.inverse) return true;
+          if (field.multiline) {
+            showDetail(record.id);
+            return true;
+          }
+          if (["text", "url", "number"].includes(field.type)) return false;
+          if (["formula", "lookup"].includes(field.type)) return true;
+          if (field.type === "check") {
+            write(record.id, field.id, record[field.id] === "1" ? "" : "1");
+            return true;
+          }
+          if (field.type === "note" && (event?.ctrlKey || event?.metaKey)) {
+            const linked = latest.current.notes.find(
+              (n) => n.id === record[field.id],
+            );
+            if (linked) latest.current.open(linked);
+            return true;
+          }
+        }
+        const { left, top, width, height } = instance.getCellRelativeRect(
+          col,
+          row,
+        );
+        setTarget({
+          field,
+          recordId: row ? record.id : undefined,
+          anchor: { left, top, width, height },
+        });
+        return true;
+      }
+      instance.on(TABLE_EVENT_TYPE.CLICK_CELL, ({ col, row, event }) =>
+        showCell(col, row, event as MouseEvent),
+      );
+      function key(e: KeyboardEvent) {
+        if (
+          (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) &&
+          !e.isComposing &&
+          !(e.target instanceof HTMLInputElement)
+        ) {
+          const cell = instance.getSelectedCellRanges()[0]?.start;
+          if (cell) {
+            e.preventDefault();
+            e.stopPropagation();
+            openMenu(cell.col, cell.row);
+          }
+          return;
+        }
+        if (
+          e.key === "Delete" &&
+          !e.isComposing &&
+          !(e.target instanceof HTMLInputElement)
+        ) {
+          e.preventDefault();
+          applyRange();
+          return;
+        }
+        if (
+          e.key !== "Enter" ||
+          e.isComposing ||
+          e.target instanceof HTMLInputElement
+        )
+          return;
+        const cell = instance.getSelectedCellRanges()[0]?.start;
+        if (cell && showCell(cell.col, cell.row)) {
+          e.stopPropagation();
+          e.preventDefault();
+        }
+      }
+      el.addEventListener("keydown", key, true);
+      // Resize also emits scroll events without changing the visible cells.
+      let left = instance.scrollLeft,
+        top = instance.scrollTop;
+      instance.on(TABLE_EVENT_TYPE.SCROLL, () => {
+        if (left !== instance.scrollLeft || top !== instance.scrollTop) {
+          setTarget(undefined);
+          setMenu(undefined);
+        }
+        left = instance.scrollLeft;
+        top = instance.scrollTop;
+        scroll(top);
+      });
+      instance.on(
+        TABLE_EVENT_TYPE.CHANGE_CELL_VALUE,
+        ({ col, row, changedValue }) => {
+          const field = columns[col];
+          const id = instance.getCellOriginRecord(col, row)?.id;
+          if (!id || !field || special(field) || field.system) return;
+          const value = parseValue(
+            field,
+            String(changedValue ?? ""),
+            latest.current.notes,
+          );
+          if (value === undefined) {
+            warn("「" + field.title + tr("」格式不正确，已保留原值"));
+            const record = instance.getCellOriginRecord(col, row);
+            record[field.id] =
+              latest.current.table.rows.find((r) => r.id === id)?.cells[
+                field.id
+              ] ?? "";
+            instance.setRecords([...instance.records]);
+            return;
+          }
+          warn("");
+          write(id, field.id, value);
+        },
+      );
+      return () => {
+        window.removeEventListener("keydown", composing, true);
+        el.removeEventListener("keydown", key, true);
+        document.removeEventListener("paste", paste, true);
+      };
+    },
+    [
+      columns,
+      view.subgroup,
+      view.group,
+      view.frozen,
+      view.widths,
+      view.layout,
+      rowHeight,
+    ],
+    rows,
+    !columns.some((field) => view.widths?.[field.id]),
+  );
   useLayoutEffect(() => {
     if (reveal.current) {
       grid.current?.scrollToCell({ col: columns.length - 1 });
@@ -884,7 +858,6 @@ function SheetGrid(props: Props) {
   useLayoutEffect(() => {
     const instance = grid.current;
     if (!instance) return;
-    instance.setRecords(rows);
     if (inserted.current) {
       let index = -1;
       for (let i = 1; i < instance.rowCount; i++)
@@ -993,6 +966,7 @@ function SheetGrid(props: Props) {
       )}
       {!props.embedded && (
         <div className="table-actions">
+          <Recycle resource={table} />
           <Automation
             fields={fields}
             table={table}
@@ -1251,77 +1225,63 @@ function SheetGrid(props: Props) {
           <div className="sheet">
             <div className="flex">
               {!view.group && (
-                <div className="relative w-9 shrink-0 overflow-hidden text-xs text-muted-foreground border-r border-border">
-                  <div className="relative z-10 grid h-9 place-items-center bg-[var(--bar)] border-b border-border">
-                    {batchToggle}
-                  </div>
-                  {rows
-                    .slice(
-                      Math.floor(offset / rowHeight),
-                      Math.ceil((offset + window.innerHeight) / rowHeight),
-                    )
-                    .map((r, i) => {
-                      const index = i + Math.floor(offset / rowHeight);
-                      return (
-                        <Button
-                          key={r.id}
-                          variant="ghost"
-                          size="sm"
-                          className="absolute w-full border-b border-border rounded-none px-0 group"
-                          style={{
-                            height: rowHeight,
-                            top: headerHeight + index * rowHeight - offset,
-                          }}
-                          aria-label={tr("第 ") + (index + 1) + tr(" 行操作")}
-                          draggable={canMove}
-                          onDragStart={(e) =>
-                            e.dataTransfer.setData(
-                              "application/x-luma-row",
-                              r.id,
+                <GridGutter
+                  rows={rows}
+                  height={rowHeight}
+                  offset={offset}
+                  header={batchToggle}
+                  className="border-r border-border"
+                >
+                  {(r, index, style) => (
+                    <Button
+                      key={r.id}
+                      variant="ghost"
+                      size="sm"
+                      className="absolute w-full border-b border-border rounded-none px-0 group"
+                      style={style}
+                      aria-label={tr("第 ") + (index + 1) + tr(" 行操作")}
+                      draggable={canMove}
+                      onDragStart={(e) =>
+                        e.dataTransfer.setData("application/x-luma-row", r.id)
+                      }
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        if (canMove)
+                          rowAction(
+                            "move",
+                            e.dataTransfer.getData("application/x-luma-row"),
+                            r.id,
+                          );
+                      }}
+                      aria-pressed={picked.includes(r.id)}
+                      onClick={() =>
+                        batch
+                          ? pick(
+                              picked.includes(r.id)
+                                ? picked.filter((id) => id !== r.id)
+                                : [...picked, r.id],
                             )
-                          }
-                          onDragOver={(e) => e.preventDefault()}
-                          onDrop={(e) => {
-                            e.preventDefault();
-                            if (canMove)
-                              rowAction(
-                                "move",
-                                e.dataTransfer.getData(
-                                  "application/x-luma-row",
-                                ),
-                                r.id,
-                              );
-                          }}
-                          aria-pressed={picked.includes(r.id)}
-                          onClick={() =>
-                            batch
-                              ? pick(
-                                  picked.includes(r.id)
-                                    ? picked.filter((id) => id !== r.id)
-                                    : [...picked, r.id],
-                                )
-                              : setMenu({
-                                  id: r.id,
-                                  top:
-                                    headerHeight + index * rowHeight - offset,
-                                  left: -36,
-                                })
-                          }
-                        >
-                          <span className={batch ? "" : "group-hover:hidden"}>
-                            {batch
-                              ? picked.includes(r.id)
-                                ? "☑"
-                                : "☐"
-                              : index + 1}
-                          </span>
-                          {!batch && (
-                            <GripVertical className="hidden group-hover:block" />
-                          )}
-                        </Button>
-                      );
-                    })}
-                </div>
+                          : setMenu({
+                              id: r.id,
+                              top: headerHeight + index * rowHeight - offset,
+                              left: -36,
+                            })
+                      }
+                    >
+                      <span className={batch ? "" : "group-hover:hidden"}>
+                        {batch
+                          ? picked.includes(r.id)
+                            ? "☑"
+                            : "☐"
+                          : index + 1}
+                      </span>
+                      {!batch && (
+                        <GripVertical className="hidden group-hover:block" />
+                      )}
+                    </Button>
+                  )}
+                </GridGutter>
               )}
               <div className="relative flex-1 min-w-0">
                 <div
