@@ -1,0 +1,58 @@
+export type Block = {
+  type?: string;
+  attrs?: Record<string, unknown>;
+  text?: string;
+  marks?: { type: string }[];
+  content?: Block[];
+};
+export type Row = { id: string; cells: Record<string, string> };
+export type Resource = {
+  id: string;
+  parent: string | null;
+  title: string;
+  order?: number;
+  revision: number;
+  favorite?: boolean;
+  deleted?: boolean;
+} & (
+  | { kind: "note"; doc: Block }
+  | { kind: "folder" }
+  | { kind: "table"; rows: Row[] }
+);
+export type DocumentChangeSet = {
+  op: "document";
+  format: "prosemirror-steps";
+  steps: unknown[];
+};
+export type Change =
+  | DocumentChangeSet
+  | { op: "create"; initial: Resource }
+  | {
+      op: "metadata";
+      patch: Partial<Pick<Resource, "favorite" | "deleted" | "title">>;
+    }
+  | {
+      op: "cell";
+      recordId: string;
+      fieldId: string;
+      before: string;
+      after: string;
+      causalParents: string[];
+    }
+  | { op: "insert"; row: Row };
+export interface Mutation {
+  workspaceId: string;
+  actorId: string;
+  clientId: string;
+  source: "web" | "mcp" | "import";
+  mutationId: string;
+  resourceId: string;
+  baseRevision: number;
+  schemaVersion: 1;
+  occurredAt: string;
+  change: Change;
+}
+export interface Repository {
+  load(seed: Resource[]): Promise<Resource[]>;
+  commit(next: Resource, change: Change): Promise<void>;
+}

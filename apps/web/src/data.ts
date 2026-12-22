@@ -1,0 +1,125 @@
+import type { Resource, Block } from "@luma/contracts";
+import { UniqueID, generateUniqueIds } from "@tiptap/extension-unique-id";
+import StarterKit from "@tiptap/starter-kit";
+import { TaskList, TaskItem } from "@tiptap/extension-list";
+export const extensions = [
+  StarterKit,
+  TaskList,
+  TaskItem.configure({ nested: true }),
+  UniqueID.configure({ attributeName: "block_id", types: "all" }),
+];
+const text = (text: string, strong = false) => ({
+  type: "text",
+  text,
+  marks: strong ? [{ type: "bold" }] : [],
+});
+const p = (s: string) => ({ type: "paragraph", content: s ? [text(s)] : [] });
+const doc = (content: Block[]) =>
+  generateUniqueIds({ type: "doc", content }, extensions);
+export function create(
+  kind: Resource["kind"],
+  parent: string | null,
+  title: string,
+  id: string = crypto.randomUUID(),
+): Resource {
+  const meta = { id, parent, title, revision: 0 };
+  if (kind === "note") return { ...meta, kind, doc: doc([p("")]) };
+  if (kind === "table") return { ...meta, kind, rows: [] };
+  return { ...meta, kind };
+}
+export const columns = [
+  ["task", "任务"],
+  ["status", "状态"],
+  ["priority", "优先级"],
+  ["due", "截止日期"],
+  ["note", "关联笔记"],
+];
+export const states = ["待处理", "进行中", "已完成"];
+export function seed(): Resource[] {
+  const note = create("note", "luma", "产品设计原则", "intro");
+  if (note.kind === "note")
+    note.doc = doc([
+      p("从目录打开一篇笔记，光标就能落在上次停下的位置。"),
+      { type: "heading", attrs: { level: 2 }, content: [text("减少切换")] },
+      {
+        type: "orderedList",
+        attrs: { start: 1 },
+        content: [
+          ["保持上下文连续", "编辑与阅读在同一画布内完成，避免弹窗打断思路。"],
+          [
+            "结构与内容共生",
+            "多维表与长文笔记共享同一套目录与快捷键体系，按需切换视图。",
+          ],
+        ].map(([a, b]) => ({
+          type: "listItem",
+          content: [
+            { type: "paragraph", content: [text(a, true), text("——" + b)] },
+          ],
+        })),
+      },
+      { type: "heading", attrs: { level: 4 }, content: [text("验收清单")] },
+      {
+        type: "taskList",
+        content: [
+          "目录点击后直接定位到上次编辑光标位置",
+          "支持 ⌘K 全局快速跳转笔记与多维表",
+          "离线编辑冲突自动合并与状态提示",
+          "表格视图与文档视图之间保持双向引用同步",
+        ].map((s, i) => ({
+          type: "taskItem",
+          attrs: { checked: i < 2 },
+          content: [p(s)],
+        })),
+      },
+    ]);
+  const table = create("table", "luma", "迭代计划", "plan");
+  if (table.kind === "table")
+    table.rows = [
+      "完成多维表视图切换交互",
+      "优化编辑器大纲快捷键响应",
+      "接入本地离线缓存与增量同步",
+      "设计深色模式色彩 Token 映射",
+      "修复表格列宽拖拽边界抖动",
+      "完善 Markdown 粘贴格式转换",
+      "整理第一批内测用户访谈反馈",
+      "发布 v0.4.2 桌面端构建版本",
+    ].map((task, i) => ({
+      id: crypto.randomUUID(),
+      cells: {
+        task,
+        status: states[[2, 1, 1, 0, 0, 2, 2, 0][i]],
+        priority: "P" + [0, 0, 1, 2, 1, 1, 2, 0][i],
+        due:
+          "2025-" +
+          [
+            "05-12",
+            "05-18",
+            "05-24",
+            "06-02",
+            "05-20",
+            "05-10",
+            "05-08",
+            "05-30",
+          ][i],
+        note: [
+          "intro",
+          "intro",
+          "",
+          "intro",
+          "interview",
+          "interview",
+          "interview",
+          "",
+        ][i],
+      },
+    }));
+  return [
+    create("folder", null, "工作项目", "work"),
+    create("folder", "work", "Luma", "luma"),
+    note,
+    table,
+    create("note", "luma", "用户访谈", "interview"),
+    create("folder", null, "灵感创作", "ideas"),
+    create("folder", null, "生活手记", "life"),
+  ];
+}

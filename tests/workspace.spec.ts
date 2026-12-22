@@ -1,0 +1,186 @@
+import { test, expect, type Page } from "@playwright/test";
+async function saved(p: Page) {
+  await expect(p.getByRole("status")).toHaveText("已保存到本地");
+}
+async function operations(p: Page) {
+  return p.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const r = indexedDB.open("luma");
+      r.onsuccess = () => resolve(r.result);
+    });
+    const request = db.transaction("outbox").objectStore("outbox").getAll();
+    return new Promise<any[]>((resolve) => {
+      request.onsuccess = () => {
+        db.close();
+        resolve(request.result);
+      };
+    });
+  });
+}
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await saved(page);
+});
+test("笔记编辑、本地增量和重载", async ({ page: p }) => {
+  await p.getByRole("button", { name: "新建", exact: true }).click();
+  await p.getByLabel("标题", { exact: true }).fill("第一篇");
+  await p.locator(".tiptap").click();
+  await p.keyboard.insertText("Luma 笔记");
+  await saved(p);
+  const changes = await operations(p);
+  const doc = changes.find((x) => x.change.op === "document");
+  expect(doc.change.steps.length).toBeGreaterThan(0);
+  expect(doc.change.doc).toBeUndefined();
+  await p.reload();
+  await expect(p.locator(".tiptap")).toContainText("Luma 笔记");
+  await expect(p.getByLabel("标题", { exact: true })).toHaveValue("第一篇");
+});
+test("真实 Canvas 编辑、键盘、新行与历史前后值", async ({ page: p }) => {
+  await p.getByText("迭代计划", { exact: true }).click();
+  const grid = p.locator("canvas");
+  await grid.dblclick({ position: { x: 76, y: 54 } });
+  const input = p.getByRole("textbox", { name: "任务", exact: true });
+  await input.fill("整理版本清单");
+  await input.press("Enter");
+  await p.keyboard.press("ArrowDown");
+  await p.keyboard.press("Enter");
+  await expect(input).toHaveValue(/快捷键/);
+  await input.press("Escape");
+  await p.getByText("新增行").click();
+  await input.fill("验收");
+  await input.press("Enter");
+  await saved(p);
+  expect(
+    (await operations(p)).find((x) => x.change.op === "cell").change,
+  ).toMatchObject({ before: "完成多维表视图切换交互", after: "整理版本清单" });
+  await p.reload();
+  await grid.dblclick({ position: { x: 76, y: 54 } });
+  await expect(input).toHaveValue("整理版本清单");
+  await input.press("Escape");
+  await grid.dblclick({ position: { x: 76, y: 394 } });
+  await expect(input).toHaveValue("验收");
+});
+test("目录、新建、搜索、收藏和回收站", async ({ page: p }) => {
+  await p.getByLabel("新建类型").click();
+  await p.getByText("新建文件夹").click();
+  await p.getByPlaceholder("文件夹名称").fill("项目 A");
+  await p.getByText("创建", { exact: true }).click();
+  await p.getByText("项目 A").hover();
+  await p
+    .getByText("项目 A")
+    .locator("../..")
+    .getByLabel("在文件夹中新建")
+    .click();
+  await p.getByText("新建表格").click();
+  await p.getByLabel("标题", { exact: true }).fill("测试表");
+  await p.getByLabel("收藏当前页面").click();
+  await p.keyboard.press("Control+k");
+  await p.getByPlaceholder("搜索标题…").fill("测试表");
+  await p.getByRole("dialog").getByText("测试表").click();
+  await p.getByLabel("更多").click();
+  await p.getByText("移到回收站").click();
+  await p.getByText("回收站", { exact: true }).click();
+  await p.getByRole("dialog").getByText("测试表").click();
+  await p.keyboard.press("Escape");
+  await p.getByText("收藏", { exact: true }).click();
+  await expect(p.getByRole("dialog")).toContainText("测试表");
+});
+test("双窗口写入冲突不会静默覆盖", async ({ page: p, context }) => {
+  const other = await context.newPage();
+  await other.goto("/");
+  await saved(other);
+  await p.getByLabel("标题", { exact: true }).fill("已保存版本");
+  await saved(p);
+  await other.getByLabel("标题", { exact: true }).fill("冲突版本");
+  await expect(other.getByRole("alert")).toContainText("其他窗口");
+  await p.reload();
+  await expect(p.getByLabel("标题", { exact: true })).toHaveValue("已保存版本");
+});
+test("深色偏好与窄屏侧栏", async ({ page: p }) => {
+  await p.getByText("个人设置").click();
+  await p.getByText("深色").click();
+  await p.setViewportSize({ width: 390, height: 810 });
+  await p.reload();
+  await expect(p.locator("html")).toHaveAttribute("data-theme", "dark");
+  await p.getByLabel("展开目录").click();
+  await p.getByText("迭代计划", { exact: true }).click();
+  await expect(p.locator("aside")).toHaveCount(0);
+  await expect(p.locator("canvas")).toBeVisible();
+});
+
+test("VTable 筛选排序后的编辑按原始记录 ID 保存", async ({ page: p }) => {
+  await p.getByText("迭代计划", { exact: true }).click();
+  const grid = p.locator(".vgrid canvas");
+  await p.getByRole("button", { name: "筛选", exact: true }).click();
+  await p.getByLabel("按状态筛选").selectOption("已完成");
+  await p.getByText("排序", { exact: true }).click();
+  await grid.dblclick({ position: { x: 75, y: 55 } });
+  const input = p.getByRole("textbox", { name: "任务", exact: true });
+  await expect(input).toHaveValue("整理第一批内测用户访谈反馈");
+  await input.fill("更新访谈");
+  await input.press("Enter");
+  await saved(p);
+  await p.getByLabel("关闭并清除").click();
+  await p.getByText("日期升序").click();
+  await grid.dblclick({ position: { x: 75, y: 308 } });
+  await expect(input).toHaveValue("更新访谈");
+  await input.press("Escape");
+  await p.getByLabel("搜索任务").click();
+  await p.getByPlaceholder("搜索任务").fill("更新访谈");
+  await grid.dblclick({ position: { x: 75, y: 55 } });
+  await expect(input).toHaveValue("更新访谈");
+});
+test("VTable 状态、日期和关联笔记保留稳定 ID", async ({ page: p }) => {
+  await p.getByText("迭代计划", { exact: true }).click();
+  const grid = p.locator(".vgrid canvas");
+  await expect(grid).toBeVisible();
+  const width = (await grid.boundingBox())!.width;
+  await grid.click({ position: { x: width * 0.44, y: 56 } });
+  await p
+    .getByRole("combobox", { name: "状态", exact: true })
+    .selectOption("进行中");
+  await saved(p);
+  await grid.dblclick({ position: { x: width * 0.72, y: 56 } });
+  const date = p.getByLabel("截止日期", { exact: true });
+  await date.fill("2026-12-22");
+  await date.press("Enter");
+  await saved(p);
+  await grid.click({ position: { x: width * 0.88, y: 56 } });
+  const note = p.getByRole("combobox", { name: "关联笔记" });
+  await expect(note).toHaveValue("intro");
+  await note.selectOption("interview");
+  await saved(p);
+  const changes = (await operations(p))
+    .filter((x) => x.resourceId === "plan")
+    .map((x) => x.change);
+  expect(changes.map((c) => [c.fieldId, c.after])).toEqual([
+    ["status", "进行中"],
+    ["due", "2026-12-22"],
+    ["note", "interview"],
+  ]);
+  await p.reload();
+  await grid.click({
+    position: { x: width * 0.88, y: 56 },
+    modifiers: ["Control"],
+  });
+  await expect(p.getByLabel("标题", { exact: true })).toHaveValue("用户访谈");
+});
+test("VTable 新表首次录入和取消修改", async ({ page: p }) => {
+  await p.getByLabel("新建类型").click();
+  await p.getByText("新建表格").click();
+  await expect(p.getByText("暂无任务")).toBeVisible();
+  await p.getByText("新增行").click();
+  const input = p.getByRole("textbox", { name: "任务", exact: true });
+  await input.fill("空表第一行");
+  await input.press("Enter");
+  await saved(p);
+  await p.reload();
+  await p.locator(".vgrid canvas").dblclick({ position: { x: 75, y: 55 } });
+  await expect(input).toHaveValue("空表第一行");
+  await input.fill("取消内容");
+  await input.press("Escape");
+  await expect(input).toHaveCount(0);
+  await p.reload();
+  await p.locator(".vgrid canvas").dblclick({ position: { x: 75, y: 55 } });
+  await expect(input).toHaveValue("空表第一行");
+});

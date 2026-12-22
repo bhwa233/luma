@@ -1,0 +1,19 @@
+{
+  "name": "luma",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.16.1",
+  "scripts": {
+    "dev": "pnpm --filter @luma/web dev",
+    "build": "pnpm typecheck && pnpm --filter @luma/web build",
+    "typecheck": "tsc --noEmit",
+    "test": "playwright test",
+    "preview:worker": "pnpm --filter @luma/worker dev"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0",
+    "@types/node": "^22.0.0",
+    "prettier": "^3.10.3",
+    "typescript": "~5.9.3"
+  }
+}
