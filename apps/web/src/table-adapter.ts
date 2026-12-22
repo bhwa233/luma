@@ -1,3 +1,4 @@
+import { contributions } from "./contributions";
 import { tr } from "./i18n";
 import { TYPES, themes, type ColumnsDefine } from "@visactor/vtable";
 import { InputEditor } from "@visactor/vtable-editors";
@@ -80,6 +81,12 @@ export function gridColumns(
   widths: Record<string, number> = {},
 ): ColumnsDefine {
   const titles = new Map(notes.map((n) => [n.id, n.title || tr("未命名笔记")]));
+  function formatter(f: Field) {
+    const format = contributions.formatter(f.type);
+    return format
+      ? (row: Record<string, string>) => format(row[f.id] ?? "", titles)
+      : undefined;
+  }
   return fields.map((f, i) => ({
     field: f.id,
     title: f.title,
@@ -90,12 +97,7 @@ export function gridColumns(
         : (["36%", "15%", "12%", "17%", "20%"][i] ?? 180)),
     minWidth: 85,
     editor: editor(f, mount),
-    fieldFormat:
-      f.type === "check"
-        ? (record: Record<string, string>) => (record[f.id] === "1" ? "☑" : "☐")
-        : f.type === "note"
-          ? (record: Record<string, string>) => titles.get(record[f.id]) ?? "—"
-          : undefined,
+    fieldFormat: formatter(f),
     icon: ({ dataValue }) => {
       const value = String(dataValue);
       if (f.id !== "status" || !f.options?.includes(value)) return;

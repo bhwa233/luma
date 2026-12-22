@@ -1,3 +1,4 @@
+import { contributions } from "./contributions";
 import { tr } from "./i18n";
 import { initialFields, detailId } from "@luma/contracts";
 import { ResourceEmbed } from "./References";
@@ -8,15 +9,23 @@ import type { Resource, Block } from "@luma/contracts";
 import { UniqueID, generateUniqueIds } from "@tiptap/extension-unique-id";
 import StarterKit from "@tiptap/starter-kit";
 import { TaskList, TaskItem } from "@tiptap/extension-list";
-export const extensions = [
-  StarterKit.configure({ trailingNode: false, codeBlock: false }),
-  Markdown,
-  ResourceEmbed,
-  CodeBlockLowlight.configure({ lowlight: createLowlight(common) }),
-  TaskList,
-  TaskItem.configure({ nested: true }),
-  UniqueID.configure({ attributeName: "block_id", types: "all" }),
-];
+contributions.install(
+  {
+    id: "luma.documents",
+    permissions: ["editor:extend"],
+    editor: [
+      StarterKit.configure({ trailingNode: false, codeBlock: false }),
+      Markdown,
+      ResourceEmbed,
+      CodeBlockLowlight.configure({ lowlight: createLowlight(common) }),
+      TaskList,
+      TaskItem.configure({ nested: true }),
+      UniqueID.configure({ attributeName: "block_id", types: "all" }),
+    ],
+  },
+  ["editor:extend"],
+);
+export const extensions = contributions.editor;
 const text = (text: string, strong = false) => ({
   type: "text",
   text,
@@ -46,7 +55,7 @@ export function create(
     };
   return { ...meta, kind };
 }
-export const states = [tr("待处理"), tr("进行中"), tr("已完成")];
+
 export function seed(): Resource[] {
   const note = create("note", "luma", tr("产品设计原则"), "intro");
   if (note.kind === "note")

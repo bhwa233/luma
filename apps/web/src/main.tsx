@@ -1,3 +1,4 @@
+import { contributions } from "./contributions";
 import { fullText } from "./search";
 import { language } from "./i18n";
 import { tr, locale } from "./i18n";
@@ -170,9 +171,19 @@ function App({ initial }: { initial: Resource[] }) {
   }, [expanded]);
   useEffect(() => {
     const media = matchMedia("(prefers-color-scheme:dark)");
-    const apply = () =>
-      (document.documentElement.dataset.theme =
-        theme === "system" ? (media.matches ? "dark" : "light") : theme);
+    const apply = () => {
+      const mode =
+        theme === "system"
+          ? media.matches
+            ? "dark"
+            : "light"
+          : theme === "dark"
+            ? "dark"
+            : "light";
+      document.documentElement.dataset.theme = mode;
+      for (const [key, value] of Object.entries(contributions.theme(mode)))
+        document.documentElement.style.setProperty("--" + key, value);
+    };
     apply();
     media.addEventListener("change", apply);
     localStorage.theme = theme;
@@ -713,22 +724,33 @@ function App({ initial }: { initial: Resource[] }) {
                     <Ellipsis />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuItem
-                      disabled={!!pending || !!error}
-                      onClick={() => show(tr("版本历史"))}
-                    >
-                      <History />
-                      {tr("版本历史")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => title.current?.select()}>
-                      {tr("重命名")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => patch(page, { deleted: true })}
-                    >
-                      <Trash2 />
-                      {tr("移到回收站")}
-                    </DropdownMenuItem>
+                    {contributions.commands
+                      .filter((c) => c.slot === "page.more")
+                      .map((c) => {
+                        const Icon = {
+                          history: History,
+                          rename: Pencil,
+                          trash: Trash2,
+                        }[c.action];
+                        return (
+                          <DropdownMenuItem
+                            key={c.id}
+                            disabled={
+                              c.action === "history" && (!!pending || !!error)
+                            }
+                            onClick={() =>
+                              contributions.run(c.id, {
+                                history: () => show(tr("版本历史")),
+                                rename: () => title.current?.select(),
+                                trash: () => patch(page, { deleted: true }),
+                              })
+                            }
+                          >
+                            <Icon />
+                            {tr(c.label)}
+                          </DropdownMenuItem>
+                        );
+                      })}
                   </DropdownMenuContent>
                 </DropdownMenu>
               </>
