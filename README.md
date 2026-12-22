@@ -71,6 +71,12 @@ unset owner_password
 
 4. 忘记密码时，在维护窗口关闭现有连接，将上面的 `bind` 换为 `reset` 并使用已绑定邮箱。重置将删除该账号的全部 D1 会话。登录后复核资源、历史、附件、分享和 MCP 授权，再恢复对外服务。没有邮件找回入口。
 
+## 主分支自动部署
+
+Cloudflare Workers Builds 的 Luma Production 监听 bhwa233/luma 的 main 分支，仓库根目录为构建目录。构建使用 package.json 指定的 pnpm，执行 `pnpm build` 完成类型检查和 Web 构建。部署命令 `pnpm deploy:production` 依次执行 Worker 打包检查、远程 D1 增量迁移和 Worker 发布，使用 apps/worker/wrangler.jsonc 的 production 环境与独立构建令牌，保留现有 Worker 变量和密钥。应用地址为 https://luma.bhwa233.com 。
+
+排查失败请查看 Cloudflare 控制台中 luma 的构建记录和提交 SHA。任一步失败会阻止后续命令。数据库迁移与 Worker 发布是独立操作，已成功的迁移不会随代码回滚。迁移应兼容旧版本，删除或重命名字段需分阶段处理。在发布时若需恢复旧代码，请先核对数据库兼容性，再从 Worker 部署历史回滚。
+
 ## 验证和部署准备
 
 - `pnpm test` 运行 UI 回归，`pnpm test:cloud` 构建并在隔离的本地 Cloudflare 模拟器验证同步、R2、分享及 MCP。可用 CHROMIUM_PATH 指定 Chrome。单独执行 `pnpm test:accounts` 可验证并发首位注册、旧库迁移和重置。

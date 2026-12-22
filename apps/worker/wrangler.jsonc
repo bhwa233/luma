@@ -22,16 +22,55 @@
   ],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "luma-files" }],
   "env": {
+    "production": {
+      "name": "luma",
+      "workers_dev": true,
+      "routes": [
+        {
+          "pattern": "luma.bhwa233.com",
+          "custom_domain": true,
+          "zone_name": "bhwa233.com",
+        },
+      ],
+      "ai": {
+        "binding": "AI",
+      },
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "WORKSPACE",
+            "class_name": "WorkspaceDO",
+          },
+        ],
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "luma",
+          "database_id": "686eef29-9a04-453d-b591-ce0f7b32863b",
+        },
+      ],
+      "r2_buckets": [
+        {
+          "binding": "FILES",
+          "bucket_name": "luma-files",
+        },
+      ],
+    },
     "ai": {
       "name": "luma-ai-dev",
       "ai": { "binding": "AI", "remote": true },
       "durable_objects": {
-        "bindings": [{ "name": "WORKSPACE", "class_name": "WorkspaceDO" }]
+        "bindings": [{ "name": "WORKSPACE", "class_name": "WorkspaceDO" }],
       },
       "d1_databases": [
-        { "binding": "DB", "database_name": "luma", "database_id": "00000000-0000-0000-0000-000000000000" }
+        {
+          "binding": "DB",
+          "database_name": "luma",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+        },
       ],
-      "r2_buckets": [{ "binding": "FILES", "bucket_name": "luma-files" }]
-    }
-  }
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "luma-files" }],
+    },
+  },
 }
