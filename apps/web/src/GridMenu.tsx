@@ -9,7 +9,6 @@ import {
   Paperclip,
   Search,
   SquareCheck,
-  Sparkles,
   Sigma,
   Type,
   Waypoints,
@@ -20,9 +19,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubTrigger,
-  DropdownMenuSubContent,
 } from "./ui/dropdown-menu";
 import { tr } from "./i18n";
 import { fieldTypeLabels } from "./TableControls";
@@ -54,14 +50,12 @@ export function GridMenu({
   point,
   field,
   groups,
-  ai,
   close,
   restoreFocus,
 }: {
   point: { left: number; top: number };
   field?: Field;
   groups: Action[][];
-  ai?: Pick<Action, "label" | "run">[];
   close: () => void;
   restoreFocus: () => void;
 }) {
@@ -101,25 +95,6 @@ export function GridMenu({
             </span>
           </div>
         )}
-        {ai?.length ? (
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger className="min-h-8 gap-2.5 px-2.5 text-[13px] data-highlighted:bg-accent">
-              <Sparkles className="text-muted-foreground" />
-              <span className="flex-1">AI</span>
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent sideOffset={4} className="min-w-40">
-              {ai.map(({ label, run }) => (
-                <DropdownMenuItem
-                  key={label}
-                  onClick={run}
-                  className="min-h-8 text-[13px]"
-                >
-                  {label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-        ) : null}
         {groups
           .filter((group) => group.length)
           .map((group, i) => (

@@ -1,38 +1,20 @@
 import { test, expect } from "@playwright/test";
 
-test("单元格右键合并 AI 操作，只读时隐藏补全", async ({ page }) => {
+test("表格 AI 入口仅保留页面右上角按钮", async ({ page }) => {
   await page.goto("/#plan");
-  const right = async () => {
-    await page
-      .locator(".vgrid canvas")
-      .click({ button: "right", position: { x: 86, y: 55 } });
-    const ai = page.getByRole("menuitem", { name: "AI", exact: true });
-    await expect(ai).toHaveCount(1);
-    await expect(
-      page.getByRole("menuitem", { name: "解释单元格" }),
-    ).toHaveCount(0);
-    await ai.hover();
-    await expect(
-      page.getByRole("menuitem", { name: "解释单元格" }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("menuitem", { name: "解释这条记录" }),
-    ).toBeVisible();
-  };
-  await right();
-  await expect(
-    page.getByRole("menuitem", { name: "补全单元格" }),
-  ).toBeVisible();
-  await page.mouse.click(15, 30);
-  await page.getByLabel("视图样式").click();
-  await page.getByRole("switch", { name: "只读视图" }).click();
-  await page.keyboard.press("Escape");
-  await right();
-  await expect(page.getByRole("menuitem", { name: "补全单元格" })).toHaveCount(
-    0,
+  await page
+    .locator(".vgrid canvas")
+    .click({ position: { x: 88, y: 56 }, button: "right" });
+  await expect(page.getByRole("menuitem", { name: "打开详情" })).toBeVisible();
+  await expect(page.getByRole("menu")).not.toContainText(
+    /AI|解释单元格|解释这条记录|补全单元格/,
   );
-  await page.getByRole("menuitem", { name: "解释单元格" }).click();
-  await expect(page.locator(".ai-panel")).toBeVisible();
+  await expect(
+    page
+      .locator(".view-tools")
+      .getByRole("button", { name: "AI", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByLabel("打开 AI", { exact: true })).toHaveCount(1);
 });
 
 test("旧规则默认背景，切换为文字颜色后重载保留", async ({ page }) => {

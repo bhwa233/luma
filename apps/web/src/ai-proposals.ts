@@ -20,6 +20,13 @@ import {
   type Proposal,
 } from "./ai-client";
 import { tr } from "./i18n";
+function rowIds(intent: Intent, rows: { id: string }[]) {
+  if (intent.mode === "fill" && intent.cells?.length)
+    return intent.cells
+      .filter((c) => intent.field && c.columns.includes(intent.field))
+      .map((c) => c.row);
+  return intent.rows ?? rows.map((row) => row.id);
+}
 export function source(r: Resource, intent: Intent, items: Resource[]) {
   const base = { id: r.id, title: r.title };
   if (r.kind === "note")
@@ -28,11 +35,13 @@ export function source(r: Resource, intent: Intent, items: Resource[]) {
       text: intent.selection?.text ?? plainText(r.doc).slice(0, 18000),
     };
   if (r.kind !== "table") return base;
-  const fields = (r.fields ?? initialFields).filter(
-    (f) => !intent.columns || intent.columns.includes(f.id),
-  );
+  const all = r.fields ?? initialFields;
+  const byId = new Map(all.map((f) => [f.id, f]));
+  const fields = intent.columns
+    ? intent.columns.flatMap((id) => byId.get(id) ?? [])
+    : all;
   const rows = new Map(calculate(r, items).map((row) => [row.id, row]));
-  const order = intent.rows ?? r.rows.map((row) => row.id);
+  const order = rowIds(intent, r.rows);
   return {
     ...base,
     fields: fields.map(({ id, title, type, formula, options }) => ({
@@ -42,15 +51,20 @@ export function source(r: Resource, intent: Intent, items: Resource[]) {
       formula,
       options,
     })),
-    total: order.length,
-    rows: order
-      .slice(0, 50)
-      .map((id) => ({
-        id,
-        values: fields.map((f) =>
-          cellText(f, rows.get(id)?.cells[f.id] ?? "").slice(0, 300),
-        ),
-      })),
+    view: intent.view,
+    selectedCells: intent.cells?.length
+      ? intent.cells.filter((c) => order.includes(c.row))
+      : undefined,
+    total:
+      intent.mode === "fill"
+        ? order.length
+        : (intent.view?.total ?? order.length),
+    rows: order.slice(0, 50).map((id) => ({
+      id,
+      values: fields.map((f) =>
+        cellText(f, rows.get(id)?.cells[f.id] ?? "").slice(0, 300),
+      ),
+    })),
   };
 }
 export function instruction(i: Intent) {
@@ -69,7 +83,7 @@ export function instruction(i: Intent) {
     case "append":
       return "Only output the requested final plain text, no introductory text or code fences.";
     default:
-      return "Answer in Markdown. Cite only known sources as [title](#memo=id).";
+      return "Answer in Markdown. Cite only known sources as [title](#memo=id). For tables, focus on selectedCells when present. Match row and column IDs to rows and fields. Values are in fields order. Do not treat sampled rows as the complete view.";
   }
 }
 export function propose(
@@ -120,9 +134,7 @@ export function propose(
           (f) => f.id === i.field && f.type !== "button",
         ),
         values = JSON.parse(after);
-      const allowed = new Set(
-        (i.rows ?? r.rows.map((row) => row.id)).slice(0, 50),
-      );
+      const allowed = new Set(rowIds(i, r.rows).slice(0, 50));
       if (!f || !Array.isArray(values) || !values.length || values.length > 50)
         throw Error();
       return values.map((v) => {
@@ -166,12 +178,10 @@ export function apply(
     });
   } else if (next.kind === "note" && i.mode === "append") {
     const blocks = doc(
-      after
-        .split("\n")
-        .map((text) => ({
-          type: "paragraph",
-          content: text ? [{ type: "text", text }] : [],
-        })),
+      after.split("\n").map((text) => ({
+        type: "paragraph",
+        content: text ? [{ type: "text", text }] : [],
+      })),
     );
     (next.doc.content ??= []).push(...(blocks.content ?? []));
   } else if (next.kind === "note" && i.mode === "replace" && i.selection) {

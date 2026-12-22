@@ -12,7 +12,7 @@ import {
   History,
 } from "lucide-react";
 import { writable } from "@luma/automation";
-import type { Resource } from "@luma/contracts";
+import { initialFields, type Resource } from "@luma/contracts";
 import { Workspace } from "./References";
 import { Button } from "./ui/button";
 import { Picker } from "./TableControls";
@@ -85,11 +85,13 @@ export function Difference({
 }
 export default function AIPanel({
   request,
+  current,
   close,
   write,
   configure,
 }: {
   request: Intent;
+  current: Intent;
   close: () => void;
   write: (r: Resource) => Promise<boolean>;
   configure: () => void;
@@ -116,7 +118,7 @@ export default function AIPanel({
       report(tr("预览失败"));
     }
   }
-  const [i, set] = useState(request),
+  const [draft, set] = useState(request),
     [q, type] = useState(request.prompt ?? ""),
     [extra, attach] = useState<string[]>([]),
     [history, update] = useState<Round[]>([]),
@@ -131,15 +133,35 @@ export default function AIPanel({
     end = useRef<HTMLDivElement>(null),
     input = useRef<HTMLTextAreaElement>(null),
     generation = useRef(0);
+  const i: Intent = draft.follow
+    ? {
+        ...current,
+        follow: true,
+        mode:
+          current.readonly ||
+          current.id !== draft.id ||
+          (draft.view?.id !== current.view?.id && draft.view)
+            ? "chat"
+            : draft.mode,
+        field: draft.field,
+      }
+    : draft;
+  const focused = new Set(i.cells?.flatMap((c) => c.columns));
   const page = items.find((r) => r.id === i.id),
     pages = items.filter((r) => ["note", "table"].includes(r.kind)),
     target =
       page?.kind === "table"
         ? writable(page).filter(
             (f) =>
-              f.type !== "button" && (!i.columns || i.columns.includes(f.id)),
+              f.type !== "button" &&
+              (!i.columns || i.columns.includes(f.id)) &&
+              (!focused.size || focused.has(f.id)),
           )
         : [];
+  if (i.mode === "fill" && !target.some((f) => f.id === i.field)) {
+    if (i.follow && target.length) i.field = target[0].id;
+    else if (i.follow) i.mode = "chat";
+  }
   const messages = history.filter((r) => r.thread === thread);
   useEffect(() => {
     void rounds().then((rs) => {
@@ -331,7 +353,7 @@ export default function AIPanel({
       thread,
       at: Date.now(),
       question: q,
-      intent: i,
+      intent: { ...i, follow: undefined },
       revision: page?.revision,
       answer: "",
       status: "running",
@@ -443,10 +465,11 @@ export default function AIPanel({
             type("");
             attach([]);
             set({
-              id: i.id,
-              readonly: i.readonly,
-              rows: i.rows,
-              columns: i.columns,
+              ...i,
+              selection: undefined,
+              mode: "chat",
+              field: undefined,
+              prompt: undefined,
             });
           }}
         >
@@ -495,7 +518,11 @@ export default function AIPanel({
                   upload([]);
                   index(false);
                   attach([]);
-                  set({ id: r.intent.id });
+                  set(
+                    request.follow
+                      ? { ...current, follow: true }
+                      : { id: r.intent.id },
+                  );
                   list(false);
                 }}
               >
@@ -512,7 +539,13 @@ export default function AIPanel({
                   </h2>
                   {(i.selection
                     ? ["润色", "翻译为英文", "总结", "改写", "生成清单"]
-                    : ["总结当前内容", "提取待办清单", "生成工作流"]
+                    : [
+                        "总结当前内容",
+                        "提取待办清单",
+                        ...(available.includes("workflow")
+                          ? ["生成工作流"]
+                          : []),
+                      ]
                   ).map((p, j) => (
                     <Button
                       key={p}
@@ -694,9 +727,31 @@ export default function AIPanel({
         <div className="rounded-xl border border-border p-2 shadow-sm">
           <div className="flex flex-wrap gap-1">
             {page && (
-              <Button size="xs" variant="secondary" onClick={() => set({})}>
-                {i.selection ? tr("选区") : page.title.slice(0, 20)} ×
+              <Button
+                size="xs"
+                className="max-w-full"
+                variant="secondary"
+                onClick={() => set({})}
+              >
+                <span className="truncate">
+                  {i.selection ? tr("选区") : page.title.slice(0, 20)}
+                  {i.view && " · " + i.view.title}
+                </span>{" "}
+                ×
               </Button>
+            )}
+            {page?.kind === "table" && !!i.cells?.length && (
+              <span className="max-w-full truncate text-xs bg-muted rounded-md px-2 py-1">
+                {tr("选区")} ·{" "}
+                {i.cells.reduce((n, r) => n + r.columns.length, 0)} ·{" "}
+                {[...focused]
+                  .map(
+                    (id) =>
+                      (page.fields ?? initialFields).find((f) => f.id === id)
+                        ?.title,
+                  )
+                  .join(" / ")}
+              </span>
             )}
             {extra.map((id) => (
               <Button
@@ -797,8 +852,14 @@ export default function AIPanel({
             }}
           />
           {page?.kind === "table" &&
-            (i.rows?.length ?? page.rows.length) > 50 && (
-              <small>{tr("仅前 50 条记录")}</small>
+            (i.view?.total ?? i.rows?.length ?? page.rows.length) > 50 && (
+              <small>
+                {tr(
+                  i.cells?.length
+                    ? "最多引用 50 行，优先选区"
+                    : "仅前 50 条记录",
+                )}
+              </small>
             )}
           {config &&
             !config.services.find((s) => s.id === config.provider)

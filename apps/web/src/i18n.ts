@@ -259,6 +259,7 @@ const messages: Record<string, string> = {
   停止: "Stop",
   查看模型建议: "Request model suggestion",
   对话: "Chat",
+  "最多引用 50 行，优先选区": "Up to 50 rows, prioritizing the selection",
   "仅前 50 条记录": "First 50 records only",
   部分内容已截断: "Some content truncated",
   "AI 服务不可用": "AI service unavailable",

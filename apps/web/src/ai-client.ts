@@ -8,6 +8,9 @@ export type Intent = {
   mode?:
     "chat" | "append" | "title" | "replace" | "fill" | "formula" | "workflow";
   selection?: { from: number; to: number; text: string; revision: number };
+  follow?: boolean;
+  view?: { id: string; title: string; layout: string; total: number };
+  cells?: { row: string; columns: string[] }[];
   field?: string;
   rows?: string[];
   columns?: string[];
