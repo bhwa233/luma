@@ -1,3 +1,4 @@
+import { Activity } from "./Activity";
 import { copyNote, type NoteResource } from "@luma/contracts";
 import { RevisionConflict } from "@luma/repository";
 import { contributions } from "./contributions";
@@ -178,7 +179,10 @@ function App({ initial }: { initial: Resource[] }) {
     show(mode);
   }
 
-  const page = pages.find((x) => x.id === id) ?? pages[0];
+  const auditing = id === "/activity";
+  const page = auditing
+    ? undefined
+    : (pages.find((x) => x.id === id) ?? pages[0]);
   const viewport = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const el = viewport.current;
@@ -286,6 +290,7 @@ function App({ initial }: { initial: Resource[] }) {
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (
+        auditing ||
         panel ||
         e.isComposing ||
         e.defaultPrevented ||
@@ -671,6 +676,19 @@ function App({ initial }: { initial: Resource[] }) {
                 <Star />
                 {tr("收藏")}
               </Button>
+              <Button
+                variant="plain"
+                className="nav aria-pressed:bg-muted"
+                aria-pressed={auditing}
+                onClick={() => {
+                  location.hash = "/activity";
+                  setId("/activity");
+                  if (innerWidth <= 760) hide(true);
+                }}
+              >
+                <History />
+                {tr("AI 操作记录")}
+              </Button>
               <nav
                 aria-label={tr("目录")}
                 onDragOver={(e) => e.preventDefault()}
@@ -740,93 +758,106 @@ function App({ initial }: { initial: Resource[] }) {
                 <PanelLeft />
               </Button>
             )}
-            <div className="crumb">
-              {page &&
-                path(page).map((r) => <span key={r.id}>{nameOf(r)}</span>)}
-            </div>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              disabled={!undo.length || !!error}
-              aria-label={tr("撤销")}
-              onClick={() => travel(true)}
-            >
-              <Undo2 />
-            </Button>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              disabled={!redo.length || !!error}
-              aria-label={tr("重做")}
-              onClick={() => travel(false)}
-            >
-              <Redo2 />
-            </Button>
-            <small role="status">
-              {error || conflicts.length
-                ? tr("保存异常")
-                : pending
-                  ? tr("保存中…")
-                  : cloud || tr("已保存到本地")}
-            </small>
-            {page && (
+            {auditing ? (
+              <div className="crumb">
+                <span>{tr("工作区")}</span>
+                <span>{tr("AI 操作记录")} · MCP</span>
+              </div>
+            ) : (
               <>
+                <div className="crumb">
+                  {page &&
+                    path(page).map((r) => <span key={r.id}>{nameOf(r)}</span>)}
+                </div>
                 <Button
-                  variant="plain"
-                  className="icon"
-                  aria-label={tr("收藏当前页面")}
-                  aria-pressed={!!page.favorite}
-                  onClick={() => patch(page, { favorite: !page.favorite })}
+                  size="icon-sm"
+                  variant="ghost"
+                  disabled={!undo.length || !!error}
+                  aria-label={tr("撤销")}
+                  onClick={() => travel(true)}
                 >
-                  <Star fill={page.favorite ? "currentColor" : "none"} />
+                  <Undo2 />
                 </Button>
                 <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => show(tr("分享"))}
+                  size="icon-sm"
+                  variant="ghost"
+                  disabled={!redo.length || !!error}
+                  aria-label={tr("重做")}
+                  onClick={() => travel(false)}
                 >
-                  {tr("分享")}
+                  <Redo2 />
                 </Button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger className="icon" aria-label={tr("更多")}>
-                    <Ellipsis />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    {page.kind === "note" && (
-                      <DropdownMenuItem onClick={() => duplicate(page)}>
-                        <Copy />
-                        {tr("复制笔记")}
-                      </DropdownMenuItem>
-                    )}
-                    {contributions.commands
-                      .filter((c) => c.slot === "page.more")
-                      .map((c) => {
-                        const Icon = {
-                          history: History,
-                          rename: Pencil,
-                          trash: Trash2,
-                        }[c.action];
-                        return (
-                          <DropdownMenuItem
-                            key={c.id}
-                            disabled={
-                              c.action === "history" && (!!pending || !!error)
-                            }
-                            onClick={() =>
-                              contributions.run(c.id, {
-                                history: () => show(tr("版本历史")),
-                                rename: () => title.current?.select(),
-                                trash: () => patch(page, { deleted: true }),
-                              })
-                            }
-                          >
-                            <Icon />
-                            {tr(c.label)}
+                <small role="status">
+                  {error || conflicts.length
+                    ? tr("保存异常")
+                    : pending
+                      ? tr("保存中…")
+                      : cloud || tr("已保存到本地")}
+                </small>
+                {page && (
+                  <>
+                    <Button
+                      variant="plain"
+                      className="icon"
+                      aria-label={tr("收藏当前页面")}
+                      aria-pressed={!!page.favorite}
+                      onClick={() => patch(page, { favorite: !page.favorite })}
+                    >
+                      <Star fill={page.favorite ? "currentColor" : "none"} />
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => show(tr("分享"))}
+                    >
+                      {tr("分享")}
+                    </Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        className="icon"
+                        aria-label={tr("更多")}
+                      >
+                        <Ellipsis />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {page.kind === "note" && (
+                          <DropdownMenuItem onClick={() => duplicate(page)}>
+                            <Copy />
+                            {tr("复制笔记")}
                           </DropdownMenuItem>
-                        );
-                      })}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                        )}
+                        {contributions.commands
+                          .filter((c) => c.slot === "page.more")
+                          .map((c) => {
+                            const Icon = {
+                              history: History,
+                              rename: Pencil,
+                              trash: Trash2,
+                            }[c.action];
+                            return (
+                              <DropdownMenuItem
+                                key={c.id}
+                                disabled={
+                                  c.action === "history" &&
+                                  (!!pending || !!error)
+                                }
+                                onClick={() =>
+                                  contributions.run(c.id, {
+                                    history: () => show(tr("版本历史")),
+                                    rename: () => title.current?.select(),
+                                    trash: () => patch(page, { deleted: true }),
+                                  })
+                                }
+                              >
+                                <Icon />
+                                {tr(c.label)}
+                              </DropdownMenuItem>
+                            );
+                          })}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </>
+                )}
               </>
             )}
           </header>
@@ -850,7 +881,17 @@ function App({ initial }: { initial: Resource[] }) {
             </div>
           ))}
           {error && <p role="alert">{error}</p>}
-          {page ? (
+          {auditing ? (
+            <Activity
+              items={pages}
+              connected={!!cloud && cloud !== tr("请重新登录")}
+              settings={() => show(tr("个人设置"))}
+              history={(r) => {
+                open(r);
+                show(tr("版本历史"));
+              }}
+            />
+          ) : page ? (
             <section
               key={page.id + ":" + epoch}
               className={"page-" + page.kind}
@@ -1037,6 +1078,8 @@ function App({ initial }: { initial: Resource[] }) {
               </form>
             ) : panel === tr("分享") && page && cloud ? (
               <Share
+                items={items}
+                key={page.id + ":" + page.revision}
                 item={page}
                 synced={cloud === tr("已同步") && !pending && !error}
               />

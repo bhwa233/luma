@@ -61,3 +61,7 @@ Geist Sans 搭配系统中文字体。界面只用 400、500、600 三档字重�
 - [目录与工作台](docs/design/Luma-workspace.png)和[笔记工具](docs/design/Luma-note-tools.png)
 - [表格配置](docs/design/Luma-grid-tools.png)、[看板、月历与画册](docs/design/Luma-views.png)和[关联、查找与公式](docs/design/Luma-derived.png)
 - [存储与恢复](docs/design/Luma-backup.png)和[同步、分享与 MCP](docs/design/Luma-cloud.png)
+
+## AI 操作记录
+
+以 [Stitch 版本历史式布局](docs/design/Luma-mcp-history.png) 为准。左右区域独立滚动，右边按日期排列每次请求，左边使用历史值还原差异，文字和删除线同时区分新旧值。请求元数据默认折叠。窄屏按上下排列。自动化配置与审计分离，参考 [规则设计稿](docs/design/Luma-activity.png) 和 [表格工具稿](docs/design/Luma-tables.png)。

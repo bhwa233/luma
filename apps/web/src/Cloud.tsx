@@ -1,3 +1,6 @@
+import { project } from "./projection";
+import { readSheet, initialFields } from "@luma/contracts";
+import { calculate } from "./derived";
 import { tr, locale } from "./i18n";
 import { archiveBackup } from "./sync";
 import { readBackup } from "@luma/repository";
@@ -129,6 +132,7 @@ export function CloudSettings({
     [key, set] = useState(""),
     [confirm, ask] = useState(false),
     [busy, lock] = useState(false),
+    [edit, allowEdit] = useState(false),
     [secret, reveal] = useState(""),
     [count, total] = useState(0);
   useEffect(() => {
@@ -311,6 +315,14 @@ export function CloudSettings({
             value={location.origin + "/mcp"}
           />
           <p>{tr("令牌可以读取个人工作区和创建笔记，仅展示一次。")}</p>
+          <Button
+            variant={edit ? "secondary" : "outline"}
+            aria-pressed={edit}
+            onClick={() => allowEdit(!edit)}
+          >
+            {edit ? "✓ " : ""}
+            {tr("允许新令牌追加笔记和增改记录")}
+          </Button>
           {secret && (
             <Input
               type="password"
@@ -326,7 +338,10 @@ export function CloudSettings({
               disabled={busy}
               onClick={() =>
                 run(async () =>
-                  reveal((await api<{ key: string }>("tokens", "POST")).key),
+                  reveal(
+                    (await api<{ key: string }>("tokens", "POST", { edit }))
+                      .key,
+                  ),
                 )
               }
             >
@@ -367,19 +382,109 @@ export function CloudSettings({
     </div>
   );
 }
-export function Share({ item, synced }: { item: Resource; synced: boolean }) {
+export function Share({
+  item,
+  synced,
+  items,
+}: {
+  item: Resource;
+  synced: boolean;
+  items: Resource[];
+}) {
+  const [all, toggle] = useState(false);
+  const table = item.kind === "table" ? readSheet(item) : undefined;
+  const view = table?.views?.find(
+    (v) => v.id === localStorage.getItem("table-view:" + item.id),
+  ) ??
+    table?.views?.[0] ?? {
+      id: "default",
+      title: tr("默认视图"),
+      filter: "",
+      sort: false,
+    };
+  const fields = table?.fields ?? initialFields;
+  const keys = [
+    ...new Set([
+      ...(all ? [] : (view.order ?? [])),
+      ...fields.map((f) => f.id),
+    ]),
+  ];
+  const visible = keys.flatMap((id) =>
+    fields.filter(
+      (f) =>
+        f.id === id &&
+        (all || !view.hidden?.includes(id)) &&
+        !["note", "relation", "attachment", "formula", "lookup"].includes(
+          f.type,
+        ),
+    ),
+  );
+  const rows = table
+    ? all
+      ? table.rows
+      : project(calculate(table, items), fields, view, items, "")
+    : [];
   const [link, set] = useState(""),
     [message, report] = useState("");
   return (
     <div className="grid gap-3">
-      <p>
-        {tr(
-          "只读分享会公开此页正文或整张表的记录，包括筛选隐藏的记录。附件和关联资源不会公开。",
-        )}
-      </p>
+      {table ? (
+        <>
+          <p>
+            {tr(
+              "分享固定快照，不含引用、附件和计算字段。忽略临时搜索。重新分享会替换上次链接。",
+            )}
+          </p>
+          <div className="flex gap-1">
+            {[false, true].map((flag) => (
+              <Button
+                key={String(flag)}
+                variant={flag === all ? "secondary" : "outline"}
+                aria-pressed={flag === all}
+                onClick={() => {
+                  toggle(flag);
+                  set("");
+                }}
+              >
+                {flag ? tr("整张表") : view.title}
+              </Button>
+            ))}
+          </div>
+          <small>
+            {rows.length} {tr("条记录")} ·{" "}
+            {visible.map((f) => f.title).join(" / ")}
+          </small>
+          <div className="overflow-auto max-h-52">
+            <table>
+              <thead>
+                <tr>
+                  {visible.map((f) => (
+                    <th className="p-2" key={f.id}>
+                      {f.title}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id}>
+                    {visible.map((f) => (
+                      <td className="p-2 border border-border" key={f.id}>
+                        {table.rows.find((x) => x.id === r.id)?.cells[f.id]}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : (
+        <p>{tr("公开笔记正文，折叠内容可展开。附件和嵌入资源保持私有。")}</p>
+      )}
       {link && <Input aria-label={tr("只读链接")} readOnly value={link} />}
       <Button
-        disabled={!synced}
+        disabled={!synced || (!!table && !visible.length)}
         onClick={async () => {
           try {
             if (link) {
@@ -390,6 +495,13 @@ export function Share({ item, synced }: { item: Resource; synced: boolean }) {
             const { slug } = await api<{ slug: string }>(
               "shares/" + item.id,
               "POST",
+              table
+                ? {
+                    revision: item.revision,
+                    rows: rows.map((r) => r.id),
+                    fields: visible.map((f) => f.id),
+                  }
+                : undefined,
             );
             set(location.origin + "/s/" + slug);
             report("");

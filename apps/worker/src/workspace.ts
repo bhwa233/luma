@@ -1,6 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   digest,
+  changeDetail,
+  assignRecord,
+  readSheet,
+  initialFields,
   entry,
   patches,
   resourceSchema,
@@ -47,6 +51,7 @@ export class WorkspaceDO extends DurableObject<Env> {
  CREATE TABLE IF NOT EXISTS ops_log(seq INTEGER PRIMARY KEY AUTOINCREMENT,mid TEXT NOT NULL UNIQUE,resource TEXT NOT NULL,revision INTEGER NOT NULL,data TEXT NOT NULL,UNIQUE(resource,revision));
  CREATE TABLE IF NOT EXISTS annotations(id TEXT PRIMARY KEY,body TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS attachments(id TEXT PRIMARY KEY);
+ CREATE TABLE IF NOT EXISTS mcp_receipts(mid TEXT PRIMARY KEY, fingerprint TEXT, result TEXT);
  CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,due INTEGER NOT NULL,attempt INTEGER DEFAULT 0);
  `);
   }
@@ -261,6 +266,28 @@ export class WorkspaceDO extends DurableObject<Env> {
       });
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
+    if (path === "/activity-detail") {
+      const args = url.searchParams;
+      const events = this.sql
+        .exec<{ data: string }>(
+          "SELECT data FROM ops_log WHERE resource=? AND revision<=? ORDER BY revision",
+          args.get("resource")!,
+          Number(args.get("revision")),
+        )
+        .toArray()
+        .map((v) => JSON.parse(v.data) as Entry);
+      try {
+        return Response.json(
+          changeDetail(
+            events,
+            args.get("mutation")!,
+            args.get("record") ?? undefined,
+          ),
+        );
+      } catch {
+        return new Response(null, { status: 404 });
+      }
+    }
     if (path === "/history") {
       const events = this.sql
         .exec<{ data: string }>(
@@ -279,7 +306,14 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (path === "/list")
       return Response.json(
         this.list()
-          .filter((r) => !r.deleted && !r.detailOf)
+          .filter(
+            (r) =>
+              !r.deleted &&
+              !r.detailOf &&
+              r.title
+                .toLowerCase()
+                .includes((url.searchParams.get("q") ?? "").toLowerCase()),
+          )
           .map(({ id, kind, title, revision, parent }) => ({
             id,
             kind,
@@ -297,6 +331,21 @@ export class WorkspaceDO extends DurableObject<Env> {
         if (!p || p.deleted) return new Response(null, { status: 404 });
         parent = p.parent;
       }
+      if (url.searchParams.has("offset")) {
+        if (r.kind !== "table") return new Response(null, { status: 400 });
+        const sheet = readSheet(r),
+          start = Number(url.searchParams.get("offset"));
+        return Response.json({
+          id: r.id,
+          revision: r.revision,
+          fields: sheet.fields ?? initialFields,
+          total: sheet.rows.length,
+          rows: sheet.rows.slice(
+            start,
+            start + Number(url.searchParams.get("limit")),
+          ),
+        });
+      }
       return Response.json(r);
     }
     if (req.method !== "POST") return new Response(null, { status: 405 });
@@ -310,32 +359,77 @@ export class WorkspaceDO extends DurableObject<Env> {
           throw Error("非法属性");
         return v;
       });
-      if (path === "/mcp-create") {
-        const { title, text, mutationId } = z
-          .object({
-            title: z.string().max(500),
-            text: z.string().max(100000),
-            mutationId: z.string().uuid(),
-          })
-          .parse(input);
-        const id = "mcp-" + mutationId;
-        const existing = this.head(id);
-        if (existing) return Response.json(existing.item);
-        const item: Resource = {
-          id,
-          kind: "note",
-          revision: 0,
-          parent: null,
-          title,
-          doc: {
-            type: "doc",
-            content: text.split("\n").map((line) => ({
+      if (path === "/mcp-create" || path === "/mcp-edit") {
+        const create = path === "/mcp-create";
+        const mutationId = z.string().uuid().parse(input.mutationId);
+        const id = create ? "mcp-" + mutationId : input.id;
+        const prev = this.head(id);
+        const fingerprint = digest({ path, input });
+        const receipt = this.sql
+          .exec<{ fingerprint: string; result: string }>(
+            "SELECT fingerprint,result FROM mcp_receipts WHERE mid=?",
+            mutationId,
+          )
+          .toArray()[0];
+        if (receipt) {
+          if (receipt.fingerprint !== fingerprint) throw new Conflict(id);
+          return Response.json(JSON.parse(receipt.result), {
+            headers: { "X-Replay": "1" },
+          });
+        }
+        if (
+          this.sql
+            .exec("SELECT 1 FROM ops_log WHERE mid=?", mutationId)
+            .toArray().length
+        )
+          throw new Conflict(id);
+        if (
+          create
+            ? !!prev
+            : !prev ||
+              prev.item.deleted ||
+              prev.item.revision !== input.expectedRevision
+        )
+          throw new Conflict(id);
+        const paragraphs = () =>
+          z
+            .string()
+            .max(100000)
+            .parse(input.text)
+            .split("\n")
+            .map((line) => ({
               type: "paragraph",
               attrs: { block_id: crypto.randomUUID() },
               ...(line ? { content: [{ type: "text", text: line }] } : {}),
-            })),
-          },
-        };
+            }));
+        const item: Resource = create
+          ? {
+              id,
+              kind: "note",
+              revision: 0,
+              parent: null,
+              title: z.string().max(500).parse(input.title),
+              doc: { type: "doc", content: paragraphs() },
+            }
+          : structuredClone(prev!.item);
+        let recordId: string | undefined;
+        if (!create) {
+          item.revision++;
+          if (input.action === "append_note" && item.kind === "note") {
+            item.doc.content = [...(item.doc.content ?? []), ...paragraphs()];
+          } else if (
+            item.kind === "table" &&
+            ["update_record", "create_record"].includes(input.action)
+          ) {
+            recordId = input.recordId ?? "mcp-" + mutationId;
+            assignRecord(
+              item,
+              recordId!,
+              input.cells,
+              input.action === "create_record",
+            );
+          } else throw Error("Invalid edit");
+        }
         const op: Mutation = {
           workspaceId: "personal",
           actorId: "owner",
@@ -344,15 +438,25 @@ export class WorkspaceDO extends DurableObject<Env> {
           mutationId,
           source: "mcp",
           schemaVersion: 1,
-          baseRevision: -1,
+          baseRevision: prev?.item.revision ?? -1,
           occurredAt: new Date().toISOString(),
-          change: { op: "create", initial: item },
+          change: create
+            ? { op: "create", initial: item }
+            : { op: "command", label: input.action },
         };
-        this.ctx.storage.transactionSync(() =>
-          this.accept(entry(item, undefined, undefined, op)),
-        );
+        const result = { id, revision: item.revision, recordId };
+        this.ctx.storage.transactionSync(() => {
+          this.accept(entry(item, prev?.item, prev?.event, op));
+          validateResources(this.list());
+          this.sql.exec(
+            "INSERT INTO mcp_receipts VALUES(?,?,?)",
+            mutationId,
+            fingerprint,
+            JSON.stringify(result),
+          );
+        });
         await this.notify();
-        return Response.json(item);
+        return Response.json(result);
       }
       if (path !== "/push") return new Response(null, { status: 404 });
       const data = packet.parse(input);

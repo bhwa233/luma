@@ -7,6 +7,7 @@ export type Block = {
 };
 export type Row = { id: string; cells: Record<string, string> };
 export type Field = {
+  system?: "created" | "modified" | "serial";
   targetTable?: string;
   relation?: string;
   targetField?: string;
@@ -68,6 +69,7 @@ export type Resource = {
   | { kind: "shortcut"; target: string }
   | {
       kind: "table";
+      primary?: string;
       detailMode?: DetailMode;
       rows: Row[];
       fields?: Field[];
@@ -140,3 +142,5 @@ export function detailId(table: string, row: string) {
 }
 export * from "./cells";
 export * from "./document";
+export * from "./records";
+export * from "./activity";

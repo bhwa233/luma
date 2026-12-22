@@ -66,7 +66,7 @@ try {
   await api("shares/intro", "DELETE");
   expect((await fetch(base + "/s/" + slug)).status).toBe(404);
   console.log("read-only share and revocation confirmed");
-  const token = (await (await api("tokens")).json()).key;
+  let token = (await (await api("tokens")).json()).key;
   const mcp = (method, params) =>
     fetch(base + "/mcp", {
       method: "POST",
@@ -92,9 +92,132 @@ try {
   await expect(two.getByText("MCP 测试", { exact: true })).toHaveCount(1, {
     timeout: 7000,
   });
+  const tool = async (name, args) =>
+    (await (await mcp("tools/call", { name, arguments: args })).json()).result;
+  const note = "mcp-" + mutationId;
+  const append = {
+    id: note,
+    mutationId: randomUUID(),
+    expectedRevision: 0,
+    text: "private-value-do-not-log",
+  };
+  expect((await tool("append_note", append)).isError).toBeTruthy();
+  token = (await (await api("tokens", "POST", { edit: true })).json()).key;
+  expect((await tool("append_note", append)).isError).toBeFalsy();
+  expect(
+    (await tool("append_note", { ...append, mutationId: randomUUID() }))
+      .isError,
+  ).toBeTruthy();
+  expect((await tool("read_resource", { id: note })).content[0].text).toContain(
+    append.text,
+  );
+  expect((await tool("read_resource", { id: "missing" })).isError).toBeTruthy();
+  await tool("create_note", {});
+  await tool("not_a_tool", {});
+  const records = JSON.parse(
+    (await tool("list_records", { id: "plan", limit: 2 })).content[0].text,
+  );
+  expect(records.rows).toHaveLength(2);
+  const insert = {
+    id: "plan",
+    mutationId: randomUUID(),
+    cells: { task: "首页设计", status: "待处理", due: "2026-12-24" },
+    expectedRevision: records.revision,
+  };
+  const inserted = JSON.parse(
+    (await tool("create_record", insert)).content[0].text,
+  );
+  expect(inserted.recordId).toBe("mcp-" + insert.mutationId);
+  const update = {
+    ...insert,
+    recordId: inserted.recordId,
+    expectedRevision: inserted.revision,
+    mutationId: randomUUID(),
+    cells: { task: "首页设计与评审", status: "进行中", due: "2026-12-26" },
+  };
+  expect((await tool("update_record", update)).isError).toBeFalsy();
+  expect((await tool("update_record", update)).isError).toBeFalsy();
+  expect(
+    (await tool("update_record", { ...update, cells: { task: "different" } }))
+      .isError,
+  ).toBeTruthy();
   await api("tokens", "DELETE");
   expect((await mcp("tools/list", {})).status).toBe(401);
-  console.log("MCP auth, idempotent mutation and revocation confirmed");
+  const activity = await (await one.request.get(base + "/api/activity")).json();
+  const events = activity.items;
+  expect(events).toHaveLength(16);
+  expect(events[0].outcome).toBe("denied");
+  expect(events.filter((r) => r.outcome === "replay")).toHaveLength(2);
+  expect(
+    events.filter((r) => r.outcome === "failed").length,
+  ).toBeGreaterThanOrEqual(5);
+  expect(
+    events.some(
+      (r) =>
+        r.outcome === "success" &&
+        r.resource === note &&
+        r.tool === "read_resource",
+    ),
+  ).toBeTruthy();
+  expect(JSON.stringify(activity)).not.toContain(token);
+  expect(JSON.stringify(activity)).not.toContain(append.text);
+  expect((await fetch(base + "/api/activity")).status).toBe(401);
+  await one.getByRole("button", { name: "AI 操作记录" }).click();
+  await one.getByPlaceholder("搜索工具、标识或资源 ID").fill(append.mutationId);
+  const rail = one.getByLabel("操作明细");
+  await expect(rail.getByRole("button", { name: /追加笔记/ })).toHaveCount(2);
+  await expect(one.getByRole("table", { name: "变更详情" })).toContainText(
+    append.text,
+  );
+  await one.getByPlaceholder("搜索工具、标识或资源 ID").fill(update.mutationId);
+  await rail.getByRole("button", { name: /更新记录.*成功/ }).click();
+  const diff = one.getByRole("table", { name: "变更详情" });
+  await expect(diff.locator("del")).toHaveText([
+    "首页设计",
+    "待处理",
+    "2026-12-24",
+  ]);
+  await expect(diff.locator("ins")).toHaveText([
+    "首页设计与评审",
+    "进行中",
+    "2026-12-26",
+  ]);
+  if (process.env.LUMA_AUDIT_SCREEN) {
+    await one.mouse.move(1, 1);
+    await one.getByPlaceholder("搜索工具、标识或资源 ID").fill("");
+    await expect(
+      rail.getByRole("button", { name: /读取资源/ }).first(),
+    ).toBeVisible();
+    await expect(diff.locator("ins")).toHaveCount(3);
+    await one.screenshot({
+      path: process.env.LUMA_AUDIT_SCREEN,
+      animations: "disabled",
+    });
+    await one
+      .getByPlaceholder("搜索工具、标识或资源 ID")
+      .fill(update.mutationId);
+    await expect(rail.getByRole("button")).toHaveCount(3);
+  }
+  const planLink = await api("shares/plan", "POST", {
+    revision: inserted.revision + 1,
+    rows: [inserted.recordId],
+    fields: ["task", "note"],
+  });
+  const shared = await (
+    await fetch(base + "/s/" + (await planLink.json()).slug)
+  ).text();
+  expect(shared).toContain("首页设计与评审");
+  expect(shared).not.toContain("2026-12-26");
+  expect(shared).not.toContain("关联笔记");
+  expect(shared.match(/<tr>/g)).toHaveLength(2);
+  await api("shares/plan", "DELETE");
+  await rail.getByRole("button", { name: /更新记录.*失败/ }).click();
+  await expect(one.getByText("此次请求未产生新版本")).toBeVisible();
+  await one.goBack();
+  await expect(title(one)).toHaveValue("工作区同步测试");
+  console.log(
+    "MCP audit, auth, idempotent writes, privacy and revocation confirmed",
+  );
   await contexts[1].setOffline(true);
   await title(two).fill("离线编辑");
   await expect(two.getByRole("status")).toHaveText(/重试/, { timeout: 5000 });

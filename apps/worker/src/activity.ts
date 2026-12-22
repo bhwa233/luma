@@ -1,0 +1,146 @@
+import type { MiddlewareHandler } from "hono";
+import type { Env } from "./env";
+import { digest } from "@luma/contracts";
+export type Trace = {
+  edit: boolean;
+  resource?: string;
+  record?: string;
+  field?: string;
+  mutation?: string;
+  revision?: number;
+  code?: number;
+  retry?: boolean;
+};
+type Context = { Bindings: Env; Variables: { trace: Trace } };
+const methods = new Set([
+  "tools/call",
+  "tools/list",
+  "initialize",
+  "notifications/initialized",
+  "notifications/cancelled",
+  "ping",
+  "resources/list",
+  "prompts/list",
+]);
+export const tools = [
+  "create_note",
+  "read_resource",
+  "list_resources",
+  "append_note",
+  "update_record",
+  "create_record",
+  "list_records",
+  "search_resources",
+] as const;
+// Reserve a durable row before dispatch, even for invalid credentials and SDK validation errors.
+// Only allowlisted protocol labels and server-validated identifiers belong in the audit log.
+export const audit: MiddlewareHandler<Context> = async (c, next) => {
+  const started = Date.now(),
+    db = c.env.DB;
+  const auth = c.req.header("Authorization") ?? "";
+  const hash = auth.startsWith("Bearer ") ? digest(auth.slice(7)) : "";
+  const body =
+    c.req.method === "POST"
+      ? await c.req.raw
+          .clone()
+          .json<{ method?: string; params?: { name?: string } }>()
+          .catch(() => null)
+      : null;
+  const method = Array.isArray(body)
+    ? "batch"
+    : body?.method && methods.has(body.method)
+      ? body.method
+      : c.req.method === "POST"
+        ? "unknown"
+        : c.req.method;
+  const tool =
+    method === "tools/call"
+      ? (tools.find((t) => t === body?.params?.name) ?? "unknown")
+      : "";
+  const row = await db
+    .prepare(
+      "INSERT INTO ai_activity(started,client,method,tool) VALUES(?,?,?,?) RETURNING seq",
+    )
+    .bind(started, hash ? digest(hash).slice(0, 12) : "—", method, tool)
+    .first<{ seq: number }>();
+  if (!row) return c.json({ error: "Audit unavailable" }, 503);
+  const trace: Trace = { edit: false };
+  c.set("trace", trace);
+  let status = 500,
+    outcome = "failed";
+  try {
+    const token = hash
+      ? await db
+          .prepare("SELECT edit FROM api_tokens WHERE hash=?")
+          .bind(hash)
+          .first<{ edit: number }>()
+      : null;
+    if (!token) {
+      status = 401;
+      outcome = "denied";
+      return c.json({ error: "Unauthorized" }, 401);
+    }
+    trace.edit = !!token.edit;
+    if (Array.isArray(body)) {
+      status = 400;
+      return c.json({ error: "One RPC per request" }, 400);
+    }
+    await next();
+    status = trace.code ?? c.res.status;
+    const reply = c.res.headers
+      .get("content-type")
+      ?.includes("application/json")
+      ? await c.res
+          .clone()
+          .json<{ error?: { code: number }; result?: { isError?: boolean } }>()
+          .catch(() => null)
+      : null;
+    if (reply?.error) status = reply.error.code;
+    outcome =
+      status === 401 || status === 403
+        ? "denied"
+        : status < 200 || status >= 300 || reply?.result?.isError
+          ? "failed"
+          : trace.retry
+            ? "replay"
+            : "success";
+  } finally {
+    await db
+      .prepare(
+        "UPDATE ai_activity SET outcome=?,code=?,elapsed=?,resource=?,record_id=?,field_id=?,mutation_id=?,revision=? WHERE seq=?",
+      )
+      .bind(
+        outcome,
+        status,
+        Date.now() - started,
+        trace.resource ?? null,
+        trace.record ?? null,
+        trace.field ?? null,
+        trace.mutation ?? null,
+        trace.revision ?? null,
+        row.seq,
+      )
+      .run();
+  }
+};
+export const activity: MiddlewareHandler<Context> = async (c) => {
+  const before = Number(c.req.query("before")) || Number.MAX_SAFE_INTEGER;
+  const outcome = c.req.query("outcome") ?? "",
+    query = (c.req.query("q") ?? "").slice(0, 160);
+  const tool = c.req.query("tool") ?? "",
+    client = c.req.query("client") ?? "",
+    since = Number(c.req.query("since")) || 0;
+  const { results } = await c.env.DB.prepare(
+    "SELECT * FROM ai_activity WHERE seq<? AND started>=? AND (?='' OR tool=?) AND (?='' OR client=?) AND (?='' OR outcome=?) AND instr(lower(tool||' '||method||' '||client||' '||coalesce(resource,'')||' '||coalesce(record_id,'')||' '||coalesce(mutation_id,'')),lower(?))>0 ORDER BY seq DESC LIMIT 51",
+  )
+    .bind(before, since, tool, tool, client, client, outcome, outcome, query)
+    .all();
+  const clients = await c.env.DB.prepare(
+    "SELECT DISTINCT client FROM ai_activity WHERE client!='—' AND outcome!='denied' ORDER BY client LIMIT 200",
+  ).all<{ client: string }>();
+  return c.json({
+    items: results.slice(0, 50),
+    more: results.length > 50,
+    clients: clients.results.map((v) => v.client),
+  });
+};
