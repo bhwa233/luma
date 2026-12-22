@@ -677,6 +677,51 @@ export class WorkspaceDO extends DurableObject<Env> {
         ),
     ].filter((t) => !!t.deleted === deleted);
   }
+  private changeCounts = new Map<string, number>();
+  private activityDetail(
+    resource: string,
+    revision: number,
+    mutation: string,
+    record: string | null,
+  ) {
+    const events = this.sql
+      .exec<{ data: string }>(
+        "SELECT data FROM ops_log WHERE resource=? AND revision<=? ORDER BY revision",
+        resource,
+        revision,
+      )
+      .toArray()
+      .map((v) => JSON.parse(v.data) as Entry);
+
+    const detail = changeDetail(events, mutation, record || undefined);
+    if (
+      (events.at(-1)?.op === "create" &&
+        events.at(-1)?.snapshot?.importBatch) ||
+      ["batch_resources", "purge_resources"].includes(events.at(-1)!.summary)
+    ) {
+      const receipt = this.sql
+        .exec<{ result: string }>(
+          "SELECT result FROM mcp_receipts WHERE mid=?",
+          mutation,
+        )
+        .toArray()[0];
+      const batch = JSON.parse(receipt.result).items as {
+        id: string;
+        revision: number;
+      }[];
+      detail.changes = batch.flatMap(({ id, revision }, i) => {
+        const log = i
+          ? this.log(id).filter((e) => e.revision <= revision)
+          : events;
+        const info = changeDetail(log, i ? digest([mutation, id]) : mutation);
+        return info.changes.map((c) => ({
+          ...c,
+          field: (info.title || id) + " · " + c.field,
+        }));
+      });
+    }
+    return detail;
+  }
   private log(id: string) {
     return this.sql
       .exec<{ data: string }>(
@@ -726,55 +771,50 @@ export class WorkspaceDO extends DurableObject<Env> {
       });
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
+    if (path === "/activity-summaries") {
+      const rows =
+        await req.json<
+          {
+            seq: number;
+            resource: string;
+            revision: number;
+            mutation_id: string;
+            record_id: string | null;
+          }[]
+        >();
+      const counts: Record<number, number> = {};
+      for (const row of rows) {
+        const key = row.mutation_id;
+        let count = this.changeCounts.get(key);
+        if (count === undefined) {
+          try {
+            count = this.activityDetail(
+              row.resource,
+              row.revision,
+              key,
+              row.record_id,
+            ).changes.length;
+          } catch {
+            continue;
+          }
+          if (this.changeCounts.size >= 500) this.changeCounts.clear();
+          this.changeCounts.set(key, count);
+        }
+        counts[row.seq] = count;
+      }
+      return Response.json(counts);
+    }
     if (path === "/activity-detail") {
       const args = url.searchParams;
-      const events = this.sql
-        .exec<{ data: string }>(
-          "SELECT data FROM ops_log WHERE resource=? AND revision<=? ORDER BY revision",
-          args.get("resource")!,
-          Number(args.get("revision")),
-        )
-        .toArray()
-        .map((v) => JSON.parse(v.data) as Entry);
       try {
-        const mutation = args.get("mutation")!;
-        const detail = changeDetail(
-          events,
-          mutation,
-          args.get("record") || undefined,
+        return Response.json(
+          this.activityDetail(
+            args.get("resource")!,
+            Number(args.get("revision")),
+            args.get("mutation")!,
+            args.get("record"),
+          ),
         );
-        if (
-          (events.at(-1)?.op === "create" &&
-            events.at(-1)?.snapshot?.importBatch) ||
-          ["batch_resources", "purge_resources"].includes(
-            events.at(-1)!.summary,
-          )
-        ) {
-          const receipt = this.sql
-            .exec<{ result: string }>(
-              "SELECT result FROM mcp_receipts WHERE mid=?",
-              mutation,
-            )
-            .toArray()[0];
-          const batch = JSON.parse(receipt.result).items as {
-            id: string;
-            revision: number;
-          }[];
-          detail.changes = batch.flatMap(({ id, revision }, i) => {
-            const log = i
-              ? this.log(id).filter((e) => e.revision <= revision)
-              : events;
-            const info = changeDetail(
-              log,
-              i ? digest([mutation, id]) : mutation,
-            );
-            return info.changes.map((c) => ({
-              ...c,
-              field: (info.title || id) + " · " + c.field,
-            }));
-          });
-        }
-        return Response.json(detail);
       } catch {
         return new Response(null, { status: 404 });
       }

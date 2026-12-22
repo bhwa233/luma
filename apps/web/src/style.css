@@ -1416,7 +1416,7 @@ main:has(> .page-table) > header {
 .library .relative.z-10 {background:var(--paper)}
 .mobile-nav,.mobile-format{display:none}
 @media(max-width:760px){
- .mobile-nav{display:grid;position:fixed;bottom:0;left:0;right:0;grid-template-columns:repeat(4,1fr);background:var(--paper);border-top:1px solid var(--line);padding:2px 8px max(2px,env(safe-area-inset-bottom));z-index:4}
+ .mobile-nav{display:grid;position:fixed;bottom:0;left:0;right:0;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--paper);border-top:1px solid var(--line);padding:2px 8px max(2px,env(safe-area-inset-bottom));z-index:4}
  .workspace:has(.mobile-nav) main{padding-bottom:calc(60px + env(safe-area-inset-bottom))}
  .workspace:has(.mobile-nav) .library{height:calc(100dvh - 124px - env(safe-area-inset-bottom))}
  body:has(input:focus,textarea:focus,[contenteditable]:focus) .mobile-nav{display:none}

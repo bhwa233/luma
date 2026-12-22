@@ -65,6 +65,7 @@ try {
     execute("--file", "migrations/0003_accounts.sql");
     execute("--file", "migrations/0004_scopes.sql");
     execute("--file", "migrations/0005_keys_and_accent.sql");
+    execute("--file", "migrations/0006_change_groups.sql");
   } else
     execFileSync(
       process.execPath,

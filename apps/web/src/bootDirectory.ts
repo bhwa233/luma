@@ -40,7 +40,7 @@ export function paintDirectory(
   action("Bell", "收件箱", "Inbox");
   action("note", "全部笔记", "All notes");
   action("Star", "收藏", "Favorites");
-  action("History", "AI 操作记录", "AI activity");
+  action("History", "AI 变更记录", "AI changes");
   action("Zap", "工作区自动化", "Workspace automations");
   menu.appendChild(tree);
   action("Trash2", "回收站", "Trash");

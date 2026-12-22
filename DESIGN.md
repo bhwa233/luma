@@ -87,9 +87,11 @@ Geist Sans 搭配系统中文字体。界面只用 400、500、600 三档字重�
 - [表格配置](docs/design/Luma-grid-tools.png)、[看板、月历与画册](docs/design/Luma-views.png)和[关联、查找与公式](docs/design/Luma-derived.png)
 - [存储与恢复](docs/design/Luma-backup.png)和[同步、分享与 MCP](docs/design/Luma-cloud.png)
 
-## AI 操作记录
+## AI 变更记录与审计
 
-以 [Stitch 版本历史式布局](docs/design/Luma-mcp-history.png) 为准。左右区域独立滚动，右边按日期排列每次请求，左边使用历史值还原差异，文字和删除线同时区分新旧值。请求元数据默认折叠。窄屏按上下排列。自动化配置与审计分离，参考 [规则设计稿](docs/design/Luma-activity.png) 和 [表格工具稿](docs/design/Luma-tables.png)。
+- 采用 Stitch 的[桌面双栏](docs/design/Luma-changes-0.png)、[手机时间线](docs/design/Luma-changes-1.png)和[手机详情](docs/design/Luma-changes-2.png)。桌面左侧查看差异，右侧按日期选择任务。手机先展示列表，点入单独详情，返回保留筛选。
+- 首屏展示实际写入。按全部、MCP / API、内置 AI 和自动化过滤。差异同时使用删除线、前后顺序和颜色区分。任务内多个写入可折叠，技术详情默认收起。
+- 「个人设置 → 开发者 → 操作审计」保留[原请求级日志](docs/design/Luma-mcp-history.png)。密钥页的操作记录按该密钥过滤。
 
 ## 公式和工作流
 
@@ -142,7 +144,7 @@ Geist Sans 搭配系统中文字体。界面只用 400、500、600 三档字重�
 
 Stitch 参考图见 [对话与提案](docs/design/Luma-ai-panel.png)、[模型与权限](docs/design/Luma-ai-settings.png)、[外部数据工作流](docs/design/Luma-ai-flow.png) 和 [操作记录](docs/design/Luma-ai-activity.png)。
 
-- 桌面默认 400px 右侧面板，可拖动调整宽度或全屏。窄屏覆盖工作区。灵感紫用于星光图标，组件沿用现有 shadcn/ui、明暗主题和键盘操作。
+- 桌面默认 400px 右侧面板，可拖动调整宽度或全屏。手机从底部导航栏中央的 AI 按钮进入，窄屏使用不透明背景覆盖工作区。灵感紫用于星光图标，组件沿用现有 shadcn/ui、明暗主题和键盘操作。
 - 发送前展开展示请求内容。处理过程只展示上下文、模型请求、校验和应用状态。对话保留可跳转来源，历史版本和提案共享文字差异组件。
 - 设置分组与个人偏好并列。操作记录按 MCP / API、内置 AI、自动化切换，左侧展示详情，右侧选择记录。工作流预览和实际执行状态分别展示。
 

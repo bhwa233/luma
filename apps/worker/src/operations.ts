@@ -317,10 +317,15 @@ export const extraTools = {
     mutationId,
     expectedRevision: revision,
   }),
-  list_activity: op("read", "读取 MCP 与 API 操作记录", {
-    before: revision.optional(),
-    tool: id.optional(),
-  }),
+  list_activity: op(
+    "read",
+    "读取 MCP 与 API 操作审计，changesOnly 返回实际变更 {items, before}，用 before 继续",
+    {
+      changesOnly: z.boolean().optional(),
+      before: revision.optional(),
+      tool: id.optional(),
+    },
+  ),
   activity_detail: op("read", "查看操作变更详情", {
     seq: z.number().int().positive(),
   }),

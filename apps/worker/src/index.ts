@@ -1,7 +1,7 @@
 /// <reference types="@cloudflare/workers-types" />
 import { mapName, placeData, placePatch, searchPlaces } from "@luma/contracts";
 import { definitionSchema, readSheet, initialFields } from "@luma/contracts";
-import { audit, activity } from "./activity";
+import { audit, activity, changes } from "./activity";
 import { Hono } from "hono";
 import { keys } from "./keys";
 import { accounts, type AppEnv } from "./auth";
@@ -504,6 +504,8 @@ async function gateway(c: Context<AppEnv>) {
         return ok({ name: "Luma-export.zip", data: base64(zip) });
       }
       case "list_activity": {
+        if (cmd.changesOnly)
+          return ok(await changes(c.env, cmd.before, cmd.tool));
         const rows = await db
           .prepare(
             "SELECT * FROM ai_activity WHERE seq<? AND (?='' OR tool=?) ORDER BY seq DESC LIMIT 50",

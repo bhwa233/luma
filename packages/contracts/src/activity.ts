@@ -102,7 +102,14 @@ export function changeDetail(
           });
       }
     }
-    if (result.changes.length) return result;
+    for (const map of original)
+      if (!current.some((m) => m.block_id === map.block_id))
+        result.changes.push({
+          block: map.block_id,
+          field: map.title,
+          before: map.title,
+          after: null,
+        });
     const blocks = before?.kind === "note" ? (before.doc.content ?? []) : [];
     const key = (b: (typeof blocks)[number], i: number) =>
       b.attrs?.block_id ?? "index:" + i;
@@ -135,7 +142,14 @@ export function changeDetail(
     const oldRows = new Map(previous?.rows.map((r) => [r.id, r]));
     const rows = new Map(table.rows.map((r) => [r.id, r]));
     const fields = table.fields ?? initialFields;
-    for (const k of ["fields", "views", "formulaDrafts"] as const)
+    for (const k of [
+      "fields",
+      "views",
+      "formulaDrafts",
+      "rules",
+      "primary",
+      "detailMode",
+    ] as const)
       compare(k, previous?.[k], table[k]);
     const keys = recordId
       ? [recordId]
@@ -148,6 +162,8 @@ export function changeDetail(
         prev?.cells[primaryField(table).id] ||
         key;
       if (recordId) result.record = name;
+      if (row && prev)
+        compare(name + " · comments", prev.comments, row.comments);
       if (!row || (!recordId && !prev)) {
         compare(name, prev?.cells, row?.cells);
         continue;
@@ -185,5 +201,6 @@ export function changeDetail(
       }
     }
   }
+  if (!before && !result.changes.length) compare("title", null, after.title);
   return result;
 }

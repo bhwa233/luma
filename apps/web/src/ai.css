@@ -3,8 +3,8 @@
   flex-direction: column;
   flex-shrink: 0;
   position: relative;
-  border-left: 1px solid var(--border);
-  background: var(--background);
+  border-left: 1px solid var(--line);
+  background: var(--paper);
   font-size: 14px;
   line-height: 1.65;
   overflow-wrap: anywhere;
@@ -46,8 +46,17 @@
     width: 100% !important;
     z-index: 45;
     height: 100dvh;
+    border-left: none;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: max(env(safe-area-inset-bottom), var(--keyboard, 0px));
   }
-  .ai-grip {
+  .ai-composer {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .ai-grip,
+  .ai-expand {
     display: none;
   }
 }

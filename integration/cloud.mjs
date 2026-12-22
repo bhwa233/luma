@@ -287,7 +287,16 @@ async function runCloud() {
   expect(JSON.stringify(activity)).not.toContain(token);
   expect(JSON.stringify(activity)).not.toContain(append.text);
   expect((await fetch(base + "/api/activity")).status).toBe(401);
-  await one.getByRole("button", { name: "AI 操作记录" }).click();
+  await one.getByRole("button", { name: "AI 变更记录" }).click();
+  const feed = one.getByLabel("变更时间线");
+  await expect(feed.getByRole("button", { name: /追加笔记/ })).toHaveCount(1);
+  await expect(feed.getByRole("button", { name: /读取资源/ })).toHaveCount(0);
+  await feed.getByRole("button", { name: /追加笔记/ }).click();
+  await expect(one.getByRole("article", { name: "变更详情" })).toContainText(
+    append.text,
+  );
+  await one.goBack();
+  await one.evaluate(() => (location.hash = "/audit"));
   await one.getByPlaceholder("搜索工具、标识或资源 ID").fill(append.mutationId);
   const rail = one.getByLabel("操作明细");
   await expect(rail.getByRole("button", { name: /追加笔记/ })).toHaveCount(2);
@@ -614,6 +623,10 @@ async function runCloud() {
   await one.getByRole("button", { name: "工作流", exact: true }).click();
   await one.getByText("新建工作流").click();
   await one.getByLabel("工作流名称").fill("投递测试");
+  await one
+    .getByRole("navigation", { name: "工作流步骤" })
+    .getByText("更新当前记录")
+    .click();
   await one.getByLabel("动作类型").click();
   await one.getByRole("option", { name: "发送 Webhook" }).click();
   await one.getByLabel("动作值").fill("test");
@@ -691,7 +704,7 @@ async function runCloud() {
   };
   expect((await tool("update_record", auto)).isError).toBeFalsy();
   await api("tokens", "DELETE");
-  await one.getByRole("button", { name: "AI 操作记录" }).click();
+  await one.evaluate(() => (location.hash = "/audit"));
   await one.getByPlaceholder("搜索工具、标识或资源 ID").fill(auto.mutationId);
   await expect(diff).toContainText("自动化 · 自动评审");
   await expect(diff.locator("ins")).toHaveText(["开始评审", "已完成"]);

@@ -365,15 +365,25 @@ export async function pipeline(
               (staged.fields ?? initialFields).find((f) => f.id === m.from)!,
               row.cells[m.from] ?? "",
             );
-          const exists = target.rows.some((r) => r.id === id);
-          assignRecord(target, id, cells, !exists);
-          part.changes.push({
-            ...c,
-            target: h.table,
-            field: "snapshot",
-            before: exists ? day : "",
-            after: day,
-          });
+          const prior = target.rows.find((r) => r.id === id);
+          const before = { ...prior?.cells };
+          assignRecord(target, id, cells, !prior);
+          const stored = target.rows.find((r) => r.id === id)!;
+          for (const key of Object.keys(cells)) {
+            const field = (target.fields ?? initialFields).find(
+              (f) => f.id === key,
+            )!;
+            const was = cellText(field, before[key] ?? "");
+            const value = cellText(field, stored.cells[key] ?? "");
+            if (was === value) continue;
+            part.changes.push({
+              ...c,
+              target: h.table,
+              field: field.title,
+              before: was.slice(0, 500),
+              after: value.slice(0, 500),
+            });
+          }
         }
         targets.set(h.table, applyRules(prev, target, run.origin, run.at));
       }

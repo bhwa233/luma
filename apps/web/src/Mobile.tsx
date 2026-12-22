@@ -5,6 +5,7 @@ import {
   Plus,
   Search,
   Inbox,
+  Sparkles,
   FileText,
   Camera,
   Images,
@@ -20,7 +21,7 @@ import { Workspace } from "./References";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { Picker } from "./TableControls";
-import { tr } from "./i18n";
+import { locale, tr } from "./i18n";
 import { prefix } from "./spaces";
 import { create, doc } from "./data";
 import { requestSync } from "./Cloud";
@@ -111,6 +112,7 @@ export function MobileHome({
   );
 }
 export function MobileNav({
+  openAI,
   active,
   insert,
   panel,
@@ -122,6 +124,7 @@ export function MobileNav({
   panel: (v: string, parent: string | null) => void;
   go: (v: string) => void;
   route: string;
+  openAI: () => void;
 }) {
   const { db, ready } = useContext(Workspace);
   useEffect(() => {
@@ -199,6 +202,7 @@ export function MobileNav({
           [
             [Home, "首页", "/home"],
             [Search, "搜索", "search"],
+            [Sparkles, "AI", "ai"],
             [Inbox, "收件箱", "/inbox"],
             [Plus, "快速记录", "new"],
           ] as const
@@ -207,18 +211,21 @@ export function MobileNav({
             key={id}
             variant="ghost"
             disabled={!ready}
-            aria-pressed={route === id}
-            className="h-14 flex-col text-xs aria-pressed:text-[var(--blue)]"
+            aria-label={id === "ai" ? tr("打开 AI") : tr(label)}
+            aria-pressed={id.startsWith("/") ? route === id : undefined}
+            className="h-14 min-w-0 px-0 flex-col text-xs aria-pressed:text-[var(--blue)]"
             onClick={() =>
               id === "search"
                 ? panel(tr("搜索"), null)
                 : id === "new"
                   ? show(true)
-                  : go(id)
+                  : id === "ai"
+                    ? openAI()
+                    : go(id)
             }
           >
-            <Icon />
-            {tr(label)}
+            <Icon className={id === "ai" ? "text-[var(--blue)]" : undefined} />
+            {id === "new" && locale === "en" ? tr("新建") : tr(label)}
           </Button>
         ))}
       </nav>

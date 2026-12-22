@@ -605,6 +605,9 @@ test("顺序写回、快照同日去重和 AI 失败隔离", async () => {
     expect(two.targets.get(history.id)?.rows[0].cells.price).toBe("105");
     expect(first.rows[0].cells.price).toBe("100");
     expect(two.notes).toEqual([]);
+    expect(
+      two.run.changes.filter((c) => c.target === history.id),
+    ).toMatchObject([{ before: "100", after: "105" }]);
     await expect(
       previewRequest(
         {
@@ -725,3 +728,33 @@ test("右上角 AI 与快捷键引用筛选后的当前视图和实时选区，�
   await expect(ai.getByText(/迭代计划 ·/)).toHaveCount(0);
   await expect(ai.getByText(/选区 ·/)).toHaveCount(0);
 });
+
+for (const theme of ["dark", "light"] as const) {
+  test("手机 AI 面板覆盖正文并避开键盘 · " + theme, async ({ page: p }) => {
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.emulateMedia({ colorScheme: theme });
+    await p.goto("/#intro");
+    await p.getByLabel("打开 AI", { exact: true }).click();
+    const panel = p.locator(".ai-panel");
+    await expect(panel).toBeVisible();
+    const paper = await p.evaluate(
+      () => getComputedStyle(document.body).backgroundColor,
+    );
+    expect(paper).not.toBe("rgba(0, 0, 0, 0)");
+    await expect(panel).toHaveCSS("background-color", paper);
+    await expect(panel).toHaveCSS("width", "390px");
+    await expect(panel.getByLabel("全屏", { exact: true })).toBeHidden();
+    await panel.locator("textarea").fill("手机输入");
+    await p.evaluate(() =>
+      document.documentElement.style.setProperty("--keyboard", "320px"),
+    );
+    const send = panel.getByLabel("发送给 AI");
+    await expect(send).toBeVisible();
+    expect(
+      await send.evaluate((el) => el.getBoundingClientRect().bottom),
+    ).toBeLessThanOrEqual(524);
+    await panel.getByLabel("关闭 AI").click();
+    await expect(panel).toBeHidden();
+    await expect(p.locator(".tiptap").first()).toBeVisible();
+  });
+}
