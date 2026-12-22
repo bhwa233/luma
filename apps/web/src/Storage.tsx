@@ -1,0 +1,158 @@
+import { useState } from "react";
+import { Download, Upload, HardDrive, Palette } from "lucide-react";
+import {
+  type LocalRepository,
+  readBackup,
+  type Backup,
+} from "@luma/repository";
+import { type Resource } from "@luma/contracts";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { getSchema } from "@tiptap/react";
+import { extensions } from "./data";
+export function download(
+  name: string,
+  content: string,
+  type = "application/json",
+) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([content], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+export function Settings({
+  db,
+  items,
+  disabled,
+  children,
+}: {
+  db: LocalRepository;
+  items: Resource[];
+  disabled: boolean;
+  children: React.ReactNode;
+}) {
+  const [storage, set] = useState(false),
+    [preview, inspect] = useState<Backup>(),
+    [error, warn] = useState(""),
+    [busy, wait] = useState(false);
+  async function run(fn: () => Promise<void>) {
+    warn("");
+    wait(true);
+    try {
+      await fn();
+    } catch (e) {
+      warn(e instanceof Error ? e.message : "操作失败");
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <div className="grid gap-5 sm:grid-cols-[125px_1fr]">
+      <div className="flex gap-1 sm:flex-col sm:border-r sm:pr-3 border-border">
+        <Button
+          variant={storage ? "ghost" : "secondary"}
+          onClick={() => set(false)}
+          className="justify-start"
+        >
+          <Palette />
+          外观
+        </Button>
+        <Button
+          variant={storage ? "secondary" : "ghost"}
+          onClick={() => set(true)}
+          className="justify-start"
+        >
+          <HardDrive />
+          存储与备份
+        </Button>
+      </div>
+      {!storage ? (
+        <div>
+          <p className="mb-3 font-medium">主题</p>
+          {children}
+        </div>
+      ) : (
+        <div className="grid gap-4">
+          <div className="flex items-center justify-between gap-2">
+            <p>备份此浏览器中的工作区、回收站与版本历史。</p>
+            <Button
+              variant="outline"
+              disabled={busy || disabled}
+              onClick={() =>
+                run(async () =>
+                  download(
+                    "Luma-" + new Date().toISOString().slice(0, 10) + ".luma",
+                    await db.backup(),
+                  ),
+                )
+              }
+            >
+              <Download />
+              导出本地备份
+            </Button>
+          </div>
+          <label className="grid gap-2">
+            导入备份文件
+            <Input
+              aria-label="导入备份文件"
+              disabled={disabled || busy}
+              type="file"
+              accept=".json,.luma"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                inspect(undefined);
+                if (file)
+                  run(async () => {
+                    const data = readBackup(await file.text());
+                    const schema = getSchema(extensions);
+                    for (const r of data.resources)
+                      if (r.kind === "note") schema.nodeFromJSON(r.doc).check();
+                    inspect(data);
+                  });
+              }}
+            />
+          </label>
+          {preview && (
+            <>
+              <div className="rounded-md border border-border p-3 text-sm">
+                <p>
+                  {preview.resources.filter((r) => r.kind === "note").length}{" "}
+                  篇笔记 ·{" "}
+                  {preview.resources.filter((r) => r.kind === "table").length}{" "}
+                  张表格 · {preview.history.length} 条历史记录
+                </p>
+                <p className="text-muted-foreground">
+                  校验通过 · SHA-256 {preview.checksum.slice(0, 12)}…
+                </p>
+              </div>
+              <p>
+                导入将覆盖当前工作区的 {items.length}{" "}
+                项资源、历史及待同步修改。建议先导出本地备份。
+              </p>
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => inspect(undefined)}>
+                  取消
+                </Button>
+                <Button
+                  disabled={disabled || busy}
+                  onClick={() =>
+                    run(async () => {
+                      await db.restore(preview, items);
+                      location.reload();
+                    })
+                  }
+                >
+                  <Upload />
+                  确认导入
+                </Button>
+              </div>
+            </>
+          )}
+          {error && <p role="alert">{error}</p>}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @theme inline {
+  --color-secondary: var(--selected);
+  --color-secondary-foreground: var(--ink);
   --color-background: var(--paper);
   --color-foreground: var(--ink);
   --color-popover: var(--paper);

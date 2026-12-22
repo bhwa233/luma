@@ -35,9 +35,16 @@ export type DocumentChangeSet = {
   op: "document";
   format: "prosemirror-steps";
   steps: unknown[];
+  paste?: boolean;
 };
 export type Change =
   | DocumentChangeSet
+  | {
+      op: "command";
+      label: string;
+      restoredFrom?: string;
+      delta?: import("jsondiffpatch").Delta;
+    }
   | {
       op: "field";
       before: Field | null;
@@ -81,3 +88,4 @@ export interface Repository {
   load(seed: Resource[]): Promise<Resource[]>;
   commit(next: Resource, change: Change): Promise<void>;
 }
+export * from "./history";

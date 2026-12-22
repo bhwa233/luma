@@ -1,0 +1,235 @@
+import { create, type Delta } from "jsondiffpatch/with-text-diffs";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
+import type { Change, Resource, Mutation } from "./index";
+import { z } from "zod";
+
+export const patches = create({
+  objectHash: (v: any, i) => v.id ?? v.attrs?.block_id ?? "@" + i,
+  matchByPosition: true,
+  cloneDiffValues: true,
+  textDiff: { minLength: 64 },
+});
+export function clean<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value));
+}
+export function digest(value: unknown) {
+  const data = JSON.stringify(value, (_, v) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(
+          Object.keys(v)
+            .sort()
+            .map((k) => [k, v[k]]),
+        )
+      : v,
+  );
+  return bytesToHex(sha256(new TextEncoder().encode(data)));
+}
+export type Entry = {
+  resourceId: string;
+  revision: number;
+  id: string;
+  parent: string | null;
+  createdAt: number;
+  source: Mutation["source"];
+  actorId: string;
+  clientId: string;
+  schemaVersion: 1;
+  op: Change["op"] | "baseline";
+  summary: string;
+  restoredFrom?: string;
+  beforeHash: string;
+  afterHash: string;
+  hash: string;
+  delta?: Delta;
+  snapshot?: Resource;
+  bytes: number;
+  since: number;
+  count: number;
+  boundary: boolean;
+};
+export type Annotation = {
+  id: string;
+  name: string;
+  message: string;
+  starred: boolean;
+};
+export const labels: Record<Entry["op"], string> = {
+  baseline: "初始版本",
+  cell: "编辑单元格",
+  document: "编辑正文",
+  insert: "新增记录",
+  create: "新建",
+  field: "调整字段",
+  metadata: "更新属性",
+  view: "调整视图",
+  command: "更新内容",
+};
+export function entry(
+  next: Resource,
+  previous?: Resource,
+  head?: Entry,
+  mutation?: Mutation,
+): Entry {
+  const beforeHash = previous ? digest(previous) : "";
+  if (head && head.afterHash !== beforeHash)
+    throw new Error("历史链校验失败，已停止写入");
+  const now = mutation ? Date.parse(mutation.occurredAt) : Date.now();
+  const change = mutation?.change;
+  const op = change?.op ?? "baseline";
+  const delta = previous
+    ? patches.diff(clean(previous), clean(next))
+    : undefined;
+  const size =
+    (head?.bytes ?? 0) + new TextEncoder().encode(JSON.stringify(delta)).length;
+  const checkpoint =
+    !head ||
+    head.count >= 199 ||
+    size >= 1048576 ||
+    now - head.since >= 86400000;
+  const data: Omit<Entry, "hash"> = {
+    id: mutation?.mutationId ?? crypto.randomUUID(),
+    parent: head?.hash ?? null,
+    resourceId: next.id,
+    revision: next.revision,
+    createdAt: now,
+    source: mutation?.source ?? "web",
+    actorId: mutation?.actorId ?? "owner",
+    clientId: mutation?.clientId ?? "local",
+    schemaVersion: 1,
+    op,
+    summary: change?.op === "command" ? change.label : labels[op],
+    restoredFrom: change?.op === "command" ? change.restoredFrom : undefined,
+    beforeHash,
+    afterHash: digest(next),
+    delta,
+    snapshot: checkpoint ? clean(next) : undefined,
+    bytes: checkpoint ? 0 : size,
+    since: checkpoint ? now : head!.since,
+    count: checkpoint ? 0 : head!.count + 1,
+    boundary:
+      op === "document"
+        ? !!(change?.op === "document" && change.paste)
+        : !["cell", "metadata"].includes(op),
+  };
+  return { ...data, hash: digest(data) };
+}
+export function replay(log: Entry[], end = log.length - 1, full = false) {
+  let start = full ? 0 : end;
+  while (start > 0 && !log[start].snapshot) start--;
+  let value: Resource | undefined;
+  for (let i = start; i <= end; i++) {
+    const { hash, ...e } = log[i];
+    if (
+      e.schemaVersion !== 1 ||
+      hash !== digest(e) ||
+      e.parent !== (log[i - 1]?.hash ?? null) ||
+      (i > 0 &&
+        (e.beforeHash !== log[i - 1].afterHash ||
+          e.revision !== log[i - 1].revision + 1))
+    )
+      throw Error("历史版本链校验失败");
+    value = value
+      ? (patches.patch(value, structuredClone(e.delta)) as Resource)
+      : structuredClone(e.snapshot);
+    if (
+      !value ||
+      value.id !== e.resourceId ||
+      value.revision !== e.revision ||
+      digest(value) !== e.afterHash ||
+      (e.snapshot && digest(e.snapshot) !== e.afterHash)
+    )
+      throw Error("历史内容校验失败");
+  }
+  if (!value) throw Error("缺少历史基线");
+  return value;
+}
+export function timeline(log: Entry[], marks: Map<string, Annotation>) {
+  const groups: { start: number; end: number }[] = [];
+  log.forEach((e, index) => {
+    const g = groups.at(-1),
+      last = log[index - 1];
+    if (
+      g &&
+      !e.boundary &&
+      !last.boundary &&
+      last.op === e.op &&
+      last.source === e.source &&
+      !marks.has(last.id) &&
+      e.createdAt - last.createdAt < 120000 &&
+      e.createdAt - log[g.start].createdAt < 600000
+    )
+      g.end = index;
+    else groups.push({ start: index, end: index });
+  });
+  return groups.reverse();
+}
+const id = z
+  .string()
+  .regex(/^[\w-]{1,160}$/)
+  .refine((s) => !["constructor", "prototype", "__proto__"].includes(s));
+const field = z.looseObject({
+  id,
+  title: z.string(),
+  type: z.enum(["text", "choice", "note", "date"]),
+  options: z.array(z.string()).optional(),
+});
+const base = {
+  id,
+  title: z.string(),
+  revision: z.number().int().nonnegative(),
+  parent: id.nullable(),
+  order: z.number().optional(),
+  favorite: z.boolean().optional(),
+  deleted: z.boolean().optional(),
+};
+export const resourceSchema = z.discriminatedUnion("kind", [
+  z.looseObject({ ...base, kind: z.literal("folder") }),
+  z.looseObject({
+    ...base,
+    kind: z.literal("note"),
+    doc: z.looseObject({
+      type: z.literal("doc"),
+      content: z.array(z.unknown()).optional(),
+    }),
+  }),
+  z.looseObject({
+    ...base,
+    kind: z.literal("table"),
+    rows: z.array(z.object({ id, cells: z.record(id, z.string()) })),
+    fields: z.array(field).min(1).optional(),
+    views: z
+      .array(
+        z.looseObject({
+          id,
+          title: z.string(),
+          sort: z.boolean(),
+          filter: z.string(),
+        }),
+      )
+      .min(1)
+      .optional(),
+  }),
+]);
+export function validateResources(items: Resource[]) {
+  const map = new Map(items.map((r) => [r.id, r]));
+  if (!items.length || map.size !== items.length)
+    throw Error("资源为空或 ID 重复");
+  for (const item of items) {
+    if (!resourceSchema.safeParse(item).success) throw Error("资源格式不正确");
+    if (item.kind === "table") {
+      for (const list of [item.rows, item.fields ?? [], item.views ?? []])
+        if (new Set(list.map((o) => o.id)).size !== list.length)
+          throw Error("表格内部 ID 重复");
+    }
+    let p = item.parent;
+    const seen = new Set([item.id]);
+    while (p) {
+      const parent = map.get(p);
+      if (!parent || parent.kind !== "folder" || seen.has(p))
+        throw Error("目录存在循环或失效的上级");
+      seen.add(p);
+      p = parent.parent;
+    }
+  }
+}

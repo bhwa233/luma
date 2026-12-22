@@ -3,7 +3,7 @@ import { UniqueID, generateUniqueIds } from "@tiptap/extension-unique-id";
 import StarterKit from "@tiptap/starter-kit";
 import { TaskList, TaskItem } from "@tiptap/extension-list";
 export const extensions = [
-  StarterKit,
+  StarterKit.configure({ trailingNode: false }),
   TaskList,
   TaskItem.configure({ nested: true }),
   UniqueID.configure({ attributeName: "block_id", types: "all" }),

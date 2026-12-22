@@ -18,12 +18,18 @@ import {
   Moon,
   Monitor,
   RotateCcw,
+  Undo2,
+  Redo2,
+  History,
   Copy,
 } from "lucide-react";
 import { LocalRepository } from "@luma/repository";
 import type { Resource, Change } from "@luma/contracts";
 import { seed, create, extensions } from "./data";
 import { lazy, Suspense } from "react";
+import { Settings as Preferences } from "./Storage";
+import { patches, clean } from "@luma/contracts";
+const Versions = lazy(() => import("./Versions"));
 const Grid = lazy(() => import("./Grid"));
 import { Button } from "./ui/button";
 import {
@@ -77,6 +83,7 @@ function Note({
         {
           op: "document",
           format: "prosemirror-steps",
+          paste: transaction.getMeta("uiEvent") === "paste",
           steps: [transaction, ...appendedTransactions].flatMap((t) =>
             t.steps.map((s) => s.toJSON()),
           ),
@@ -156,19 +163,78 @@ function App({ initial }: { initial: Resource[] }) {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [pending, error]);
-  const save: Save = (item, change) => {
+  type Action = { id: string; delta: ReturnType<typeof patches.diff> };
+  const [{ undo, redo }] = useState(() => ({
+    undo: [] as Action[],
+    redo: [] as Action[],
+  }));
+  const [epoch, reset] = useState(0);
+  function travel(back: boolean) {
+    const stack = back ? undo : redo;
+    const action = stack.pop();
+    if (!action || error) return;
+    const value = current.current.get(action.id)!;
+    const next = action.delta
+      ? ((back
+          ? patches.unpatch(clean(value), structuredClone(action.delta))
+          : patches.patch(
+              clean(value),
+              structuredClone(action.delta),
+            )) as Resource)
+      : { ...value, deleted: back };
+    (back ? redo : undo).push(action);
+    commit(next, { op: "command", label: back ? "撤销" : "重做" }, true);
+    if (next.kind !== "folder" && !next.deleted) open(next);
+  }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (
+        panel ||
+        e.isComposing ||
+        e.defaultPrevented ||
+        !(e.ctrlKey || e.metaKey)
+      )
+        return;
+      const el = e.target as HTMLElement;
+      if (el.closest('input,textarea,[contenteditable],[role="dialog"]'))
+        return;
+      const k = e.key.toLowerCase();
+      if (k === "z" || k === "y") {
+        e.preventDefault();
+        travel(k === "z" && !e.shiftKey);
+      }
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  const save: Save = (item, change) => commit(item, change, false);
+  function commit(item: Resource, change: Change, replaying: boolean) {
     const previous = current.current.get(item.id);
     const next = {
       ...(change.op === "metadata" ? { ...previous!, ...change.patch } : item),
       revision: (previous?.revision ?? -1) + 1,
     } as Resource;
+    if (!replaying) {
+      const delta = previous
+        ? patches.diff(
+            clean({ ...previous, revision: 0 }),
+            clean({ ...next, revision: 0 }),
+          )
+        : undefined;
+      if (previous && !delta) return;
+      undo.push({ id: next.id, delta });
+      if (undo.length > 200) undo.shift();
+      redo.length = 0;
+    }
+    if (replaying || (change.op === "command" && change.restoredFrom))
+      reset((n) => n + 1);
     current.current.set(next.id, next);
     setItems([...current.current.values()]);
     setPending((n) => n + 1);
     db.commit(next, change)
       .catch((e) => fail(e.message))
       .finally(() => setPending((n) => n - 1));
-  };
+  }
   function patch(
     item: Resource,
     patch: Partial<Pick<Resource, "favorite" | "deleted" | "title">>,
@@ -392,6 +458,24 @@ function App({ initial }: { initial: Resource[] }) {
           <div className="crumb">
             {page && path(page).map((r) => <span key={r.id}>{nameOf(r)}</span>)}
           </div>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            disabled={!undo.length || !!error}
+            aria-label="撤销"
+            onClick={() => travel(true)}
+          >
+            <Undo2 />
+          </Button>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            disabled={!redo.length || !!error}
+            aria-label="重做"
+            onClick={() => travel(false)}
+          >
+            <Redo2 />
+          </Button>
           <small role="status">
             {error ? "保存异常" : pending ? "保存中…" : "已保存到本地"}
           </small>
@@ -413,6 +497,13 @@ function App({ initial }: { initial: Resource[] }) {
                   <Ellipsis />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    disabled={!!pending || !!error}
+                    onClick={() => show("版本历史")}
+                  >
+                    <History />
+                    版本历史
+                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => title.current?.select()}>
                     重命名
                   </DropdownMenuItem>
@@ -429,7 +520,7 @@ function App({ initial }: { initial: Resource[] }) {
         </header>
         {error && <p role="alert">{error}</p>}
         {page ? (
-          <section key={page.id} className={"page-" + page.kind}>
+          <section key={page.id + ":" + epoch} className={"page-" + page.kind}>
             <input
               ref={title}
               aria-label="标题"
@@ -460,25 +551,44 @@ function App({ initial }: { initial: Resource[] }) {
           if (!v) show("");
         }}
       >
-        <DialogContent>
+        <DialogContent
+          className={
+            panel === "版本历史"
+              ? "sm:max-w-5xl"
+              : panel === "个人设置"
+                ? "sm:max-w-2xl"
+                : ""
+          }
+        >
           <DialogTitle>{panel}</DialogTitle>
-          {panel === "个人设置" ? (
-            <div className="choices">
-              {[
-                ["light", "浅色", Sun],
-                ["dark", "深色", Moon],
-                ["system", "跟随系统", Monitor],
-              ].map(([key, label, I]) => (
-                <Button
-                  key={String(key)}
-                  variant={theme === key ? "default" : "outline"}
-                  onClick={() => setTheme(key)}
-                >
-                  <I />
-                  {String(label)}
-                </Button>
-              ))}
-            </div>
+          {panel === "版本历史" && page ? (
+            <Suspense fallback="加载历史…">
+              <Versions
+                db={db}
+                item={page}
+                save={save}
+                close={() => show("")}
+              />
+            </Suspense>
+          ) : panel === "个人设置" ? (
+            <Preferences db={db} items={items} disabled={!!pending || !!error}>
+              <div className="choices">
+                {[
+                  ["light", "浅色", Sun],
+                  ["dark", "深色", Moon],
+                  ["system", "跟随系统", Monitor],
+                ].map(([key, label, I]) => (
+                  <Button
+                    key={String(key)}
+                    variant={theme === key ? "default" : "outline"}
+                    onClick={() => setTheme(key)}
+                  >
+                    <I />
+                    {String(label)}
+                  </Button>
+                ))}
+              </div>
+            </Preferences>
           ) : panel === "新建文件夹" ? (
             <form
               onSubmit={(e) => {

@@ -1,78 +1,203 @@
+import {
+  digest,
+  entry,
+  clean,
+  replay,
+  type Entry,
+  type Annotation,
+} from "@luma/contracts";
+import { readBackup, type Backup } from "./backup";
+export * from "./backup";
 import { openDB, type DBSchema } from "idb";
 import type { Resource, Repository, Mutation, Change } from "@luma/contracts";
 interface Schema extends DBSchema {
+  history: { key: [string, number]; value: Entry };
+  annotations: { key: string; value: Annotation };
+  control: { key: string; value: string };
   resources: { key: string; value: Resource };
   outbox: { key: number; value: Mutation };
   cellHeads: { key: string[]; value: string };
 }
 export class LocalRepository implements Repository {
   private clientId = crypto.randomUUID();
-  private db = openDB<Schema>("luma", 1, {
-    upgrade(db) {
+  private epoch = "";
+  private db = openDB<Schema>("luma", 2, {
+    upgrade(db, old) {
+      db.createObjectStore("history", { keyPath: ["resourceId", "revision"] });
+      db.createObjectStore("annotations", { keyPath: "id" });
+      db.createObjectStore("control");
+      if (old) return;
       db.createObjectStore("resources", { keyPath: "id" });
       db.createObjectStore("outbox", { autoIncrement: true });
       db.createObjectStore("cellHeads");
     },
   });
   async load(seed: Resource[]) {
-    const tx = (await this.db).transaction("resources", "readwrite");
-    const items = await tx.store.getAll();
-    if (!items.length) for (const item of seed) await tx.store.add(item);
+    const tx = (await this.db).transaction(
+      ["resources", "history", "control"],
+      "readwrite",
+    );
+    this.epoch = (await tx.objectStore("control").get("epoch")) ?? "";
+    const store = tx.objectStore("resources");
+    const items = await store.getAll();
+    if (!items.length) for (const item of seed) await store.add(item);
+    const log = tx.objectStore("history");
+    for (const item of items.length ? items : seed)
+      if (!(await log.count([item.id, item.revision])))
+        await log.add(entry(item));
     await tx.done;
     return items.length
       ? items.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
       : seed;
   }
   async commit(next: Resource, change: Change) {
+    next = clean(next);
     const tx = (await this.db).transaction(
-      ["resources", "outbox", "cellHeads"],
+      ["resources", "outbox", "cellHeads", "history", "control"],
       "readwrite",
     );
     const store = tx.objectStore("resources");
     const current = await store.get(next.id);
-    if ((current?.revision ?? -1) !== next.revision - 1) {
+    if (
+      ((await tx.objectStore("control").get("epoch")) ?? "") !== this.epoch ||
+      (current?.revision ?? -1) !== next.revision - 1
+    ) {
       await tx.done;
       throw new Error("此内容已在其他窗口修改，请复制未保存的内容后刷新");
     }
-    const mutationId = crypto.randomUUID();
-    async function track(fieldId: string, recordId: string) {
-      const key = [next.id, recordId, fieldId];
-      const heads = tx.objectStore("cellHeads");
-      const parent = await heads.get(key);
+    try {
+      const mutationId = crypto.randomUUID();
+      async function track(fieldId: string, recordId: string) {
+        const key = [next.id, recordId, fieldId];
+        const heads = tx.objectStore("cellHeads");
+        const parent = await heads.get(key);
 
-      await heads.put(mutationId, key);
-      return parent ? [parent] : [];
-    }
-    if (change.op === "cell")
-      change = {
-        ...change,
-        causalParents: await track(change.fieldId, change.recordId),
+        await heads.put(mutationId, key);
+        return parent ? [parent] : [];
+      }
+      if (change.op === "cell")
+        change = {
+          ...change,
+          causalParents: await track(change.fieldId, change.recordId),
+        };
+      if (change.op === "field") {
+        const fieldId = change.after.id;
+        change = {
+          ...change,
+          edits: await Promise.all(
+            change.edits.map(async (edit) => ({
+              ...edit,
+              causalParents: await track(fieldId, edit.recordId),
+            })),
+          ),
+        };
+      }
+      const mutation: Mutation = {
+        workspaceId: "personal",
+        actorId: "owner",
+        clientId: this.clientId,
+        mutationId,
+        source: "web",
+        resourceId: next.id,
+        baseRevision: next.revision - 1,
+        occurredAt: new Date().toISOString(),
+        schemaVersion: 1,
+        change,
       };
-    if (change.op === "field") {
-      const fieldId = change.after.id;
-      change = {
-        ...change,
-        edits: await Promise.all(
-          change.edits.map(async (edit) => ({
-            ...edit,
-            causalParents: await track(fieldId, edit.recordId),
-          })),
-        ),
-      };
+      const logs = tx.objectStore("history");
+      const head = current
+        ? await logs.get([current.id, current.revision])
+        : undefined;
+      if (current && !head) throw Error("缺少历史版本，请先检查备份");
+      const event = entry(next, current, head, mutation);
+      if (change.op === "command")
+        mutation.change = { ...change, delta: event.delta };
+      await logs.add(event);
+      await tx.objectStore("outbox").add(mutation);
+      await store.put(next);
+      await tx.done;
+    } catch (e) {
+      try {
+        tx.abort();
+      } catch {}
+      await tx.done.catch(() => {});
+      throw e;
     }
-    await tx.objectStore("outbox").add({
-      workspaceId: "personal",
-      actorId: "owner",
-      clientId: this.clientId,
-      mutationId,
-      source: "web",
-      resourceId: next.id,
-      baseRevision: next.revision - 1,
-      occurredAt: new Date().toISOString(),
-      schemaVersion: 1,
-      change,
-    });
-    await store.put(next);
-    await tx.done;
+  }
+  async history(id: string) {
+    const tx = (await this.db).transaction(["history", "annotations"]);
+    const log = await tx
+      .objectStore("history")
+      .getAll(IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]));
+    const marks = new Map(
+      (await tx.objectStore("annotations").getAll()).map((a) => [a.id, a]),
+    );
+    replay(log, log.length - 1, true);
+    return { log, marks };
+  }
+  async annotate(mark: Annotation) {
+    await (await this.db).put("annotations", mark);
+  }
+  async backup() {
+    const tx = (await this.db).transaction([
+      "resources",
+      "history",
+      "annotations",
+      "cellHeads",
+    ]);
+    const heads = tx.objectStore("cellHeads");
+    const keys = await heads.getAllKeys();
+    const values = await heads.getAll();
+    const data = {
+      format: "luma-1" as const,
+      createdAt: new Date().toISOString(),
+      resources: await tx.objectStore("resources").getAll(),
+      history: await tx.objectStore("history").getAll(),
+      annotations: await tx.objectStore("annotations").getAll(),
+      heads: keys.map((k, i) => [k, values[i]] as [string[], string]),
+    };
+    return JSON.stringify({ ...data, checksum: digest(data) });
+  }
+  async restore(input: Backup, expected: Resource[]) {
+    const backup = readBackup(JSON.stringify(input));
+    const db = await this.db;
+    const tx = db.transaction(
+      ["resources", "history", "annotations", "cellHeads", "outbox", "control"],
+      "readwrite",
+    );
+    const store = tx.objectStore("resources");
+    const existing = await store.getAll();
+    const ids = new Map(expected.map((r) => [r.id, r]));
+    if (
+      existing.length !== expected.length ||
+      existing.some(
+        (r) => !ids.has(r.id) || digest(r) !== digest(ids.get(r.id)),
+      )
+    )
+      throw Error("工作区已变化，请先刷新后再恢复");
+    try {
+      for (const name of [
+        "resources",
+        "history",
+        "annotations",
+        "cellHeads",
+        "outbox",
+      ] as const)
+        await tx.objectStore(name).clear();
+      for (const r of backup.resources) await store.add(r);
+      for (const e of backup.history) await tx.objectStore("history").add(e);
+      for (const a of backup.annotations)
+        await tx.objectStore("annotations").add(a);
+      for (const [k, v] of backup.heads)
+        await tx.objectStore("cellHeads").add(v, k);
+      await tx.objectStore("control").put(crypto.randomUUID(), "epoch");
+      await tx.done;
+    } catch (e) {
+      try {
+        tx.abort();
+      } catch {}
+      await tx.done.catch(() => {});
+      throw e;
+    }
   }
 }
