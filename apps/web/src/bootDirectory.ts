@@ -37,6 +37,7 @@ export function paintDirectory(
   const key = document.createElement("kbd");
   key.textContent = navigator.platform.includes("Mac") ? "⌘K" : "Ctrl K";
   action("Search", "搜索", "Search").appendChild(key);
+  action("Bell", "收件箱", "Inbox");
   action("note", "全部笔记", "All notes");
   action("Star", "收藏", "Favorites");
   action("History", "AI 操作记录", "AI activity");

@@ -1,6 +1,6 @@
 # Luma
 
-单人笔记和多维表。使用 Node 22 和 pnpm 12。在仓库根目录运行 `pnpm install --frozen-lockfile` 和 `pnpm dev` 即可本地使用。数据存在当前浏览器的 IndexedDB，清理站点数据前请在设置中导出备份。导入时先核对预览，确认后替换本地工作区。
+单人笔记和多维表。使用 Node 22 和 pnpm 12。在仓库根目录运行 `pnpm install --frozen-lockfile` 和 `pnpm dev` 即可本地使用。数据存在当前浏览器的 IndexedDB，清理站点数据前请在设置中导出备份。恢复备份时先核对预览，确认后替换本地工作区。常规导入会追加内容。
 
 ## 启动与离线使用
 
@@ -131,3 +131,44 @@ Luma 使用 [GNU Affero General Public License v3.0](./LICENSE)（AGPL-3.0-only�
 | `purge_resources` | 单独授权 purge，传完整 targets 及 `confirm` 值 `PURGE`。单项 `purge_resource` 仍需确认标题 |
 | `list_removed`、`restore_removed` | 传资源 id 查询可恢复项。管理权限恢复时传 id、expectedRevision、key、event 和 itemId，对应查询结果中的删除类型、事件和条目 ID |
 | `list_deleted_templates`、`restore_template` | 查询已删除云端模板。管理权限恢复时传 templateId 和 expectedRevision |
+
+## 导入与导出
+
+在「个人设置 → 存储与备份 → 导入与导出」选择导入或导出。
+
+- 导入支持 Notion 的 Markdown + CSV ZIP、Excel XLSX、单篇或目录内的 Markdown。先显示资源、字段推断、重复项和转换警告，确认后写入本地。多工作表分别建表。可以撤销上一次导入，已修改项及其上级目录会保留。撤销项进入回收站，重新导入相同文件时仍会跳过，请从回收站恢复。
+- 导出整个工作区或一个目录为 ZIP。笔记转为 Markdown，表格可选 Excel 或 CSV，附件放在 `_assets`，包内引用使用相对路径。公式和关联字段导出当前结果，地图转为地点清单。通用格式会简化富文本与表格配置。要完整保留历史、工作流和回收站，请使用「导出备份」。
+- 浏览器导入上限为 64 MiB，单个解包文件上限 20 MiB，最多 2,000 个资源和 250,000 个表格单元格。加密压缩包、多层压缩包和外部平台授权连接未支持。导出前的文件总量限制为 64 MiB。
+
+## 移动端与公开表单
+
+安装 PWA 后从移动首页进入，底栏可选默认目录、快速新建、拍照或选取照片。断网保存在本机，联网后由现有同步队列重试。触屏窄屏默认列表，可切换到 Canvas 网格。
+
+在表格中新建表单视图，打开「表单设置」，保存并完成同步后发布。访问者使用 `/#/respond/{token}`，浏览器通过 `GET /api/forms/public/{token}` 获取公开字段，通过同地址 POST 提交 `version`、UUID `request`、`values` 及可选 `files`，写请求携带 `X-Luma: 1`。公开配置变化后需要重新发布。可暂停、恢复或撤销，撤销后重新发布会更换地址。
+
+匿名提交按链接和 IP 每分钟限 10 次，每个附件字段一份 PNG、JPEG 或 PDF，文件最大 2 MiB，整个请求最大 3,000,000 字节。可同时配置 `TURNSTILE_SITE_KEY` 和 Worker 密钥 `TURNSTILE_SECRET`。隐藏值由服务端写入，提交生成收件箱消息，匿名提交不会启动跨资源工作流或 Webhook。
+
+## 收件箱与通知
+
+新建提醒时选择笔记、表格或具体记录。纯本地模式可在下次打开时查看到期提醒。每日、每周、每月和日期偏移工作流需要同步到云端调度。提前一天填写 -1，当天填写 0。每月没有指定日期时跳过该月。
+
+设备推送和个人邮件独立开关，默认关闭。登录同步后从收件箱启用已配置的渠道。
+
+- 推送使用生产构建的 Service Worker、HTTPS 和浏览器授权。Worker 设置 `VAPID_SUBJECT`、`VAPID_PUBLIC_KEY` 与密钥 `VAPID_PRIVATE_KEY`。支持 Chrome FCM、Mozilla 和 Apple 的推送端点。退出登录会移除该会话的推送订阅。
+- 邮件使用 Worker 的 `MAIL` 发送绑定，设置 `MAIL_FROM` 与固定个人收件地址 `MAIL_TO`。请先在邮件服务端完成发件和收件配置。推送会显示提醒标题，邮件还包含来源标题。
+- WorkspaceDO 自动建表 `form_links`、`form_hits`、`form_answers`、`notification_devices` 和 `notification_receipts`，复用 jobs 队列，无需升级 D1 或 IndexedDB。回滚前暂停公开表单并关闭通知，清理 jobs 中的 notice: 任务，保留新表和工作区备份。链接、订阅和投递回执不随内容备份迁移。
+
+## 新增 MCP 与 HTTP v1 操作
+
+以下操作使用同一注册表。写入传 UUID `mutationId`，修改现有资源传 `id` 和 `expectedRevision`。
+
+| 操作 | 授权 | 参数与结果 |
+| --- | --- | --- |
+| preview_import | read | files 为 path 和 base64 data 数组，可选 parent。返回 batch、items、warnings、assets 和 skipped |
+| commit_import | edit | 重传文件、parent 和预览 batch，可选 exclude 资源 ID 数组。总计最多 600 万个 base64 字符，最多 500 个资源 |
+| export_workspace | read | root 为目录 ID 或 null，format 为 xlsx 或 csv。返回 ZIP 文件名和 base64 data |
+| form_status、set_form_link | share | 指定 id、viewId，写操作 state 为 published、paused 或 revoked。先用 create_view 或 update_view 配置 view.form |
+| list_reminders | read | 可选 id、offset、limit，返回来源、版本、时间和状态 |
+| change_reminder | edit | patch.action 可选 create、read、unread、archive、snooze、cancel。创建用 title、due 和可选 row，后续用 patch.id 指定提醒，稍后提醒传新 due。时间为毫秒时间戳 |
+
+批量已读使用 batch_resources 的 readThrough，撤销导入用 undoImport 指定批次并提交未改动目标及版本，撤销需要 manage。工作流 daily 支持 dateField、offsetDays、weekday（周日为 0）或 monthday。动作 notify、remind 和 cancel 分别发送通知、延迟 delay 分钟提醒和按同来源同标题取消。发布工作流仍需 publish。匿名提交及设备订阅独立于业务令牌。

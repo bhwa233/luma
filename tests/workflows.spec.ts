@@ -274,3 +274,39 @@ test("英文窄屏可以打开工作区模板并模拟", async ({ page: p }) => 
       .evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBeLessThanOrEqual(1);
 });
+
+test("按时区、日期提前天数和星期触发，通知仅关联匹配记录", () => {
+  const trigger = publish({
+    id: "notify",
+    enabled: false,
+    version: 0,
+    draft: {
+      name: "Daily",
+      trigger: "daily",
+      dateField: "due",
+      offsetDays: -1,
+      weekday: 1,
+      zone: "Asia/Shanghai",
+      actions: [{ kind: "remind", value: "Tomorrow", delay: 30 }],
+    },
+  });
+  const source = {
+    ...sheet,
+    workflows: [trigger],
+    rows: [
+      { id: "tomorrow", cells: { due: "2026-01-06" } },
+      { id: "next", cells: { due: "2026-01-07" } },
+    ],
+  };
+  const run = (now: string) =>
+    plan(source, { ...source, revision: 1 }, [source], {
+      origin: "daily",
+      flow: "notify",
+      now,
+    });
+  const result = run("2026-01-04T17:00:00Z");
+  expect(result.item.reminders).toMatchObject([
+    { row: "tomorrow", due: Date.parse("2026-01-04T17:30:00Z") },
+  ]);
+  expect(run("2026-01-05T17:00:00Z").item.reminders).toBeUndefined();
+});

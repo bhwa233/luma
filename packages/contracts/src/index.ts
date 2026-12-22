@@ -60,6 +60,7 @@ export type Condition = {
 };
 export type SortRule = { field: string; desc: boolean };
 export type TableView = {
+  form?: import("./forms").FormConfig;
   height?: number;
   subgroup?: string;
   stats?: Record<string, string>;
@@ -83,6 +84,7 @@ export type TableView = {
 };
 export type DetailMode = "off" | "on_demand" | "auto";
 export type Resource = {
+  reminders?: import("./reminders").Reminder[];
   workflows?: import("./workflow").Flow[];
   workflowRuns?: import("./workflow").FlowRun[];
   detailOf?: { table: string; row: string };
@@ -91,6 +93,8 @@ export type Resource = {
   title: string;
   order?: number;
   revision: number;
+  importBatch?: string;
+  importPath?: string;
   favoriteOrder?: number;
   favorite?: boolean;
   deleted?: boolean;
@@ -160,7 +164,7 @@ export interface Mutation {
   workspaceId: string;
   actorId: string;
   clientId: string;
-  source: "web" | "mcp" | "api" | "import";
+  source: "web" | "mcp" | "api" | "import" | "form";
   mutationId: string;
   resourceId: string;
   baseRevision: number;
@@ -182,9 +186,11 @@ export * from "./document";
 export * from "./records";
 export * from "./activity";
 export * from "./workflow";
+export * from "./reminders";
 export * from "./maps";
 export * from "./templates";
 export * from "./projection";
 export * from "./operationNames";
 export * from "./resourceBatch";
 export * from "./recycle";
+export * from "./forms";

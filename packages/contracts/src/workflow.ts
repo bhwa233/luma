@@ -4,7 +4,17 @@ const key = z
   .regex(/^[\w-]{1,160}$/)
   .refine((s) => !["__proto__", "constructor", "prototype"].includes(s));
 export const actionSchema = z.object({
-  kind: z.enum(["set", "insert", "append", "note", "webhook"]),
+  kind: z.enum([
+    "set",
+    "insert",
+    "append",
+    "note",
+    "notify",
+    "remind",
+    "cancel",
+    "webhook",
+  ]),
+  delay: z.number().int().min(0).max(525600).optional(),
   resource: key.optional(),
   field: key.optional(),
   value: z.string().max(8192),
@@ -16,6 +26,10 @@ export const definitionSchema = z.object({
   trigger: z.enum(["create", "change", "enter", "manual", "daily", "document"]),
   watch: key.optional(),
   condition: z.string().max(1024).optional(),
+  dateField: key.optional(),
+  offsetDays: z.number().int().min(-365).max(365).optional(),
+  weekday: z.number().int().min(0).max(6).optional(),
+  monthday: z.number().int().min(1).max(31).optional(),
   hour: z.number().int().min(0).max(23).optional(),
   zone: z
     .string()

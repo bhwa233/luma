@@ -109,3 +109,10 @@ Geist Sans 搭配系统中文字体。界面只用 400、500、600 三档字重�
 | 全部笔记 | 名称、所属目录、最后编辑、创建时间 | 最后编辑 | 新建笔记 |
 | 收藏 | 名称、所属目录、最后编辑、收藏时间 | 收藏时间 | 星标取消收藏，完整列表支持手动排序 |
 | 回收站 | 名称、原始位置、删除时间 | 删除时间 | 只读预览、恢复、永久删除、清空 |
+
+## 数据迁移、移动端、表单与提醒
+
+- [Stitch 导入预览](https://stitch.withgoogle.com/projects/240401153725006838?node-id=729d36796f194fec8563f199da84b204) · [设计稿](docs/design/Luma-migrate.png)。入口放在个人设置的「存储与备份」。同一弹窗切换「导入」和「导出」，预览左侧选择目录或资源，右侧展示正文或字段与示例。完整备份保留单独的操作。
+- [Stitch 移动首页](https://stitch.withgoogle.com/projects/240401153725006838?node-id=373e48934c9e451b9b9c43dd23b1cba7) · [设计稿](docs/design/Luma-pwa.png)。底栏提供首页、搜索、收件箱和快速记录。编辑时让出键盘空间，窄屏触控设备默认显示记录列表。
+- [Stitch 表单](https://stitch.withgoogle.com/projects/240401153725006838?node-id=d9efaa0f403b4fa2852a14a23a950aa8) · [设计稿](docs/design/Luma-forms.png)。字段与发布配置并排，预览复用匿名答题组件。
+- [Stitch 收件箱](https://stitch.withgoogle.com/projects/240401153725006838?node-id=3d3586dbb5fa41dfa6adfb1c40d974e8) · [设计稿](docs/design/Luma-notify.png)。按日期分组，提供未读、全部、待提醒和已归档四种查看方式。点击消息回到来源。

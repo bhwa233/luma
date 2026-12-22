@@ -1,3 +1,5 @@
+import { reminderSchema } from "./reminders";
+import { formSchema } from "./forms";
 import { mapsIn } from "./maps";
 import { flowSchema, runSchema } from "./workflow";
 import { readSheet } from "./cells";
@@ -231,6 +233,7 @@ const conditionsSchema = z
   )
   .optional();
 export const viewSchema = z.looseObject({
+  form: formSchema.optional(),
   id,
   title: z.string(),
   sort: z.boolean(),
@@ -255,6 +258,9 @@ export const viewSchema = z.looseObject({
   filter: z.string(),
 });
 const base = {
+  importPath: z.string().optional(),
+  importBatch: id.optional(),
+  reminders: z.array(reminderSchema).optional(),
   workflows: z.array(flowSchema).max(100).optional(),
   workflowRuns: z.array(runSchema).max(100).optional(),
   id,

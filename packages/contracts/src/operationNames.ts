@@ -1,4 +1,11 @@
 export const operationNames = {
+  list_reminders: "查询提醒",
+  change_reminder: "更新提醒",
+  form_status: "查询表单链接",
+  set_form_link: "更新表单链接",
+  preview_import: "预览导入",
+  commit_import: "确认导入",
+  export_workspace: "导出工作区 ZIP",
   batch_resources: "批量更新资源",
   purge_resources: "批量永久删除",
   preview_trash: "预览回收站",

@@ -1,3 +1,4 @@
+import { formDefinition, formValues } from "@luma/contracts";
 import { DetailValue } from "./RecordDetail";
 import { Workspace } from "./References";
 import { useContext, useEffect } from "react";
@@ -48,16 +49,25 @@ function Cover({ id, label }: { id?: string; label: string }) {
 }
 function Form({
   columns,
+  config,
   add,
 }: {
   columns: Field[];
+  config?: ReturnType<typeof formDefinition>;
   add: (cells: Record<string, string>, fields: Map<string, Field>) => void;
 }) {
+  const [error, showError] = useState(false);
   const [drafts, setDrafts] = useState(new Map<string, Field>());
   const [values, set] = useState<Record<string, string>>({}),
     [count, reset] = useState(0);
   return (
     <div className="max-w-lg mx-auto p-4 grid gap-4" key={count}>
+      {config && (
+        <>
+          <h2>{config.title}</h2>
+          <p>{config.description}</p>
+        </>
+      )}
       {columns
         .filter(
           (f) =>
@@ -65,11 +75,18 @@ function Form({
         )
         .map((f) => (
           <div key={f.id} className="grid gap-2">
-            <strong>{f.title}</strong>
-            {f.description}
+            <strong>
+              {f.title}
+              {config?.fields.find((x) => x.id === f.id)?.required ? " *" : ""}
+            </strong>
+            {config?.fields.find((x) => x.id === f.id)?.hint ?? f.description}
             <DetailValue
               field={drafts.get(f.id) ?? f}
-              value={values[f.id] ?? ""}
+              value={
+                values[f.id] ??
+                config?.fields.find((x) => x.id === f.id)?.value ??
+                ""
+              }
               update={(v, updated) => {
                 if (updated)
                   setDrafts((prev) => new Map(prev).set(f.id, updated));
@@ -80,17 +97,27 @@ function Form({
         ))}
       <Button
         onClick={() => {
-          add(values, drafts);
+          try {
+            add(
+              config ? { ...values, ...formValues(config, values) } : values,
+              drafts,
+            );
+            showError(false);
+          } catch {
+            showError(true);
+            return;
+          }
           setDrafts(new Map());
           set({});
           reset(count + 1);
         }}
       >
-        {tr("提交记录")}
+        {config?.submit || tr("提交记录")}
       </Button>
+      {error && <p role="alert">{tr("请填写必填项")}</p>}
       {count > 0 && (
         <small>
-          {tr("已提交")} · {count}
+          {config?.success || tr("已提交")} · {count}
         </small>
       )}
     </div>
@@ -172,7 +199,24 @@ export function Layouts({
       </Button>
     );
   }
-  if (view.layout === "form") return <Form columns={columns} add={add} />;
+  if (view.layout === "form") {
+    if (!view.form) return <Form columns={columns} add={add} />;
+    try {
+      const config = formDefinition(table, view);
+      return (
+        <Form
+          key={JSON.stringify(config)}
+          columns={config.fields
+            .filter((f) => !f.hidden)
+            .map((f) => fields.find((x) => x.id === f.id)!)}
+          config={config}
+          add={add}
+        />
+      );
+    } catch {
+      return <p>{tr("表单字段已变更")}</p>;
+    }
+  }
   if (view.layout === "list")
     return (
       <div className="grid p-2 gap-1">

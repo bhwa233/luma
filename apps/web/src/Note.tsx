@@ -58,6 +58,15 @@ export function Note({ item, save, compact = false }: Props) {
   const { db, items, open, save: saveResource } = useContext(Workspace);
   const latest = useRef(item);
   latest.current = item;
+  const [isNarrowScreen, setNarrow] = useState(
+    () => matchMedia("(max-width:760px)").matches,
+  );
+  useEffect(() => {
+    const screen = matchMedia("(max-width:760px)");
+    const resize = () => setNarrow(screen.matches);
+    screen.addEventListener("change", resize);
+    return () => screen.removeEventListener("change", resize);
+  }, []);
   const [finding, find] = useState(false),
     [filter, narrow] = useState("");
   const [panel, show] = useState(""),
@@ -773,6 +782,28 @@ export function Note({ item, save, compact = false }: Props) {
         </Popover>
       </DragHandle>
       <EditorContent editor={editor} />
+      {!compact && isNarrowScreen && (
+        <div className="mobile-format">
+          {(
+            [
+              [Bold, "粗体", () => chain().toggleBold().run()],
+              [Italic, "斜体", () => chain().toggleItalic().run()],
+              [Underline, "下划线", () => chain().toggleUnderline().run()],
+              [Highlighter, "高亮", () => chain().toggleHighlight().run()],
+            ] as const
+          ).map(([Icon, label, action]) => (
+            <Button
+              variant="ghost"
+              key={label}
+              aria-label={tr(label)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={action}
+            >
+              <Icon />
+            </Button>
+          ))}
+        </div>
+      )}
       {position && results.length > 0 && (
         <div
           role="listbox"

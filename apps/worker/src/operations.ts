@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { fieldSchema, viewSchema, definitionSchema } from "@luma/contracts";
+import {
+  reminderPatch,
+  fieldSchema,
+  viewSchema,
+  definitionSchema,
+} from "@luma/contracts";
 
 export const grant = z.enum(["edit", "manage", "share", "publish", "purge"]);
 export const grants = z.array(grant).max(5);
@@ -75,7 +80,48 @@ const targets = z
   .array(z.strictObject({ id, expectedRevision: revision }))
   .min(1)
   .max(500);
+const transfer = {
+  files: z
+    .array(
+      z.strictObject({
+        path: z.string().min(1).max(1024),
+        data: z.string().base64().max(6000000),
+      }),
+    )
+    .min(1)
+    .max(300),
+  parent: id.nullable().default(null),
+};
 export const extraTools = {
+  list_reminders: op("read", "查询工作区或指定资源的提醒", {
+    id: id.optional(),
+    ...page,
+  }),
+  change_reminder: op("edit", "创建提醒或标记已读、归档、稍后提醒、取消", {
+    ...write,
+    patch: reminderPatch,
+  }),
+  form_status: op("share", "读取表单发布状态", { id, viewId: id }),
+  set_form_link: op("share", "发布、暂停或撤销表单链接", {
+    ...write,
+    viewId: id,
+    state: z.enum(["published", "paused", "revoked"]),
+  }),
+  preview_import: op(
+    "read",
+    "预览 Notion ZIP、Markdown 目录或 XLSX，文件 data 传 base64",
+    transfer,
+  ),
+  commit_import: op("edit", "按预览批次写入，自动跳过重复项", {
+    ...transfer,
+    mutationId,
+    batch: id,
+    exclude: z.array(id).optional(),
+  }),
+  export_workspace: op("read", "导出工作区或指定目录为 ZIP，返回 base64 数据", {
+    root: id.nullable().default(null),
+    format: z.enum(["csv", "xlsx"]).default("xlsx"),
+  }),
   batch_resources: op(
     "edit",
     "按版本原子收藏、移动、排列收藏或移入和恢复回收站",
@@ -87,6 +133,8 @@ export const extraTools = {
         z.strictObject({ parent: id.nullable() }),
         z.strictObject({ reorder: z.literal(true) }),
         z.strictObject({ deleted: z.boolean() }),
+        z.strictObject({ undoImport: id }),
+        z.strictObject({ readThrough: revision }),
       ]),
     },
   ),

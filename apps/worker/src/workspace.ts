@@ -1,4 +1,8 @@
+import { Notifications } from "./notifications";
+import { remindersOf } from "@luma/contracts";
+import { Forms } from "./forms";
 import {
+  importSelection,
   patchResources,
   purgeTargets,
   removedItems,
@@ -78,6 +82,48 @@ export class WorkspaceDO extends DurableObject<Env> {
  CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,due INTEGER NOT NULL,attempt INTEGER DEFAULT 0);
  `);
   }
+  private notifications = new Notifications(this.sql, this.env, (id) => {
+    const r = this.head(id)?.item;
+    return r && this.visible(r) ? r : undefined;
+  });
+  private forms = new Forms(
+    this.sql,
+    this.env,
+    (id) => {
+      const r = this.head(id)?.item;
+      return r && this.visible(r) ? r : undefined;
+    },
+    (before, after, mid) => {
+      (after.reminders ??= []).push({
+        id: mid,
+        title: after.title || "Luma",
+        row: "form-" + mid,
+        due: Date.now(),
+      });
+      const op: Mutation = {
+        workspaceId: "personal",
+        actorId: "anonymous",
+        source: "form",
+        clientId: "public-form",
+        resourceId: after.id,
+        schemaVersion: 1,
+        occurredAt: new Date().toISOString(),
+        baseRevision: before.revision,
+        mutationId: mid,
+        change: { op: "command", label: "公开表单提交" },
+      };
+      this.accept(
+        entry(
+          applyRules(before, after, "form"),
+          before,
+          this.head(before.id)!.event,
+          op,
+        ),
+        op.change,
+      );
+    },
+    (fn) => this.ctx.storage.transactionSync(fn),
+  );
   private last() {
     return this.sql
       .exec<{ seq: number }>("SELECT coalesce(max(seq),0) seq FROM ops_log")
@@ -188,6 +234,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     )
       throw Error("数据校验失败");
     this.store(next, e);
+    this.notifications.schedule(next, prev?.item);
     if (next.workflows || prev?.item.workflows)
       this.schedule(next, prev?.item, change);
   }
@@ -344,7 +391,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       this.sql.exec("SELECT 1 FROM ops_log WHERE mid=?", mid).toArray().length
     )
       return;
-    const now = new Date().toISOString();
+    const now = new Date(due).toISOString();
     const result = plan(
       prev.item,
       { ...prev.item, revision: prev.item.revision + 1 },
@@ -413,6 +460,8 @@ export class WorkspaceDO extends DurableObject<Env> {
       for (const job of jobs) {
         try {
           if (job.id === "archive") await this.archive();
+          else if (job.id.startsWith("notice:"))
+            await this.notifications.deliver(job.id);
           else if (job.id.startsWith("daily:")) {
             const seq = this.last();
             this.ctx.storage.transactionSync(() => this.daily(job.id, job.due));
@@ -522,6 +571,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (path === "/disconnect" && req.method === "POST") {
       const tag = url.searchParams.get("session");
       const except = url.searchParams.get("except");
+      this.notifications.disconnect(tag, except);
       for (const ws of this.ctx.getWebSockets(tag ?? undefined)) {
         if (except && this.ctx.getTags(ws).includes(except)) continue;
         ws.close(4001, "Signed out");
@@ -554,6 +604,8 @@ export class WorkspaceDO extends DurableObject<Env> {
           args.get("record") || undefined,
         );
         if (
+          (events.at(-1)?.op === "create" &&
+            events.at(-1)?.snapshot?.importBatch) ||
           ["batch_resources", "purge_resources"].includes(
             events.at(-1)!.summary,
           )
@@ -719,8 +771,55 @@ export class WorkspaceDO extends DurableObject<Env> {
           throw Error("非法属性");
         return v;
       });
+      if (path === "/notifications")
+        return this.notifications.configure(input.data, input.session);
+      if (path === "/mcp-form") return this.forms.owner(input);
+      if (path === "/respond") {
+        const res = await this.forms.respond(input);
+        if (input.answer && res.ok) await this.notify();
+        return res;
+      }
       if (path === "/query") {
         const q = input as Command;
+        if (q.action === "list_reminders") {
+          const rows = this.list()
+            .filter((i) => (!q.id || q.id === i.id) && this.visible(i))
+            .flatMap((i) =>
+              remindersOf(i).map((m) => ({
+                ...m,
+                resource: i.id,
+                revision: i.revision,
+              })),
+            )
+            .sort((a, b) => b.due - a.due);
+          return Response.json({
+            total: rows.length,
+            rows: rows.slice(q.offset, q.offset + q.limit),
+          });
+        }
+        if (q.action === "preview_import") {
+          const available = importSelection(input.items, this.list());
+          return Response.json({
+            batch: input.batch,
+            warnings: input.warnings,
+            assets: input.assets,
+            skipped: input.items.length - available.length,
+            items: available.map(({ id, kind, title, importPath }) => ({
+              id,
+              kind,
+              title,
+              path: importPath,
+            })),
+          });
+        }
+        if (q.action === "export_workspace") {
+          if (q.root) {
+            const folder = this.head(q.root)?.item;
+            if (folder?.kind !== "folder" || !this.visible(folder))
+              return new Response(null, { status: 404 });
+          }
+          return Response.json(this.list().filter((r) => this.visible(r)));
+        }
         if (q.action === "list_recent_notes") {
           const recent = [];
           for (const note of this.list()) {
@@ -938,6 +1037,56 @@ export class WorkspaceDO extends DurableObject<Env> {
             .toArray().length
         )
           throw new Conflict(id);
+        if (input.action === "commit_import") {
+          if (input.parent) {
+            const folder = this.head(input.parent)?.item;
+            if (folder?.kind !== "folder" || !this.visible(folder))
+              throw new Conflict(input.parent);
+          }
+          const pending = importSelection(
+            input.items,
+            this.list(),
+            input.exclude,
+          );
+          const result = {
+            batch: input.batch,
+            revision: pending.length ? 0 : undefined,
+            items: pending.map(({ id, revision }) => ({ id, revision })),
+          };
+          this.ctx.storage.transactionSync(() => {
+            pending.forEach((item, i) => {
+              const op: Mutation = {
+                workspaceId: "personal",
+                actorId: "owner",
+                source: channel === "api" ? "api" : "mcp",
+                clientId: channel ?? "mcp",
+                resourceId: item.id,
+                schemaVersion: 1,
+                occurredAt: new Date().toISOString(),
+                baseRevision: -1,
+                mutationId: i ? digest([mutationId, item.id]) : mutationId,
+                change: { op: "create", initial: item },
+              };
+              this.accept(entry(item, undefined, undefined, op), op.change);
+            });
+            for (const asset of new Set<string>(
+              pending.flatMap((r) => input.references[r.id] ?? []),
+            ))
+              this.sql.exec(
+                "INSERT OR IGNORE INTO attachments VALUES(?)",
+                asset,
+              );
+            validateResources(this.list());
+            this.sql.exec(
+              "INSERT INTO mcp_receipts VALUES(?,?,?)",
+              mutationId,
+              fingerprint,
+              JSON.stringify(result),
+            );
+          });
+          await this.notify();
+          return Response.json(result);
+        }
         if (
           input.action === "batch_resources" ||
           input.action === "purge_resources"

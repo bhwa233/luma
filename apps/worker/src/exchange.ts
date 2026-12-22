@@ -37,20 +37,8 @@ export async function decodeFile(
     if (parsed.errors.length) throw Error("csv");
     matrix = parsed.data;
   } else {
-    const { Workbook } = await import("exceljs");
-    const book = new Workbook();
-    await book.xlsx.load(Buffer.from(c.data, "base64"));
-    const sheet = book.worksheets[0];
-    if (!sheet || sheet.rowCount > 2001 || sheet.columnCount > 100)
-      throw Error("xlsx");
-    sheet.eachRow((row) =>
-      matrix.push(
-        Array.from(
-          { length: sheet.columnCount },
-          (_, i) => row.getCell(i + 1).text,
-        ),
-      ),
-    );
+    const { readExcel } = await import("@luma/contracts/migration");
+    matrix = (await readExcel(Buffer.from(c.data, "base64")))[0]?.rows ?? [];
   }
   const header = matrix.shift();
   if (
@@ -99,11 +87,9 @@ export async function encodeFile(item: Resource, format: string) {
   ];
   if (format === "csv")
     return { format, data: Papa.unparse(rows, { escapeFormulae: true }) };
-  const { Workbook } = await import("exceljs");
-  const book = new Workbook();
-  book.addWorksheet("Luma").addRows(rows);
+  const { writeExcel } = await import("@luma/contracts/migration");
   return {
     format,
-    data: Buffer.from(await book.xlsx.writeBuffer()).toString("base64"),
+    data: Buffer.from(await writeExcel(rows)).toString("base64"),
   };
 }

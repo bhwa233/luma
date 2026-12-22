@@ -203,6 +203,15 @@ async function gateway(c: Context<AppEnv>) {
       const data = JSON.parse(result);
       if (typeof data.revision === "number") trace.revision = data.revision;
       if (data.recordId) trace.record = data.recordId;
+      if (
+        data.items?.[0]?.id &&
+        typeof data.revision === "number" &&
+        body &&
+        typeof body === "object" &&
+        "action" in body &&
+        body.action === "commit_import"
+      )
+        trace.resource = data.items[0].id;
     }
     return {
       content: [
@@ -477,7 +486,7 @@ async function gateway(c: Context<AppEnv>) {
       trace.resource = cmd.targets[0].id;
     if (
       cmd.action === "batch_resources" &&
-      "deleted" in cmd.patch &&
+      ("deleted" in cmd.patch || "undoImport" in cmd.patch) &&
       !trace.scopes.includes("manage")
     )
       return fail(403, "缺少管理权限");
@@ -492,6 +501,57 @@ async function gateway(c: Context<AppEnv>) {
     )
       return fail(403, "缺少管理权限");
     switch (cmd.action) {
+      case "form_status":
+      case "set_form_link":
+        return call("/mcp-form", cmd);
+      case "preview_import":
+      case "commit_import": {
+        if (cmd.files.reduce((n, f) => n + f.data.length, 0) > 6000000)
+          return fail(413, "文件过大");
+        const { parseSources } = await import("@luma/contracts/migration");
+        const plan = await parseSources(
+          cmd.files.map((f) => ({
+            path: f.path,
+            bytes: Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0)),
+          })),
+          cmd.parent,
+        );
+        const { items, assets, batch, warnings } = plan;
+        const common = {
+          action: cmd.action,
+          batch,
+          parent: cmd.parent,
+          items,
+          references: plan.references,
+        };
+        if (cmd.action === "preview_import")
+          return call("/query", { ...common, warnings, assets: assets.length });
+        if (cmd.batch !== batch) return fail(409, "请重新预览");
+        if (items.length > 500) return fail(413, "文件过大");
+        for (const a of assets)
+          await c.env.FILES.put("assets/" + a.id, JSON.stringify(a), {
+            onlyIf: { etagDoesNotMatch: "*" },
+          });
+        return call("/mcp-edit", {
+          ...common,
+          id: items[0].id,
+          exclude: cmd.exclude,
+          mutationId: cmd.mutationId,
+        });
+      }
+      case "export_workspace": {
+        const result = await workspace(c.env, "/query", cmd);
+        if (!result.ok) return fail(404, "资源不可用");
+        const { portable, base64 } = await import("@luma/contracts/migration");
+        const zip = await portable(
+          await result.json<Resource[]>(),
+          cmd.root,
+          cmd.format,
+          async (id) => (await c.env.FILES.get("assets/" + id))?.json(),
+          (await import("@luma/formula")).calculate,
+        );
+        return ok({ name: "Luma-export.zip", data: base64(zip) });
+      }
       case "list_activity": {
         const rows = await db
           .prepare(
@@ -611,7 +671,37 @@ async function gateway(c: Context<AppEnv>) {
 app.post("/mcp", gateway);
 app.get("/api/v1", gateway);
 app.post("/api/v1/:operation", gateway);
+app.get("/api/forms/public/:token", (c) =>
+  workspace(c.env, "/respond", { token: c.req.param("token") }),
+);
+app.post("/api/forms/public/:token", async (c) => {
+  if (Number(c.req.header("content-length") ?? 0) > 3000000)
+    return c.json({ error: "size" }, 413);
+  const raw = await c.req.text();
+  if (raw.length > 3000000) return c.json({ error: "size" }, 413);
+  let answer;
+  try {
+    answer = JSON.parse(raw);
+  } catch {
+    return c.json({ error: "invalid" }, 400);
+  }
+  if (!answer) return c.json({ error: "invalid" }, 400);
+  return workspace(c.env, "/respond", {
+    token: c.req.param("token"),
+    ip: c.req.header("CF-Connecting-IP") ?? "local",
+    answer,
+  });
+});
 app.route("/api", accounts);
+app.post("/api/notifications", async (c) =>
+  workspace(c.env, "/notifications", {
+    data: await c.req.json(),
+    session: c.get("session").id,
+  }),
+);
+app.post("/api/forms", async (c) =>
+  workspace(c.env, "/mcp-form", await c.req.json()),
+);
 app.get("/api/socket", (c) => {
   if (
     c.req.header("origin") !== new URL(c.req.url).origin ||

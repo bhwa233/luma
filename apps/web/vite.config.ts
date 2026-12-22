@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Plus,
   Search,
+  Bell,
   Star,
   History,
   Zap,
@@ -28,6 +29,13 @@ const proxy = {
   "/s/": "http://localhost:8788",
 };
 export default defineConfig({
+  worker: { format: "es" },
+  optimizeDeps: {
+    include: [
+      "@luma/contracts > read-excel-file/universal-single-thread",
+      "@luma/contracts > write-excel-file/universal-single-thread",
+    ],
+  },
   plugins: [
     react(),
     tailwind(),
@@ -43,6 +51,7 @@ export default defineConfig({
           ChevronRight,
           Plus,
           Search,
+          Bell,
           Star,
           History,
           Zap,
@@ -80,6 +89,7 @@ export default defineConfig({
       manifest: false,
       injectRegister: "inline",
       workbox: {
+        importScripts: ["/push.js"],
         globPatterns: [
           "index.html",
           "assets/**/*.{js,css,woff2}",

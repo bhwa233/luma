@@ -25,6 +25,7 @@ import { extensions } from "./data";
 import { download } from "./download";
 export { download } from "./download";
 export function Settings({
+  exchange,
   startAuth,
   db,
   items,
@@ -38,6 +39,7 @@ export function Settings({
   children: React.ReactNode;
   cloud: string;
   startAuth: boolean;
+  exchange: () => void;
 }) {
   const languages = [
     { value: "zh-CN", label: "简体中文" },
@@ -106,6 +108,25 @@ export function Settings({
           </Select>
         </section>
         <section id="setting-storage" tabIndex={-1}>
+          <div className="settings-row mb-5">
+            <div>
+              <h2>{tr("导入与导出")}</h2>
+              <p className="settings-copy">
+                {tr(
+                  "从 Notion、Excel 或 Markdown 迁入，或导出笔记、表格和附件。",
+                )}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              data-search={tr("导入与导出")}
+              data-keywords="Notion Excel Markdown ZIP"
+              disabled={busy || disabled}
+              onClick={exchange}
+            >
+              {tr("导入与导出")}
+            </Button>
+          </div>
           <div className="settings-row">
             <div>
               <h2>{tr("存储与备份")}</h2>

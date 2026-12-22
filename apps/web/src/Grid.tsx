@@ -1,3 +1,4 @@
+import { FormStudio } from "./FormStudio";
 import { Recycle } from "./Recycle";
 import { FormulaCache } from "@luma/formula";
 import { prefix } from "./spaces";
@@ -91,6 +92,14 @@ function SheetGrid(props: Props) {
     [table, items, cache],
   );
   const [opened, showDetail] = useState<string>();
+  useLayoutEffect(() => {
+    const key = prefix + "reminder-row:" + table.id;
+    const row = sessionStorage.getItem(key);
+    if (row && !props.embedded) {
+      showDetail(row);
+      sessionStorage.removeItem(key);
+    }
+  }, [table.id, props.embedded]);
   const record = table.rows.find((r) => r.id === opened);
   const [mount] = useState(() => document.createElement("div"));
 
@@ -102,6 +111,12 @@ function SheetGrid(props: Props) {
   const [active, setActive] = useState(() => localStorage.getItem(viewKey));
   const view =
     props.embedded?.view ?? views.find((v) => v.id === active) ?? views[0];
+  const [mobileList, setMobileList] = useState(
+    () =>
+      !props.embedded &&
+      matchMedia("(max-width:760px) and (pointer:coarse)").matches,
+  );
+  const asList = mobileList && (!view.layout || view.layout === "grid");
   const primary = primaryField(table);
   const rowHeight = view.height ?? defaultHeight;
   const { filter, sort } = view;
@@ -844,6 +859,7 @@ function SheetGrid(props: Props) {
       view.frozen,
       view.widths,
       view.layout,
+      asList,
       rowHeight,
     ],
     rows,
@@ -900,7 +916,8 @@ function SheetGrid(props: Props) {
       },
     };
     if (view.layout === "form") inserted.current = undefined;
-    else if (view.layout && view.layout !== "grid") showDetail(row.id);
+    else if (asList || (view.layout && view.layout !== "grid"))
+      showDetail(row.id);
     else inserted.current = row.id;
     save(
       {
@@ -989,6 +1006,19 @@ function SheetGrid(props: Props) {
         </div>
       )}
       <div className="tools view-tools">
+        {!props.embedded && view.layout === "form" && (
+          <FormStudio table={table} view={view} save={saveView} />
+        )}
+        {!props.embedded && gridView && (
+          <Button
+            className="md:hidden"
+            variant="outline"
+            size="sm"
+            onClick={() => setMobileList(!mobileList)}
+          >
+            {tr(asList ? "切换到网格" : "切换到列表")}
+          </Button>
+        )}
         {props.embedded ? (
           <strong>{view.title}</strong>
         ) : (
@@ -1212,12 +1242,13 @@ function SheetGrid(props: Props) {
         </div>
       )}
       <div className="scroll">
-        {view.layout && view.layout !== "grid" ? (
+        {asList || (view.layout && view.layout !== "grid") ? (
           <Layouts
             primary={primary}
             table={table}
             key={view.id}
-            {...{ view, rows, fields, columns, write, add }}
+            {...{ rows, fields, columns, write, add }}
+            view={asList ? { ...view, layout: "list" } : view}
             notes={props.notes}
             open={showDetail}
           />

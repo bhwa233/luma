@@ -1,4 +1,4 @@
-import {Recycle} from "./Recycle";
+import { Recycle } from "./Recycle";
 import { useContext, useState } from "react";
 import { Plus, ChevronRight, Play, Trash2, ArrowDown } from "lucide-react";
 import {
@@ -35,6 +35,9 @@ const actions = {
   insert: "向其他表新增记录",
   append: "追加到笔记",
   note: "创建笔记",
+  notify: "发送通知",
+  remind: "创建提醒",
+  cancel: "取消提醒",
   webhook: "发送 Webhook",
 };
 const labels = (o: Record<string, string>) =>
@@ -224,6 +227,77 @@ export default function Flows({
               />
             )}
             {def.trigger === "daily" && (
+              <>
+                <Picker
+                  label={tr("重复周期")}
+                  value={
+                    def.weekday !== undefined
+                      ? "week"
+                      : def.monthday !== undefined
+                        ? "month"
+                        : "day"
+                  }
+                  options={labels({ day: "每天", week: "每周", month: "每月" })}
+                  change={(v) =>
+                    patch({
+                      weekday: v === "week" ? 1 : undefined,
+                      monthday: v === "month" ? 1 : undefined,
+                    })
+                  }
+                />
+                {def.weekday !== undefined && (
+                  <Picker
+                    label={tr("星期")}
+                    value={String(def.weekday)}
+                    options={Array.from({ length: 7 }, (_, i) => ({
+                      value: String(i),
+                      label: new Date(2024, 0, 7 + i).toLocaleDateString(
+                        locale,
+                        { weekday: "long" },
+                      ),
+                    }))}
+                    change={(v) => patch({ weekday: Number(v) })}
+                  />
+                )}
+                {def.monthday !== undefined && (
+                  <Picker
+                    label={tr("每月日期")}
+                    value={String(def.monthday)}
+                    options={Array.from({ length: 31 }, (_, i) => ({
+                      value: String(i + 1),
+                      label: String(i + 1),
+                    }))}
+                    change={(v) => patch({ monthday: Number(v) })}
+                  />
+                )}
+                {table && (
+                  <Picker
+                    label={tr("日期字段")}
+                    value={def.dateField ?? ""}
+                    options={[
+                      { value: "", label: tr("不限定日期字段") },
+                      ...options(cols.filter((f) => f.type === "date")),
+                    ]}
+                    change={(v) => patch({ dateField: v || undefined })}
+                  />
+                )}
+                {def.dateField && (
+                  <label>
+                    {tr("偏移天数（提前为负）")}
+                    <Input
+                      type="number"
+                      min={-365}
+                      max={365}
+                      value={def.offsetDays ?? 0}
+                      onChange={(e) =>
+                        patch({ offsetDays: Number(e.target.value) })
+                      }
+                    />
+                  </label>
+                )}
+              </>
+            )}
+            {def.trigger === "daily" && (
               <Picker
                 label={tr("每天定时")}
                 value={String(def.hour ?? 9)}
@@ -374,6 +448,21 @@ export default function Flows({
                 value={display(action.when)}
                 onChange={(e) => step(i, { when: from(e.target.value) })}
               />
+              {action.kind === "remind" && (
+                <label>
+                  {tr("延迟分钟")}
+                  <Input
+                    type="number"
+                    min={0}
+                    max={525600}
+                    value={action.delay ?? 60}
+                    onChange={(e) => step(i, { delay: Number(e.target.value) })}
+                  />
+                </label>
+              )}
+              {action.kind === "cancel" && (
+                <small>{tr("取消当前来源下标题相同的提醒")}</small>
+              )}
               {action.kind === "webhook" && (
                 <small>{tr("仅向服务端预设的地址发送，联网后执行")}</small>
               )}
@@ -494,7 +583,7 @@ export default function Flows({
               {tr("完成时填写日期")}
             </Button>
           )}
-        <Recycle resource={source} flows/>
+        <Recycle resource={source} flows />
         <Button size="sm" onClick={() => start()}>
           <Plus />
           {tr("新建工作流")}

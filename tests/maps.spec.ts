@@ -19,10 +19,11 @@ async function insert(p: Page, withTiles = false) {
   await p.getByRole("option", { name: "地图" }).click();
   await expect(p.locator(".place-surface")).toBeVisible();
 }
-const saved = (p: Page) =>
-  expect(p.getByRole("status", { includeHidden: true })).toHaveText(
-    "已保存到本地",
-  );
+async function saved(p: Page) {
+  const status = p.getByRole("status", { includeHidden: true });
+  await expect(status).toHaveAttribute("aria-busy", "false");
+  await expect(status).toHaveText("已保存到本地");
+}
 const commit = (p: Page) =>
   p.getByRole("dialog").getByText("保存", { exact: true }).click();
 test("POI 仅在提交时搜索，预览、保存、刷新、编辑与删除", async ({

@@ -72,6 +72,12 @@ export function validateFlow(
     )
   )
     return "watch";
+  if (
+    def.trigger === "daily" &&
+    def.dateField &&
+    !cols.some((f) => f.id === def.dateField && f.type === "date")
+  )
+    return "watch";
   if (def.trigger === "enter" && !def.condition?.trim()) return "condition";
   try {
     clock(new Date(), def.zone);
@@ -213,6 +219,13 @@ export function plan(
         const invalid = validateFlow(def, current, snapshot);
         if (invalid) throw Error(invalid);
         const time = clock(new Date(now), def.zone);
+        const day = new Date(time.today);
+        if (
+          def.trigger === "daily" &&
+          ((def.weekday !== undefined && def.weekday !== day.getUTCDay()) ||
+            (def.monthday !== undefined && def.monthday !== day.getUTCDate()))
+        )
+          continue;
         const typed = new Map<string, Value>(),
           priorTypes = new Map<string, Value>();
         const projected = (item: Resource) =>
@@ -258,6 +271,14 @@ export function plan(
         }
         let editable: Map<string, Row> | undefined;
         for (const row of rows) {
+          if (
+            def.trigger === "daily" &&
+            def.dateField &&
+            Date.parse(row.cells[def.dateField]) +
+              (def.offsetDays ?? 0) * 86400000 !==
+              day.getTime()
+          )
+            continue;
           const old = prior.get(row.id);
           if (!preview) {
             if (def.trigger === "create" && old) continue;
@@ -295,6 +316,31 @@ export function plan(
                 was = cellText(col, dest.cells[col.id] ?? "");
                 dest.cells[col.id] = cellWire(col, scalar(col, value));
               } else assignRecord(t, key, { [col.id]: value }, true);
+            } else if (
+              step.kind === "notify" ||
+              step.kind === "remind" ||
+              step.kind === "cancel"
+            ) {
+              const t = edit(current.id),
+                record = sheet ? row.id : undefined;
+              const title = value.trim() || def.name;
+              if (title.length > 500) throw Error("limit");
+              if (step.kind === "cancel") {
+                t.reminders = t.reminders?.map((m) =>
+                  m.title === title && m.row === record && !m.archived
+                    ? { ...m, cancelled: true }
+                    : m,
+                );
+              } else {
+                (t.reminders ??= []).push({
+                  id: key,
+                  title,
+                  due:
+                    Date.parse(now) +
+                    (step.kind === "remind" ? (step.delay ?? 60) * 60000 : 0),
+                  ...(record ? { row: record } : {}),
+                });
+              }
             } else if (step.kind === "note") {
               target = key;
               staged.set(key, {

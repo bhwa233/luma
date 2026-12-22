@@ -1,5 +1,13 @@
 import type { WorkspaceDO } from "./workspace";
 export interface Env {
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
+  MAIL?: SendEmail;
+  MAIL_FROM?: string;
+  MAIL_TO?: string;
+  TURNSTILE_SECRET?: string;
+  TURNSTILE_SITE_KEY?: string;
   LUMA_PHOTON_URL?: string;
   LUMA_WEBHOOK_URL?: string;
   DB: D1Database;

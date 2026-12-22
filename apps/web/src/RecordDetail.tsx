@@ -217,7 +217,7 @@ export function RecordDetail({
     >
       <DialogContent
         className={
-          "max-h-[85vh] overflow-auto p-6 " +
+          "mobile-detail max-h-[85vh] overflow-auto p-6 " +
           (mode === tr("正文历史") ? "sm:max-w-5xl" : "sm:max-w-xl")
         }
       >

@@ -110,7 +110,7 @@ const text = (text: string, strong = false) => ({
   marks: strong ? [{ type: "bold" }] : [],
 });
 const p = (s: string) => ({ type: "paragraph", content: s ? [text(s)] : [] });
-const doc = (content: Block[]) =>
+export const doc = (content: Block[]) =>
   generateUniqueIds({ type: "doc", content }, extensions);
 export function create(
   kind: Exclude<Resource["kind"], "shortcut">,

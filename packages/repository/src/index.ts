@@ -187,10 +187,19 @@ export class LocalRepository implements Repository {
     expected?: Resource,
     expectedTargets?: Map<string, Resource>,
     relatedLabel = "自动化",
+    imported?: Asset[],
   ) {
     next = clean(next);
     const tx = (await this.db).transaction(
-      ["resources", "directory", "outbox", "cellHeads", "history", "control"],
+      [
+        "resources",
+        "directory",
+        "outbox",
+        "cellHeads",
+        "history",
+        "control",
+        ...(imported ? ["assets" as const] : []),
+      ],
       "readwrite",
     );
     const store = tx.objectStore("resources");
@@ -205,6 +214,14 @@ export class LocalRepository implements Repository {
       );
     }
     try {
+      if (imported) {
+        if (next.parent) {
+          const folder = await store.get(next.parent);
+          if (folder?.kind !== "folder" || folder.deleted)
+            throw Error("资源不可用");
+        }
+        for (const a of imported) await tx.objectStore("assets").put(a);
+      }
       const mutationId = crypto.randomUUID();
       async function track(fieldId: string, recordId: string) {
         const key = [next.id, recordId, fieldId];
@@ -236,7 +253,10 @@ export class LocalRepository implements Repository {
         actorId: "owner",
         clientId: this.clientId,
         mutationId,
-        source: change.op === "document" && change.imported ? "import" : "web",
+        source:
+          imported || (change.op === "document" && change.imported)
+            ? "import"
+            : "web",
         resourceId: next.id,
         baseRevision: next.revision - 1,
         occurredAt: new Date().toISOString(),

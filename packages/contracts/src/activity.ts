@@ -70,6 +70,7 @@ export function changeDetail(
       "favoriteOrder",
       "deleted",
       "purged",
+      "reminders",
       "workflows",
     ] as const)
       compare(k, before[k], after[k]);

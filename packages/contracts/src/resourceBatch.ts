@@ -5,6 +5,8 @@ export type ResourcePatch =
   | { parent: string | null }
   | { deleted: boolean }
   | { reorder: true }
+  | { readThrough: number }
+  | { undoImport: string }
   | { purge: true };
 
 export function purgeTargets(items: Resource[], all: Resource[]) {
@@ -71,6 +73,16 @@ export function patchResources(
     items.some((p) => p.purged)
   )
     throw Error("资源不可用");
+  if ("undoImport" in patch) {
+    const safe = undoableImport(all, patch.undoImport);
+    if (safe.length !== items.length || safe.some((r) => !selected.has(r.id)))
+      throw Error("资源不可用");
+    return items.map((r) => ({
+      ...r,
+      revision: r.revision + 1,
+      deleted: true,
+    }));
+  }
   if ("purge" in patch) {
     const targets = purgeTargets(
       items.filter((p) => p.deleted && !p.detailOf),
@@ -106,7 +118,17 @@ export function patchResources(
   }
   return items.map((p, i) => ({
     ...p,
-    ...("reorder" in patch ? { favoriteOrder: i } : patch),
+    ...("readThrough" in patch
+      ? {
+          reminders: p.reminders?.map((m) =>
+            m.due <= patch.readThrough && !m.cancelled
+              ? { ...m, read: true }
+              : m,
+          ),
+        }
+      : "reorder" in patch
+        ? { favoriteOrder: i }
+        : patch),
     ...("parent" in patch
       ? { order: order + i }
       : restore && !available(p.parent)
@@ -114,4 +136,39 @@ export function patchResources(
         : {}),
     revision: p.revision + 1,
   }));
+}
+
+export function importSelection(
+  resources: Resource[],
+  existing: Resource[],
+  excluded: string[] = [],
+) {
+  const used = new Map(existing.map((r) => [r.id, r]));
+  const skipped = new Set(excluded);
+  return resources.filter((r) => {
+    const prev = used.get(r.id);
+    if (
+      skipped.has(r.id) ||
+      (r.parent && skipped.has(r.parent)) ||
+      (prev && (prev.deleted || prev.parent !== r.parent))
+    ) {
+      skipped.add(r.id);
+      return false;
+    }
+    return !prev;
+  });
+}
+export function undoableImport(all: Resource[], batch: string) {
+  const candidates = new Set(
+    all
+      .filter((r) => r.importBatch === batch && !r.deleted && r.revision === 0)
+      .map((r) => r.id),
+  );
+  for (const r of all) {
+    if (candidates.has(r.id)) continue;
+    let parent = r.parent;
+    while (parent && candidates.delete(parent))
+      parent = all.find((x) => x.id === parent)?.parent ?? null;
+  }
+  return all.filter((r) => candidates.has(r.id));
 }

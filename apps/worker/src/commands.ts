@@ -175,8 +175,12 @@ export function attachments(item: Resource, remove?: string) {
   if (remove) check(files.has(remove));
   return Array.from(files, ([id, name]) => ({ id, name }));
 }
+import { changeReminder } from "@luma/contracts";
 export function modify(item: Resource, c: Command, all: Resource[]) {
   switch (c.action) {
+    case "change_reminder":
+      item.reminders = changeReminder(item, c.patch, c.mutationId);
+      return;
     case "update_resource":
       for (const key of ["parent", "favorite", "order", "title"] as const)
         if (c[key] !== undefined) Object.assign(item, { [key]: c[key] });

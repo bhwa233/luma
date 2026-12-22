@@ -1,8 +1,10 @@
+import { Bell } from "lucide-react";
 import { space, profile, switchSpace, online } from "./spaces";
 import { prefix } from "./spaces";
 import { BrandMark, Wordmark } from "./Brand";
 import { plan } from "@luma/automation";
 import {
+  remindersOf,
   applyRules,
   patchResources,
   type ResourcePatch,
@@ -14,6 +16,7 @@ import { contributions } from "./contributions";
 import { Templates } from "./Templates";
 import { fromTemplate } from "./pageTemplates";
 import { Breadcrumbs } from "./Breadcrumbs";
+import { MobileHome, MobileNav } from "./Mobile";
 import { RecentNotes } from "./RecentNotes";
 import { SearchDialog } from "./SearchDialog";
 
@@ -69,11 +72,13 @@ import { LocalRepository } from "@luma/repository";
 import type { Resource, Change } from "@luma/contracts";
 import { seed, create, extensions } from "./data";
 import { lazy, Suspense } from "react";
+const Inbox = lazy(() => import("./Inbox"));
 import { Settings as Preferences } from "./Storage";
 import { patches, clean } from "@luma/contracts";
 const Versions = lazy(() => import("./Versions"));
 const Flows = lazy(() => import("./Flows"));
 const ResourceLibrary = lazy(() => import("./ResourceLibrary"));
+const ImportCenter = lazy(() => import("./ImportCenter"));
 const Grid = lazy(() => import("./Grid"));
 import { Button } from "./ui/button";
 import {
@@ -106,6 +111,32 @@ const icons = {
 };
 const nameOf = (r: Resource) => r.title || tr("未命名") + kinds[r.kind];
 type Save = (next: Resource, change: Change) => void;
+function Unread({ pages }: { pages: Resource[] }) {
+  const [tick, refresh] = useState(0);
+  const now = Date.now();
+  const notices = useMemo(
+    () => pages.flatMap(remindersOf).filter((m) => !m.read && !m.archived),
+    [pages],
+  );
+  const due = notices.reduce(
+    (t, m) => (m.due > now ? Math.min(t, m.due) : t),
+    Infinity,
+  );
+  useEffect(() => {
+    if (!Number.isFinite(due)) return;
+    const timer = setTimeout(
+      () => refresh((n) => n + 1),
+      Math.min(2147483647, Math.max(0, due - Date.now() + 20)),
+    );
+    return () => clearTimeout(timer);
+  }, [due, tick]);
+  const unread = notices.filter((m) => m.due <= now).length;
+  return unread ? (
+    <small aria-hidden className="ml-auto text-violet-500">
+      {unread}
+    </small>
+  ) : null;
+}
 function App({
   initial,
   db,
@@ -214,16 +245,21 @@ function App({
     show(mode);
   }
 
+  const home = id === "/home",
+    inbox = id === "/inbox";
   const auditing = id === "/activity";
   const library =
     id === "/all" || id === "/favorites" || id === "/trash" ? id : undefined;
-  const browsing = !!library;
-  const libraryTitle =
-    library === "/trash"
-      ? tr("回收站")
-      : library === "/favorites"
-        ? tr("收藏")
-        : tr("全部笔记");
+  const browsing = !!library || home || inbox;
+  const libraryTitle = home
+    ? tr("首页")
+    : inbox
+      ? tr("收件箱")
+      : library === "/trash"
+        ? tr("回收站")
+        : library === "/favorites"
+          ? tr("收藏")
+          : tr("全部笔记");
   function libraryLink(route: string) {
     return {
       className: "nav aria-pressed:bg-muted",
@@ -878,6 +914,11 @@ function App({
                 {tr("搜索")}
                 <kbd>{navigator.platform.includes("Mac") ? "⌘" : "Ctrl "}K</kbd>
               </Button>
+              <Button variant="plain" {...libraryLink("/inbox")}>
+                <Bell />
+                {tr("收件箱")}
+                <Unread pages={pages} />
+              </Button>
               <Button variant="plain" {...libraryLink("/all")}>
                 <FileText />
                 {tr("全部笔记")}
@@ -1253,7 +1294,13 @@ function App({
             </div>
           ))}
           {error && <p role="alert">{error}</p>}
-          {library ? (
+          {home ? (
+            <MobileHome active={active} cloud={cloud} />
+          ) : inbox ? (
+            <Suspense fallback={null}>
+              <Inbox batch={batchResources} />
+            </Suspense>
+          ) : library ? (
             <Suspense fallback={null}>
               <ResourceLibrary
                 key={library}
@@ -1344,6 +1391,22 @@ function App({
             </section>
           )}
         </main>
+        {hidden && !panel && (
+          <MobileNav
+            route={id}
+            insert={insert}
+            active={active}
+            go={(v) => {
+              location.hash = v;
+              setId(v);
+            }}
+            panel={(name, target) => {
+              search("");
+              setParent(target);
+              show(name);
+            }}
+          />
+        )}
         <Dialog
           open={ready && !!panel}
           onOpenChange={(v) => {
@@ -1356,17 +1419,19 @@ function App({
           <DialogContent
             showCloseButton={panel !== tr("搜索")}
             className={
-              panel === tr("工作区自动化")
-                ? "sm:max-w-3xl grid-cols-[minmax(0,1fr)] max-h-[90dvh] overflow-auto"
-                : panel === tr("从模板创建") || panel === tr("保存为模板")
-                  ? "sm:max-w-lg grid-cols-[minmax(0,1fr)]"
-                  : panel === tr("搜索")
-                    ? "finder-shell"
-                    : panel === tr("版本历史")
-                      ? "sm:max-w-5xl"
-                      : panel === tr("个人设置")
-                        ? "settings-shell sm:max-w-[960px] gap-0 p-0 overflow-hidden shadow-2xl"
-                        : ""
+              panel === tr("导入与导出")
+                ? "sm:max-w-4xl grid-cols-[minmax(0,1fr)] max-h-[90dvh] overflow-auto"
+                : panel === tr("工作区自动化")
+                  ? "sm:max-w-3xl grid-cols-[minmax(0,1fr)] max-h-[90dvh] overflow-auto"
+                  : panel === tr("从模板创建") || panel === tr("保存为模板")
+                    ? "sm:max-w-lg grid-cols-[minmax(0,1fr)]"
+                    : panel === tr("搜索")
+                      ? "finder-shell"
+                      : panel === tr("版本历史")
+                        ? "sm:max-w-5xl"
+                        : panel === tr("个人设置")
+                          ? "settings-shell sm:max-w-[960px] gap-0 p-0 overflow-hidden shadow-2xl"
+                          : ""
             }
           >
             <DialogTitle
@@ -1378,7 +1443,37 @@ function App({
             >
               {panel}
             </DialogTitle>
-            {panel === tr("工作区自动化") ? (
+            {panel === tr("导入与导出") ? (
+              <Suspense fallback={tr("加载中…")}>
+                <ImportCenter
+                  target={null}
+                  undo={(rows, batch) =>
+                    batchResources(rows, { undoImport: batch }, tr("撤销导入"))
+                  }
+                  commit={async (plan) => {
+                    if (!plan.items.length || pending || error) throw Error();
+                    setPending((n) => n + 1);
+                    try {
+                      const [first, ...rest] = plan.items;
+                      await db.commit(
+                        first,
+                        { op: "create", initial: first },
+                        rest,
+                        undefined,
+                        undefined,
+                        tr("导入"),
+                        plan.assets,
+                      );
+                      for (const r of plan.items) current.current.set(r.id, r);
+                      setItems([...current.current.values()]);
+                      requestSync();
+                    } finally {
+                      setPending((n) => n - 1);
+                    }
+                  }}
+                />
+              </Suspense>
+            ) : panel === tr("工作区自动化") ? (
               <Suspense fallback={tr("加载中…")}>
                 <Flows initial={page?.id} />
               </Suspense>
@@ -1477,6 +1572,7 @@ function App({
               </Suspense>
             ) : panel === tr("个人设置") ? (
               <Preferences
+                exchange={() => show(tr("导入与导出"))}
                 startAuth={authRequested.current}
                 cloud={cloud}
                 db={db}
@@ -1571,6 +1667,11 @@ function App({
 }
 const root = createRoot(document.getElementById("root")!);
 async function mount() {
+  if (location.hash.startsWith("#/respond/")) {
+    const { Respond } = await import("./FormStudio");
+    root.render(<Respond token={location.hash.slice(10)} />);
+    return;
+  }
   const cached = await window.lumaStartup;
   delete window.lumaStartup;
   const id =

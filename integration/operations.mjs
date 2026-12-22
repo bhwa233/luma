@@ -269,6 +269,169 @@ export async function operations(one, base, api) {
   const fid = { flowId: flow.mutationId };
   await rest("publish_workflow", change(n, fid), 403);
   token = await make("manage", ["publish", "share", "purge"]);
+  {
+    const files = [
+      {
+        path: "transfer/Project.md",
+        data: Buffer.from("# first").toString("base64"),
+      },
+    ];
+    const preview = await rest("preview_import", { files });
+    expect(await tool("preview_import", { files })).toEqual(preview);
+    const params = { files, batch: preview.batch, ...right() };
+    const batch = await tool("commit_import", params);
+    expect(batch.items.length).toBe(2);
+    const trace = (await rest("list_activity", { tool: "commit_import" })).find(
+      (r) => r.outcome === "success",
+    );
+    expect(
+      (await tool("activity_detail", { seq: trace.seq })).changes.length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(await rest("commit_import", params)).toEqual(batch);
+    expect((await rest("preview_import", { files })).skipped).toBe(2);
+    const exportArgs = { root: batch.items[0].id };
+    expect(
+      (await tool("export_workspace", exportArgs)).data.startsWith("UEs"),
+    ).toBe(true);
+    expect(
+      (await rest("export_workspace", exportArgs)).data.startsWith("UEs"),
+    ).toBe(true);
+    const fresh = await rest("create_table", {
+      title: "Sign up",
+      ...right(),
+      fields: [
+        { id: "name", title: "Name", type: "text" },
+        { id: "status", title: "Status", type: "text" },
+      ],
+    });
+    const sheet = await tool(
+      "create_view",
+      change(fresh, {
+        view: {
+          id: "signup",
+          title: "Sign up",
+          layout: "form",
+          form: {
+            title: "Join",
+            description: "",
+            success: "thanks",
+            submit: "Go",
+            limit: 1,
+            fields: [
+              {
+                id: "name",
+                required: true,
+                hidden: false,
+                hint: "",
+                value: "",
+              },
+              {
+                id: "status",
+                required: false,
+                hidden: true,
+                hint: "",
+                value: "pending",
+              },
+            ],
+          },
+        },
+      }),
+    );
+    const config = { viewId: "signup" };
+    const publish = change(sheet, { ...config, state: "published" });
+    const link = await rest("set_form_link", publish);
+    expect(await tool("set_form_link", publish)).toEqual(link);
+    expect((await tool("form_status", { id: sheet.id, ...config })).token).toBe(
+      link.token,
+    );
+    const url = base + "/api/forms/public/" + link.token;
+    const { form, version } = await (await fetch(url)).json();
+    expect(form.fields.map((f) => f.id)).toEqual(["name"]);
+    const guest = await one.context().browser().newPage();
+    await guest.goto(base + "/#/respond/" + link.token);
+    await expect(guest.getByRole("heading", { name: "Join" })).toBeVisible();
+    await expect(guest.getByLabel("Status")).toHaveCount(0);
+    await expect(guest.locator("aside")).toHaveCount(0);
+    await guest.close();
+    const send = (values, request = uuid()) =>
+      fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Luma": "1" },
+        body: JSON.stringify({ version, request, values }),
+      });
+    expect((await send({})).status).toBe(400);
+    expect((await send({ name: "Alice", status: "approved" })).status).toBe(
+      400,
+    );
+    const mid = uuid();
+    for (let i = 0; i < 2; i++)
+      expect((await send({ name: "Alice" }, mid)).status).toBe(200);
+    expect((await send({ name: "Alice" })).status).toBe(410);
+    expect((await fetch(url)).status).toBe(410);
+    const entries = await rest("list_records", { id: sheet.id });
+    expect(entries.total).toBe(1);
+    expect(entries.rows[0].cells.status).toBe("pending");
+    await tool(
+      "set_form_link",
+      change(
+        { ...sheet, revision: sheet.revision + 1 },
+        { ...config, state: "revoked" },
+      ),
+    );
+    expect((await fetch(url)).status).toBe(404);
+    const reminders = { id: sheet.id };
+    expect((await tool("list_reminders", reminders)).rows[0].row).toBe(
+      entries.rows[0].id,
+    );
+    const reminder = change(
+      { ...sheet, revision: sheet.revision + 1 },
+      { patch: { action: "create", due: Date.now() + 360000, title: "Later" } },
+    );
+    let updated = await rest("change_reminder", reminder);
+    expect(await tool("change_reminder", reminder)).toEqual(updated);
+    updated = await tool(
+      "change_reminder",
+      change(updated, { patch: { action: "cancel", id: reminder.mutationId } }),
+    );
+    expect((await rest("list_reminders", reminders)).total).toBe(1);
+    const notifier = change(updated, {
+      definition: {
+        name: "Notification",
+        trigger: "manual",
+        actions: [{ kind: "notify", value: "hello" }],
+      },
+    });
+    updated = await rest("draft_workflow", notifier);
+    const flowId = notifier.mutationId;
+    updated = await tool("publish_workflow", change(updated, { flowId }));
+    await rest("run_workflow", change(updated, { flowId }));
+    expect(
+      (await tool("list_reminders", reminders)).rows.some(
+        (r) => r.title === "hello",
+      ),
+    ).toBe(true);
+    const { createRequire } = await import("node:module");
+    const { Workbook } = createRequire(
+      new URL("../apps/web/package.json", import.meta.url),
+    )("exceljs");
+    const book = new Workbook();
+    book.addWorksheet("Example").addRows([["name"], ["John"]]);
+    expect(
+      (
+        await tool("preview_import", {
+          files: [
+            {
+              path: "Example.xlsx",
+              data: Buffer.from(await book.xlsx.writeBuffer()).toString(
+                "base64",
+              ),
+            },
+          ],
+        })
+      ).items.length,
+    ).toBe(1);
+    expect((await rest("export_workspace")).data.startsWith("UEs")).toBe(true);
+  }
   expect(await tool("purge_resources", purge)).toEqual(
     await rest("purge_resources", purge),
   );

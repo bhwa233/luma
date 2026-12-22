@@ -1,6 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
-const saved = (p: Page) =>
-  expect(p.getByRole("status")).toHaveText("已保存到本地");
+async function saved(p: Page) {
+  const status = p.getByRole("status");
+  await expect(status).toHaveAttribute("aria-busy", "false");
+  await expect(status).toHaveText("已保存到本地");
+}
 test.beforeEach(async ({ page: p }) => {
   await p.goto("/#plan");
   await expect(p.locator(".vgrid canvas")).toBeVisible();

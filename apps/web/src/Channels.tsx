@@ -1,0 +1,84 @@
+import { useState, useEffect } from "react";
+import { api } from "./sync";
+import { Button } from "./ui/button";
+import { tr } from "./i18n";
+
+type Settings = { key?: string; push: boolean; mail: boolean; email: boolean };
+export default function Channels() {
+  const [settings, set] = useState<Settings>(),
+    [busy, wait] = useState(false),
+    [error, warn] = useState(false);
+  const supported = "serviceWorker" in navigator && "PushManager" in window;
+  const device = async () =>
+    supported
+      ? (
+          await navigator.serviceWorker.getRegistration()
+        )?.pushManager.getSubscription()
+      : undefined;
+  async function send(data: object) {
+    set(await api<Settings>("notifications", "POST", data));
+  }
+  async function load() {
+    await send({ action: "status", endpoint: (await device())?.endpoint });
+  }
+  useEffect(() => {
+    load().catch(() => warn(true));
+  }, []);
+  async function toggle(push: boolean) {
+    if (!settings) return;
+    wait(true);
+    warn(false);
+    try {
+      if (!push) {
+        await send({ action: "email", enabled: !settings.email });
+        await load();
+      } else if (settings.push) {
+        const sub = await device();
+        if (sub) {
+          await send({ action: "remove", endpoint: sub.endpoint });
+          await sub.unsubscribe();
+        }
+        await load();
+      } else {
+        if ((await Notification.requestPermission()) !== "granted")
+          throw Error();
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (!reg?.active) throw Error();
+        const subscription = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: settings.key,
+        });
+        await send({ action: "subscribe", subscription });
+      }
+    } catch {
+      warn(true);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <div className="flex gap-2 flex-wrap mb-2">
+      {settings?.key && supported && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={() => toggle(true)}
+        >
+          {tr(settings.push ? "关闭本机推送" : "开启本机推送")}
+        </Button>
+      )}
+      {settings?.mail && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={() => toggle(false)}
+        >
+          {tr(settings.email ? "关闭邮件提醒" : "开启邮件提醒")}
+        </Button>
+      )}
+      {error && <small>{tr("通知设置失败，请检查网络和设备权限")}</small>}
+    </div>
+  );
+}
