@@ -8,7 +8,8 @@
     "build": "pnpm typecheck && pnpm --filter @luma/web build",
     "typecheck": "tsc --noEmit",
     "test": "playwright test",
-    "preview:worker": "pnpm --filter @luma/worker dev"
+    "preview:worker": "pnpm --filter @luma/worker dev",
+    "test:cloud": "pnpm build && node integration/run.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.57.0",

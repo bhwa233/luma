@@ -1,4 +1,5 @@
 import {
+  validateResources,
   digest,
   entry,
   clean,
@@ -151,7 +152,15 @@ export class LocalRepository implements Repository {
     return { log, marks };
   }
   async annotate(mark: Annotation) {
-    await (await this.db).put("annotations", mark);
+    const tx = (await this.db).transaction(
+      ["annotations", "control"],
+      "readwrite",
+    );
+    await tx.objectStore("annotations").put(mark);
+    await tx.objectStore("control").put(crypto.randomUUID(), "marks");
+    await tx.done;
+    if (typeof window !== "undefined")
+      window.dispatchEvent(new Event("luma-sync"));
   }
   async putAsset(file: File) {
     if (file.size > 20 * 1024 * 1024) throw Error("单个附件不能超过 20 MB");
@@ -168,6 +177,109 @@ export class LocalRepository implements Repository {
   async asset(id: string) {
     return (await this.db).get("assets", id);
   }
+  async queue() {
+    const tx = (await this.db).transaction([
+      "outbox",
+      "history",
+      "control",
+      "annotations",
+      "assets",
+    ]);
+    const out = tx.objectStore("outbox");
+    const keys = await out.getAllKeys(),
+      mutations = await out.getAll();
+    const events = await Promise.all(
+      mutations.map(async (m) => {
+        const event = await tx
+          .objectStore("history")
+          .get([m.resourceId, m.baseRevision + 1]);
+        if (!event || event.id !== m.mutationId)
+          throw Error("本地队列与历史不一致，请备份后检查");
+        return {
+          entry: event,
+          change: m.change.op === "cell" ? m.change : undefined,
+        };
+      }),
+    );
+    const marks = await tx.objectStore("annotations").getAll();
+    const control = tx.objectStore("control");
+    const dirty = await control.get("marks");
+    return {
+      keys,
+      events,
+      marks: dirty ? marks : [],
+      dirty,
+      since: Number((await control.get("since")) ?? 0),
+      assets: await tx.objectStore("assets").getAllKeys(),
+    };
+  }
+  async receive(
+    events: Entry[],
+    marks: Annotation[],
+    assets: Asset[],
+    seq: number,
+    queue: Awaited<ReturnType<LocalRepository["queue"]>>,
+  ) {
+    const tx = (await this.db).transaction(
+      [
+        "resources",
+        "history",
+        "control",
+        "outbox",
+        "annotations",
+        "assets",
+        "cellHeads",
+      ],
+      "readwrite",
+    );
+    try {
+      const out = tx.objectStore("outbox"),
+        log = tx.objectStore("history"),
+        store = tx.objectStore("resources"),
+        ctrl = tx.objectStore("control");
+      if (
+        ((await ctrl.get("epoch")) ?? "") !== this.epoch ||
+        Number((await ctrl.get("since")) ?? 0) !== queue.since ||
+        digest(await out.getAllKeys()) !== digest(queue.keys)
+      )
+        throw Error("本地有新编辑，稍后重试");
+      const changed = new Map<string, Resource>();
+      for (const e of events) {
+        const id = e.resourceId;
+        const existing = await log.get([id, e.revision]);
+        if (existing?.hash === e.hash) continue;
+        const prior = await log.getAll(
+          IDBKeyRange.bound([id, 0], [id, Math.max(0, e.revision - 1)]),
+        );
+        if (e.revision === 0) prior.length = 0;
+        const item = replay([...prior, e]);
+        if (existing)
+          await log.delete(
+            IDBKeyRange.bound([id, e.revision], [id, Number.MAX_SAFE_INTEGER]),
+          );
+        await log.put(e);
+        await store.put(item);
+        changed.set(id, item);
+      }
+      if (changed.size) validateResources(await store.getAll());
+      if ((await ctrl.get("marks")) === queue.dirty) {
+        for (const a of marks) await tx.objectStore("annotations").put(a);
+        await ctrl.delete("marks");
+      }
+      for (const a of assets) await tx.objectStore("assets").put(a);
+      await out.clear();
+      await ctrl.put(String(seq), "since");
+      await tx.done;
+      return [...changed.values()];
+    } catch (e) {
+      try {
+        tx.abort();
+      } catch {}
+      await tx.done.catch(() => {});
+      throw e;
+    }
+  }
+
   async backup() {
     const tx = (await this.db).transaction([
       "resources",
@@ -190,7 +302,7 @@ export class LocalRepository implements Repository {
     };
     return JSON.stringify({ ...data, checksum: digest(data) });
   }
-  async restore(input: Backup, expected: Resource[]) {
+  async restore(input: Backup, expected: Resource[], seq = 0) {
     const backup = readBackup(JSON.stringify(input));
     const db = await this.db;
     const tx = db.transaction(
@@ -234,6 +346,8 @@ export class LocalRepository implements Repository {
       for (const [k, v] of backup.heads)
         await tx.objectStore("cellHeads").add(v, k);
       await tx.objectStore("control").put(crypto.randomUUID(), "epoch");
+      await tx.objectStore("control").put(String(seq), "since");
+      await tx.objectStore("control").delete("marks");
       await tx.done;
     } catch (e) {
       try {

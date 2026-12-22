@@ -1,3 +1,5 @@
+import { CloudSettings } from "./Cloud";
+import { Cloud } from "lucide-react";
 import { useState } from "react";
 import { Download, Upload, HardDrive, Palette } from "lucide-react";
 import {
@@ -26,13 +28,16 @@ export function Settings({
   items,
   disabled,
   children,
+  cloud,
 }: {
   db: LocalRepository;
   items: Resource[];
   disabled: boolean;
   children: React.ReactNode;
+  cloud: string;
 }) {
   const [storage, set] = useState(false),
+    [account, manage] = useState(false),
     [preview, inspect] = useState<Backup>(),
     [error, warn] = useState(""),
     [busy, wait] = useState(false);
@@ -52,7 +57,10 @@ export function Settings({
       <div className="flex gap-1 sm:flex-col sm:border-r sm:pr-3 border-border">
         <Button
           variant={storage ? "ghost" : "secondary"}
-          onClick={() => set(false)}
+          onClick={() => {
+            manage(false);
+            set(false);
+          }}
           className="justify-start"
         >
           <Palette />
@@ -60,14 +68,32 @@ export function Settings({
         </Button>
         <Button
           variant={storage ? "secondary" : "ghost"}
-          onClick={() => set(true)}
+          onClick={() => {
+            manage(false);
+            set(true);
+          }}
           className="justify-start"
         >
           <HardDrive />
           存储与备份
         </Button>
+        <Button
+          variant={account ? "secondary" : "ghost"}
+          className="justify-start"
+          onClick={() => manage(true)}
+        >
+          <Cloud />
+          云同步
+        </Button>
       </div>
-      {!storage ? (
+      {account ? (
+        <CloudSettings
+          items={items}
+          disabled={disabled}
+          db={db}
+          state={cloud}
+        />
+      ) : !storage ? (
         <div>
           <p className="mb-3 font-medium">主题</p>
           {children}
@@ -175,6 +201,7 @@ export function Settings({
                   onClick={() =>
                     run(async () => {
                       await db.restore(preview, items);
+                      localStorage.removeItem("cloud");
                       location.reload();
                     })
                   }

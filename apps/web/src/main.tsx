@@ -1,3 +1,4 @@
+import { useCloud, Share, requestSync } from "./Cloud";
 import { detailId } from "@luma/contracts";
 import { detail } from "./data";
 import { useMemo, useState, useEffect, useRef, type ReactNode } from "react";
@@ -212,6 +213,16 @@ function App({ initial }: { initial: Resource[] }) {
     redo: [] as Action[],
   }));
   const [epoch, reset] = useState(0);
+  const cloud = useCloud(db, (changes) => {
+    for (const item of changes) current.current.set(item.id, item);
+    if (
+      changes.some((i) => i.id === page?.id || i.detailOf?.table === page?.id)
+    )
+      reset((n) => n + 1);
+    setItems([...current.current.values()]);
+    undo.length = 0;
+    redo.length = 0;
+  });
   function travel(back: boolean) {
     const stack = back ? undo : redo;
     const action = stack.pop();
@@ -296,6 +307,7 @@ function App({ initial }: { initial: Resource[] }) {
     setItems([...current.current.values()]);
     setPending((n) => n + 1);
     db.commit(next, change, related)
+      .then(() => requestSync())
       .catch((e) => fail(e.message))
       .finally(() => setPending((n) => n - 1));
   }
@@ -645,7 +657,11 @@ function App({ initial }: { initial: Resource[] }) {
               <Redo2 />
             </Button>
             <small role="status">
-              {error ? "保存异常" : pending ? "保存中…" : "已保存到本地"}
+              {error
+                ? "保存异常"
+                : pending
+                  ? "保存中…"
+                  : cloud || "已保存到本地"}
             </small>
             {page && (
               <>
@@ -817,6 +833,7 @@ function App({ initial }: { initial: Resource[] }) {
               </Suspense>
             ) : panel === "个人设置" ? (
               <Preferences
+                cloud={cloud}
                 db={db}
                 items={items}
                 disabled={!!pending || !!error}
@@ -856,10 +873,15 @@ function App({ initial }: { initial: Resource[] }) {
                 />
                 <Button type="submit">创建</Button>
               </form>
+            ) : panel === "分享" && page && cloud ? (
+              <Share
+                item={page}
+                synced={cloud === "已同步" && !pending && !error}
+              />
             ) : panel === "分享" ? (
               <>
                 <DialogDescription>
-                  页面仅保存在当前浏览器，暂时无法生成公开链接。
+                  页面保存在当前浏览器。在个人设置中连接云同步后可以创建只读链接。
                 </DialogDescription>
                 <Button
                   onClick={async () => {

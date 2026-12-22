@@ -1,8 +1,23 @@
 {
-  "name":"luma","main":"src/index.ts","compatibility_date":"2026-06-01",
-  "assets":{"directory":"../web/dist","not_found_handling":"single-page-application","run_worker_first":["/api/*"]},
-  "durable_objects":{"bindings":[{"name":"WORKSPACE","class_name":"WorkspaceDO"}]},
-  "migrations":[{"tag":"v1","new_sqlite_classes":["WorkspaceDO"]}],
-  "d1_databases":[{"binding":"DB","database_name":"luma","database_id":"00000000-0000-0000-0000-000000000000"}],
-  "r2_buckets":[{"binding":"FILES","bucket_name":"luma-files"}]
+  "name": "luma",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "../web/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/mcp", "/s/*"],
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "WORKSPACE", "class_name": "WorkspaceDO" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WorkspaceDO"] }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "luma",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+    },
+  ],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "luma-files" }],
 }
