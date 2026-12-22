@@ -598,3 +598,85 @@ form.table-form input {
   border-color: var(--line);
   margin: 22px 0;
 }
+.tiptap .tableWrapper {
+  overflow-x: auto;
+  margin: 16px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.tiptap .tableWrapper table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.tiptap .tableWrapper :is(td, th) {
+  padding: 6px 12px;
+  vertical-align: top;
+  border: 1px solid var(--line);
+  text-align: left;
+  position: relative;
+}
+.tiptap .tableWrapper th {
+  background: var(--bar);
+  font-weight: 600;
+}
+.tiptap .selectedCell {
+  background: var(--selected);
+}
+.tiptap :is(.tableWrapper th, .tableWrapper td, [data-type="callout"]) > p {
+  margin: 0;
+}
+.tiptap [data-type="callout"] {
+  position: relative;
+  background: var(--bar);
+  border: 1px solid var(--line);
+  margin: 14px 0;
+  border-radius: 8px;
+  padding: 10px 16px 10px 42px;
+}
+.tiptap [data-type="callout"]::before {
+  content: "i";
+  position: absolute;
+  left: 14px;
+  top: 16px;
+  border-radius: 50%;
+  width: 16px;
+  height: 16px;
+  font: 600 12px/14px system-ui;
+  text-align: center;
+  border: 1.4px solid currentColor;
+}
+.tiptap [data-type="details"] {
+  display: flex;
+  gap: 4px;
+  margin: 12px 0;
+}
+.tiptap [data-type="details"] > div {
+  flex: 1;
+  min-width: 0;
+}
+.tiptap [data-type="details"] > button {
+  width: 24px;
+  height: 28px;
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+.tiptap [data-type="details"] > button:hover {
+  background: var(--hover);
+}
+.tiptap [data-type="details"] > button:before {
+  content: "";
+  display: inline-block;
+  border: 5px solid transparent;
+  border-left: 7px solid currentColor;
+  transform: translateX(3px);
+}
+.tiptap [data-type="details"] > button[aria-expanded="true"]:before {
+  transform: rotate(90deg) translateX(3px);
+}
+.tiptap summary {
+  display: block;
+  font-weight: 600;
+  min-height: 28px;
+}

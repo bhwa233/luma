@@ -1,3 +1,10 @@
+import { createBlockMarkdownSpec, Node, mergeAttributes } from "@tiptap/react";
+import { TableKit } from "@tiptap/extension-table";
+import {
+  Details,
+  DetailsSummary,
+  DetailsContent,
+} from "@tiptap/extension-details";
 import { FindMarks } from "./FindText";
 import Highlight from "@tiptap/extension-highlight";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -12,14 +19,70 @@ import type { Resource, Block } from "@luma/contracts";
 import { UniqueID, generateUniqueIds } from "@tiptap/extension-unique-id";
 import StarterKit from "@tiptap/starter-kit";
 import { TaskList, TaskItem } from "@tiptap/extension-list";
+const Callout = Node.create({
+  name: "callout",
+  group: "block",
+  content: "block+",
+  defining: true,
+  parseHTML() {
+    return [{ tag: 'div[data-type="callout"]' }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return [
+      "div",
+      mergeAttributes(HTMLAttributes, { "data-type": "callout" }),
+      0,
+    ];
+  },
+  ...createBlockMarkdownSpec({ nodeName: "callout", content: "block" }),
+  addKeyboardShortcuts() {
+    return {
+      Enter: () =>
+        this.editor.isActive(this.name) &&
+        this.editor.state.selection.$from.parent.content.size === 0 &&
+        this.editor.commands.lift(this.name),
+    };
+  },
+});
 contributions.install(
   {
     id: "luma.documents",
     permissions: ["editor:extend"],
     editor: [
-      StarterKit.configure({ trailingNode: false, codeBlock: false }),
+      StarterKit.configure({
+        trailingNode: {
+          notAfter: [
+            "heading",
+            "bulletList",
+            "orderedList",
+            "taskList",
+            "blockquote",
+            "codeBlock",
+            "resourceEmbed",
+            "horizontalRule",
+          ],
+        },
+        codeBlock: false,
+      }),
       Markdown,
       Highlight,
+      TableKit.configure({
+        table: { renderWrapper: true, allowTableNodeSelection: true },
+      }),
+      Callout,
+      Details.configure({
+        persist: true,
+        openWithoutDelay: true,
+        renderToggleButton({ element, isOpen }) {
+          element.setAttribute("aria-expanded", String(isOpen));
+          element.setAttribute(
+            "aria-label",
+            tr(isOpen ? "收起内容" : "展开内容"),
+          );
+        },
+      }),
+      DetailsSummary,
+      DetailsContent,
       FindMarks,
       Placeholder.configure({
         placeholder: tr("输入正文，或输入 / 插入内容"),

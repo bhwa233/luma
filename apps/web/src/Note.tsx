@@ -1,3 +1,4 @@
+import { NoteTable } from "./NoteTable";
 import { FindText } from "./FindText";
 import { cloneBlock } from "@luma/contracts";
 import { Underline, Highlighter, RemoveFormatting, Search } from "lucide-react";
@@ -37,7 +38,7 @@ type Props = {
   save: (r: Resource, c: Change) => void;
   compact?: boolean;
 };
-type Command = { title: string; run: () => void };
+type Command = { title: string; aliases?: string; run: () => void };
 const slashRange = (editor: Editor) => {
   const { empty, $from } = editor.state.selection;
   if (!empty || $from.parent.type.name === "codeBlock") return;
@@ -310,23 +311,76 @@ export function Note({ item, save, compact = false }: Props) {
     );
   }
   const chain = () => editor.chain().focus();
-  const commands: Command[] = [
-    { title: tr("正文段落"), run: () => chain().setParagraph().run() },
+  const formats: Command[] = [
+    {
+      title: tr("正文段落"),
+      aliases: "text paragraph 正文",
+      run: () => chain().setParagraph().run(),
+    },
     ...([1, 2, 3, 4, 5, 6] as const).map((level) => ({
       title: tr("标题 ") + level,
+      aliases: "h" + level + " heading 标题" + level,
       run: () => chain().toggleHeading({ level }).run(),
     })),
-    { title: tr("无序列表"), run: () => chain().toggleBulletList().run() },
-    { title: tr("有序列表"), run: () => chain().toggleOrderedList().run() },
-    { title: tr("待办清单"), run: () => chain().toggleTaskList().run() },
-    { title: tr("代码块"), run: () => chain().toggleCodeBlock().run() },
-    { title: tr("引用段落"), run: () => chain().toggleBlockquote().run() },
+    {
+      title: tr("无序列表"),
+      aliases: "ul bullet",
+      run: () => chain().toggleBulletList().run(),
+    },
+    {
+      title: tr("有序列表"),
+      aliases: "ol numbered",
+      run: () => chain().toggleOrderedList().run(),
+    },
+    {
+      title: tr("待办清单"),
+      aliases: "todo task",
+      run: () => chain().toggleTaskList().run(),
+    },
+    {
+      title: tr("代码块"),
+      aliases: "code",
+      run: () => chain().toggleCodeBlock().run(),
+    },
+    {
+      title: tr("引用段落"),
+      aliases: "quote",
+      run: () => chain().toggleBlockquote().run(),
+    },
+    {
+      title: tr("提示块"),
+      aliases: "callout 提示",
+      run: () => chain().toggleWrap("callout").run(),
+    },
+    {
+      title: tr("折叠列表"),
+      aliases: "toggle details 折叠",
+      run: () =>
+        chain().setDetails().updateAttributes("details", { open: true }).run(),
+    },
+  ];
+  const commands: Command[] = [
+    ...formats,
+    ...(!editor.isActive("table")
+      ? [
+          {
+            title: tr("普通表格"),
+            aliases: "table 表格",
+            run: () =>
+              chain()
+                .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+                .run(),
+          },
+        ]
+      : []),
     { title: tr("分隔线"), run: () => chain().setHorizontalRule().run() },
     { title: tr("图片与附件"), run: () => file.current?.click() },
     { title: tr("嵌入笔记或表格"), run: () => show(tr("嵌入资源")) },
   ];
   const results = commands.filter((c) =>
-    c.title.toLowerCase().includes(position?.query.toLowerCase() ?? ""),
+    (c.title + " " + (c.aliases ?? ""))
+      .toLowerCase()
+      .includes(position?.query.toLowerCase() ?? ""),
   );
   function run(c: Command) {
     const range = slashRange(editor!);
@@ -366,6 +420,29 @@ export function Note({ item, save, compact = false }: Props) {
     }
     return false;
   };
+  const activeBlock =
+    panel === "block" ? editor.state.doc.nodeAt(block.current) : null;
+  function unwrapBlock() {
+    const pos = block.current;
+    if (activeBlock?.type.name === "details") {
+      editor!
+        .chain()
+        .focus()
+        .setTextSelection(pos + 2)
+        .unsetDetails()
+        .run();
+    } else if (activeBlock) {
+      editor!.view.dispatch(
+        editor!.state.tr.replaceWith(
+          pos,
+          pos + activeBlock.nodeSize,
+          activeBlock.content,
+        ),
+      );
+      editor!.commands.focus(pos + 1);
+    }
+    show("");
+  }
   const count = Array.from(
     editor.state.doc.textContent.replace(/\s/gu, ""),
   ).length;
@@ -532,6 +609,7 @@ export function Note({ item, save, compact = false }: Props) {
           {error}
         </p>
       )}
+      <NoteTable editor={editor} />
       <BubbleMenu
         editor={editor}
         className="flex rounded-lg p-1 shadow-md bg-primary text-primary-foreground"
@@ -582,7 +660,7 @@ export function Note({ item, save, compact = false }: Props) {
         }}
       >
         <Popover
-          open={panel === "block"}
+          open={panel === "block" || panel === "convert"}
           onOpenChange={(o) => show(o ? "block" : "")}
         >
           <PopoverTrigger
@@ -593,29 +671,84 @@ export function Note({ item, save, compact = false }: Props) {
           >
             <GripVertical />
           </PopoverTrigger>
-          <PopoverContent className="w-36 grid p-1" onClick={() => show("")}>
-            <Button variant="ghost" size="sm" onClick={duplicateBlock}>
-              {tr("创建块副本")}
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => action(-1)}>
-              {tr("上移块")}
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => action(1)}>
-              {tr("下移块")}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                const n = editor.state.doc.nodeAt(block.current);
-                if (n) navigator.clipboard.writeText(n.textContent);
-              }}
-            >
-              {tr("复制块文本")}
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => action(0)}>
-              {tr("删除块")}
-            </Button>
+          <PopoverContent
+            className="w-44 grid gap-0 p-1 max-h-[60vh] overflow-auto [&_button]:justify-start"
+            finalFocus={false}
+          >
+            {panel === "convert" ? (
+              <>
+                <Button variant="ghost" size="sm" onClick={() => show("block")}>
+                  ‹ {tr("转换为")}
+                </Button>
+                {formats.map((c) => (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    key={c.title}
+                    onClick={() => {
+                      const pos = block.current;
+                      if (editor.state.doc.nodeAt(pos)?.isTextblock) {
+                        const node = editor.state.doc.nodeAt(pos)!;
+                        const offset = editor.state.selection.from;
+                        editor.commands.setTextSelection(
+                          offset > pos && offset < pos + node.nodeSize
+                            ? offset
+                            : pos + 1,
+                        );
+                        c.run();
+                      }
+                      show("");
+                    }}
+                  >
+                    {c.title}
+                  </Button>
+                ))}
+              </>
+            ) : (
+              <>
+                {activeBlock?.isTextblock && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => show("convert")}
+                  >
+                    {tr("转换为")} <span className="ml-auto">›</span>
+                  </Button>
+                )}
+                {activeBlock &&
+                  ["callout", "details", "blockquote"].includes(
+                    activeBlock.type.name,
+                  ) && (
+                    <Button variant="ghost" size="sm" onClick={unwrapBlock}>
+                      {tr("转回正文")}
+                    </Button>
+                  )}
+                <div className="grid" onClick={() => show("")}>
+                  <Button variant="ghost" size="sm" onClick={duplicateBlock}>
+                    {tr("创建块副本")}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => action(-1)}>
+                    {tr("上移块")}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => action(1)}>
+                    {tr("下移块")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      const n = editor.state.doc.nodeAt(block.current);
+                      if (n) navigator.clipboard.writeText(n.textContent);
+                    }}
+                  >
+                    {tr("复制块文本")}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => action(0)}>
+                    {tr("删除块")}
+                  </Button>
+                </div>
+              </>
+            )}
           </PopoverContent>
         </Popover>
       </DragHandle>
@@ -657,7 +790,7 @@ export function Note({ item, save, compact = false }: Props) {
         </div>
       )}
       <Dialog
-        open={!!panel && panel !== "block"}
+        open={!!panel && panel !== "block" && panel !== "convert"}
         onOpenChange={(v) => {
           if (!v) {
             narrow("");

@@ -151,6 +151,29 @@ app.get("/s/:slug", async (c) => {
           article .tasks > li {
             margin: 0.4em 0;
           }
+          article .table-scroll {
+            overflow-x: auto;
+          }
+          article table {
+            width: 100%;
+            table-layout: fixed;
+          }
+          article th {
+            text-align: left;
+            background: #8881;
+          }
+          article :is(th, td, aside) p {
+            margin: 0;
+          }
+          article summary {
+            cursor: pointer;
+            font-weight: 600;
+          }
+          article aside {
+            padding: 12px 16px;
+            border-radius: 8px;
+            background: #8881;
+          }
           table {
             border-collapse: collapse;
           }

@@ -7,7 +7,9 @@ export function plainText(node: Block): string {
   return node.content
     .map(plainText)
     .join(
-      ["paragraph", "heading", "codeBlock"].includes(node.type ?? "")
+      ["paragraph", "heading", "codeBlock", "detailsSummary"].includes(
+        node.type ?? "",
+      )
         ? ""
         : "\n",
     );

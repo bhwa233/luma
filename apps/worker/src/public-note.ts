@@ -59,6 +59,30 @@ export function publicNote(
         default:
           return html`<h6>${body}</h6>`;
       }
+    case "table":
+      return html`<div class="table-scroll">
+        <table>
+          <tbody>
+            ${body}
+          </tbody>
+        </table>
+      </div>`;
+    case "tableRow":
+      return html`<tr>
+        ${body}
+      </tr>`;
+    case "tableHeader":
+      return html`<th>${body}</th>`;
+    case "tableCell":
+      return html`<td>${body}</td>`;
+    case "callout":
+      return html`<aside>${body}</aside>`;
+    case "details":
+      return b.attrs?.open
+        ? html`<details open>${body}</details>`
+        : html`<details>${body}</details>`;
+    case "detailsSummary":
+      return html`<summary>${body}</summary>`;
     case "paragraph":
       return html`<p>${body}</p>`;
     case "blockquote":
