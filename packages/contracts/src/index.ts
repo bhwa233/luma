@@ -6,6 +6,18 @@ export type Block = {
   content?: Block[];
 };
 export type Row = { id: string; cells: Record<string, string> };
+export type Field = {
+  id: string;
+  title: string;
+  type: "text" | "date" | "choice" | "note";
+  options?: string[];
+};
+export type TableView = {
+  id: string;
+  title: string;
+  filter: string;
+  sort: boolean;
+};
 export type Resource = {
   id: string;
   parent: string | null;
@@ -17,7 +29,7 @@ export type Resource = {
 } & (
   | { kind: "note"; doc: Block }
   | { kind: "folder" }
-  | { kind: "table"; rows: Row[] }
+  | { kind: "table"; rows: Row[]; fields?: Field[]; views?: TableView[] }
 );
 export type DocumentChangeSet = {
   op: "document";
@@ -26,6 +38,8 @@ export type DocumentChangeSet = {
 };
 export type Change =
   | DocumentChangeSet
+  | { op: "field"; before: Field | null; after: Field }
+  | { op: "view"; before: TableView | null; after: TableView | null }
   | { op: "create"; initial: Resource }
   | {
       op: "metadata";

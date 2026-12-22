@@ -372,7 +372,7 @@ section > input {
   font-size: 13px;
   gap: 6px;
 }
-.tools span {
+.tools > span {
   flex: 1;
 }
 .tools button {
@@ -394,10 +394,6 @@ section > input {
   border-radius: 7px;
   overflow: hidden;
 }
-option {
-  color: var(--ink);
-  background: var(--paper);
-}
 .sheet .addrow {
   height: 40px;
   font-weight: 400;
@@ -407,8 +403,7 @@ option {
   box-shadow: 0 -1px var(--line);
 }
 [data-slot="dialog-content"] input,
-.tools input,
-.tools select {
+.tools input {
   padding: 7px 10px;
   box-shadow: 0 0 0 1px var(--line);
   border-radius: 6px;
@@ -479,7 +474,7 @@ form input {
   max-height: max(260px, calc(100dvh - 320px));
   background: var(--paper);
 }
-.vgrid :is(input, select) {
+.vgrid input {
   background: var(--paper) !important;
   color: var(--ink) !important;
   border-color: var(--blue) !important;
@@ -489,4 +484,21 @@ form input {
   padding: 16px;
   text-align: center;
   color: var(--muted);
+}
+form.table-form {
+  flex-direction: column;
+  align-items: stretch;
+}
+form.table-form input {
+  flex: none;
+}
+.table-form small {
+  color: var(--muted);
+}
+.tools [data-slot="select-trigger"] {
+  width: auto;
+  min-width: 125px;
+}
+.tools {
+  flex-wrap: wrap;
 }

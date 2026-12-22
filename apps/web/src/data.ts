@@ -27,13 +27,6 @@ export function create(
   if (kind === "table") return { ...meta, kind, rows: [] };
   return { ...meta, kind };
 }
-export const columns = [
-  ["task", "任务"],
-  ["status", "状态"],
-  ["priority", "优先级"],
-  ["due", "截止日期"],
-  ["note", "关联笔记"],
-];
 export const states = ["待处理", "进行中", "已完成"];
 export function seed(): Resource[] {
   const note = create("note", "luma", "产品设计原则", "intro");

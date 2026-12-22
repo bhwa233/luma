@@ -112,7 +112,8 @@ test("VTable 筛选排序后的编辑按原始记录 ID 保存", async ({ page: 
   await p.getByText("迭代计划", { exact: true }).click();
   const grid = p.locator(".vgrid canvas");
   await p.getByRole("button", { name: "筛选", exact: true }).click();
-  await p.getByLabel("按状态筛选").selectOption("已完成");
+  await p.getByLabel("按状态筛选").click();
+  await p.getByRole("option", { name: "已完成" }).click();
   await p.getByText("排序", { exact: true }).click();
   await grid.dblclick({ position: { x: 75, y: 55 } });
   const input = p.getByRole("textbox", { name: "任务", exact: true });
@@ -136,9 +137,7 @@ test("VTable 状态、日期和关联笔记保留稳定 ID", async ({ page: p })
   await expect(grid).toBeVisible();
   const width = (await grid.boundingBox())!.width;
   await grid.click({ position: { x: width * 0.44, y: 56 } });
-  await p
-    .getByRole("combobox", { name: "状态", exact: true })
-    .selectOption("进行中");
+  await p.getByRole("option", { name: "进行中" }).click();
   await saved(p);
   await grid.dblclick({ position: { x: width * 0.72, y: 56 } });
   const date = p.getByLabel("截止日期", { exact: true });
@@ -146,9 +145,11 @@ test("VTable 状态、日期和关联笔记保留稳定 ID", async ({ page: p })
   await date.press("Enter");
   await saved(p);
   await grid.click({ position: { x: width * 0.88, y: 56 } });
-  const note = p.getByRole("combobox", { name: "关联笔记" });
-  await expect(note).toHaveValue("intro");
-  await note.selectOption("interview");
+  await expect(p.getByRole("option", { name: "产品设计原则" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await p.getByRole("option", { name: "用户访谈" }).click();
   await saved(p);
   const changes = (await operations(p))
     .filter((x) => x.resourceId === "plan")
@@ -183,4 +184,83 @@ test("VTable 新表首次录入和取消修改", async ({ page: p }) => {
   await p.reload();
   await p.locator(".vgrid canvas").dblclick({ position: { x: 75, y: 55 } });
   await expect(input).toHaveValue("空表第一行");
+});
+test("字段浮层改名、新增单选并重载", async ({ page: p }) => {
+  await p.getByText("迭代计划", { exact: true }).click();
+  const grid = p.locator(".vgrid canvas");
+  await grid.click({ position: { x: 70, y: 18 } });
+  const field = p.getByLabel("字段名称");
+  await expect(field).toHaveValue("任务");
+  const box = (await grid.boundingBox())!;
+  await expect
+    .poll(async () =>
+      Math.round(
+        (await p.getByRole("dialog", { name: "字段设置" }).boundingBox())!.y -
+          box.y,
+      ),
+    )
+    .toBe(40);
+  await field.fill("工作项");
+  await p.getByRole("button", { name: "保存", exact: true }).click();
+  await grid.dblclick({ position: { x: 75, y: 56 } });
+  const task = p.getByRole("textbox", { name: "工作项", exact: true });
+  await expect(task).toHaveValue("完成多维表视图切换交互");
+  await task.press("Escape");
+  await p.getByLabel("新增字段").click();
+  await field.fill("阶段");
+  await p.getByLabel("字段类型").click();
+  await p.getByRole("option", { name: "单选" }).click();
+  await p.getByLabel("单选选项").fill("设计，开发，验收");
+  await p.getByText("创建字段").click();
+  await saved(p);
+  const width = (await grid.boundingBox())!.width;
+  await grid.click({ position: { x: width - 75, y: 55 } });
+  await p.getByRole("option", { name: "设计", exact: true }).click();
+  await saved(p);
+  const changes = (await operations(p))
+    .filter((x) => x.resourceId === "plan")
+    .map((x) => x.change);
+  expect(changes[2]).toMatchObject({
+    op: "cell",
+    fieldId: changes[1].after.id,
+    after: "设计",
+  });
+  await p.reload();
+  await grid.hover();
+  await p.mouse.wheel(900, 0);
+  await grid.click({ position: { x: width - 75, y: 55 } });
+  await expect(
+    p.getByRole("option", { name: "设计", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+});
+test("多视图独立保存筛选和排序", async ({ page: p }) => {
+  await p.getByText("迭代计划", { exact: true }).click();
+  await p.getByText("默认视图").click();
+  await p.getByText("新建视图").click();
+  await p.getByLabel("视图名称").fill("完成清单");
+  await p.getByText("创建视图").click();
+  await p.getByText("筛选", { exact: true }).click();
+  await p.getByLabel("按状态筛选").click();
+  await p.getByRole("option", { name: "已完成" }).click();
+  await p.getByText("排序", { exact: true }).click();
+  await saved(p);
+  await p.reload();
+  await expect(p.getByLabel("按状态筛选")).toContainText("已完成");
+  await expect(p.getByText("日期升序")).toBeVisible();
+  await p.getByText("完成清单").click();
+  await p.getByText("默认视图").click();
+  await expect(p.getByLabel("按状态筛选")).toHaveCount(0);
+  await expect(p.getByText("排序", { exact: true })).toBeVisible();
+});
+test("键盘打开单选，取消不写入", async ({ page: p }) => {
+  await p.getByText("迭代计划", { exact: true }).click();
+  await p.locator(".vgrid canvas").click({ position: { x: 75, y: 56 } });
+  await p.keyboard.press("ArrowRight");
+  await p.keyboard.press("Enter");
+  await expect(p.getByRole("option", { name: "已完成" })).toBeVisible();
+  await p.keyboard.press("Escape");
+  await expect(p.getByRole("listbox")).toHaveCount(0);
+  expect(
+    (await operations(p)).filter((x) => x.resourceId === "plan"),
+  ).toHaveLength(0);
 });

@@ -1,12 +1,9 @@
 import { TYPES, themes, type ColumnsDefine } from "@visactor/vtable";
-import {
-  InputEditor,
-  ListEditor,
-  DateInputEditor,
-} from "@visactor/vtable-editors";
-import type { Resource } from "@luma/contracts";
-import { columns, states } from "./data";
+import { InputEditor, DateInputEditor } from "@visactor/vtable-editors";
+import type { Resource, Field } from "@luma/contracts";
+import { states } from "./data";
 
+export const statusColors = ["#ff990a", "#0072f5", "#398e4a"];
 export const headerHeight = 36;
 export const rowHeight = 42;
 export function gridTheme(host: HTMLElement) {
@@ -46,59 +43,44 @@ export function gridTheme(host: HTMLElement) {
   });
 }
 
-class TaskEditor extends InputEditor {
-  override createElement() {
-    super.createElement();
-    this.element!.setAttribute("aria-label", "任务");
-  }
+export const initialFields: Field[] = [
+  { id: "task", title: "任务", type: "text" },
+  { id: "status", title: "状态", type: "choice", options: states },
+  {
+    id: "priority",
+    title: "优先级",
+    type: "choice",
+    options: ["P0", "P1", "P2"],
+  },
+  { id: "due", title: "截止日期", type: "date" },
+  { id: "note", title: "关联笔记", type: "note" },
+];
+function editor(field: Field) {
+  if (field.type === "choice" || field.type === "note") return undefined;
+  const Base = field.type === "date" ? DateInputEditor : InputEditor;
+  return new (class extends Base {
+    override createElement() {
+      super.createElement();
+      this.element!.setAttribute("aria-label", field.title);
+    }
+  })();
 }
-class DueEditor extends DateInputEditor {
-  override createElement() {
-    super.createElement();
-    this.element!.setAttribute("aria-label", "截止日期");
-  }
-}
-class Choices extends ListEditor {
-  constructor(
-    private label: string,
-    private options: Map<string, string>,
-  ) {
-    super({ values: ["", ...options.keys()] });
-  }
-  override createElement(value: string) {
-    super.createElement(value);
-    const select = this.element!;
-    select.setAttribute("aria-label", this.label);
-    for (const opt of select.options)
-      opt.textContent = this.options.get(opt.value) ?? "—";
-    select.value = value;
-    select.addEventListener("change", () => this.successCallback?.());
-  }
-}
-const choices = (values: string[]) => new Map(values.map((s) => [s, s]));
-export function gridColumns(notes: Resource[]): ColumnsDefine {
+export function gridColumns(fields: Field[], notes: Resource[]): ColumnsDefine {
   const titles = new Map(notes.map((n) => [n.id, n.title || "未命名笔记"]));
-  const editors = [
-    new TaskEditor(),
-    new Choices("状态", choices(states)),
-    new Choices("优先级", choices(["P0", "P1", "P2"])),
-    new DueEditor(),
-    new Choices("关联笔记", titles),
-  ];
-  return columns.map(([field, title], i) => ({
-    field,
-    title,
-    width: ["36%", "15%", "12%", "17%", "20%"][i],
+  return fields.map((f, i) => ({
+    field: f.id,
+    title: f.title,
+    width: ["36%", "15%", "12%", "17%", "20%"][i] ?? 180,
     minWidth: 85,
-    editor: editors[i],
+    editor: editor(f),
     fieldFormat:
-      field === "note"
-        ? (record: Record<string, string>) => titles.get(record.note) ?? "—"
+      f.type === "note"
+        ? (record: Record<string, string>) => titles.get(record[f.id]) ?? "—"
         : undefined,
     icon: ({ dataValue }) => {
       const value = String(dataValue);
-      if (field !== "status" || !states.includes(value)) return;
-      const fill = ["#ff990a", "#0072f5", "#398e4a"][states.indexOf(value)];
+      if (f.id !== "status" || !states.includes(value)) return;
+      const fill = statusColors[states.indexOf(value)];
       return {
         type: "svg",
         name: "state-" + value,

@@ -1,15 +1,27 @@
 import { useState, useRef, useLayoutEffect, useMemo } from "react";
 import { ListTable, TABLE_EVENT_TYPE } from "@visactor/vtable";
-import { Plus, Table2, Search, ArrowDownUp, Filter, X } from "lucide-react";
-import type { Resource, Change } from "@luma/contracts";
-import { columns, states } from "./data";
+import { Plus, Search, ArrowDownUp, Filter, X } from "lucide-react";
+import type { Resource, Change, Field, TableView } from "@luma/contracts";
+import { states } from "./data";
 import {
+  initialFields,
   gridColumns,
+  statusColors,
   gridTheme,
   headerHeight,
   rowHeight,
 } from "./table-adapter";
 import { Button } from "./ui/button";
+import { Picker, FieldEditor, Views } from "./TableControls";
+import { Input } from "./ui/input";
+const defaults: TableView[] = [
+  { id: "default", title: "默认视图", filter: "", sort: false },
+];
+type Target = {
+  field: Field;
+  recordId?: string;
+  anchor: { left: number; top: number; width: number; height: number };
+};
 type TableData = Extract<Resource, { kind: "table" }>;
 type Props = {
   table: TableData;
@@ -23,10 +35,71 @@ export default function Grid(props: Props) {
   const grid = useRef<ListTable | null>(null);
   const latest = useRef(props);
   const inserted = useRef<string>();
-  const [filter, filterBy] = useState("");
+  const fields = table.fields ?? initialFields;
+  const views = table.views ?? defaults;
+  const viewKey = "table-view:" + table.id;
+  const [active, setActive] = useState(() => localStorage.getItem(viewKey));
+  const view = views.find((v) => v.id === active) ?? views[0];
+  const { filter, sort } = view;
+  const [target, setTarget] = useState<Target>();
+  const reveal = useRef(false);
+  function select(id: string) {
+    localStorage.setItem(viewKey, id);
+    setActive(id);
+    search("");
+    setMode("");
+    setTarget(undefined);
+  }
+  function saveView(after: TableView | null) {
+    const before = after
+      ? (views.find((v) => v.id === after.id) ?? null)
+      : view;
+    const next = after
+      ? before
+        ? views.map((v) => (v === before ? after : v))
+        : [...views, after]
+      : views.filter((v) => v.id !== view.id);
+    save({ ...table, views: next }, { op: "view", before, after });
+    if (after?.id !== view.id) select(after?.id ?? "default");
+  }
+  function saveField(after: Field) {
+    const before = fields.find((f) => f.id === after.id) ?? null;
+    reveal.current = !before;
+    save(
+      {
+        ...table,
+        fields: before
+          ? fields.map((f) => (f === before ? after : f))
+          : [...fields, after],
+      },
+      { op: "field", before, after },
+    );
+  }
+  function write(id: string, field: string, after: string) {
+    const { table, save } = latest.current;
+    const record = table.rows.find((r) => r.id === id);
+    const before = record?.cells[field] ?? "";
+    if (!record || before === after) return;
+    const next = {
+      ...table,
+      rows: table.rows.map((r) =>
+        r === record ? { ...r, cells: { ...r.cells, [field]: after } } : r,
+      ),
+    };
+    latest.current = { ...latest.current, table: next };
+    save(next, {
+      op: "cell",
+      recordId: id,
+      fieldId: field,
+      before,
+      after,
+      causalParents: [],
+    });
+  }
+
   const [query, search] = useState("");
   const [mode, setMode] = useState("");
-  const [sort, order] = useState(false);
+
   const rows = useMemo(() => {
     const visible = table.rows.filter(
       (r) =>
@@ -46,7 +119,7 @@ export default function Grid(props: Props) {
   useLayoutEffect(() => {
     const el = host.current!;
     const instance = new ListTable(el, {
-      columns: gridColumns(latest.current.notes),
+      columns: gridColumns(fields, latest.current.notes),
       records: [],
       // Adaptive width ends active edits on delayed container resize after filtering. Use percentage widths.
       widthMode: "standard",
@@ -64,41 +137,56 @@ export default function Grid(props: Props) {
       },
     });
     grid.current = instance;
-    instance.on(TABLE_EVENT_TYPE.CLICK_CELL, ({ col, row, event }) => {
-      if (row < 1) return;
-      const e = event as MouseEvent;
-      if (col === 4 && (e.ctrlKey || e.metaKey)) {
-        const id = instance.getCellOriginRecord(col, row)?.note;
-        const linked = latest.current.notes.find((n) => n.id === id);
-        if (linked) latest.current.open(linked);
-      } else if ([1, 2, 4].includes(col)) instance.startEditCell(col, row);
-    });
+
+    function showCell(col: number, row: number, event?: MouseEvent) {
+      const field = (latest.current.table.fields ?? initialFields)[col];
+      if (!field || row < 0) return false;
+      const record = instance.getCellOriginRecord(col, row);
+      if (row > 0) {
+        if (!record || !["note", "choice"].includes(field.type)) return false;
+        if (field.type === "note" && (event?.ctrlKey || event?.metaKey)) {
+          const linked = latest.current.notes.find(
+            (n) => n.id === record[field.id],
+          );
+          if (linked) latest.current.open(linked);
+          return true;
+        }
+      }
+      const { left, top, width, height } = instance.getCellRelativeRect(
+        col,
+        row,
+      );
+      setTarget({
+        field,
+        recordId: row ? record.id : undefined,
+        anchor: { left, top, width, height },
+      });
+      return true;
+    }
+    instance.on(TABLE_EVENT_TYPE.CLICK_CELL, ({ col, row, event }) =>
+      showCell(col, row, event as MouseEvent),
+    );
+    function key(e: KeyboardEvent) {
+      if (
+        e.key !== "Enter" ||
+        e.isComposing ||
+        e.target instanceof HTMLInputElement
+      )
+        return;
+      const cell = instance.getSelectedCellRanges()[0]?.start;
+      if (cell && showCell(cell.col, cell.row)) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    }
+    el.addEventListener("keydown", key, true);
+    instance.on(TABLE_EVENT_TYPE.SCROLL, () => setTarget(undefined));
     instance.on(
       TABLE_EVENT_TYPE.CHANGE_CELL_VALUE,
       ({ col, row, changedValue }) => {
-        const { table, save } = latest.current;
+        const field = (latest.current.table.fields ?? initialFields)[col];
         const id = instance.getCellOriginRecord(col, row)?.id;
-        const record = table.rows.find((r) => r.id === id);
-        if (!record || !columns[col]) return;
-        const field = columns[col][0],
-          before = record.cells[field] ?? "",
-          after = String(changedValue ?? "");
-        if (before === after) return;
-        const next = {
-          ...table,
-          rows: table.rows.map((r) =>
-            r === record ? { ...r, cells: { ...r.cells, [field]: after } } : r,
-          ),
-        };
-        latest.current = { ...latest.current, table: next };
-        save(next, {
-          op: "cell",
-          recordId: id,
-          fieldId: field,
-          before,
-          after,
-          causalParents: [],
-        });
+        if (id && field) write(id, field.id, String(changedValue ?? ""));
       },
     );
     const observer = new MutationObserver(() =>
@@ -109,11 +197,18 @@ export default function Grid(props: Props) {
       attributeFilter: ["data-theme"],
     });
     return () => {
+      el.removeEventListener("keydown", key, true);
       observer.disconnect();
       instance.release();
       grid.current = null;
     };
-  }, []);
+  }, [fields]);
+  useLayoutEffect(() => {
+    if (reveal.current) {
+      grid.current!.scrollToCell({ col: fields.length - 1 });
+      reveal.current = false;
+    }
+  }, [fields]);
   useLayoutEffect(() => {
     const instance = grid.current!;
     instance.setRecords(rows);
@@ -125,14 +220,13 @@ export default function Grid(props: Props) {
         instance.startEditCell(0, index + 1);
       }
     }
-  }, [rows]);
+  }, [rows, fields]);
   function add() {
-    filterBy("");
     search("");
-    order(false);
+
     const row = {
       id: crypto.randomUUID(),
-      cells: { task: "", status: states[0] },
+      cells: { task: "", status: filter || states[0] },
     };
     inserted.current = row.id;
     save(
@@ -143,60 +237,79 @@ export default function Grid(props: Props) {
   return (
     <>
       <div className="tools">
-        <Table2 />
-        默认视图
+        <Views views={views} view={view} select={select} save={saveView} />
         <span />
-        <button
+        <FieldEditor
+          fields={fields}
+          close={() => setTarget(undefined)}
+          save={saveField}
+        />
+        <Button
+          size="sm"
+          variant="ghost"
           onClick={() => setMode(mode === "筛选" ? "" : "筛选")}
           aria-pressed={!!filter}
         >
           <Filter />
           筛选
-        </button>
-        <button onClick={() => order(!sort)} aria-pressed={sort}>
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => saveView({ ...view, sort: !sort })}
+          aria-pressed={sort}
+        >
           <ArrowDownUp />
           {sort ? "日期升序" : "排序"}
-        </button>
-        <button
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
           aria-label="搜索任务"
           onClick={() => setMode(mode === "搜索" ? "" : "搜索")}
         >
           <Search />
           搜索
-        </button>
+        </Button>
       </div>
       {(mode || query || filter) && (
         <div className="tools">
           {(mode === "筛选" || filter) && (
-            <select
-              aria-label="按状态筛选"
+            <Picker
+              label="按状态筛选"
               value={filter}
-              onChange={(e) => filterBy(e.target.value)}
-            >
-              <option value="">全部状态</option>
-              {states.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
+              options={[
+                { label: "全部状态", value: "" },
+                ...states.map((value, i) => ({
+                  value,
+                  label: value,
+                  color: statusColors[i],
+                })),
+              ]}
+              change={(filter) => saveView({ ...view, filter })}
+            />
           )}
           {(mode === "搜索" || query) && (
-            <input
+            <Input
               autoFocus
+              className="max-w-60"
               value={query}
               onChange={(e) => search(e.target.value)}
               placeholder="搜索任务"
             />
           )}
-          <button
+          <Button
+            variant="ghost"
+            size="icon"
             aria-label="关闭并清除"
             onClick={() => {
               setMode("");
               search("");
-              filterBy("");
+              if (filter) saveView({ ...view, filter: "" });
             }}
           >
             <X />
-          </button>
+          </Button>
         </div>
       )}
       <div className="scroll">
@@ -211,6 +324,48 @@ export default function Grid(props: Props) {
               if (e.nativeEvent.isComposing) e.stopPropagation();
             }}
           />
+          {target &&
+            (target.recordId ? (
+              <Picker
+                key={target.field.id + target.recordId}
+                label={target.field.title}
+                anchor={target.anchor}
+                close={() => setTarget(undefined)}
+                value={
+                  table.rows.find((r) => r.id === target.recordId)?.cells[
+                    target.field.id
+                  ] ?? ""
+                }
+                options={[
+                  { label: "清空", value: "" },
+                  ...(target.field.type === "note"
+                    ? props.notes.map((n) => ({
+                        value: n.id,
+                        label: n.title || "未命名笔记",
+                      }))
+                    : (target.field.options ?? []).map((value, i) => ({
+                        value,
+                        label: value,
+                        color:
+                          target.field.id === "status"
+                            ? statusColors[i]
+                            : undefined,
+                      }))),
+                ]}
+                change={(value) =>
+                  write(target.recordId!, target.field.id, value)
+                }
+              />
+            ) : (
+              <FieldEditor
+                key={target.field.id}
+                field={target.field}
+                fields={fields}
+                anchor={target.anchor}
+                close={() => setTarget(undefined)}
+                save={saveField}
+              />
+            ))}
           {rows.length === 0 && (
             <p className="empty">
               {table.rows.length ? "没有符合条件的任务" : "暂无任务"}
