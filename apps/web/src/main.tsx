@@ -1,6 +1,7 @@
 import { space, profile, switchSpace, online } from "./spaces";
 import { prefix } from "./spaces";
 import { BrandMark, Wordmark } from "./Brand";
+import { plan } from "@luma/automation";
 import { applyRules } from "@luma/contracts";
 import { Activity } from "./Activity";
 import { copyNote, type NoteResource } from "@luma/contracts";
@@ -11,6 +12,7 @@ import { fromTemplate } from "./pageTemplates";
 import { SearchDialog } from "./SearchDialog";
 
 import { tr } from "./i18n";
+import { useSaveStatus } from "./saveStatus";
 import { useCloud, Share, requestSync } from "./Cloud";
 import { detailId } from "@luma/contracts";
 import { detail } from "./data";
@@ -27,6 +29,10 @@ import { Input } from "./ui/input";
 import { Note } from "./Note";
 import { Workspace } from "./References";
 import {
+  ChevronsUpDown,
+  LogIn,
+  LogOut,
+  HardDrive,
   ChevronDown,
   ChevronRight,
   PanelLeft,
@@ -39,6 +45,7 @@ import {
   Trash2,
   Table2,
   LayoutTemplate,
+  Zap,
   Ellipsis,
   Sun,
   Moon,
@@ -60,6 +67,7 @@ import { lazy, Suspense } from "react";
 import { Settings as Preferences } from "./Storage";
 import { patches, clean } from "@luma/contracts";
 const Versions = lazy(() => import("./Versions"));
+const Flows = lazy(() => import("./Flows"));
 const Grid = lazy(() => import("./Grid"));
 import { Button } from "./ui/button";
 import {
@@ -301,6 +309,11 @@ function App({
     },
     ready,
   );
+  const saveStatus = useSaveStatus(
+    !!pending,
+    cloud,
+    !!error || !!conflicts.length,
+  );
   useEffect(() => {
     if (!partial) return;
     let alive = true;
@@ -392,6 +405,31 @@ function App({
         change = { op: "command", label: tr("编辑记录") };
       next = applied;
     }
+    const related: Resource[] = [];
+    const targets = new Map<string, Resource>();
+    if (
+      previous &&
+      !replaying &&
+      !next.deleted &&
+      next.workflows?.length &&
+      !(change.op === "command" && change.restoredFrom)
+    ) {
+      const flow = change.op === "command" ? change.runFlow : undefined;
+      const result = plan(previous, next, [...current.current.values()], {
+        origin: flow ? "manual" : "web",
+        flow,
+      });
+      if (result.runs.length) {
+        next = result.item;
+        if (change.op === "cell")
+          change = { op: "command", label: tr("自动化") };
+        for (const target of result.related) {
+          const prior = current.current.get(target.id);
+          if (prior) targets.set(target.id, prior);
+          related.push(target);
+        }
+      }
+    }
     if (!replaying) {
       const delta = previous
         ? patches.diff(
@@ -406,7 +444,13 @@ function App({
     }
     if (replaying || (change.op === "command" && change.restoredFrom))
       reset((n) => n + 1);
-    const related: Resource[] = [];
+    for (const target of related) current.current.set(target.id, target);
+    if (related.length) {
+      undo.length = 0;
+      redo.length = 0;
+      if (related.some((t) => t.kind === "note" && t.id === id))
+        reset((n) => n + 1);
+    }
     if (next.kind === "table" && previous?.kind === "table") {
       const existing = new Set(previous.rows.map((r) => r.id));
       const source =
@@ -431,9 +475,25 @@ function App({
     setItems([...current.current.values()]);
     if (conflicts.includes(next.id)) return;
     setPending((n) => n + 1);
-    db.commit(next, change, related, previous)
+    db.commit(next, change, related, previous, targets)
       .then(() => requestSync())
       .catch((e) => {
+        // Only roll back still-current optimistic targets. Preserve subsequent edits.
+        if (related.length) {
+          for (const target of related) {
+            if (current.current.get(target.id) !== target) continue;
+            const before = targets.get(target.id);
+            if (before) current.current.set(target.id, before);
+            else current.current.delete(target.id);
+          }
+          if (
+            previous &&
+            next.kind === "table" &&
+            current.current.get(next.id) === next
+          )
+            current.current.set(next.id, previous);
+          setItems([...current.current.values()]);
+        }
         if (e instanceof RevisionConflict && next.kind === "note") {
           flag((ids) => [...new Set([...ids, next.id])]);
           return;
@@ -725,71 +785,7 @@ function App({
               style={{ width }}
             >
               <div className="brand">
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    render={
-                      <Button
-                        variant="plain"
-                        className="flex min-w-0 items-center gap-2"
-                        aria-label={tr("切换工作区")}
-                      />
-                    }
-                  >
-                    <Wordmark />
-                    <ChevronDown className="size-3" />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start">
-                    <div className="p-2 text-xs text-muted-foreground">
-                      {profile
-                        ? profile.name + " · " + tr("个人工作区")
-                        : tr("本地工作区")}
-                    </div>
-                    {(!cloud || cloud === tr("请重新登录")) && (
-                      <DropdownMenuItem
-                        onClick={() => {
-                          authRequested.current = true;
-                          show(tr("个人设置"));
-                        }}
-                      >
-                        {tr("登录同步")}
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem onClick={() => show(tr("个人设置"))}>
-                      {tr("个人设置")}
-                    </DropdownMenuItem>
-                    {online && localStorage.getItem(prefix + "separate") && (
-                      <DropdownMenuItem
-                        disabled={!!pending || !!error}
-                        onClick={() => {
-                          show(tr("个人设置"));
-                          authRequested.current = true;
-                        }}
-                      >
-                        {tr("退出并切换到本地工作区")}
-                      </DropdownMenuItem>
-                    )}
-                    {profile && (!cloud || cloud === tr("请重新登录")) && (
-                      <DropdownMenuItem
-                        disabled={!!pending || !!error}
-                        onClick={() => switchSpace(null)}
-                      >
-                        {tr("切换到本地工作区")}
-                      </DropdownMenuItem>
-                    )}
-                    {!profile && localStorage.getItem("luma-last") && (
-                      <DropdownMenuItem
-                        disabled={!!pending || !!error}
-                        onClick={() =>
-                          switchSpace(
-                            JSON.parse(localStorage.getItem("luma-last")!),
-                          )
-                        }
-                      >
-                        {tr("打开保留的离线数据")}
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <Wordmark />
                 <Button
                   variant="plain"
                   className="icon"
@@ -847,6 +843,14 @@ function App({
                 <History />
                 {tr("AI 操作记录")}
               </Button>
+              <Button
+                variant="plain"
+                className="nav"
+                onClick={() => show(tr("工作区自动化"))}
+              >
+                <Zap />
+                {tr("工作区自动化")}
+              </Button>
               <nav
                 ref={directoryView}
                 onScroll={(e) =>
@@ -898,14 +902,110 @@ function App({
                 <Trash2 />
                 {tr("回收站")}
               </Button>
-              <Button
-                variant="plain"
-                className="nav"
-                onClick={() => show(tr("个人设置"))}
-              >
-                <Settings />
-                {tr("个人设置")}
-              </Button>
+              <div className="account-footer">
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        variant="plain"
+                        className="account-trigger"
+                        title={profile?.email ?? tr("切换工作区")}
+                        aria-label={tr("切换工作区")}
+                      />
+                    }
+                  >
+                    <span
+                      className="account-avatar"
+                      data-tone={
+                        profile
+                          ? online
+                            ? saveStatus.tone
+                            : "offline"
+                          : undefined
+                      }
+                    >
+                      {profile ? (
+                        (profile.name || profile.email)
+                          .slice(0, 1)
+                          .toUpperCase()
+                      ) : (
+                        <Monitor />
+                      )}
+                    </span>
+                    <span className="account-label">
+                      <strong>
+                        {profile?.name || profile?.email || tr("本地工作区")}
+                      </strong>
+                      <span>{profile?.email || tr("仅本机")}</span>
+                    </span>
+                    <ChevronsUpDown className="size-3.5 text-muted-foreground" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    side="top"
+                    align="start"
+                    className="w-[max(218px,var(--anchor-width))] max-w-[calc(100vw-24px)]"
+                  >
+                    <div className="p-2 text-xs text-muted-foreground">
+                      {profile
+                        ? tr("个人工作区") + " · " + saveStatus.text
+                        : tr("本地工作区")}
+                    </div>
+                    {(!cloud || cloud === tr("请重新登录")) && (
+                      <DropdownMenuItem
+                        onClick={() => {
+                          authRequested.current = true;
+                          show(tr("个人设置"));
+                        }}
+                      >
+                        <LogIn />
+                        {tr("登录同步")}
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem onClick={() => show(tr("个人设置"))}>
+                      <Settings />
+                      {tr("个人设置")}
+                    </DropdownMenuItem>
+                    {online && cloud !== tr("请重新登录") && (
+                      <DropdownMenuItem
+                        disabled={!!pending || !!error}
+                        onClick={() => {
+                          show(tr("个人设置"));
+                          authRequested.current = true;
+                        }}
+                      >
+                        <LogOut />
+                        {tr(
+                          localStorage.getItem(prefix + "separate")
+                            ? "退出并切换到本地工作区"
+                            : "退出登录",
+                        )}
+                      </DropdownMenuItem>
+                    )}
+                    {profile && (!cloud || cloud === tr("请重新登录")) && (
+                      <DropdownMenuItem
+                        disabled={!!pending || !!error}
+                        onClick={() => switchSpace(null)}
+                      >
+                        <HardDrive />
+                        {tr("切换到本地工作区")}
+                      </DropdownMenuItem>
+                    )}
+                    {!profile && localStorage.getItem("luma-last") && (
+                      <DropdownMenuItem
+                        disabled={!!pending || !!error}
+                        onClick={() =>
+                          switchSpace(
+                            JSON.parse(localStorage.getItem("luma-last")!),
+                          )
+                        }
+                      >
+                        <HardDrive />
+                        {tr("打开保留的离线数据")}
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
               <div
                 className="resize"
                 onDoubleClick={() => setWidth(240)}
@@ -961,12 +1061,16 @@ function App({
                 >
                   <Redo2 />
                 </Button>
-                <small role="status">
-                  {error || conflicts.length
-                    ? tr("保存异常")
-                    : pending
-                      ? tr("保存中…")
-                      : cloud || tr("已保存到本地")}
+                <small
+                  role="status"
+                  data-tone={saveStatus.tone}
+                  aria-busy={
+                    !!pending ||
+                    cloud === tr("等待同步") ||
+                    cloud === tr("同步中…")
+                  }
+                >
+                  {saveStatus.text}
                 </small>
                 {page && (
                   <>
@@ -1120,15 +1224,17 @@ function App({
           <DialogContent
             showCloseButton={panel !== tr("搜索")}
             className={
-              panel === tr("从模板创建") || panel === tr("保存为模板")
-                ? "sm:max-w-lg grid-cols-[minmax(0,1fr)]"
-                : panel === tr("搜索")
-                  ? "finder-shell"
-                  : panel === tr("版本历史")
-                    ? "sm:max-w-5xl"
-                    : panel === tr("个人设置")
-                      ? "settings-shell sm:max-w-[960px] gap-0 p-0 overflow-hidden shadow-2xl"
-                      : ""
+              panel === tr("工作区自动化")
+                ? "sm:max-w-3xl grid-cols-[minmax(0,1fr)] max-h-[90dvh] overflow-auto"
+                : panel === tr("从模板创建") || panel === tr("保存为模板")
+                  ? "sm:max-w-lg grid-cols-[minmax(0,1fr)]"
+                  : panel === tr("搜索")
+                    ? "finder-shell"
+                    : panel === tr("版本历史")
+                      ? "sm:max-w-5xl"
+                      : panel === tr("个人设置")
+                        ? "settings-shell sm:max-w-[960px] gap-0 p-0 overflow-hidden shadow-2xl"
+                        : ""
             }
           >
             <DialogTitle
@@ -1140,7 +1246,11 @@ function App({
             >
               {panel}
             </DialogTitle>
-            {panel === tr("从模板创建") || panel === tr("保存为模板") ? (
+            {panel === tr("工作区自动化") ? (
+              <Suspense fallback={tr("加载中…")}>
+                <Flows initial={page?.id} />
+              </Suspense>
+            ) : panel === tr("从模板创建") || panel === tr("保存为模板") ? (
               <Templates
                 db={db}
                 source={
@@ -1366,7 +1476,8 @@ async function mount() {
     !!cached &&
     cached.space === space &&
     note?.id === id &&
-    note.kind === "note";
+    note.kind === "note" &&
+    !note.workflows?.some((f) => f.enabled && f.live?.trigger === "document");
   const db = new LocalRepository(space, partial ? cached.epoch : "");
   const initial = partial
     ? cached.path

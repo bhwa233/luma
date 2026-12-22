@@ -39,9 +39,28 @@ export function paintDirectory(
   action("note", "全部笔记", "All notes");
   action("Star", "收藏", "Favorites");
   action("History", "AI 操作记录", "AI activity");
+  action("Zap", "工作区自动化", "Workspace automations");
   menu.appendChild(tree);
   action("Trash2", "回收站", "Trash");
-  action("Settings", "个人设置", "Settings");
+  const account = document.createElement("footer");
+  account.className = "boot-account";
+  const profile = JSON.parse(localStorage.getItem("luma-profile") || "null");
+  const avatar = document.createElement("span");
+  if (profile)
+    avatar.textContent = (profile.name || profile.email)
+      .slice(0, 1)
+      .toUpperCase();
+  else avatar.innerHTML = BOOT_ICONS.Monitor;
+  const text = document.createElement("div"),
+    secondary = document.createElement("small");
+  text.textContent =
+    profile?.name || profile?.email || (en ? "Local workspace" : "本地工作区");
+  secondary.textContent = profile?.email || (en ? "On this device" : "仅本机");
+  text.appendChild(secondary);
+  account.appendChild(avatar);
+  account.appendChild(text);
+  account.insertAdjacentHTML("beforeend", BOOT_ICONS.ChevronsUpDown);
+  menu.appendChild(account);
   const names = en
     ? { note: "Note", table: "Table", folder: "Folder", shortcut: "Shortcut" }
     : { note: "笔记", table: "表格", folder: "文件夹", shortcut: "快捷方式" };

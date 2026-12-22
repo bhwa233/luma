@@ -191,9 +191,9 @@ export function Exchange({
     <>
       <Button
         variant="ghost"
-        size="icon-sm"
-        title={tr("数据交换")}
-        aria-label={tr("数据交换")}
+        size="sm"
+        title={tr("导入导出")}
+        aria-label={tr("导入导出")}
         onClick={() => {
           load([]);
           report("");
@@ -201,6 +201,7 @@ export function Exchange({
         }}
       >
         <ArrowLeftRight />
+        <span>{tr("导入导出")}</span>
       </Button>
       <Dialog open={visible} onOpenChange={toggle}>
         <DialogContent>

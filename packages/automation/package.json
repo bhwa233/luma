@@ -1,0 +1,10 @@
+{
+  "name": "@luma/automation",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@luma/contracts": "workspace:*",
+    "@luma/formula": "workspace:*"
+  }
+}

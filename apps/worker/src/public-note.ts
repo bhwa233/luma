@@ -6,6 +6,8 @@ export function publicNote(
   b: Block,
   english: boolean,
 ): ReturnType<typeof html> {
+  if (b.type === "placeMap")
+    return html`<small>${english ? "Private map" : "私有地图"}</small>`;
   if (b.type === "resourceEmbed")
     return html`<small>${english ? "Private reference" : "私有引用"}</small>`;
   if (b.type === "text") {

@@ -1,3 +1,4 @@
+import { mapsIn, placeSummary } from "./maps";
 import type { Resource, Entry } from "./index";
 import { initialFields, readSheet } from "./cells";
 import { primaryField } from "./records";
@@ -34,7 +35,53 @@ export function changeDetail(
     to: after.revision,
     changes: [],
   };
+  const formula =
+    after.kind === "table" &&
+    after.formulaDrafts?.find((f) => f.id === mutation);
+  if (formula) {
+    result.changes.push({
+      field: formula.title,
+      before: null,
+      after: formula.formula,
+    });
+    return result;
+  }
+  const draft = after.workflows?.find((f) => f.id === mutation && f.draft);
+  if (draft) {
+    result.changes.push({
+      field: "工作流",
+      before: null,
+      after: JSON.stringify(draft.draft),
+    });
+    return result;
+  }
   if (after.kind === "note") {
+    const original = before?.kind === "note" ? mapsIn(before.doc) : [];
+    const current = mapsIn(after.doc);
+    for (const map of current) {
+      const prev = original.find((m) => m.block_id === map.block_id);
+      if (!prev)
+        result.changes.push({
+          block: map.block_id,
+          field: map.title,
+          before: null,
+          after: map.title,
+        });
+      for (const id of new Set(
+        [...(prev?.places ?? []), ...map.places].map((p) => p.id),
+      )) {
+        const a = prev?.places.find((p) => p.id === id),
+          b = map.places.find((p) => p.id === id);
+        if (JSON.stringify(a) !== JSON.stringify(b))
+          result.changes.push({
+            block: map.block_id,
+            field: map.title + " · " + (b ?? a)!.name,
+            before: a ? placeSummary(a) : null,
+            after: b ? placeSummary(b) : null,
+          });
+      }
+    }
+    if (result.changes.length) return result;
     const blocks = before?.kind === "note" ? (before.doc.content ?? []) : [];
     const old = new Map(blocks.map((b) => [b.attrs?.block_id, b]));
     for (const [index, b] of (after.doc.content ?? []).entries()) {
@@ -70,11 +117,23 @@ export function changeDetail(
               (rule) => rule.id === run.id && rule.target === f.id,
             ),
         );
+        const names = [
+          ...(runs?.map((r) => r.name) ?? []),
+          ...(after.workflowRuns ?? [])
+            .filter(
+              (run) =>
+                run.revision === after.revision &&
+                run.changes.some(
+                  (c) => c.row === recordId && c.field === f.title,
+                ),
+            )
+            .map((r) => r.name),
+        ];
         result.changes.push({
           field: f.title,
           before: from,
           after: to,
-          ...(runs?.length ? { rules: runs.map((run) => run.name) } : {}),
+          ...(names.length ? { rules: names } : {}),
         });
       }
     }

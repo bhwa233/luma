@@ -17,7 +17,7 @@ import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import type { TableView, Field, Resource } from "@luma/contracts";
 import { Button } from "./ui/button";
 import { displayValue } from "./field-values";
-import { statusColors } from "./table-adapter";
+import { optionColor } from "./optionColors";
 type Card = Record<string, string> & { id: string };
 function Cover({ id, label }: { id?: string; label: string }) {
   const { db } = useContext(Workspace),
@@ -51,8 +51,9 @@ function Form({
   add,
 }: {
   columns: Field[];
-  add: (cells: Record<string, string>) => void;
+  add: (cells: Record<string, string>, fields: Map<string, Field>) => void;
 }) {
+  const [drafts, setDrafts] = useState(new Map<string, Field>());
   const [values, set] = useState<Record<string, string>>({}),
     [count, reset] = useState(0);
   return (
@@ -67,15 +68,20 @@ function Form({
             <strong>{f.title}</strong>
             {f.description}
             <DetailValue
-              field={f}
+              field={drafts.get(f.id) ?? f}
               value={values[f.id] ?? ""}
-              update={(v) => set((prev) => ({ ...prev, [f.id]: v }))}
+              update={(v, updated) => {
+                if (updated)
+                  setDrafts((prev) => new Map(prev).set(f.id, updated));
+                set((prev) => ({ ...prev, [f.id]: v }));
+              }}
             />
           </div>
         ))}
       <Button
         onClick={() => {
-          add(values);
+          add(values, drafts);
+          setDrafts(new Map());
           set({});
           reset(count + 1);
         }}
@@ -109,7 +115,7 @@ export function Layouts({
   fields: Field[];
   columns: Field[];
   write: (id: string, key: string, value: string) => void;
-  add: (cells?: Record<string, string>) => void;
+  add: (cells?: Record<string, string>, fields?: Map<string, Field>) => void;
   notes: Resource[];
   open: (id: string) => void;
 }) {
@@ -227,7 +233,9 @@ export function Layouts({
             <>
               <span
                 className="size-2 rounded-full"
-                style={{ background: statusColors[index] ?? "gray" }}
+                style={{
+                  background: key ? optionColor(field!, index) : "gray",
+                }}
               />
               <Button
                 variant="ghost"

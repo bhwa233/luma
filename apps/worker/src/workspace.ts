@@ -1,3 +1,7 @@
+import { editMap, mapsIn } from "@luma/contracts";
+import { plan, nextDaily, simulate, validateFlow } from "@luma/automation";
+import { clock, inspectFormula, calculate } from "@luma/formula";
+import { definitionSchema, type Flow } from "@luma/contracts";
 import { DurableObject } from "cloudflare:workers";
 import {
   digest,
@@ -54,6 +58,7 @@ export class WorkspaceDO extends DurableObject<Env> {
  CREATE TABLE IF NOT EXISTS annotations(id TEXT PRIMARY KEY,body TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS attachments(id TEXT PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS mcp_receipts(mid TEXT PRIMARY KEY, fingerprint TEXT, result TEXT);
+ CREATE TABLE IF NOT EXISTS deliveries(id TEXT PRIMARY KEY,body TEXT NOT NULL,status TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,due INTEGER NOT NULL,attempt INTEGER DEFAULT 0);
  `);
   }
@@ -166,6 +171,184 @@ export class WorkspaceDO extends DurableObject<Env> {
     )
       throw Error("数据校验失败");
     this.store(next, e);
+    if (next.workflows || prev?.item.workflows)
+      this.schedule(next, prev?.item, change);
+  }
+  private schedule(next: Resource, prior?: Resource, change?: Change) {
+    const key = (flow: string) => "daily:" + next.id + ":" + flow;
+    for (const f of prior?.workflows ?? []) {
+      if (
+        next.deleted ||
+        !next.workflows?.some(
+          (x) =>
+            x.id === f.id &&
+            x.enabled &&
+            x.live?.trigger === "daily" &&
+            x.version === f.version,
+        )
+      )
+        this.sql.exec("DELETE FROM jobs WHERE id=?", key(f.id));
+    }
+    if (next.deleted) return;
+    for (const f of next.workflows ?? []) {
+      if (
+        f.enabled &&
+        f.live?.trigger === "daily" &&
+        !this.sql.exec("SELECT id FROM jobs WHERE id=?", key(f.id)).toArray()
+          .length
+      )
+        this.sql.exec(
+          "INSERT INTO jobs(id,due) VALUES(?,?)",
+          key(f.id),
+          nextDaily(f.live.hour ?? 9, f.live.zone ?? "UTC", Date.now()),
+        );
+    }
+    if (!prior || !change || (change.op === "command" && change.restoredFrom))
+      return;
+    for (const run of next.workflowRuns ?? []) {
+      if (
+        run.revision !== next.revision ||
+        run.error ||
+        prior.workflowRuns?.some((r) => r.id === run.id)
+      )
+        continue;
+      const live = next.workflows?.find(
+        (f) => f.id === run.flow && f.enabled && f.version === run.version,
+      )?.live;
+      for (const c of run.changes) {
+        if (
+          c.target !== "webhook" ||
+          live?.actions[c.step - 1]?.kind !== "webhook"
+        )
+          continue;
+        const id = digest([run.id, c.step, c.row]);
+        const body = JSON.stringify({
+          id,
+          flow: run.flow,
+          source: next.id,
+          row: c.row,
+          value: c.after,
+        });
+        this.sql.exec(
+          "INSERT OR IGNORE INTO deliveries VALUES(?,?,'pending')",
+          id,
+          body,
+        );
+        if (
+          this.sql
+            .exec(
+              "SELECT id FROM deliveries WHERE id=? AND status='pending'",
+              id,
+            )
+            .toArray().length
+        )
+          this.sql.exec(
+            "INSERT OR IGNORE INTO jobs(id,due) VALUES(?,?)",
+            "send:" + id,
+            Date.now(),
+          );
+      }
+    }
+  }
+  private async arm() {
+    const next = this.sql
+      .exec<{ due: number }>("SELECT due FROM jobs ORDER BY due LIMIT 1")
+      .toArray()[0];
+    if (next) await this.ctx.storage.setAlarm(next.due);
+  }
+  private storeRelated(related: Resource[], op: Mutation) {
+    for (const r of related) {
+      const old = this.head(r.id);
+      const mutation: Mutation = {
+        ...op,
+        mutationId: digest([op.mutationId, r.id]),
+        resourceId: r.id,
+        baseRevision: old?.item.revision ?? -1,
+        change: old
+          ? { op: "command", label: "自动化" }
+          : { op: "create", initial: r },
+      };
+      this.accept(entry(r, old?.item, old?.event, mutation), mutation.change);
+    }
+  }
+  private async deliver(key: string) {
+    const id = key.slice(5);
+    const job = this.sql
+      .exec<{ body: string }>(
+        "SELECT body FROM deliveries WHERE id=? AND status='pending'",
+        id,
+      )
+      .toArray()[0];
+    this.sql.exec("DELETE FROM jobs WHERE id=?", key);
+    if (!job) return;
+    // Never accept an endpoint from a document or AI. Unknown outcomes require manual review.
+    this.sql.exec("UPDATE deliveries SET status='unknown' WHERE id=?", id);
+    let status = "unconfigured";
+    const endpoint = this.env.LUMA_WEBHOOK_URL;
+    if (
+      endpoint &&
+      URL.canParse(endpoint) &&
+      new URL(endpoint).protocol === "https:"
+    ) {
+      const r = await fetch(endpoint, {
+        method: "POST",
+        redirect: "error",
+        signal: AbortSignal.timeout(10000),
+        headers: { "Content-Type": "application/json", "Idempotency-Key": id },
+        body: job.body,
+      });
+      status = r.ok ? "sent" : "http-" + r.status;
+      await r.body?.cancel();
+    }
+    this.sql.exec(
+      "UPDATE deliveries SET status=?,body='' WHERE id=?",
+      status,
+      id,
+    );
+  }
+  private daily(key: string, due: number) {
+    const [, id, fid] = key.split(":");
+    const prev = this.head(id);
+    const flow = prev?.item.workflows?.find((f) => f.id === fid && f.enabled);
+    const def = flow?.live;
+    if (!prev || prev.item.deleted || !flow || def?.trigger !== "daily") {
+      this.sql.exec("DELETE FROM jobs WHERE id=?", key);
+      return;
+    }
+    const zone = def.zone ?? "UTC";
+    const day = clock(new Date(due), zone).today;
+    let next = nextDaily(def.hour ?? 9, zone, Date.now());
+    if (clock(new Date(next), zone).today === day)
+      next = nextDaily(def.hour ?? 9, zone, next);
+    this.sql.exec("UPDATE jobs SET due=?, attempt=0 WHERE id=?", next, key);
+    const mid = digest([key, day, flow.version]);
+    if (
+      this.sql.exec("SELECT 1 FROM ops_log WHERE mid=?", mid).toArray().length
+    )
+      return;
+    const now = new Date().toISOString();
+    const result = plan(
+      prev.item,
+      { ...prev.item, revision: prev.item.revision + 1 },
+      this.list(),
+      { origin: "daily", now, flow: fid, event: mid },
+    );
+    if (!result.runs.length) return;
+    const op: Mutation = {
+      clientId: "scheduler",
+      workspaceId: "personal",
+      source: "web",
+      actorId: "owner",
+      schemaVersion: 1,
+      resourceId: id,
+      baseRevision: prev.item.revision,
+      mutationId: mid,
+      occurredAt: now,
+      change: { op: "command", label: "定时任务" },
+    };
+    this.accept(entry(result.item, prev.item, prev.event, op), op.change);
+    this.storeRelated(result.related, op);
+    validateResources(this.list());
   }
   private read(since: number) {
     const events = this.sql
@@ -199,56 +382,81 @@ export class WorkspaceDO extends DurableObject<Env> {
       "INSERT OR IGNORE INTO jobs(id,due) VALUES('archive',?)",
       due,
     );
-    if ((await this.ctx.storage.getAlarm()) === null)
-      await this.ctx.storage.setAlarm(due);
+    await this.arm();
   }
   async alarm() {
+    const jobs = this.sql
+      .exec<{ id: string; due: number }>(
+        "SELECT id,due FROM jobs WHERE due<=? ORDER BY due LIMIT 16",
+        Date.now(),
+      )
+      .toArray();
+    try {
+      for (const job of jobs) {
+        try {
+          if (job.id === "archive") await this.archive();
+          else if (job.id.startsWith("daily:")) {
+            const seq = this.last();
+            this.ctx.storage.transactionSync(() => this.daily(job.id, job.due));
+            if (seq !== this.last()) await this.notify();
+          } else if (job.id.startsWith("send:")) await this.deliver(job.id);
+        } catch {
+          this.sql.exec(
+            "UPDATE jobs SET due=?,attempt=attempt+1 WHERE id=?",
+            Date.now() + 300000,
+            job.id,
+          );
+        }
+      }
+    } finally {
+      await this.arm();
+    }
+  }
+  private async archive() {
     const seq = this.last();
     if (!seq) return;
     const { marks, assets } = this.read(seq);
     const segments: string[] = [];
-    try {
-      // Immutable pages are shared by successive manifests. Seal the current tail
-      // separately so a later append never rewrites an earlier checkpoint.
-      let cursor = 0;
-      while (cursor < seq) {
-        const rows = this.sql
-          .exec<SqlEvent>(
-            "SELECT seq,data FROM ops_log WHERE seq>? AND seq<=? ORDER BY seq LIMIT 128",
-            cursor,
-            seq,
-          )
-          .toArray();
-        if (!rows.length) throw Error("归档日志缺失");
-        cursor = rows.at(-1)!.seq;
-        const events = rows.map((r) => JSON.parse(r.data));
-        const key = digest(events);
-        segments.push(key);
-        const path = "segments/" + key + ".gz";
-        if (!(await this.env.FILES.head(path))) {
-          const stream = new Blob([JSON.stringify(events)])
-            .stream()
-            .pipeThrough(new CompressionStream("gzip"));
-          await this.env.FILES.put(
-            path,
-            await new Response(stream).arrayBuffer(),
-          );
-        }
+    // Immutable pages are shared by successive manifests. Seal the current tail
+    // separately so a later append never rewrites an earlier checkpoint.
+    let cursor = 0;
+    while (cursor < seq) {
+      const rows = this.sql
+        .exec<SqlEvent>(
+          "SELECT seq,data FROM ops_log WHERE seq>? AND seq<=? ORDER BY seq LIMIT 128",
+          cursor,
+          seq,
+        )
+        .toArray();
+      if (!rows.length) throw Error("归档日志缺失");
+      cursor = rows.at(-1)!.seq;
+      const events = rows.map((r) => JSON.parse(r.data));
+      const key = digest(events);
+      segments.push(key);
+      const path = "segments/" + key + ".gz";
+      if (!(await this.env.FILES.head(path))) {
+        const stream = new Blob([JSON.stringify(events)])
+          .stream()
+          .pipeThrough(new CompressionStream("gzip"));
+        await this.env.FILES.put(
+          path,
+          await new Response(stream).arrayBuffer(),
+        );
       }
-      const data = { seq, marks, assets, segments, schemaVersion: 1 };
-      const hash = digest(data);
-      await this.env.FILES.put(
-        "backups/" + seq + "-" + hash + ".json",
-        JSON.stringify({ ...data, hash, createdAt: new Date().toISOString() }),
-      );
-      if (this.last() === seq)
-        this.sql.exec("DELETE FROM jobs WHERE id='archive'");
-      else await this.ctx.storage.setAlarm(Date.now() + 120000);
-    } catch (err) {
-      this.sql.exec("UPDATE jobs SET attempt=attempt+1 WHERE id='archive'");
-      await this.ctx.storage.setAlarm(Date.now() + 300000);
-      throw err;
     }
+    const data = { seq, marks, assets, segments, schemaVersion: 1 };
+    const hash = digest(data);
+    await this.env.FILES.put(
+      "backups/" + seq + "-" + hash + ".json",
+      JSON.stringify({ ...data, hash, createdAt: new Date().toISOString() }),
+    );
+    if (this.last() === seq)
+      this.sql.exec("DELETE FROM jobs WHERE id='archive'");
+    else
+      this.sql.exec(
+        "UPDATE jobs SET due=? WHERE id='archive'",
+        Date.now() + 120000,
+      );
   }
   async fetch(req: Request) {
     const url = new URL(req.url);
@@ -345,6 +553,40 @@ export class WorkspaceDO extends DurableObject<Env> {
         if (!p || p.deleted) return new Response(null, { status: 404 });
         parent = p.parent;
       }
+      if (url.searchParams.has("maps"))
+        return r.kind === "note"
+          ? Response.json({
+              id: r.id,
+              revision: r.revision,
+              maps: mapsIn(r.doc),
+            })
+          : new Response(null, { status: 400 });
+      if (url.searchParams.has("workflows"))
+        return Response.json({
+          id: r.id,
+          revision: r.revision,
+          workflows: r.workflows ?? [],
+          runs: (r.workflowRuns ?? []).map((run) => ({
+            ...run,
+            deliveries: run.changes
+              .filter((c) => c.target === "webhook")
+              .map((c) => {
+                const id = digest([run.id, c.step, c.row]);
+                return {
+                  step: c.step,
+                  row: c.row,
+                  status:
+                    this.sql
+                      .exec<{ status: string }>(
+                        "SELECT status FROM deliveries WHERE id=?",
+                        id,
+                      )
+                      .toArray()[0]?.status ?? "untracked",
+                };
+              }),
+          })),
+          formulaDrafts: r.kind === "table" ? r.formulaDrafts : undefined,
+        });
       if (url.searchParams.has("offset")) {
         if (r.kind !== "table") return new Response(null, { status: 400 });
         const sheet = readSheet(r),
@@ -364,7 +606,8 @@ export class WorkspaceDO extends DurableObject<Env> {
     }
     if (req.method !== "POST") return new Response(null, { status: 405 });
     if (path === "/archive") {
-      await this.alarm();
+      await this.archive();
+      await this.arm();
       return Response.json({ seq: this.last() });
     }
     try {
@@ -373,6 +616,47 @@ export class WorkspaceDO extends DurableObject<Env> {
           throw Error("非法属性");
         return v;
       });
+      if (path === "/simulate") {
+        const item = this.head(input.id)?.item;
+        if (!item || item.deleted) return new Response(null, { status: 404 });
+        let parent = item.parent;
+        while (parent) {
+          const p = this.head(parent)?.item;
+          if (!p || p.deleted) return new Response(null, { status: 404 });
+          parent = p.parent;
+        }
+        if (input.formula !== undefined && item.kind === "table") {
+          const fields = item.fields ?? initialFields;
+          const report = inspectFormula(input.formula, fields);
+          if (report.error) return Response.json(report);
+          const id = crypto.randomUUID();
+          const t = readSheet(item);
+          const rows = calculate(
+            {
+              ...t,
+              fields: [
+                ...fields,
+                { id, title: "", type: "formula", formula: input.formula },
+              ],
+            },
+            this.list(),
+            "",
+            clock(),
+            undefined,
+            undefined,
+            5,
+          );
+          return Response.json({
+            ...report,
+            samples: rows.map((r) => r.cells[id]),
+          });
+        }
+        const def = definitionSchema.parse(input.definition);
+        const error = validateFlow(def, item, this.list());
+        return Response.json(
+          error ? { error } : simulate(def, item, this.list()),
+        );
+      }
       if (path === "/mcp-create" || path === "/mcp-edit") {
         const create = path === "/mcp-create";
         const mutationId = z.string().uuid().parse(input.mutationId);
@@ -426,10 +710,52 @@ export class WorkspaceDO extends DurableObject<Env> {
               doc: { type: "doc", content: paragraphs() },
             }
           : structuredClone(prev!.item);
+        let mapResult: {} | undefined;
         let recordId: string | undefined;
         if (!create) {
           item.revision++;
-          if (input.action === "append_note" && item.kind === "note") {
+          if (
+            item.kind === "note" &&
+            [
+              "create_map",
+              "add_place",
+              "update_place",
+              "delete_place",
+            ].includes(input.action)
+          ) {
+            let parent = item.parent;
+            while (parent) {
+              const p = this.head(parent)?.item;
+              if (!p || p.deleted) throw new Conflict(id);
+              parent = p.parent;
+            }
+            mapResult = editMap(item.doc, input.action, input, mutationId);
+          } else if (
+            input.action === "draft_formula" &&
+            item.kind === "table"
+          ) {
+            if (
+              inspectFormula(input.formula, item.fields ?? initialFields).error
+            )
+              throw Error("invalid");
+            item.formulaDrafts = [
+              ...(item.formulaDrafts ?? []),
+              { id: mutationId, title: input.title, formula: input.formula },
+            ];
+          } else if (
+            input.action === "draft_workflow" &&
+            (item.kind === "note" || item.kind === "table")
+          ) {
+            const draft = definitionSchema.parse(input.definition);
+            if (validateFlow(draft, item, this.list())) throw Error("invalid");
+            const flow: Flow = {
+              id: mutationId,
+              version: 0,
+              enabled: false,
+              draft,
+            };
+            item.workflows = [...(item.workflows ?? []), flow];
+          } else if (input.action === "append_note" && item.kind === "note") {
             item.doc.content = [...(item.doc.content ?? []), ...paragraphs()];
           } else if (
             item.kind === "table" &&
@@ -460,9 +786,21 @@ export class WorkspaceDO extends DurableObject<Env> {
             ? { op: "create", initial: item }
             : { op: "command", label: input.action },
         };
-        const result = { id, revision: item.revision, recordId };
+        const effects =
+          prev && item.workflows?.length && !input.action?.startsWith("draft_")
+            ? plan(prev.item, item, this.list(), {
+                origin: "mcp",
+                event: mutationId,
+                now: op.occurredAt,
+              })
+            : undefined;
+        const result = { id, revision: item.revision, recordId, ...mapResult };
         this.ctx.storage.transactionSync(() => {
-          this.accept(entry(item, prev?.item, prev?.event, op));
+          this.accept(
+            entry(effects?.item ?? item, prev?.item, prev?.event, op),
+            op.change,
+          );
+          if (effects) this.storeRelated(effects.related, op);
           validateResources(this.list());
           this.sql.exec(
             "INSERT INTO mcp_receipts VALUES(?,?,?)",

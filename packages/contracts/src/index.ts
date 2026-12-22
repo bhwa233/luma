@@ -83,6 +83,8 @@ export type TableView = {
 };
 export type DetailMode = "off" | "on_demand" | "auto";
 export type Resource = {
+  workflows?: import("./workflow").Flow[];
+  workflowRuns?: import("./workflow").FlowRun[];
   detailOf?: { table: string; row: string };
   id: string;
   parent: string | null;
@@ -97,6 +99,7 @@ export type Resource = {
   | { kind: "shortcut"; target: string }
   | {
       kind: "table";
+      formulaDrafts?: { id: string; title: string; formula: string }[];
       rules?: import("./records").Rule[];
       runs?: import("./records").Run[];
       counters?: Record<string, number>;
@@ -118,6 +121,7 @@ export type Change =
   | DocumentChangeSet
   | {
       op: "command";
+      runFlow?: string;
       label: string;
       restoredFrom?: string;
       copyFrom?: string;
@@ -175,3 +179,5 @@ export * from "./cells";
 export * from "./document";
 export * from "./records";
 export * from "./activity";
+export * from "./workflow";
+export * from "./maps";

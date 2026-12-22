@@ -1,5 +1,5 @@
 import { tr } from "./i18n";
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 import type { Field, TableView, Condition } from "@luma/contracts";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -8,7 +8,7 @@ import { Picker } from "./TableControls";
 
 import {
   ChevronDown,
-  Columns3,
+  SlidersHorizontal,
   Layers,
   Eye,
   EyeOff,
@@ -17,7 +17,6 @@ import {
   Pin,
   Plus,
   X,
-  Check,
   Filter,
 } from "lucide-react";
 const ops = {
@@ -273,14 +272,15 @@ export function ColumnTools({
           )}
         </PopoverContent>
       </Popover>
+      <div className="tool-divider" />
       <Popover onOpenChange={() => set("")}>
         <PopoverTrigger render={<Button variant="ghost" size="sm" />}>
-          <Columns3 />
-          {tr("列配置")}
+          <SlidersHorizontal />
+          {tr("视图设置")}
         </PopoverTrigger>
         <PopoverContent
           align="end"
-          aria-label={tr("列配置")}
+          aria-label={tr("视图设置")}
           className="max-h-[70vh] overflow-y-auto"
         >
           <small>{tr("主字段")}</small>
@@ -410,65 +410,5 @@ export function ColumnTools({
         </PopoverContent>
       </Popover>
     </>
-  );
-}
-export function Multi({
-  field,
-  value,
-  anchor,
-  save,
-  close,
-}: {
-  field: Field;
-  value: string;
-  anchor: CSSProperties;
-  save: (v: string) => void;
-  close: () => void;
-}) {
-  const [values, set] = useState(value ? value.split("，") : []);
-  return (
-    <Popover
-      open
-      onOpenChange={(v) => {
-        if (!v) close();
-      }}
-    >
-      <PopoverTrigger
-        className="absolute opacity-0"
-        style={anchor}
-        aria-label={field.title}
-      />
-      <PopoverContent
-        align="start"
-        className="w-52 max-h-[65vh] overflow-auto gap-1"
-      >
-        {field.options?.map((o) => (
-          <Button
-            variant="ghost"
-            className="justify-between"
-            aria-pressed={values.includes(o)}
-            key={o}
-            onClick={() =>
-              set(
-                values.includes(o)
-                  ? values.filter((x) => x !== o)
-                  : [...values, o],
-              )
-            }
-          >
-            {o}
-            {values.includes(o) && <Check />}
-          </Button>
-        ))}
-        <Button
-          onClick={() => {
-            save(values.join("，"));
-            close();
-          }}
-        >
-          {tr("完成")}
-        </Button>
-      </PopoverContent>
-    </Popover>
   );
 }

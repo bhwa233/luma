@@ -1,3 +1,5 @@
+import { mapsIn } from "./maps";
+import { flowSchema, runSchema } from "./workflow";
 import { readSheet } from "./cells";
 import { create, type Delta } from "jsondiffpatch/with-text-diffs";
 import { sha256 } from "@noble/hashes/sha2.js";
@@ -229,6 +231,8 @@ const conditionsSchema = z
   )
   .optional();
 const base = {
+  workflows: z.array(flowSchema).max(100).optional(),
+  workflowRuns: z.array(runSchema).max(100).optional(),
   id,
   title: z.string(),
   revision: z.number().int().nonnegative(),
@@ -251,6 +255,16 @@ export const resourceSchema = z.discriminatedUnion("kind", [
   z.looseObject({
     ...base,
     kind: z.literal("table"),
+    formulaDrafts: z
+      .array(
+        z.object({
+          id,
+          title: z.string().max(120),
+          formula: z.string().max(1024),
+        }),
+      )
+      .max(50)
+      .optional(),
     primary: id.optional(),
     counters: z.record(id, z.number().int().nonnegative()).optional(),
     rules: z
@@ -321,6 +335,7 @@ export function validateResources(items: Resource[]) {
     throw Error("资源为空或 ID 重复");
   for (const item of items) {
     if (!resourceSchema.safeParse(item).success) throw Error("资源格式不正确");
+    if (item.kind === "note") mapsIn(item.doc);
     if (item.kind === "table") {
       for (const f of item.fields ?? []) {
         if (

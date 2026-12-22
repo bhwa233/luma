@@ -73,7 +73,26 @@ export function fieldUsers(
 ) {
   const users = new Set<string>();
   for (const table of items) {
-    if (table.kind !== "table" || table.deleted) continue;
+    if (table.deleted) continue;
+    for (const flow of table.workflows ?? [])
+      for (const def of [flow.live, flow.draft]) {
+        if (!def) continue;
+        const local = table.id === sheet.id;
+        if (
+          (local &&
+            (def.watch === id || def.condition?.includes("{" + id + "}"))) ||
+          def.actions.some(
+            (a) =>
+              ((a.kind === "set" ? local : a.resource === sheet.id) &&
+                a.field === id) ||
+              (local &&
+                (a.when?.includes("{" + id + "}") ||
+                  (a.expression && a.value.includes("{" + id + "}")))),
+          )
+        )
+          users.add(def.name);
+      }
+    if (table.kind !== "table") continue;
     const fields = table.fields ?? initialFields;
     for (const f of fields) {
       if (

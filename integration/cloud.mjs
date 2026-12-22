@@ -31,6 +31,7 @@ try {
       await p.getByLabel("标题", { exact: true }).fill("第二台设备的本地内容");
       await expect(p.getByRole("status")).toHaveText("已保存到本地");
     }
+    await p.getByLabel("切换工作区").click();
     await p.getByText("个人设置").click();
     await p
       .getByRole("button", {
@@ -56,9 +57,12 @@ try {
       await p.getByText("使用云端工作区", { exact: true }).click();
       await p.getByText("确认使用云端工作区").click();
     }
-    await expect(p.getByRole("status")).toHaveText("已同步", {
-      timeout: 12000,
-    });
+    await expect(p.locator('[role="status"][aria-busy="false"]')).toHaveText(
+      "已同步",
+      {
+        timeout: 12000,
+      },
+    );
     return p;
   }
   const unauthorized = await fetch(base + "/api/pull");
@@ -257,7 +261,10 @@ try {
   await title(two).fill("分支B");
   await expect(two.getByRole("status")).toHaveText(/重试/, { timeout: 5000 });
   await title(one).fill("分支A");
-  await expect(one.getByRole("status")).toHaveText("已同步", { timeout: 5000 });
+  await expect(one.locator('[role="status"][aria-busy="false"]')).toHaveText(
+    "已同步",
+    { timeout: 5000 },
+  );
   await contexts[1].setOffline(false);
   await expect(two.getByText("分支B（冲突副本）", { exact: true })).toBeVisible(
     { timeout: 10000 },
@@ -295,9 +302,15 @@ try {
   const pos = { x: (await grid.boundingBox()).width * 0.43, y: 55 };
   await grid.click({ position: pos });
   await one.getByRole("option", { name: "进行中" }).click();
-  await expect(one.getByRole("status")).toHaveText("已同步", { timeout: 5000 });
+  await expect(one.locator('[role="status"][aria-busy="false"]')).toHaveText(
+    "已同步",
+    { timeout: 5000 },
+  );
   await contexts[1].setOffline(false);
-  await expect(two.getByRole("status")).toHaveText("已同步", { timeout: 7000 });
+  await expect(two.locator('[role="status"][aria-busy="false"]')).toHaveText(
+    "已同步",
+    { timeout: 7000 },
+  );
   await expect(async () => {
     await grid.dblclick({ position: { x: 88, y: 56 } });
     const cell = one.getByRole("textbox", { name: "任务", exact: true });
@@ -316,10 +329,14 @@ try {
   await task(two, "冲突乙");
   await expect(two.getByRole("status")).toHaveText(/重试/, { timeout: 6000 });
   await task(one, "冲突甲");
-  await expect(one.getByRole("status")).toHaveText("已同步", { timeout: 5000 });
+  await expect(one.locator('[role="status"][aria-busy="false"]')).toHaveText(
+    "已同步",
+    { timeout: 5000 },
+  );
   await contexts[1].setOffline(false);
   await expect(two.getByRole("status")).toHaveText(/冲突/, { timeout: 8000 });
   console.log("same cell conflict rejected");
+  await two.getByLabel("切换工作区").click();
   await two.getByText("个人设置").click();
   await two.getByRole("button", { name: "云同步", exact: true }).click();
   await two.getByText("保留两份并继续同步").click();
@@ -331,6 +348,7 @@ try {
   const log = await one.request.get(base + "/api/history/plan");
   expect((await log.json()).events.length).toBeGreaterThan(1);
   expect((await api("archive")).status()).toBe(200);
+  await one.getByLabel("切换工作区").click();
   await one.getByText("个人设置").click();
   await one.getByRole("button", { name: "云同步", exact: true }).click();
   await one.getByText("查看云端归档").click();
@@ -342,6 +360,7 @@ try {
   const path = await (await download).path();
   const recovery = await browser.newPage();
   await recovery.goto(base);
+  await recovery.getByLabel("切换工作区").click();
   await recovery.getByText("个人设置").click();
   await recovery
     .getByRole("button", { name: "存储与备份", exact: true })
@@ -377,11 +396,169 @@ try {
   await one.getByRole("button", { name: "保存规则" }).click();
   await expect(one.getByText("自动评审")).toBeVisible();
   await one.keyboard.press("Escape");
-  await expect(one.getByRole("status")).toHaveText("已同步", { timeout: 8000 });
+  await expect(one.locator('[role="status"][aria-busy="false"]')).toHaveText(
+    "已同步",
+    { timeout: 8000 },
+  );
   token = (await (await api("tokens", "POST", { edit: true })).json()).key;
+  const mapTool = async (name, args) => {
+    const res = await tool(name, args);
+    expect(
+      res.isError,
+      name + " " + res.content[0].text.slice(0, 70),
+    ).toBeFalsy();
+    return JSON.parse(res.content[0].text);
+  };
+  const found = await mapTool("search_places", { query: "湖滨" });
+  expect(found.places[0]).toMatchObject({
+    name: "湖滨",
+    lat: 30.26,
+    lng: 120.16,
+    osm: "N123",
+  });
+  const mapSource = await mapTool("list_maps", { id: note });
+  const mapWrite = {
+    id: note,
+    expectedRevision: mapSource.revision,
+    mutationId: randomUUID(),
+    title: "路线",
+  };
+  const editKey = token;
+  token = (await (await api("tokens")).json()).key;
+  expect((await tool("create_map", mapWrite)).isError).toBeTruthy();
+  token = editKey;
+  const createdMap = await mapTool("create_map", mapWrite);
+  const point = {
+    id: note,
+    mapId: createdMap.mapId,
+    expectedRevision: createdMap.revision,
+    mutationId: randomUUID(),
+    place: { ...found.places[0], note: "private map note" },
+  };
+  const placed = await mapTool("add_place", point);
+  expect(await mapTool("add_place", point)).toEqual(placed);
+  expect(
+    (await tool("add_place", { ...point, mutationId: randomUUID() })).isError,
+  ).toBeTruthy();
+  expect(
+    (
+      await tool("add_place", {
+        ...point,
+        mutationId: randomUUID(),
+        expectedRevision: placed.revision,
+        place: { ...point.place, lat: 91 },
+      })
+    ).isError,
+  ).toBeTruthy();
+  const pin = { id: note, mapId: createdMap.mapId, placeId: placed.placeId };
+  const moved = await mapTool("update_place", {
+    ...pin,
+    expectedRevision: placed.revision,
+    mutationId: randomUUID(),
+    changes: { name: "新湖滨", lat: 30.28, lng: 120.18 },
+  });
+  const updatedMap = await mapTool("list_maps", { id: note });
+  expect(updatedMap.maps[0].places).toEqual([
+    {
+      ...point.place,
+      osm: undefined,
+      id: placed.placeId,
+      name: "新湖滨",
+      lat: 30.28,
+      lng: 120.18,
+    },
+  ]);
+  const logs = await (
+    await one.request.get(base + "/api/activity?tool=update_place")
+  ).json();
+  expect(JSON.stringify(logs)).not.toContain("private map note");
+  const pinDiff = await (
+    await one.request.get(base + "/api/activity/" + logs.items[0].seq)
+  ).json();
+  expect(pinDiff.changes[0].before).toContain("30.26");
+  expect(pinDiff.changes[0].after).toContain("新湖滨");
+  await mapTool("delete_place", {
+    ...pin,
+    expectedRevision: moved.revision,
+    mutationId: randomUUID(),
+  });
+  expect((await mapTool("list_maps", { id: note })).maps[0].places).toEqual([]);
+  expect(tools.result.tools.map((t) => t.name)).toContain("search_places");
+  console.log(
+    "MCP map permissions, create/edit/delete, retries, conflicts and audit verified",
+  );
+  await one.getByRole("button", { name: "自动化", exact: true }).click();
+  await one.getByRole("button", { name: "工作流", exact: true }).click();
+  await one.getByText("新建工作流").click();
+  await one.getByLabel("工作流名称").fill("投递测试");
+  await one.getByLabel("动作类型").click();
+  await one.getByRole("option", { name: "发送 Webhook" }).click();
+  await one.getByLabel("动作值").fill("test");
+  await one.getByText("模拟执行").click();
+  await one.getByText("确认发布").click();
+  await one.getByRole("button", { name: "手动运行", exact: true }).click();
+  await one.keyboard.press("Escape");
+  await expect(one.locator('[role="status"][aria-busy="false"]')).toHaveText(
+    "已同步",
+    { timeout: 8000 },
+  );
+  await expect
+    .poll(
+      async () =>
+        JSON.parse(
+          (await tool("list_workflows", { id: "plan" })).content[0].text,
+        ).runs[0]?.deliveries[0]?.status,
+      { timeout: 10000 },
+    )
+    .toBe("unconfigured");
   const state = JSON.parse(
     (await tool("list_records", { id: "plan", limit: 1 })).content[0].text,
   );
+  const formula = JSON.parse(
+    (
+      await tool("preview_formula", {
+        id: "plan",
+        formula: 'CONCAT({task},"!")',
+      })
+    ).content[0].text,
+  );
+  expect(formula.samples[0]).toMatch(/!$/);
+  const definition = {
+    name: "AI 归档草稿",
+    trigger: "manual",
+    actions: [{ kind: "set", field: "task", value: "待确认" }],
+  };
+  const sim = JSON.parse(
+    (await tool("simulate_workflow", { id: "plan", definition })).content[0]
+      .text,
+  );
+  expect(sim.changes[0].after).toBe("待确认");
+  const request = {
+    id: "plan",
+    expectedRevision: state.revision,
+    mutationId: randomUUID(),
+    definition,
+  };
+  expect((await tool("draft_workflow", request)).isError).toBeFalsy();
+  expect((await tool("draft_workflow", request)).isError).toBeFalsy();
+  const data = JSON.parse(
+    (await tool("list_workflows", { id: "plan" })).content[0].text,
+  );
+  expect(data.workflows).toHaveLength(2);
+  expect(data.workflows[1].enabled).toBe(false);
+  const proposal = {
+    id: "plan",
+    expectedRevision: data.revision,
+    mutationId: randomUUID(),
+    title: "AI 计算",
+    formula: "LEN({task})",
+  };
+  expect((await tool("draft_formula", proposal)).isError).toBeFalsy();
+  const proposed = JSON.parse(
+    (await tool("list_workflows", { id: "plan" })).content[0].text,
+  );
+  expect(proposed.formulaDrafts[0].formula).toBe(proposal.formula);
+  state.revision = proposed.revision;
   const auto = {
     id: "plan",
     recordId: inserted.recordId,
@@ -451,6 +628,7 @@ try {
     .getByText("退出并切换到本地工作区")
     .click();
   await expect(title(independent)).toHaveValue("第二台设备的本地内容");
+  await merged.getByLabel("切换工作区").click();
   await merged.getByText("个人设置").click();
   await merged.getByText("退出其他设备").click();
   await expect(two.getByRole("status")).toHaveText("请重新登录");
@@ -460,7 +638,10 @@ try {
   await merged.getByLabel("确认密码", { exact: true }).fill(key + "new");
   await merged.getByText("确认修改").click();
   await expect(merged.getByRole("dialog")).toHaveCount(0);
-  await expect(merged.getByRole("status")).toHaveText("已同步");
+  await expect(merged.locator('[role="status"][aria-busy="false"]')).toHaveText(
+    "已同步",
+  );
+  await merged.getByLabel("切换工作区").click();
   await merged.getByText("个人设置").click();
   await merged.getByText("退出登录").click();
   await merged.getByText("确认退出").click();
@@ -472,15 +653,19 @@ try {
   await merged.getByLabel("密码", { exact: true }).fill(key + "new");
   await merged.getByText("记住登录状态").click();
   await merged.getByText("登录并连接").click();
-  await expect(merged.getByRole("status")).toHaveText("已同步", {
-    timeout: 9000,
-  });
+  await expect(merged.locator('[role="status"][aria-busy="false"]')).toHaveText(
+    "已同步",
+    {
+      timeout: 9000,
+    },
+  );
   await expect(title(merged)).toHaveValue("退出后编辑");
   const session = (await merged.context().cookies()).find((c) =>
     c.name.includes("session_token"),
   );
   expect(session.httpOnly).toBe(true);
   expect(session.expires).toBe(-1);
+  await merged.getByLabel("切换工作区").click();
   await merged.getByText("个人设置").click();
   await merged.getByText("退出登录").click();
   await merged.getByText("清除本机账号数据，保留云端内容").click();

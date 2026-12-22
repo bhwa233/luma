@@ -4,7 +4,7 @@ import { TYPES, themes, type ColumnsDefine } from "@visactor/vtable";
 import { InputEditor } from "@visactor/vtable-editors";
 import type { Resource, Field } from "@luma/contracts";
 
-export const statusColors = ["#ff990a", "#0072f5", "#398e4a"];
+import { optionColor } from "./optionColors";
 export const headerHeight = 36;
 export const rowHeight = 42;
 export function gridTheme(host: HTMLElement) {
@@ -55,6 +55,9 @@ function editor(field: Field, mount: HTMLDivElement) {
     return;
   return new (class extends InputEditor {
     override prepareEdit(ctx: Parameters<InputEditor["prepareEdit"]>[0]) {
+      // VTable defers IME preparation after selection, including right-clicks.
+      // Do not let its invisible input take focus from the open menu.
+      if (ctx.container.closest("[data-menu-open]")) return;
       super.prepareEdit(ctx);
       if (this.element?.style.opacity === "0")
         this.element.removeAttribute("aria-label");
@@ -124,23 +127,45 @@ export function gridColumns(
     editor: editor(f, mount),
     fieldFormat: formatter(f),
     icon: ({ dataValue }) => {
-      const value = String(dataValue);
-      if (f.type !== "choice" || !f.options?.includes(value)) return;
-      const chosen = f.colors?.[f.options.indexOf(value)] ?? "";
-      const fill = /^#[0-9a-f]{6}$/i.test(chosen)
-        ? chosen
-        : statusColors[f.options.indexOf(value) % statusColors.length];
+      if (
+        (f.type !== "choice" && f.type !== "multi") ||
+        !dataValue ||
+        !f.options
+      )
+        return;
+      const values =
+        f.type === "multi"
+          ? String(dataValue).split("，")
+          : [String(dataValue)];
+      const colors = values
+        .slice(0, 3)
+        .map((v) => f.options!.indexOf(v))
+        .filter((i) => i >= 0)
+        .map((i) => optionColor(f, i));
+      if (!colors.length) return;
+      const width = colors.length * 10 - 2;
       return {
         type: "svg",
-        name: "state-" + fill,
+        name: "state-" + colors.join("-"),
         positionType: TYPES.IconPosition.contentLeft,
-        width: 8,
+        width,
         height: 8,
         marginRight: 8,
         svg:
-          '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><circle cx="4" cy="4" r="4" fill="' +
-          fill +
-          '"/></svg>',
+          '<svg xmlns="http://www.w3.org/2000/svg" width="' +
+          width +
+          '" height="8">' +
+          colors
+            .map(
+              (fill, i) =>
+                '<circle cx="' +
+                (4 + i * 10) +
+                '" cy="4" r="4" fill="' +
+                fill +
+                '"/>',
+            )
+            .join("") +
+          "</svg>",
       };
     },
   }));

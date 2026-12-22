@@ -6,6 +6,7 @@ test.beforeEach(async ({ page }) => {
 });
 test("设置面板切换保持尺寸，密码默认隐藏，窄屏可操作", async ({ page }) => {
   await page.goto("/");
+  await page.getByLabel("切换工作区").click();
   await page.getByText("个人设置", { exact: true }).click();
   const dialog = page.getByRole("dialog");
   const active = dialog.locator("nav [aria-current=location]");
@@ -53,6 +54,7 @@ test("窄屏从纵向设置目录进入详情，返回后清空密码", async ({
   await page.addInitScript(() => localStorage.setItem("luma-language", "en"));
   await page.goto("/");
   await page.getByLabel("Expand sidebar").click();
+  await page.getByLabel("Switch workspace").click();
   await page.getByText("Settings", { exact: true }).click();
   const dialog = page.getByRole("dialog"),
     nav = dialog.locator("nav");
@@ -82,6 +84,7 @@ test("窄屏从纵向设置目录进入详情，返回后清空密码", async ({
 test("设置搜索只定位操作，目录跟随滚动，所有分组保持挂载", async ({ page }) => {
   await page.setViewportSize({ width: 1040, height: 480 });
   await page.goto("/");
+  await page.getByLabel("切换工作区").click();
   await page.getByText("个人设置", { exact: true }).click();
   const d = page.getByRole("dialog");
   const nav = d.locator("nav");
@@ -124,6 +127,7 @@ test("工作区与应用图标共用紫色光点，切换深浅主题保持清�
     .toBeGreaterThan(0);
   const icon = await page.request.get("/icon.svg");
   expect(await icon.text()).toContain('fill="#9061FF"');
+  await page.getByLabel("切换工作区").click();
   await page.getByText("个人设置", { exact: true }).click();
   await page.getByRole("button", { name: "深色", exact: true }).click();
   await expect(mark).toHaveCSS("color", "rgb(255, 255, 255)");

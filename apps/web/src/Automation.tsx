@@ -1,4 +1,5 @@
 import { useState } from "react";
+import Flows from "./Flows";
 import { Zap } from "lucide-react";
 import {
   scalar,
@@ -22,6 +23,7 @@ export function Automation({
 }) {
   const [open, show] = useState(false),
     [draft, edit] = useState<Rule>();
+  const [advanced, toggle] = useState(false);
   const rules = table.rules ?? [],
     simple = fields.filter(
       (f) =>
@@ -47,19 +49,38 @@ export function Automation({
   return (
     <>
       <Button size="sm" variant="ghost" onClick={() => show(true)}>
-        <Zap />
+        <Zap className="automation-bolt" />
         {tr("自动化")}
       </Button>
       <Dialog
         open={open}
         onOpenChange={(o) => {
           show(o);
+          toggle(false);
           edit(undefined);
         }}
       >
-        <DialogContent>
+        <DialogContent className="sm:max-w-2xl grid-cols-[minmax(0,1fr)] max-h-[90dvh] overflow-auto">
           <DialogTitle>{tr("自动化")}</DialogTitle>
-          {draft ? (
+          {!draft && (
+            <div className="flex gap-1">
+              <Button
+                variant={!advanced ? "secondary" : "ghost"}
+                onClick={() => toggle(false)}
+              >
+                {tr("快捷规则")}
+              </Button>
+              <Button
+                variant={advanced ? "secondary" : "ghost"}
+                onClick={() => toggle(true)}
+              >
+                {tr("工作流")}
+              </Button>
+            </div>
+          )}
+          {advanced ? (
+            <Flows initial={table.id} scoped />
+          ) : draft ? (
             <div className="grid gap-3">
               <Input
                 placeholder={tr("规则名称")}

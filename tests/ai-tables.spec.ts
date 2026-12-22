@@ -74,7 +74,7 @@ test("网页批量修改、自动化和执行记录", async ({ page: p }) => {
   await p.getByRole("button", { name: "保存规则" }).click();
   await expect(p.getByText("进入评审")).toBeVisible();
   await p.keyboard.press("Escape");
-  await p.getByText("多选记录").click();
+  await p.getByLabel("多选记录").click();
   await p.getByLabel("第 1 行操作").click();
   await p.getByLabel("第 2 行操作").click();
   await p.getByPlaceholder("批量写入值").fill("评审");
@@ -86,31 +86,27 @@ test("网页批量修改、自动化和执行记录", async ({ page: p }) => {
 });
 test("CSV 自动识别导入新表，Excel 可重新导入", async ({ page: p }) => {
   await p.goto("/#plan");
-  await p.getByLabel("数据交换").click();
-  await p
-    .getByLabel("导入预览")
-    .setInputFiles({
-      name: "订单.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from("品名,数量\n电脑,3\n手机,6"),
-    });
+  await p.getByLabel("导入导出").click();
+  await p.getByLabel("导入预览").setInputFiles({
+    name: "订单.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("品名,数量\n电脑,3\n手机,6"),
+  });
   await p.getByRole("button", { name: "导入 · 2 条记录" }).click();
   await expect(p.getByLabel("标题", { exact: true })).toHaveValue("订单");
   await expect(p.getByText(/合计 9/)).toBeVisible();
-  await p.getByLabel("数据交换").click();
+  await p.getByLabel("导入导出").click();
   const download = p.waitForEvent("download");
   await p.getByRole("button", { name: "Excel" }).first().click();
   const file = await download;
-  await p
-    .getByLabel("导入预览")
-    .setInputFiles({
-      name: "订单.xlsx",
-      mimeType:
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      buffer: await (
-        await import("node:fs/promises")
-      ).readFile(await file.path()),
-    });
+  await p.getByLabel("导入预览").setInputFiles({
+    name: "订单.xlsx",
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: await (
+      await import("node:fs/promises")
+    ).readFile(await file.path()),
+  });
   await p.getByRole("button", { name: "导入 · 2 条记录" }).click();
   await expect(p.getByText(/合计 18/)).toBeVisible();
 });
@@ -134,8 +130,10 @@ test("表单录入后列表显示相同记录", async ({ page: p }) => {
     ["默认视图", "表单"],
     ["表单", "列表"],
   ]) {
-    await p.getByRole("button", { name: current, exact: true }).click();
-    await p.getByText("新建视图", { exact: true }).click();
+    await expect(
+      p.getByRole("button", { name: current, exact: true }),
+    ).toBeVisible();
+    await p.getByRole("button", { name: "新建视图", exact: true }).click();
     await p.getByLabel("视图名称").fill(name);
     await p.getByLabel("视图布局").click();
     await p.getByRole("option", { name, exact: true }).click();
@@ -242,4 +240,64 @@ test("拖动填充柄复制单元格内容", async ({ page: p }) => {
   await expect(
     p.getByRole("textbox", { name: "任务", exact: true }),
   ).toHaveValue("完成多维表视图切换交互");
+});
+
+test("字段右键按鼠标定位，支持键盘切换和打开编辑器", async ({ page: p }) => {
+  await p.goto("/#plan");
+  const c = p.locator(".vgrid canvas");
+  await expect(c).toBeVisible();
+  const bounds = (await c.boundingBox())!;
+  await c.click({ position: { x: 112, y: 18 }, button: "right" });
+  const menu = p.getByRole("menu", { name: "字段操作" });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByText("任务", { exact: true })).toBeVisible();
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "编辑字段",
+    "复制字段",
+    "左侧插入字段",
+    "右侧插入字段",
+    "按此字段分组",
+  ]);
+  await expect
+    .poll(async () => Math.abs((await menu.boundingBox())!.x - bounds.x - 112))
+    .toBeLessThan(2);
+  await p.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: "编辑字段" })).toBeFocused();
+  await p.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: "复制字段" })).toBeFocused();
+  await p.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await p.keyboard.press("Shift+F10");
+  await expect(menu).toBeVisible();
+  await p.keyboard.press("Home");
+  await p.keyboard.press("Enter");
+  await expect(p.getByLabel("字段名称")).toHaveValue("任务");
+  await expect(p.getByLabel("字段名称")).toBeFocused();
+});
+test("窄屏英文右键菜单避让右边界，切换至记录菜单", async ({ page: p }) => {
+  await p.setViewportSize({ width: 390, height: 800 });
+  await p.addInitScript(() => localStorage.setItem("luma-language", "en"));
+  await p.goto("/#plan");
+  const c = p.locator(".vgrid canvas");
+  await c.click({ button: "right", position: { x: 274, y: 16 } });
+  const menu = p.getByRole("menu");
+  await expect(
+    menu.getByRole("menuitem", { name: "Edit field" }),
+  ).toBeVisible();
+  await expect(menu).not.toContainText(/[\u4e00-\u9fff]/);
+  const bounds = (await menu.boundingBox())!;
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+  await c.click({ button: "right", position: { x: 50, y: 56 } });
+  await expect(
+    menu.getByRole("menuitem", { name: "Delete row" }),
+  ).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Edit field" })).toHaveCount(
+    0,
+  );
+  await p.keyboard.press("End");
+  await expect(
+    menu.getByRole("menuitem", { name: "Delete row" }),
+  ).toBeFocused();
+  await p.mouse.click(12, 90);
+  await expect(menu).toBeHidden();
 });

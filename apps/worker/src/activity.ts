@@ -23,6 +23,17 @@ const methods = new Set([
   "prompts/list",
 ]);
 export const tools = [
+  "list_maps",
+  "search_places",
+  "create_map",
+  "add_place",
+  "update_place",
+  "delete_place",
+  "draft_formula",
+  "preview_formula",
+  "list_workflows",
+  "simulate_workflow",
+  "draft_workflow",
   "create_note",
   "read_resource",
   "list_resources",

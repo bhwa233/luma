@@ -59,7 +59,7 @@ test("按需创建独立详情，复制、删除和恢复表格保留正文", as
 });
 test("关闭与自动创建行详情", async ({ page: p }) => {
   async function setMode(label: string) {
-    await p.getByText("列配置", { exact: true }).click();
+    await p.getByText("视图设置", { exact: true }).click();
     await p.getByLabel("行详情模式").click();
     await p.getByRole("option", { name: label }).click();
     await p.keyboard.press("Escape");
@@ -74,12 +74,11 @@ test("关闭与自动创建行详情", async ({ page: p }) => {
   expect(await details(p)).toHaveLength(1);
 });
 test("关闭行详情后画册只允许编辑字段", async ({ page: p }) => {
-  await p.getByText("列配置", { exact: true }).click();
+  await p.getByText("视图设置", { exact: true }).click();
   await p.getByLabel("行详情模式").click();
   await p.getByRole("option", { name: "关闭", exact: true }).click();
   await p.keyboard.press("Escape");
-  await p.getByText("默认视图", { exact: true }).click();
-  await p.getByText("新建视图", { exact: true }).click();
+  await p.getByRole("button", { name: "新建视图", exact: true }).click();
   await p.getByLabel("视图名称").fill("预览");
   await p.getByLabel("视图布局").click();
   await p.getByRole("option", { name: "画册" }).click();

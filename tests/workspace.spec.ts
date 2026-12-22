@@ -97,6 +97,7 @@ test("双窗口写入冲突不会静默覆盖", async ({ page: p, context }) => 
   await expect(p.getByLabel("标题", { exact: true })).toHaveValue("已保存版本");
 });
 test("深色偏好与窄屏侧栏", async ({ page: p }) => {
+  await p.getByLabel("切换工作区").click();
   await p.getByText("个人设置").click();
   await p.getByText("深色").click();
   await p.setViewportSize({ width: 390, height: 810 });
@@ -235,8 +236,7 @@ test("字段浮层改名、新增单选并重载", async ({ page: p }) => {
 });
 test("多视图独立保存筛选和排序", async ({ page: p }) => {
   await p.getByText("迭代计划", { exact: true }).click();
-  await p.getByText("默认视图").click();
-  await p.getByText("新建视图").click();
+  await p.getByRole("button", { name: "新建视图", exact: true }).click();
   await p.getByLabel("视图名称").fill("完成清单");
   await p.getByText("创建视图").click();
   await p.getByText("筛选", { exact: true }).click();
@@ -247,7 +247,9 @@ test("多视图独立保存筛选和排序", async ({ page: p }) => {
   await p.reload();
   await expect(p.getByLabel("按状态筛选")).toContainText("已完成");
   await expect(p.getByText("日期升序")).toBeVisible();
-  await p.getByText("完成清单").click();
+  await expect(
+    p.getByRole("button", { name: "完成清单", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await p.getByText("默认视图").click();
   await expect(p.getByLabel("按状态筛选")).toHaveCount(0);
   await expect(p.getByText("排序", { exact: true })).toBeVisible();

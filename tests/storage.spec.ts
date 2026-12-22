@@ -21,6 +21,7 @@ test("本地备份校验、拒绝损坏文件并原子恢复", async ({ page: p 
   await title(p).fill("备份前");
   await saved(p);
   const settings = async () => {
+    await p.getByLabel("切换工作区").click();
     await p.getByText("个人设置").click();
     await p.getByRole("button", { name: "存储与备份", exact: true }).click();
   };

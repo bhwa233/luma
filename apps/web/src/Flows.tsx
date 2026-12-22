@@ -1,0 +1,725 @@
+import { useContext, useState } from "react";
+import { Plus, ChevronRight, Play, Trash2, ArrowDown } from "lucide-react";
+import {
+  type Definition,
+  type Flow,
+  type Step,
+  type FlowRun,
+  type Resource,
+  initialFields,
+  readSheet,
+} from "@luma/contracts";
+import { publish, simulate, validateFlow, writable } from "@luma/automation";
+import {
+  inspectFormula,
+  displayFormula,
+  encodeFormula,
+  calculate,
+} from "@luma/formula";
+import { Workspace } from "./References";
+import { tr, locale } from "./i18n";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Picker } from "./TableControls";
+const triggers = {
+  create: "新增记录",
+  change: "字段值变化",
+  enter: "首次满足条件",
+  manual: "手动运行",
+  daily: "每天定时",
+  document: "笔记内容变化",
+};
+const actions = {
+  set: "更新当前记录",
+  insert: "向其他表新增记录",
+  append: "追加到笔记",
+  note: "创建笔记",
+  webhook: "发送 Webhook",
+};
+const labels = (o: Record<string, string>) =>
+  Object.entries(o).map(([value, k]) => ({ value, label: tr(k) }));
+const options = (rs: { id: string; title: string }[]) =>
+  rs.map((r) => ({ value: r.id, label: r.title || tr("未命名") }));
+function Summary({ run, items }: { run: FlowRun; items: Resource[] }) {
+  return (
+    <div className="grid gap-2 text-xs rounded-lg bg-muted p-3 break-words">
+      <strong>
+        {run.name} · {run.count} {tr("条记录")} ·{" "}
+        {run.error ? tr("失败") : tr("成功")}
+      </strong>
+      {run.changes.some((c) => c.target === "webhook") && (
+        <span>
+          {tr("仅显示 Webhook 发送计划，实际投递结果请通过云端查询。")}
+        </span>
+      )}
+      {run.error && (
+        <span role="alert">
+          {tr("请检查字段、表达式和目标资源")} · {run.error}
+        </span>
+      )}
+      {run.changes.map((c, i) => (
+        <div key={i} className="border-t border-border pt-2">
+          {c.step}.{" "}
+          {c.target === "webhook"
+            ? "Webhook"
+            : (items.find((r) => r.id === c.target)?.title ??
+              tr("新资源"))}{" "}
+          ·{" "}
+          {c.field === "append"
+            ? tr(actions.append)
+            : c.field === "note"
+              ? tr(actions.note)
+              : c.field}{" "}
+          · {c.row.slice(0, 8)}
+          <div className="mt-1 whitespace-pre-wrap">
+            {c.before || "—"} → {c.after || "—"}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+export default function Flows({
+  initial,
+  scoped = false,
+}: {
+  initial?: string;
+  scoped?: boolean;
+}) {
+  const { items, save, all: resources } = useContext(Workspace);
+  const [id, select] = useState(initial);
+  const [draft, edit] = useState<Flow>();
+  const [removing, remove] = useState<string>();
+  const [simulation, review] = useState<{
+    result: ReturnType<typeof simulate>;
+    resources: Resource[];
+  }>();
+  const preview =
+    simulation?.resources === resources ? simulation.result : undefined;
+  const [selected, inspect] = useState<FlowRun>();
+  const pages = items.filter((r) => r.kind === "table" || r.kind === "note");
+  const source = pages.find((r) => r.id === id) ?? pages[0];
+  if (!source) return <p>{tr("暂无内容")}</p>;
+  const table = source.kind === "table";
+  const cols = table
+    ? (source.fields ?? initialFields)
+    : [{ id: "title", type: "text" as const, title: tr("标题") }];
+  const flows = source.workflows ?? [];
+  const fields = writable(source);
+  const def = draft?.draft;
+  const error = def ? validateFlow(def, source, items) : "";
+  const clear = () => {
+    edit(undefined);
+    review(undefined);
+    inspect(undefined);
+  };
+  function persist(flow: Flow, remove = false) {
+    const next = remove
+      ? flows.filter((f) => f.id !== flow.id)
+      : flows.some((f) => f.id === flow.id)
+        ? flows.map((f) => (f.id === flow.id ? flow : f))
+        : [...flows, flow];
+    save(
+      { ...source, workflows: next },
+      { op: "command", label: tr("工作流") },
+    );
+    clear();
+  }
+  function patch(change: Partial<Definition>) {
+    if (draft && def) edit({ ...draft, draft: { ...def, ...change } });
+    review(undefined);
+  }
+  function step(i: number, change: Partial<Step>) {
+    if (def)
+      patch({
+        actions: def.actions.map((x, j) => (j === i ? { ...x, ...change } : x)),
+      });
+  }
+  function blank(kind: Step["kind"]): Step {
+    const dest = pages.find((r) =>
+      kind === "insert"
+        ? r.kind === "table" && r.id !== source.id
+        : r.kind === "note" && r.id !== source.id,
+    );
+    return {
+      kind,
+      resource: kind === "insert" || kind === "append" ? dest?.id : undefined,
+      field:
+        kind === "set"
+          ? fields[0]?.id
+          : kind === "insert" && dest
+            ? writable(dest)[0]?.id
+            : undefined,
+      value: "",
+    };
+  }
+  function start(template = false) {
+    const date = fields.find((f) => f.type === "date");
+    const status = fields.find((f) => f.type === "choice" && f.options?.length);
+    const complete = template && date && status;
+    const rule: Definition = {
+      name: complete ? tr("完成时填写日期") : "",
+      trigger: complete ? "change" : "manual",
+      watch: complete ? status.id : cols[0]?.id,
+      zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      hour: 9,
+      condition: complete
+        ? "AND({" +
+          status.id +
+          "} == " +
+          JSON.stringify(status.options!.at(-1)) +
+          ", ISBLANK({" +
+          date.id +
+          "}))"
+        : "",
+      actions: [
+        complete
+          ? { kind: "set", field: date.id, value: "TODAY()", expression: true }
+          : blank(fields.length ? "set" : "note"),
+      ],
+    };
+    edit({ id: crypto.randomUUID(), enabled: false, version: 0, draft: rule });
+  }
+  const from = (v: string) => encodeFormula(v, cols);
+  const display = (v = "") => displayFormula(v, cols);
+  const all = scoped ? [source] : pages;
+  const history = all
+    .flatMap((r) => r.workflowRuns ?? [])
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, 100);
+  if (draft && def)
+    return (
+      <div className="grid gap-3 min-w-0">
+        <div className="text-xs text-muted-foreground">
+          {source.title} · {tr("草稿")} · v{draft.version + 1}
+        </div>
+        <Input
+          aria-label={tr("工作流名称")}
+          placeholder={tr("工作流名称")}
+          value={def.name}
+          onChange={(e) => patch({ name: e.target.value })}
+        />
+        <div className="rounded-lg border border-border p-3 grid gap-2">
+          <strong>{tr("触发时机")}</strong>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Picker
+              label={tr("触发时机")}
+              value={def.trigger}
+              options={labels(triggers).filter(
+                (o) =>
+                  ["manual", "daily"].includes(o.value) ||
+                  (table ? o.value !== "document" : o.value === "document"),
+              )}
+              change={(v) => patch({ trigger: v as Definition["trigger"] })}
+            />
+            {def.trigger === "change" && (
+              <Picker
+                label={tr("触发字段")}
+                value={def.watch ?? ""}
+                options={options(
+                  cols.filter((f) => !["lookup", "formula"].includes(f.type)),
+                )}
+                change={(v) => patch({ watch: v })}
+              />
+            )}
+            {def.trigger === "daily" && (
+              <Picker
+                label={tr("每天定时")}
+                value={String(def.hour ?? 9)}
+                options={Array.from({ length: 24 }, (_, i) => ({
+                  value: String(i),
+                  label: i + ":00 · " + (def.zone ?? "UTC"),
+                }))}
+                change={(v) => patch({ hour: Number(v) })}
+              />
+            )}
+          </div>
+          <small>
+            {tr("条件公式，留空不限")} ·{" "}
+            {cols.map((c) => "{" + c.title + "}").join(" ")}
+          </small>
+          <Input
+            aria-label={tr("条件公式")}
+            placeholder="AND(…, …)"
+            value={display(def.condition)}
+            onChange={(e) => patch({ condition: from(e.target.value) })}
+          />
+        </div>
+        {def.actions.map((action, i) => {
+          const dest = pages.find((p) => p.id === action.resource);
+          return (
+            <div
+              key={i}
+              className="grid gap-2 rounded-lg border border-border p-3"
+            >
+              <div className="flex items-center gap-2">
+                <strong>
+                  {tr("动作")} {i + 1}
+                </strong>
+                <div className="flex-1" />
+                {i + 1 < def.actions.length && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={tr("下移")}
+                    onClick={() => {
+                      const actions = def.actions.slice();
+                      actions.splice(i + 1, 0, ...actions.splice(i, 1));
+                      patch({ actions });
+                    }}
+                  >
+                    <ArrowDown />
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={tr("移除动作")}
+                  disabled={def.actions.length === 1}
+                  onClick={() =>
+                    patch({ actions: def.actions.filter((_, j) => i !== j) })
+                  }
+                >
+                  <Trash2 />
+                </Button>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Picker
+                  label={tr("动作类型")}
+                  value={action.kind}
+                  options={labels(actions).filter(
+                    (o) => o.value !== "set" || fields.length,
+                  )}
+                  change={(v) =>
+                    patch({
+                      actions: def.actions.map((a, j) =>
+                        i === j ? blank(v as Step["kind"]) : a,
+                      ),
+                    })
+                  }
+                />
+                {["insert", "append"].includes(action.kind) && (
+                  <Picker
+                    label={tr("目标资源")}
+                    value={action.resource ?? ""}
+                    options={options(
+                      pages.filter(
+                        (r) =>
+                          r.id !== source.id &&
+                          r.kind ===
+                            (action.kind === "insert" ? "table" : "note"),
+                      ),
+                    )}
+                    change={(resource) =>
+                      step(i, {
+                        resource,
+                        field: writable(
+                          pages.find((r) => r.id === resource)!,
+                        )[0]?.id,
+                      })
+                    }
+                  />
+                )}
+                {(action.kind === "set" || action.kind === "insert") && (
+                  <Picker
+                    label={tr("写入字段")}
+                    value={action.field ?? ""}
+                    options={options(
+                      action.kind === "set"
+                        ? fields
+                        : dest
+                          ? writable(dest)
+                          : [],
+                    )}
+                    change={(field) => step(i, { field })}
+                  />
+                )}
+              </div>
+              <div className="flex gap-2">
+                <Input
+                  aria-label={tr("动作值")}
+                  placeholder={tr(
+                    action.kind === "note" ? "笔记标题" : "写入值",
+                  )}
+                  value={
+                    action.expression ? display(action.value) : action.value
+                  }
+                  onChange={(e) =>
+                    step(i, {
+                      value: action.expression
+                        ? from(e.target.value)
+                        : e.target.value,
+                    })
+                  }
+                />
+                <Button
+                  variant={action.expression ? "default" : "outline"}
+                  aria-pressed={!!action.expression}
+                  onClick={() =>
+                    step(i, {
+                      expression: !action.expression,
+                      value: action.expression
+                        ? display(action.value)
+                        : from(action.value),
+                    })
+                  }
+                >
+                  ƒx {tr("公式")}
+                </Button>
+              </div>
+              <Input
+                placeholder={tr("分支条件，留空总是执行")}
+                aria-label={tr("分支条件")}
+                value={display(action.when)}
+                onChange={(e) => step(i, { when: from(e.target.value) })}
+              />
+              {action.kind === "webhook" && (
+                <small>{tr("仅向服务端预设的地址发送，联网后执行")}</small>
+              )}
+            </div>
+          );
+        })}
+        <div className="flex gap-2 flex-wrap">
+          <Button
+            variant="outline"
+            disabled={def.actions.length >= 16}
+            onClick={() =>
+              patch({
+                actions: [
+                  ...def.actions,
+                  blank(fields.length ? "set" : "note"),
+                ],
+              })
+            }
+          >
+            <Plus />
+            {tr("添加动作")}
+          </Button>
+          <Button
+            variant={def.cascade ? "secondary" : "ghost"}
+            aria-pressed={!!def.cascade}
+            onClick={() => patch({ cascade: !def.cascade })}
+          >
+            {def.cascade ? "✓ " : ""}
+            {tr("允许联动其他工作流")}
+          </Button>
+        </div>
+        {draft.history?.length ? (
+          <Picker
+            label={tr("恢复旧版本")}
+            value=""
+            options={[
+              { value: "", label: tr("恢复旧版本") },
+              ...draft.history.map((h) => ({
+                value: String(h.version),
+                label: "v" + h.version + " · " + h.definition.name,
+              })),
+            ]}
+            change={(v) => {
+              const h = draft.history?.find((h) => h.version === Number(v));
+              if (h) {
+                edit({ ...draft, draft: h.definition });
+                review(undefined);
+              }
+            }}
+          />
+        ) : null}
+        {error && def.name && (
+          <small role="alert">
+            {tr("请检查字段、表达式和目标资源")} · {error}
+          </small>
+        )}
+        {preview && (
+          <>
+            <small>
+              {tr("按当前数据模拟，不会写入。最多显示 100 项变更。")}
+            </small>
+            <Summary run={preview} items={items} />
+            {preview.downstream.map((run) => (
+              <Summary key={run.id} run={run} items={items} />
+            ))}
+          </>
+        )}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="ghost" onClick={clear}>
+            {tr("取消")}
+          </Button>
+          <Button
+            variant="outline"
+            disabled={!!error}
+            onClick={() => persist(draft)}
+          >
+            {tr("保存草稿")}
+          </Button>
+          <Button
+            variant="outline"
+            disabled={!!error}
+            onClick={() =>
+              review({ result: simulate(def, source, resources), resources })
+            }
+          >
+            {tr("模拟执行")}
+          </Button>
+          <Button
+            disabled={
+              !preview ||
+              !!error ||
+              !!preview.error ||
+              preview.downstream.some((run) => run.error)
+            }
+            onClick={() => persist(publish(draft))}
+          >
+            {tr("确认发布")}
+          </Button>
+        </div>
+      </div>
+    );
+  return (
+    <div className="grid gap-4 min-w-0">
+      <div className="flex gap-2 items-center flex-wrap">
+        {!scoped && (
+          <div className="min-w-0 flex-1">
+            <Picker
+              label={tr("来源页面")}
+              value={source.id}
+              options={options(pages)}
+              change={select}
+            />
+          </div>
+        )}
+        {fields.some((f) => f.type === "date") &&
+          fields.some((f) => f.type === "choice") && (
+            <Button variant="outline" size="sm" onClick={() => start(true)}>
+              {tr("完成时填写日期")}
+            </Button>
+          )}
+        <Button size="sm" onClick={() => start()}>
+          <Plus />
+          {tr("新建工作流")}
+        </Button>
+      </div>
+      <div className="grid gap-2">
+        {all.flatMap((r) =>
+          r.kind !== "table"
+            ? []
+            : (r.formulaDrafts ?? []).map((d) => {
+                const fields = r.fields ?? initialFields;
+                const analysis = inspectFormula(d.formula, fields);
+                const col = {
+                  type: "formula" as const,
+                  id: d.id,
+                  title: d.title,
+                  formula: d.formula,
+                  dependencies: analysis.refs,
+                };
+                const invalid =
+                  analysis.error ||
+                  fields.some((f) => f.title === d.title || f.id === d.id);
+                const preview = invalid
+                  ? []
+                  : calculate(
+                      { ...readSheet(r), fields: [...fields, col] },
+                      items,
+                      tr("未命名记录"),
+                      undefined,
+                      undefined,
+                      undefined,
+                      3,
+                    );
+                const accept = (add: boolean) =>
+                  save(
+                    {
+                      ...r,
+                      formulaDrafts: r.formulaDrafts?.filter((x) => x !== d),
+                      ...(add ? { fields: [...fields, col] } : {}),
+                    },
+                    { op: "command", label: tr("公式草稿") },
+                  );
+                return (
+                  <div
+                    key={d.id}
+                    className="grid gap-2 border border-border rounded-lg p-3"
+                  >
+                    <strong>
+                      {r.title} · {tr("公式草稿")} · {d.title}
+                    </strong>
+                    <code className="break-all">
+                      {displayFormula(d.formula, fields)}
+                    </code>
+                    <small>
+                      {invalid
+                        ? tr("请检查字段、表达式和目标资源")
+                        : preview.map((row) => row.cells[d.id]).join(" · ")}
+                    </small>
+                    <div className="flex justify-end gap-2">
+                      <Button variant="outline" onClick={() => accept(false)}>
+                        {tr("丢弃草稿")}
+                      </Button>
+                      <Button disabled={!!invalid} onClick={() => accept(true)}>
+                        {tr("应用公式")}
+                      </Button>
+                    </div>
+                  </div>
+                );
+              }),
+        )}
+        {all.flatMap((r) =>
+          (r.workflows ?? []).map((f) => {
+            const rule = f.draft ?? f.live!;
+            function switchFlow(enabled: boolean) {
+              save(
+                {
+                  ...r,
+                  workflows: r.workflows?.map((x) =>
+                    x === f ? { ...x, enabled } : x,
+                  ),
+                },
+                { op: "command", label: tr("工作流") },
+              );
+            }
+            return (
+              <div
+                className="flex flex-wrap items-center gap-1 rounded-lg border border-border p-2"
+                key={r.id + f.id}
+              >
+                <Button
+                  variant="ghost"
+                  className="flex-1 min-w-0 justify-start h-auto"
+                  onClick={() => {
+                    select(r.id);
+                    edit({ ...f, draft: rule });
+                    review(undefined);
+                  }}
+                >
+                  <span className="grid text-left min-w-0">
+                    <span className="truncate">{rule.name}</span>
+                    <small className="truncate text-muted-foreground">
+                      {r.title} · {tr(triggers[rule.trigger])} ·{" "}
+                      {f.draft ? tr("草稿") : "v" + f.version}
+                    </small>
+                  </span>
+                  <ChevronRight />
+                </Button>
+                {f.enabled && f.live?.trigger === "manual" && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      save(r, {
+                        op: "command",
+                        label: tr("手动运行"),
+                        runFlow: f.id,
+                      })
+                    }
+                  >
+                    <Play />
+                    {tr("手动运行")}
+                  </Button>
+                )}
+                {f.live && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => switchFlow(!f.enabled)}
+                  >
+                    {tr(f.enabled ? "停用" : "启用")}
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    select(r.id);
+                    edit({
+                      id: crypto.randomUUID(),
+                      version: 0,
+                      enabled: false,
+                      draft: { ...rule, name: rule.name + tr("（副本）") },
+                    });
+                    review(undefined);
+                  }}
+                >
+                  {tr("复用")}
+                </Button>
+                {removing === f.id ? (
+                  <>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => remove(undefined)}
+                    >
+                      {tr("取消")}
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      onClick={() => {
+                        save(
+                          {
+                            ...r,
+                            workflows: r.workflows?.filter((x) => x !== f),
+                          },
+                          { op: "command", label: tr("工作流") },
+                        );
+                        remove(undefined);
+                      }}
+                    >
+                      {tr("确认删除工作流？")}
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={tr("删除工作流")}
+                    onClick={() => remove(f.id)}
+                  >
+                    <Trash2 />
+                  </Button>
+                )}
+              </div>
+            );
+          }),
+        )}
+        {!all.some(
+          (r) =>
+            r.workflows?.length ||
+            (r.kind === "table" && r.formulaDrafts?.length),
+        ) && (
+          <p className="p-4 text-muted-foreground text-center">
+            {tr("暂无工作流")}
+          </p>
+        )}
+      </div>
+      <strong>{tr("最近执行")}</strong>
+      <div className="grid sm:grid-cols-2 gap-3">
+        <div className="max-h-72 overflow-auto">
+          {selected && <Summary run={selected} items={items} />}
+        </div>
+        <div className="max-h-72 overflow-auto">
+          {history.map((run) => (
+            <Button
+              key={run.id}
+              variant="ghost"
+              className="grid h-auto w-full justify-start text-left"
+              onClick={() => inspect(run)}
+            >
+              <span>
+                {run.name} · {tr(run.error ? "失败" : "成功")} · v{run.version}
+              </span>
+              <small>
+                {new Date(run.at).toLocaleString(locale)} ·{" "}
+                {run.origin === "daily"
+                  ? tr(triggers.daily)
+                  : run.origin === "manual"
+                    ? tr(triggers.manual)
+                    : run.origin.toUpperCase()}{" "}
+                · {run.count} {tr("条记录")}
+              </small>
+            </Button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

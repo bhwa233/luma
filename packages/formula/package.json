@@ -1,0 +1,11 @@
+{
+  "name": "@luma/formula",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@luma/contracts": "workspace:*",
+    "jsep": "^1.6.0",
+    "date-fns": "^4.4.0"
+  }
+}

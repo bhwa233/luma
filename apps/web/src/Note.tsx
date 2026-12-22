@@ -375,6 +375,24 @@ export function Note({ item, save, compact = false }: Props) {
           },
         ]
       : []),
+    {
+      title: tr("地图"),
+      aliases: "map poi 位置 地点",
+      run: () =>
+        chain()
+          .insertContent([
+            {
+              type: "placeMap",
+              attrs: {
+                block_id: crypto.randomUUID(),
+                title: tr("我的地图"),
+                places: [],
+              },
+            },
+            { type: "paragraph" },
+          ])
+          .run(),
+    },
     { title: tr("分隔线"), run: () => chain().setHorizontalRule().run() },
     { title: tr("图片与附件"), run: () => file.current?.click() },
     { title: tr("嵌入笔记或表格"), run: () => show(tr("嵌入资源")) },

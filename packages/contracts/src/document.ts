@@ -1,6 +1,13 @@
+import { mapData, placeSummary } from "./maps";
 import type { Block, Resource } from "./index";
 export type NoteResource = Extract<Resource, { kind: "note" }>;
 export function plainText(node: Block): string {
+  if (node.type === "placeMap") {
+    const m = mapData.safeParse(node.attrs);
+    return m.success
+      ? [m.data.title, ...m.data.places.map(placeSummary)].join("\n")
+      : "";
+  }
   if (node.text !== undefined) return node.text;
   if (node.type === "hardBreak") return "\n";
   if (!node.content) return String(node.attrs?.title ?? node.attrs?.alt ?? "");

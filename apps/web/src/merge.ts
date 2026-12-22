@@ -36,6 +36,16 @@ export function mergeHistory(local: Backup, remote: Entry[]) {
     r.id = ref(r.id);
     if (r.parent) r.parent = ref(r.parent);
     if (r.detailOf) r.detailOf.table = ref(r.detailOf.table);
+    for (const flow of r.workflows ?? []) {
+      flow.enabled = false;
+      for (const def of [
+        flow.live,
+        flow.draft,
+        ...(flow.history ?? []).map((h) => h.definition),
+      ])
+        for (const step of def?.actions ?? [])
+          if (step.resource) step.resource = ref(step.resource);
+    }
     if (r.kind === "shortcut") r.target = ref(r.target);
     if (r.kind === "note") block(r.doc);
     if (r.kind === "table")

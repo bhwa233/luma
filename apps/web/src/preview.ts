@@ -47,6 +47,10 @@ const render = renderJSONContentToString<
     tableRow: wrap("tr"),
     tableHeader: wrap("th"),
     tableCell: wrap("td"),
+    placeMap: ({ node }) =>
+      '<div style="min-height:360px">' +
+      escapeHTML(String(node.attrs?.title ?? "")) +
+      "</div>",
     resourceEmbed: ({ node }) =>
       `<div>${escapeHTML(String(node.attrs?.title ?? ""))}</div>`,
   },

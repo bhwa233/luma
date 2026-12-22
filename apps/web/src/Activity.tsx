@@ -31,6 +31,17 @@ const statuses: Record<string, string> = {
 import type { ChangeDetail } from "@luma/contracts";
 import { RefreshCw, History } from "lucide-react";
 const names: Record<string, string> = {
+  list_maps: "查询地图",
+  search_places: "搜索地点",
+  create_map: "创建地图",
+  add_place: "添加地点",
+  update_place: "编辑地点",
+  delete_place: "删除地点",
+  draft_formula: "公式草稿",
+  preview_formula: "预览公式",
+  list_workflows: "查询工作流",
+  simulate_workflow: "模拟执行",
+  draft_workflow: "保存草稿",
   create_note: "创建笔记",
   read_resource: "读取资源",
   list_resources: "列出资源",

@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
-import { readSheet, initialFields } from "@luma/contracts";
+import { mapName, placeData, placePatch, searchPlaces } from "@luma/contracts";
+import { definitionSchema, readSheet, initialFields } from "@luma/contracts";
 import { audit, activity } from "./activity";
 import { Hono } from "hono";
 import { accounts, type AppEnv } from "./auth";
@@ -284,6 +285,145 @@ app.post("/mcp", async (c) => {
     }
     return call("/mcp-edit", { action, ...input });
   };
+  server.registerTool(
+    "list_maps",
+    {
+      description: "查看笔记地图、地点 ID 与版本号。block_id 为 mapId。",
+      inputSchema: { id: resourceId },
+    },
+    async ({ id }) => {
+      trace.resource = id;
+      return call("/item?id=" + id + "&maps=1");
+    },
+  );
+  server.registerTool(
+    "search_places",
+    {
+      description:
+        "仅按用户要求向外部 Photon 发送一个公开地点关键词，返回候选 POI 和 WGS84 坐标。禁止批量调用，不提交私人地址。",
+      inputSchema: { query: z.string().trim().min(1).max(120) },
+    },
+    async ({ query }) => {
+      try {
+        const places = await searchPlaces(query, c.env.LUMA_PHOTON_URL);
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: JSON.stringify({
+                places,
+                attribution:
+                  "© OpenStreetMap contributors, ODbL · https://www.openstreetmap.org/copyright",
+              }),
+            },
+          ],
+        };
+      } catch {
+        trace.code = 503;
+        return {
+          isError: true,
+          content: [
+            { type: "text" as const, text: "地点服务不可用，可按坐标添加" },
+          ],
+        };
+      }
+    },
+  );
+  server.registerTool(
+    "create_map",
+    {
+      description:
+        "向笔记追加空地图，返回 mapId。所有地图写入须使用最新 expectedRevision，重试复用 mutationId。",
+      inputSchema: { ...write, title: mapName },
+    },
+    async (input) => edit("create_map", input),
+  );
+  server.registerTool(
+    "add_place",
+    {
+      description:
+        "向指定地图添加一个确认的 POI，使用 WGS84 经纬度。返回 placeId。",
+      inputSchema: { ...write, mapId: resourceId, place: placeData },
+    },
+    async (input) => edit("add_place", input),
+  );
+  server.registerTool(
+    "update_place",
+    {
+      description:
+        "更新指定地点，可改 name、address、note，移动时同时给出 lat、lng。",
+      inputSchema: {
+        ...write,
+        mapId: resourceId,
+        placeId: resourceId,
+        changes: placePatch,
+      },
+    },
+    async (input) => edit("update_place", input),
+  );
+  server.registerTool(
+    "delete_place",
+    {
+      description: "按用户要求从笔记地图删除指定地点",
+      inputSchema: { ...write, mapId: resourceId, placeId: resourceId },
+    },
+    async (input) => edit("delete_place", input),
+  );
+  server.registerTool(
+    "preview_formula",
+    {
+      description: "用字段 ID 校验公式并预览前五条结果，不保存",
+      inputSchema: { id: resourceId, formula: z.string().min(1).max(1024) },
+    },
+    async (input) => {
+      trace.resource = input.id;
+      return call("/simulate", input);
+    },
+  );
+  server.registerTool(
+    "draft_formula",
+    {
+      description: "保存公式字段草稿，字段引用使用 {字段ID}，等待用户预览确认",
+      inputSchema: {
+        ...write,
+        title: z.string().trim().min(1).max(120),
+        formula: z.string().min(1).max(1024),
+      },
+    },
+    async (input) => edit("draft_formula", input),
+  );
+  server.registerTool(
+    "list_workflows",
+    {
+      description: "查看笔记或表格的草稿、发布版本和最近执行摘要",
+      inputSchema: { id: resourceId },
+    },
+    async ({ id }) => {
+      trace.resource = id;
+      return call("/item?id=" + id + "&workflows=1");
+    },
+  );
+  server.registerTool(
+    "simulate_workflow",
+    {
+      description:
+        "按当前内容模拟条件与动作，不写入或发送请求。表达式请使用字段 ID",
+      inputSchema: { id: resourceId, definition: definitionSchema },
+    },
+    async (input) => {
+      trace.resource = input.id;
+      return call("/simulate", input);
+    },
+  );
+  server.registerTool(
+    "draft_workflow",
+    {
+      description:
+        "仅保存停用的自动化草稿，须用户模拟并确认发布。重试请复用 mutationId",
+      inputSchema: { ...write, definition: definitionSchema },
+    },
+    async (input) => edit("draft_workflow", input),
+  );
   server.registerTool(
     "append_note",
     {

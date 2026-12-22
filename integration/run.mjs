@@ -6,6 +6,30 @@ import { join } from "node:path";
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createServer } from "node:net";
+import { createServer as httpServer } from "node:http";
+const photon = httpServer((req, res) => {
+  const q = new URL(req.url, "http://localhost").searchParams.get("q");
+  res.writeHead(200, { "Content-Type": "application/json" });
+  res.end(
+    JSON.stringify({
+      features:
+        q === "湖滨"
+          ? [
+              {
+                geometry: { coordinates: [120.16, 30.26] },
+                properties: {
+                  name: "湖滨",
+                  city: "杭州",
+                  osm_type: "N",
+                  osm_id: 123,
+                },
+              },
+            ]
+          : [],
+    }),
+  );
+}).listen(0, "127.0.0.1");
+await once(photon, "listening");
 const listener = createServer().listen(0, "127.0.0.1");
 await once(listener, "listening");
 const port = String(listener.address().port);
@@ -48,6 +72,10 @@ try {
       "--port",
       port,
       "--var",
+      "LUMA_WEBHOOK_URL:disabled",
+      "--var",
+      "LUMA_PHOTON_URL:http://127.0.0.1:" + photon.address().port + "/api/",
+      "--var",
       "BETTER_AUTH_SECRET:" + randomBytes(36).toString("hex"),
     ],
     { cwd, stdio: ["ignore", "ignore", "pipe"] },
@@ -71,6 +99,7 @@ try {
   if (process.env.LUMA_CASE) await import("./accounts.mjs");
   else await import("./cloud.mjs");
 } finally {
+  photon.close();
   if (worker && worker.exitCode === null) {
     worker.kill();
     await once(worker, "exit");

@@ -187,6 +187,7 @@ export async function sync(db: LocalRepository, allowTableCopy = false) {
       const key = group.at(-1)!.entry.id;
       const copy = {
         ...item,
+        workflows: item.workflows?.map((f) => ({ ...f, enabled: false })),
         id: "conflict-" + key,
         revision: 0,
         parent: null,

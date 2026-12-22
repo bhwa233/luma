@@ -1,3 +1,4 @@
+import { optionColor } from "./optionColors";
 import { primaryField } from "@luma/contracts";
 import { tr, locale } from "./i18n";
 import { readSheet } from "@luma/contracts";
@@ -19,7 +20,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Picker } from "./TableControls";
 import { DateCell } from "./DateCell";
-import { Multi } from "./GridTools";
+import { ChoicePicker, type ChoiceSave } from "./ChoicePicker";
 import { parseValue } from "./field-values";
 import Versions from "./Versions";
 export function DetailValue({
@@ -29,7 +30,7 @@ export function DetailValue({
 }: {
   field: Field;
   value: string;
-  update: (s: string) => void;
+  update: ChoiceSave;
 }) {
   const { items } = useContext(Workspace);
   const [editing, edit] = useState(false);
@@ -47,7 +48,7 @@ export function DetailValue({
     return <span>{value}</span>;
   if (f.type === "relation" || f.type === "attachment")
     return <LinkedCell field={f} value={value} save={update} />;
-  if (f.type === "date" || f.type === "multi") {
+  if (f.type === "date" || f.type === "multi" || f.type === "choice") {
     const props = {
       anchor: { inset: 0, width: "100%", height: "100%" },
       save: update,
@@ -59,20 +60,29 @@ export function DetailValue({
         <Button
           variant="ghost"
           className="justify-start w-full"
+          aria-label={f.title}
           onClick={() => edit(true)}
         >
+          {value && f.type === "choice" && f.options?.includes(value) && (
+            <span
+              className="size-2 shrink-0 rounded-full"
+              style={{
+                backgroundColor: optionColor(f, f.options.indexOf(value)),
+              }}
+            />
+          )}
           {value || tr("未填写")}
         </Button>
         {editing &&
           (f.type === "date" ? (
             <DateCell label={f.title} {...props} />
           ) : (
-            <Multi field={f} {...props} />
+            <ChoicePicker field={f} {...props} />
           ))}
       </div>
     );
   }
-  if (f.type === "choice" || f.type === "note")
+  if (f.type === "note")
     return (
       <Picker
         label={f.title}
@@ -80,11 +90,9 @@ export function DetailValue({
         change={update}
         options={[
           { value: "", label: tr("未填写") },
-          ...(f.type === "choice"
-            ? (f.options ?? []).map((s) => ({ label: s, value: s }))
-            : items
-                .filter((n) => n.kind === "note")
-                .map((n) => ({ label: n.title || tr("未命名"), value: n.id }))),
+          ...items
+            .filter((n) => n.kind === "note")
+            .map((n) => ({ label: n.title || tr("未命名"), value: n.id })),
         ]}
       />
     );
@@ -191,7 +199,7 @@ export function RecordDetail({
   table: Extract<Resource, { kind: "table" }>;
   fields: Field[];
   row: Row;
-  write: (id: string, key: string, value: string) => void;
+  write: (id: string, key: string, value: string, updated?: Field) => void;
   close: () => void;
 }) {
   const { all, save, db } = useContext(Workspace);
@@ -254,7 +262,7 @@ export function RecordDetail({
                         : row
                       )?.cells[f.id] ?? ""
                     }
-                    update={(v) => write(row.id, f.id, v)}
+                    update={(v, updated) => write(row.id, f.id, v, updated)}
                   />
                 </div>
               ))}

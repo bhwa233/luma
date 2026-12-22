@@ -101,7 +101,10 @@ export function AccountSettings({
   }
   useEffect(() => {
     if (startAuth) {
-      if (connected) void run(() => confirmExit(true));
+      if (connected)
+        void run(() =>
+          confirmExit(!!localStorage.getItem(prefix + "separate")),
+        );
       else open("auth");
     }
   }, []);

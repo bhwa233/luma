@@ -1,3 +1,4 @@
+import { FormulaCache } from "@luma/formula";
 import { prefix } from "./spaces";
 import { Exchange } from "./Exchange";
 import { Automation } from "./Automation";
@@ -14,10 +15,27 @@ import { LinkedCell } from "./LinkedCell";
 import { calculate, special, aggregate } from "./derived";
 import { Layouts } from "./Layouts";
 import { RecordDetail } from "./RecordDetail";
-import { project, Rules, ColumnTools, Multi } from "./GridTools";
+import { ChoicePicker } from "./ChoicePicker";
+import { project, Rules, ColumnTools } from "./GridTools";
 import Papa from "papaparse";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
-import { GripVertical, Copy, Trash2 } from "lucide-react";
+import { Surface } from "./ui/surface";
+import { optionColor } from "./optionColors";
+import { GridMenu } from "./GridMenu";
+import {
+  GripVertical,
+  Copy,
+  Trash2,
+  Square,
+  SquareCheck,
+  Pencil,
+  Layers,
+  PanelLeftClose,
+  PanelRightClose,
+  PanelTopClose,
+  PanelBottomClose,
+  SquareArrowOutUpRight,
+} from "lucide-react";
 import { createPortal } from "react-dom";
 import { useState, useRef, useLayoutEffect, useMemo } from "react";
 import { ListTable, TABLE_EVENT_TYPE } from "@visactor/vtable";
@@ -28,7 +46,6 @@ import { parseValue, displayValue } from "./field-values";
 import {
   initialFields,
   gridColumns,
-  statusColors,
   gridTheme,
   headerHeight,
   rowHeight as defaultHeight,
@@ -55,17 +72,23 @@ type Props = {
 export default function Grid(props: Props) {
   const table = useMemo(() => readSheet(props.table), [props.table]);
   return (
-    <SheetGrid
-      {...props}
-      table={table}
-      save={(next, c) => props.save(...writeSheet(next, c))}
-    />
+    <Surface.Provider value="grid">
+      <SheetGrid
+        {...props}
+        table={table}
+        save={(next, c) => props.save(...writeSheet(next, c))}
+      />
+    </Surface.Provider>
   );
 }
 function SheetGrid(props: Props) {
   const { table, save } = props;
   const { items } = useContext(Workspace);
-  const projected = useMemo(() => calculate(table, items), [table, items]);
+  const cache = useMemo(() => new FormulaCache(), [table.id]);
+  const projected = useMemo(
+    () => calculate(table, items, cache),
+    [table, items, cache],
+  );
   const [opened, showDetail] = useState<string>();
   const record = table.rows.find((r) => r.id === opened);
   const [mount] = useState(() => document.createElement("div"));
@@ -98,13 +121,15 @@ function SheetGrid(props: Props) {
     [value, input] = useState("");
   const [stats, showStats] = useState("");
   const [warning, warn] = useState("");
-  const [header, setHeader] = useState<{
-    field: Field;
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-  }>();
+  const [menu, setMenu] = useState<
+    { left: number; top: number } & (
+      { field: Field; anchor: Target["anchor"] } | { id: string }
+    )
+  >();
+  function closeMenu() {
+    // Dismissing the previous menu must not close the one just opened.
+    setMenu((current) => (current === menu ? undefined : current));
+  }
   function insertField(ref: Field, action: "copy" | "left" | "right") {
     const id = crypto.randomUUID();
     const base = action === "copy" ? ref.title + tr("（副本）") : tr("新字段");
@@ -137,11 +162,10 @@ function SheetGrid(props: Props) {
         ),
       },
     );
-    setHeader(undefined);
+    setMenu(undefined);
   }
-  const [menu, rowMenu] = useState<{ id: string; top: number; left: number }>();
   const [offset, scroll] = useState(0);
-  const menuRow = table.rows.find((r) => r.id === menu?.id);
+
   const actions = useRef({ saveView, view });
   useLayoutEffect(() => {
     actions.current = { saveView, view };
@@ -212,7 +236,7 @@ function SheetGrid(props: Props) {
         ),
       );
     }
-    rowMenu(undefined);
+    setMenu(undefined);
     save(
       { ...table, rows: list },
       {
@@ -232,6 +256,8 @@ function SheetGrid(props: Props) {
   function select(id: string) {
     localStorage.setItem(viewKey, id);
     setActive(id);
+    setBatch(false);
+    pick([]);
     search("");
     setMode("");
     setTarget(undefined);
@@ -253,6 +279,7 @@ function SheetGrid(props: Props) {
     if (after?.id !== view.id) select(after?.id ?? "default");
   }
   const status = fields.find((f) => f.id === "status") ?? {
+    id: "status",
     title: tr("状态"),
     options: [],
   };
@@ -338,16 +365,25 @@ function SheetGrid(props: Props) {
     );
     if (after.id === "status" && !after.options) setMode("");
   }
-  function write(id: string, field: string, after: string) {
+  function write(id: string, field: string, after: string, updated?: Field) {
     const { table, save } = latest.current;
     const record = table.rows.find((r) => r.id === id);
     const before = record?.cells[field] ?? "";
     if (
       !record ||
       table.fields?.find((f) => f.id === field)?.system ||
-      before === after
+      (before === after && !updated)
     )
       return;
+    if (updated) {
+      // Adding a choice and assigning it is a single undoable field change.
+      saveField(
+        updated,
+        [{ recordId: id, before, after, causalParents: [] }],
+        new Map(),
+      );
+      return;
+    }
     const next = {
       ...table,
       rows: table.rows.map((r) =>
@@ -564,23 +600,33 @@ function SheetGrid(props: Props) {
           : "",
       );
     });
+    function openMenu(
+      col: number,
+      row: number,
+      event?: MouseEvent | PointerEvent | TouchEvent,
+    ) {
+      const field = columns[col];
+      if (!field || row < 0) return;
+      const { left, top, width, height } = instance.getCellRelativeRect(
+        col,
+        row,
+      );
+      const rect = instance.getElement().getBoundingClientRect();
+      const point =
+        event && "clientX" in event && event.button === 2
+          ? { left: event.clientX - rect.left, top: event.clientY - rect.top }
+          : { left, top: top + height };
+      setTarget(undefined);
+      if (row === 0)
+        setMenu({ ...point, field, anchor: { left, top, width, height } });
+      else {
+        const id = instance.getCellOriginRecord(col, row)?.id;
+        if (id) setMenu({ ...point, id });
+      }
+    }
     instance.on(TABLE_EVENT_TYPE.CONTEXTMENU_CELL, ({ col, row, event }) => {
       event?.preventDefault();
-      if (!row) {
-        if (columns[col]) {
-          const { left, top, width, height } = instance.getCellRelativeRect(
-            col,
-            row,
-          );
-          setHeader({ field: columns[col], left, top, width, height });
-        }
-        return;
-      }
-      const id = instance.getCellOriginRecord(col, row)?.id;
-      if (id) {
-        const { left, top } = instance.getCellRelativeRect(col, row);
-        rowMenu({ id, left, top });
-      }
+      openMenu(col, row, event);
     });
     scroll(0);
     instance.on(TABLE_EVENT_TYPE.RESIZE_COLUMN_END, ({ col, colWidths }) => {
@@ -717,6 +763,19 @@ function SheetGrid(props: Props) {
     );
     function key(e: KeyboardEvent) {
       if (
+        (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) &&
+        !e.isComposing &&
+        !(e.target instanceof HTMLInputElement)
+      ) {
+        const cell = instance.getSelectedCellRanges()[0]?.start;
+        if (cell) {
+          e.preventDefault();
+          e.stopPropagation();
+          openMenu(cell.col, cell.row);
+        }
+        return;
+      }
+      if (
         e.key === "Delete" &&
         !e.isComposing &&
         !(e.target instanceof HTMLInputElement)
@@ -744,7 +803,7 @@ function SheetGrid(props: Props) {
     instance.on(TABLE_EVENT_TYPE.SCROLL, () => {
       if (left !== instance.scrollLeft || top !== instance.scrollTop) {
         setTarget(undefined);
-        rowMenu(undefined);
+        setMenu(undefined);
       }
       left = instance.scrollLeft;
       top = instance.scrollTop;
@@ -775,6 +834,22 @@ function SheetGrid(props: Props) {
         write(id, field.id, value);
       },
     );
+    // VTable's continuous auto-fill can end an active edit on height-only
+    // changes. Refit percentage columns only when the actual width changes.
+    let lastWidth = el.clientWidth;
+    const fitColumns = new ResizeObserver(() => {
+      const width = el.clientWidth;
+      if (!width || width === lastWidth) return;
+      lastWidth = width;
+      instance.autoFillWidth = true;
+      try {
+        instance.resize();
+      } finally {
+        instance.autoFillWidth = false;
+      }
+    });
+    if (!columns.some((field) => view.widths?.[field.id]))
+      fitColumns.observe(el);
     const observer = new MutationObserver(() =>
       instance.updateTheme(gridTheme(el)),
     );
@@ -786,6 +861,7 @@ function SheetGrid(props: Props) {
       window.removeEventListener("keydown", composing, true);
       el.removeEventListener("keydown", key, true);
       document.removeEventListener("paste", paste, true);
+      fitColumns.disconnect();
       observer.disconnect();
       instance.release();
       grid.current = null;
@@ -836,7 +912,10 @@ function SheetGrid(props: Props) {
       }
     }
   }, [rows, columns, view.layout]);
-  function add(extra: Record<string, string> = {}) {
+  function add(
+    extra: Record<string, string> = {},
+    draftFields?: Map<string, Field>,
+  ) {
     search("");
 
     const row = {
@@ -851,10 +930,44 @@ function SheetGrid(props: Props) {
     else if (view.layout && view.layout !== "grid") showDetail(row.id);
     else inserted.current = row.id;
     save(
-      { ...latest.current.table, rows: [...latest.current.table.rows, row] },
+      {
+        ...latest.current.table,
+        ...(draftFields?.size
+          ? { fields: fields.map((f) => draftFields.get(f.id) ?? f) }
+          : {}),
+        rows: [...latest.current.table.rows, row],
+      },
       { op: "insert", row },
     );
   }
+  const gridView = !view.layout || view.layout === "grid";
+  const addField = (
+    <FieldEditor
+      compact={gridView}
+      tableId={table.id}
+      rows={table.rows}
+      notes={props.notes}
+      fields={fields}
+      close={() => setTarget(undefined)}
+      save={saveField}
+    />
+  );
+  const batchToggle = (
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      className="batch-toggle"
+      aria-label={tr("多选记录")}
+      title={tr("多选记录")}
+      aria-pressed={batch}
+      onClick={() => {
+        pick([]);
+        setBatch(!batch);
+      }}
+    >
+      {batch ? <SquareCheck /> : <Square />}
+    </Button>
+  );
   return (
     <>
       {record && (
@@ -878,7 +991,30 @@ function SheetGrid(props: Props) {
         />,
         mount,
       )}
-      <div className="tools">
+      {!props.embedded && (
+        <div className="table-actions">
+          <Automation
+            fields={fields}
+            table={table}
+            save={(rules) =>
+              save({ ...table, rules }, { op: "command", label: tr("自动化") })
+            }
+          />
+          <Exchange
+            table={table}
+            rows={rows}
+            all={projected}
+            columns={columns}
+            append={(newRows) =>
+              save(
+                { ...table, rows: [...table.rows, ...newRows] },
+                { op: "command", label: tr("导入") },
+              )
+            }
+          />
+        </div>
+      )}
+      <div className="tools view-tools">
         {props.embedded ? (
           <strong>{view.title}</strong>
         ) : (
@@ -897,45 +1033,36 @@ function SheetGrid(props: Props) {
           />
         )}
         <span />
-        {(!view.layout || view.layout === "grid") && (
+        {!gridView && addField}
+        {gridView && view.group && batchToggle}
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => setMode(mode === tr("筛选") ? "" : tr("筛选"))}
+
+          aria-pressed={
+            !!filter ||
+            !!view.conditions?.length ||
+            !!view.extraConditions?.length
+          }
+        >
+          <Filter />
+          {tr("筛选")}
+        </Button>
+        <div className="flex items-center sort-controls">
           <Button
             size="sm"
             variant="ghost"
-            aria-pressed={batch}
-            onClick={() => {
-              pick([]);
-              setBatch(!batch);
-            }}
+            hidden={!canSort}
+            onClick={() => saveView({ ...view, sort: !sort })}
+            disabled={!canSort}
+            aria-pressed={sort}
           >
-            {tr("多选记录")}
+            <ArrowDownUp />
+            {sort ? tr("日期升序") : tr("排序")}
           </Button>
-        )}
-        {!props.embedded && (
-          <>
-            <Exchange
-              table={table}
-              rows={rows}
-              all={projected}
-              columns={columns}
-              append={(newRows) =>
-                save(
-                  { ...table, rows: [...table.rows, ...newRows] },
-                  { op: "command", label: tr("导入") },
-                )
-              }
-            />
-            <Automation
-              fields={fields}
-              table={table}
-              save={(rules) =>
-                save(
-                  { ...table, rules },
-                  { op: "command", label: tr("自动化") },
-                )
-              }
-            />
-          </>
-        )}
+          <Rules sort fields={fields} view={view} save={saveView} />
+        </div>
         <ColumnTools
           fields={ordered}
           view={view}
@@ -956,48 +1083,15 @@ function SheetGrid(props: Props) {
           }
           remove={removeField}
         />
-        <FieldEditor
-          tableId={table.id}
-          rows={table.rows}
-          notes={props.notes}
-          fields={fields}
-          close={() => setTarget(undefined)}
-          save={saveField}
-        />
         <Button
-          size="sm"
+          size="icon-sm"
           variant="ghost"
-          onClick={() => setMode(mode === tr("筛选") ? "" : tr("筛选"))}
-
-          aria-pressed={
-            !!filter ||
-            !!view.conditions?.length ||
-            !!view.extraConditions?.length
-          }
-        >
-          <Filter />
-          {tr("筛选")}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          hidden={!canSort}
-          onClick={() => saveView({ ...view, sort: !sort })}
-          disabled={!canSort}
-          aria-pressed={sort}
-        >
-          <ArrowDownUp />
-          {sort ? tr("日期升序") : tr("排序")}
-        </Button>
-        <Rules sort fields={fields} view={view} save={saveView} />
-        <Button
-          size="sm"
-          variant="ghost"
+          title={tr("搜索")}
+          aria-pressed={!!query || mode === tr("搜索")}
           aria-label={phrase("搜索{name}", primary.title)}
           onClick={() => setMode(mode === tr("搜索") ? "" : tr("搜索"))}
         >
           <Search />
-          {tr("搜索")}
         </Button>
       </div>
       {(mode || query || filter) && (
@@ -1043,7 +1137,7 @@ function SheetGrid(props: Props) {
                 ...states.map((value, i) => ({
                   value,
                   label: value,
-                  color: statusColors[i % statusColors.length],
+                  color: optionColor(status, i),
                 })),
               ]}
               change={(filter) => saveView({ ...view, filter })}
@@ -1158,8 +1252,8 @@ function SheetGrid(props: Props) {
             <div className="flex">
               {!view.group && (
                 <div className="relative w-9 shrink-0 overflow-hidden text-xs text-muted-foreground border-r border-border">
-                  <div className="relative z-10 grid h-9 place-items-center bg-muted border-b border-border">
-                    #
+                  <div className="relative z-10 grid h-9 place-items-center bg-[var(--bar)] border-b border-border">
+                    {batchToggle}
                   </div>
                   {rows
                     .slice(
@@ -1206,7 +1300,7 @@ function SheetGrid(props: Props) {
                                     ? picked.filter((id) => id !== r.id)
                                     : [...picked, r.id],
                                 )
-                              : rowMenu({
+                              : setMenu({
                                   id: r.id,
                                   top:
                                     headerHeight + index * rowHeight - offset,
@@ -1214,14 +1308,16 @@ function SheetGrid(props: Props) {
                                 })
                           }
                         >
-                          <span className="group-hover:hidden">
+                          <span className={batch ? "" : "group-hover:hidden"}>
                             {batch
                               ? picked.includes(r.id)
                                 ? "☑"
                                 : "☐"
                               : index + 1}
                           </span>
-                          <GripVertical className="hidden group-hover:block" />
+                          {!batch && (
+                            <GripVertical className="hidden group-hover:block" />
+                          )}
                         </Button>
                       );
                     })}
@@ -1231,6 +1327,7 @@ function SheetGrid(props: Props) {
                 <div
                   ref={host}
                   className="vgrid"
+                  data-menu-open={menu ? true : undefined}
                   role="region"
                   aria-label={tr("任务表格，方向键选择，回车编辑")}
                   style={{
@@ -1241,143 +1338,129 @@ function SheetGrid(props: Props) {
                     if (e.nativeEvent.isComposing) e.stopPropagation();
                   }}
                 />
-                {header && (
-                  <Popover
-                    open
-                    onOpenChange={(v) => {
-                      if (!v) setHeader(undefined);
-                    }}
-                  >
-                    <PopoverTrigger
-                      aria-label={tr("字段操作")}
-                      className="absolute opacity-0"
-                      style={{
-                        left: header.left,
-                        top: header.top,
-                        width: 1,
-                        height: header.height,
-                      }}
+                {menu &&
+                  ("field" in menu ? (
+                    <GridMenu
+                      point={menu}
+                      field={menu.field}
+                      key={menu.left + ":" + menu.top}
+                      close={closeMenu}
+                      restoreFocus={() => grid.current?.getElement().focus()}
+                      groups={[
+                        [
+                          {
+                            icon: Pencil,
+                            label: tr("编辑字段"),
+                            run: () => {
+                              setMenu(undefined);
+                              setTarget({
+                                field: menu.field,
+                                anchor: menu.anchor,
+                              });
+                            },
+                          },
+                          ...(props.embedded
+                            ? []
+                            : [
+                                {
+                                  icon: Copy,
+                                  label: tr("复制字段"),
+                                  run: () => insertField(menu.field, "copy"),
+                                },
+                              ]),
+                        ],
+                        props.embedded
+                          ? []
+                          : [
+                              {
+                                icon: PanelLeftClose,
+                                label: tr("左侧插入字段"),
+                                run: () => insertField(menu.field, "left"),
+                              },
+                              {
+                                icon: PanelRightClose,
+                                label: tr("右侧插入字段"),
+                                run: () => insertField(menu.field, "right"),
+                              },
+                            ],
+                        [
+                          {
+                            icon: Layers,
+                            label: tr("按此字段分组"),
+                            run: () => {
+                              saveView({
+                                ...view,
+                                group: menu.field.id,
+                                subgroup: "",
+                              });
+                              setMenu(undefined);
+                            },
+                          },
+                        ],
+                      ]}
                     />
-                    <PopoverContent align="start" className="w-44 gap-1 p-1">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          const { field, ...anchor } = header;
-                          setHeader(undefined);
-                          setTarget({ field, anchor });
-                        }}
-                      >
-                        {tr("编辑字段")}
-                      </Button>
-                      {!props.embedded &&
-                        (["left", "right", "copy"] as const).map((action) => (
-                          <Button
-                            key={action}
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => insertField(header.field, action)}
-                          >
-                            {tr(
-                              action === "copy"
-                                ? "复制字段"
-                                : action === "left"
-                                  ? "左侧插入字段"
-                                  : "右侧插入字段",
-                            )}
-                          </Button>
-                        ))}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          saveView({
-                            ...view,
-                            group: header.field.id,
-                            subgroup: "",
-                          });
-                          setHeader(undefined);
-                        }}
-                      >
-                        {tr("按此字段分组")}
-                      </Button>
-                    </PopoverContent>
-                  </Popover>
-                )}
-                {menu && menuRow && (
-                  <Popover
-                    open
-                    onOpenChange={(v) => {
-                      if (!v) rowMenu(undefined);
-                    }}
-                  >
-                    <PopoverTrigger
-                      aria-label={tr("当前行")}
-                      className="absolute opacity-0"
-                      style={{
-                        left: menu.left,
-                        top: menu.top,
-                        width: 36,
-                        height: rowHeight,
-                      }}
-                    />
-                    <PopoverContent align="start" className="w-44 gap-1 p-1">
-                      {[-1, 1].map((dir) => (
-                        <Button
-                          key={dir}
-                          variant="ghost"
-                          size="sm"
-                          disabled={!canMove}
-                          onClick={() => {
-                            const row = { id: crypto.randomUUID(), cells: {} };
-                            const list = [...table.rows];
-                            list.splice(
-                              list.findIndex((r) => r.id === menu.id) +
-                                (dir > 0 ? 1 : 0),
-                              0,
-                              row,
-                            );
-                            save(
-                              { ...table, rows: list },
-                              { op: "insert", row },
-                            );
-                            rowMenu(undefined);
-                          }}
-                        >
-                          {tr(dir > 0 ? "下方插入行" : "上方插入行")}
-                        </Button>
-                      ))}
-                      {table.detailMode !== "off" && (
-                        <Button
-                          variant="ghost"
-                          className="justify-start"
-                          onClick={() => {
-                            showDetail(menu.id);
-                            rowMenu(undefined);
-                          }}
-                        >
-                          {tr("打开详情")}
-                        </Button>
-                      )}
-                      <Button
-                        variant="ghost"
-                        className="justify-start"
-                        onClick={() => rowAction("copy", menu.id)}
-                      >
-                        <Copy />
-                        {tr("复制行")}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        className="justify-start text-red-500"
-                        onClick={() => rowAction("delete", menu.id)}
-                      >
-                        <Trash2 />
-                        {tr("删除行")}
-                      </Button>
-                    </PopoverContent>
-                  </Popover>
-                )}
+                  ) : (
+                    table.rows.some((r) => r.id === menu.id) && (
+                      <GridMenu
+                        point={menu}
+                        key={menu.left + ":" + menu.top}
+                        close={closeMenu}
+                        restoreFocus={() => grid.current?.getElement().focus()}
+                        groups={[
+                          [
+                            ...(table.detailMode === "off"
+                              ? []
+                              : [
+                                  {
+                                    icon: SquareArrowOutUpRight,
+                                    label: tr("打开详情"),
+                                    run: () => {
+                                      showDetail(menu.id);
+                                      setMenu(undefined);
+                                    },
+                                  },
+                                ]),
+                            {
+                              icon: Copy,
+                              label: tr("复制行"),
+                              run: () => rowAction("copy", menu.id),
+                            },
+                          ],
+                          [-1, 1].map((dir) => ({
+                            icon: dir > 0 ? PanelBottomClose : PanelTopClose,
+                            label: tr(dir > 0 ? "下方插入行" : "上方插入行"),
+                            disabled: !canMove,
+                            run: () => {
+                              const row = {
+                                id: crypto.randomUUID(),
+                                cells: {},
+                              };
+                              const list = [...table.rows];
+                              list.splice(
+                                list.findIndex((r) => r.id === menu.id) +
+                                  (dir > 0 ? 1 : 0),
+                                0,
+                                row,
+                              );
+                              save(
+                                { ...table, rows: list },
+                                { op: "insert", row },
+                              );
+                              setMenu(undefined);
+                            },
+                          })),
+                          [
+                            {
+                              icon: Trash2,
+                              label: tr("删除行"),
+                              destructive: true,
+                              run: () => rowAction("delete", menu.id),
+                            },
+                          ],
+                        ]}
+                      />
+                    )
+                  ))}
                 {target &&
                   (target.recordId && special(target.field) ? (
                     <LinkedCell
@@ -1392,8 +1475,11 @@ function SheetGrid(props: Props) {
                       save={(v) => write(target.recordId!, target.field.id, v)}
                       close={() => setTarget(undefined)}
                     />
-                  ) : target.recordId && target.field.type === "multi" ? (
-                    <Multi
+                  ) : target.recordId &&
+                    (target.field.type === "multi" ||
+                      target.field.type === "choice") ? (
+                    <ChoicePicker
+                      key={target.recordId + ":" + target.field.id}
                       field={target.field}
                       value={
                         table.rows.find((r) => r.id === target.recordId)?.cells[
@@ -1401,7 +1487,9 @@ function SheetGrid(props: Props) {
                         ] ?? ""
                       }
                       anchor={target.anchor}
-                      save={(v) => write(target.recordId!, target.field.id, v)}
+                      save={(v, updated) =>
+                        write(target.recordId!, target.field.id, v, updated)
+                      }
                       close={() => setTarget(undefined)}
                     />
                   ) : target.recordId && target.field.type === "date" ? (
@@ -1440,10 +1528,7 @@ function SheetGrid(props: Props) {
                           : (target.field.options ?? []).map((value, i) => ({
                               value,
                               label: value,
-                              color:
-                                target.field.id === "status"
-                                  ? statusColors[i % statusColors.length]
-                                  : undefined,
+                              color: optionColor(target.field, i),
                             }))),
                       ]}
                       change={(value) =>
@@ -1464,7 +1549,8 @@ function SheetGrid(props: Props) {
                     />
                   ))}
               </div>
-            </div>{" "}
+              <div className="field-column">{addField}</div>
+            </div>
             {rows.length === 0 && (
               <p className="empty">
                 {table.rows.length ? tr("没有符合条件的记录") : tr("暂无记录")}

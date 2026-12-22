@@ -1,3 +1,4 @@
+import { PlaceMap } from "./PlaceMap";
 import { createBlockMarkdownSpec, Node, mergeAttributes } from "@tiptap/react";
 import { TableKit } from "@tiptap/extension-table";
 import {
@@ -96,6 +97,10 @@ contributions.install(
       UniqueID.configure({ attributeName: "block_id", types: "all" }),
     ],
   },
+  ["editor:extend"],
+);
+contributions.install(
+  { id: "luma.maps", permissions: ["editor:extend"], editor: [PlaceMap] },
   ["editor:extend"],
 );
 export const extensions = contributions.editor;

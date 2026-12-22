@@ -1,23 +1,26 @@
-import { functions, previewFormula } from "./derived";
+import { functions, inspectFormula } from "./derived";
+import { samples, formulaError } from "./derived";
+import { SortableOptions } from "./SortableOptions";
+import { availableTitle } from "./tableNames";
+import { lazy, Suspense, useRef, useLayoutEffect } from "react";
+const FormulaEditor = lazy(() => import("./FormulaEditor"));
 import { scalar } from "@luma/contracts";
 import { tr } from "./i18n";
 import { useContext } from "react";
 import { Workspace } from "./References";
 import { initialFields } from "./table-adapter";
-import {
-  displayFormula,
-  encodeFormula,
-  validFormula,
-  refName,
-  type Sheet,
-} from "./derived";
+import { displayFormula, encodeFormula, refName, type Sheet } from "./derived";
 import { convertColumn, displayValue } from "./field-values";
-import { statusColors } from "./table-adapter";
+import { optionColor, defaultColor, nextOptionColor } from "./optionColors";
+import { OptionColor } from "./OptionColor";
 import { useState, type CSSProperties } from "react";
 import {
-  Check,
+  Columns3,
+  CalendarDays,
+  GalleryHorizontal,
+  List,
+  ClipboardList,
   X,
-  GripVertical,
   TriangleAlert,
   ChevronDown,
   Plus,
@@ -53,6 +56,7 @@ export function Picker({
   anchor?: CSSProperties;
   close?: () => void;
 }) {
+  const selected = options.find((o) => o.value === value);
   return (
     <Select
       items={options}
@@ -71,6 +75,13 @@ export function Picker({
         style={anchor}
         className={anchor ? "absolute opacity-0" : "w-full"}
       >
+        {!anchor && selected?.color && (
+          <span
+            aria-hidden
+            className="size-2 shrink-0 rounded-full"
+            style={{ backgroundColor: selected.color }}
+          />
+        )}
         <SelectValue />
       </SelectTrigger>
       <SelectContent
@@ -94,7 +105,7 @@ export function Picker({
     </Select>
   );
 }
-const labels = {
+export const fieldTypeLabels = {
   relation: tr("跨表关联"),
   lookup: tr("查找引用"),
   formula: tr("公式"),
@@ -109,6 +120,7 @@ const labels = {
   note: tr("关联笔记"),
 };
 export function FieldEditor({
+  compact = false,
   tableId,
   fields,
   field,
@@ -118,6 +130,7 @@ export function FieldEditor({
   rows,
   notes,
 }: {
+  compact?: boolean;
   tableId: string;
   fields: Field[];
   field?: Field;
@@ -142,6 +155,18 @@ export function FieldEditor({
     displayFormula(field?.formula ?? "", fields),
   );
   const formula = encodeFormula(expr, fields);
+  const [editingFormula, editFormula] = useState(false);
+  const analysis = inspectFormula(formula, fields, field?.id);
+  const workspace = useContext(Workspace);
+  const previewTable: Sheet = {
+    id: tableId,
+    fields,
+    rows,
+    title: "",
+    parent: null,
+    revision: 0,
+    kind: "table",
+  };
   const links = fields.filter(
     (f) => f.type === "relation" && f.id !== field?.id,
   );
@@ -177,13 +202,14 @@ export function FieldEditor({
     () =>
       field?.options?.map((v, i) => ({
         id: field.optionIds?.[i] ?? crypto.randomUUID(),
-        color: field?.colors?.[i] ?? statusColors[i % statusColors.length],
+        color: optionColor(field, i),
         original: v,
         value: v,
       })) ?? [],
   );
   const options = items.map((o) => o.value.trim()).filter(Boolean);
-  const title = name.trim();
+  const fallback = availableTitle(fieldTypeLabels[type], fields);
+  const title = name.trim() || (!field ? fallback : "");
   const duplicate = fields.some((f) => f.id !== field?.id && f.title === title);
   const repeated =
     (type === "choice" || type === "multi") &&
@@ -202,11 +228,10 @@ export function FieldEditor({
     invalidDefault ||
     (type === "relation" && !dest) ||
     (type === "lookup" && (!link || !output)) ||
-    (type === "formula" && !validFormula(formula)) ||
+    (type === "formula" && !!analysis.error) ||
     !title ||
     duplicate ||
-    repeated ||
-    ((type === "choice" || type === "multi") && !options.length);
+    repeated;
   const draft: Field = {
     description: config.description,
     ...(type === "date" ? { dateFormat: config.dateFormat } : {}),
@@ -237,17 +262,13 @@ export function FieldEditor({
         : type === "formula"
           ? {
               formula,
-              dependencies: [
-                ...new Set(
-                  Array.from(formula.matchAll(/\{([\w-]+)\}/g), (m) => m[1]),
-                ),
-              ],
+              dependencies: analysis.refs,
             }
           : {}),
     ...(type === "choice" || type === "multi"
       ? {
           options,
-          colors: items.filter((o) => o.value.trim()).map((o, i) => o.color),
+          colors: items.filter((o) => o.value.trim()).map((o) => o.color),
           optionIds: items.filter((o) => o.value.trim()).map((o) => o.id),
         }
       : {}),
@@ -257,10 +278,14 @@ export function FieldEditor({
   );
   const edits = convertColumn(rows, notes, field, draft, renames);
   const lost = edits.filter((e) => !e.after).length;
-  function newOption(value = "") {
+  function newOption(value = "", index = 0) {
     return {
       id: crypto.randomUUID(),
-      color: statusColors[items.length % statusColors.length],
+      color: nextOptionColor(
+        items.map((i) => i.color),
+        field?.id,
+        index,
+      ),
       original: "",
       value,
     };
@@ -305,6 +330,7 @@ export function FieldEditor({
       <PopoverTrigger
         id={field?.id}
         render={<Button variant="ghost" size="sm" />}
+        title={field ? undefined : tr("新增字段")}
         style={anchor}
         className={anchor ? "absolute opacity-0" : ""}
         aria-label={field ? tr("编辑字段") : tr("新增字段")}
@@ -312,7 +338,7 @@ export function FieldEditor({
         {!field && (
           <>
             <Plus />
-            {tr("字段")}
+            {!compact && tr("字段")}
           </>
         )}
       </PopoverTrigger>
@@ -339,7 +365,7 @@ export function FieldEditor({
             <Input
               autoFocus
               aria-label={tr("字段名称")}
-              placeholder={tr("字段名称")}
+              placeholder={field ? tr("字段名称") : fallback}
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
@@ -350,10 +376,12 @@ export function FieldEditor({
             <Picker
               label={tr("字段类型")}
               value={type}
-              options={Object.entries(labels).map(([value, label]) => ({
-                value,
-                label,
-              }))}
+              options={Object.entries(fieldTypeLabels).map(
+                ([value, label]) => ({
+                  value,
+                  label,
+                }),
+              )}
               change={(v) => changeType(v as Field["type"])}
             />
           </div>
@@ -567,7 +595,15 @@ export function FieldEditor({
                 }}
               />
               <small className="break-all">
-                {tr("首行预览")} · {previewFormula(formula, rows[0])}
+                {tr("首行预览")} ·{" "}
+                {!analysis.error
+                  ? samples(
+                      previewTable,
+                      workspace.items,
+                      formula,
+                      field?.id,
+                    )[0]
+                  : "—"}
               </small>
               <div className="flex gap-1 flex-wrap">
                 {fields
@@ -584,96 +620,88 @@ export function FieldEditor({
                     </Button>
                   ))}
               </div>
-              <small>SUM · IF · CONCAT · TODAY · DATE_DIFF</small>
-              {expr && !validFormula(formula) && (
-                <small role="alert">{tr("公式或字段引用无效")}</small>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => editFormula(true)}
+              >
+                {tr("编辑公式")}
+              </Button>
+              {editingFormula && (
+                <Suspense fallback={null}>
+                  <FormulaEditor
+                    initial={expr}
+                    table={previewTable}
+                    items={workspace.items}
+                    self={field?.id}
+                    close={() => editFormula(false)}
+                    save={(v) => {
+                      expression(v);
+                      editFormula(false);
+                    }}
+                  />
+                </Suspense>
+              )}
+              {expr && !!analysis.error && (
+                <small role="alert">{formulaError(analysis.error)}</small>
               )}
             </>
           )}
           {(type === "choice" || type === "multi") && (
             <div>
               <small>{tr("选项")}</small>
-              <div className="max-h-48 overflow-auto">
-                {items.map((item, i) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center gap-1"
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      move(
-                        items.findIndex(
-                          (x) =>
-                            x.id ===
-                            e.dataTransfer.getData("application/x-luma-option"),
-                        ),
-                        i,
-                      );
-                    }}
-                  >
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      draggable
-                      aria-label={tr("移动选项 ") + (i + 1)}
-                      onDragStart={(e) =>
-                        e.dataTransfer.setData(
-                          "application/x-luma-option",
-                          item.id,
-                        )
-                      }
-                      onKeyDown={(e) => {
-                        if (["ArrowUp", "ArrowDown"].includes(e.key)) {
-                          e.preventDefault();
-                          move(i, i + (e.key === "ArrowUp" ? -1 : 1));
+              <SortableOptions items={items} move={move}>
+                {(i) => {
+                  const item = items[i];
+                  return (
+                    <>
+                      <OptionColor
+                        index={i}
+                        value={item.color}
+                        reset={defaultColor(i, field?.id, item.id)}
+                        onChange={(color) =>
+                          setItems(
+                            items.map((o) =>
+                              o === item ? { ...o, color } : o,
+                            ),
+                          )
                         }
-                      }}
-                    >
-                      <GripVertical />
-                    </Button>
-                    <input
-                      type="color"
-                      aria-label={tr("选项颜色") + String(i + 1)}
-                      className="size-5 shrink-0 cursor-pointer"
-                      value={items[i].color}
-                      onChange={(e) =>
-                        setItems(
-                          items.map((o, k) =>
-                            i === k ? { ...o, color: e.target.value } : o,
-                          ),
-                        )
-                      }
-                    />
-                    <Input
-                      className="min-w-0 flex-1! border-transparent shadow-none"
-                      aria-label={
-                        labels[type] + tr("选项") + (i ? " " + (i + 1) : "")
-                      }
-                      value={item.value}
-                      placeholder={tr("选项名称")}
-                      onChange={(e) => {
-                        const [value, ...rest] = e.target.value.split(/[,，]/);
-                        setItems([
-                          ...items.slice(0, i),
-                          { ...item, value },
-                          ...rest.map(newOption),
-                          ...items.slice(i + 1),
-                        ]);
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={tr("删除选项 ") + (i + 1)}
-                      onClick={() => setItems(items.filter((x) => x !== item))}
-                    >
-                      <X />
-                    </Button>
-                  </div>
-                ))}
-              </div>
+                      />
+                      <Input
+                        className="min-w-0 flex-1! border-transparent shadow-none"
+                        aria-label={
+                          fieldTypeLabels[type] +
+                          tr("选项") +
+                          (i ? " " + (i + 1) : "")
+                        }
+                        value={item.value}
+                        placeholder={tr("选项名称")}
+                        onChange={(e) => {
+                          const [value, ...rest] =
+                            e.target.value.split(/[,，]/);
+                          setItems([
+                            ...items.slice(0, i),
+                            { ...item, value },
+                            ...rest.map(newOption),
+                            ...items.slice(i + 1),
+                          ]);
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={tr("删除选项 ") + (i + 1)}
+                        onClick={() =>
+                          setItems(items.filter((x) => x !== item))
+                        }
+                      >
+                        <X />
+                      </Button>
+                    </>
+                  );
+                }}
+              </SortableOptions>
               <Button
                 type="button"
                 size="sm"
@@ -709,6 +737,14 @@ export function FieldEditor({
     </Popover>
   );
 }
+const layouts = {
+  grid: { title: tr("表格"), icon: Table2 },
+  board: { title: tr("看板"), icon: Columns3 },
+  calendar: { title: tr("月历"), icon: CalendarDays },
+  gallery: { title: tr("画册"), icon: GalleryHorizontal },
+  list: { title: tr("列表"), icon: List },
+  form: { title: tr("表单"), icon: ClipboardList },
+};
 export function Views({
   reorder,
   fields,
@@ -727,10 +763,24 @@ export function Views({
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"list" | "new" | "edit">("list");
   const [name, setName] = useState("");
-  const title = name.trim();
   const [layout, layoutChange] =
     useState<NonNullable<TableView["layout"]>>("grid");
   const [key, setKey] = useState<string>();
+  const fallback = availableTitle(layouts[layout].title, views);
+  const title = name.trim() || (mode === "new" ? fallback : "");
+  const strip = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = strip.current;
+    const current = el?.querySelector<HTMLButtonElement>(
+      '[aria-pressed="true"]',
+    );
+    if (!el || !current) return;
+    const diff =
+      current.getBoundingClientRect().left - el.getBoundingClientRect().left;
+    if (diff < 0) el.scrollLeft += diff;
+    else if (diff + current.offsetWidth > el.clientWidth)
+      el.scrollLeft += diff + current.offsetWidth - el.clientWidth;
+  }, [view.id, views]);
   const choices = fields.filter((f) =>
     layout === "board"
       ? f.type === "choice"
@@ -748,14 +798,69 @@ export function Views({
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        setMode("list");
+        if (!next) setMode("list");
       }}
     >
-      <PopoverTrigger render={<Button variant="ghost" size="sm" />}>
-        <Table2 />
-        {view.title}
-        <ChevronDown />
-      </PopoverTrigger>
+      <div className="view-tabs">
+        <div
+          className="view-strip"
+          role="group"
+          ref={strip}
+          aria-label={tr("表格视图")}
+        >
+          {views.map((v) => {
+            const Icon = layouts[v.layout ?? "grid"].icon;
+            const content = (
+              <>
+                <Icon />
+                <span className="truncate">{v.title}</span>
+              </>
+            );
+            return v.id === view.id ? (
+              <PopoverTrigger
+                key={v.id}
+                render={<Button variant="ghost" size="sm" />}
+                title={v.title}
+                aria-pressed={true}
+                className="view-selector"
+                onClick={() => setMode("list")}
+              >
+                {content}
+                <ChevronDown className="size-3" />
+              </PopoverTrigger>
+            ) : (
+              <Button
+                variant="ghost"
+                size="sm"
+                key={v.id}
+                className="view-selector"
+                title={v.title}
+                aria-pressed={false}
+                onClick={() => {
+                  select(v.id);
+                  setOpen(false);
+                }}
+              >
+                {content}
+              </Button>
+            );
+          })}
+        </div>
+        <PopoverTrigger
+          render={<Button variant="ghost" size="sm" />}
+          className="new-view"
+          aria-label={tr("新建视图")}
+          title={tr("新建视图")}
+          onClick={() => {
+            setName("");
+            layoutChange("grid");
+            setKey(undefined);
+            setMode("new");
+          }}
+        >
+          <Plus />
+        </PopoverTrigger>
+      </div>
       <PopoverContent
         align="start"
         aria-label={tr("表格视图")}
@@ -763,22 +868,6 @@ export function Views({
       >
         {mode === "list" ? (
           <>
-            {views.map((v) => (
-              <Button
-                key={v.id}
-                variant="ghost"
-                className="justify-start"
-                onClick={() => {
-                  select(v.id);
-                  setOpen(false);
-                }}
-              >
-                <Table2 />
-                {v.title}
-                {view.id === v.id && <Check className="ml-auto" />}
-              </Button>
-            ))}
-            <hr className="border-border" />
             <Button
               variant="ghost"
               size="sm"
@@ -817,19 +906,6 @@ export function Views({
               variant="ghost"
               className="justify-start"
               onClick={() => {
-                setName("");
-                layoutChange("grid");
-                setKey(undefined);
-                setMode("new");
-              }}
-            >
-              <Plus />
-              {tr("新建视图")}
-            </Button>
-            <Button
-              variant="ghost"
-              className="justify-start"
-              onClick={() => {
                 setName(view.title);
                 layoutChange(view.layout ?? "grid");
                 setKey(view.layoutField);
@@ -863,7 +939,7 @@ export function Views({
           >
             <Input
               aria-label={tr("视图名称")}
-              placeholder={tr("视图名称")}
+              placeholder={mode === "new" ? fallback : tr("视图名称")}
               autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -875,14 +951,10 @@ export function Views({
                 layoutChange(v as typeof layout);
                 setKey(undefined);
               }}
-              options={Object.entries({
-                grid: tr("表格"),
-                board: tr("看板"),
-                calendar: tr("月历"),
-                gallery: tr("画册"),
-                list: tr("列表"),
-                form: tr("表单"),
-              }).map(([value, label]) => ({ value, label }))}
+              options={Object.entries(layouts).map(([value, { title }]) => ({
+                value,
+                label: title,
+              }))}
             />
             {layoutField && (
               <Picker

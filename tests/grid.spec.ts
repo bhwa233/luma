@@ -65,7 +65,7 @@ test("TSV 按当前选区批量粘贴，非法值整批拒绝", async ({
   await expect(p.getByLabel("撤销", { exact: true })).toBeDisabled();
 });
 test("列显示、顺序、冻结和删除支持撤销", async ({ page: p }) => {
-  await p.getByText("列配置", { exact: true }).click();
+  await p.getByText("视图设置", { exact: true }).click();
   await p.getByLabel("隐藏优先级").click();
   await p.getByLabel("移动状态").press("ArrowUp");
   await p.getByLabel("冻结至状态").click();
@@ -77,7 +77,7 @@ test("列显示、顺序、冻结和删除支持撤销", async ({ page: p }) => 
   await p.getByLabel("撤销", { exact: true }).click();
   await saved(p);
   await p.reload();
-  await p.getByText("列配置", { exact: true }).click();
+  await p.getByText("视图设置", { exact: true }).click();
   await expect(p.getByLabel("显示优先级")).toBeVisible();
   await expect(p.getByLabel("冻结至状态")).toHaveAttribute(
     "aria-pressed",
@@ -140,14 +140,13 @@ test("新增多选、数字和复选框，统计随值变化", async ({ page: p 
     } else if (name === "多选") {
       await grid.click({ position });
       const dialog = p.getByRole("dialog");
-      await dialog.getByText("开发", { exact: true }).click();
-      await dialog.getByText("设计", { exact: true }).click();
+      await dialog.getByRole("button", { name: "开发", exact: true }).click();
+      await dialog.getByRole("button", { name: "设计", exact: true }).click();
       await dialog.getByText("完成", { exact: true }).click();
       await grid.click({ position });
-      await expect(dialog.getByText("设计", { exact: true })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
+      await expect(
+        dialog.getByRole("button", { name: "设计", exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
       await p.keyboard.press("Escape");
     } else {
       await grid.click({ position });
@@ -157,8 +156,10 @@ test("新增多选、数字和复选框，统计随值变化", async ({ page: p 
 });
 test("看板拖动、月历和画册共用记录并记住布局", async ({ page: p }) => {
   async function create(current: string, name: string) {
-    await p.getByRole("button", { name: current, exact: true }).click();
-    await p.getByText("新建视图", { exact: true }).click();
+    await expect(
+      p.getByRole("button", { name: current, exact: true }),
+    ).toBeVisible();
+    await p.getByRole("button", { name: "新建视图", exact: true }).click();
     await p.getByLabel("视图名称").fill(name);
     await p.getByLabel("视图布局").click();
     await p.getByRole("option", { name, exact: true }).click();
@@ -183,7 +184,9 @@ test("看板拖动、月历和画册共用记录并记住布局", async ({ page:
   await create("月历", "画册");
   await expect(card.locator("..")).toContainText("2025-05-13");
   await expect(card.locator("..")).toContainText("进行中");
-  await p.getByRole("button", { name: "画册", exact: true }).click();
+  await expect(
+    p.getByRole("button", { name: "画册", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await p.getByText("默认视图", { exact: true }).click();
   await expect(p.locator(".vgrid canvas")).toBeVisible();
 });

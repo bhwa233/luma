@@ -174,6 +174,7 @@ export class LocalRepository implements Repository {
     change: Change,
     related: Resource[] = [],
     expected?: Resource,
+    expectedTargets?: Map<string, Resource>,
   ) {
     next = clean(next);
     const tx = (await this.db).transaction(
@@ -258,16 +259,33 @@ export class LocalRepository implements Repository {
       )
         await project(tx.objectStore("directory"), next);
       for (const child of related) {
+        const prior = expectedTargets?.get(child.id);
+        const head = prior
+          ? await logs.get([prior.id, prior.revision])
+          : undefined;
+        if (
+          prior &&
+          (!head ||
+            head.afterHash !== digest(prior) ||
+            (await store.get(child.id))?.revision !== prior.revision ||
+            child.revision !== prior.revision + 1)
+        )
+          throw new RevisionConflict("工作区已变化，请先刷新后再恢复");
         const op: Mutation = {
           ...mutation,
           resourceId: child.id,
-          baseRevision: -1,
+          baseRevision: prior?.revision ?? -1,
           mutationId: crypto.randomUUID(),
-          change: { op: "create", initial: child },
+          change: prior
+            ? { op: "command", label: "自动化" }
+            : { op: "create", initial: child },
         };
-        await store.add(child);
+        const childEvent = entry(child, prior, head, op);
+        if (op.change.op === "command") op.change.delta = childEvent.delta;
+        if (prior) await store.put(child);
+        else await store.add(child);
         await project(tx.objectStore("directory"), child);
-        await logs.add(entry(child, undefined, undefined, op));
+        await logs.add(childEvent);
         await tx.objectStore("outbox").add(op);
       }
       await tx.done;
@@ -359,7 +377,14 @@ export class LocalRepository implements Repository {
           throw Error("本地队列与历史不一致，请备份后检查");
         return {
           entry: event,
-          change: m.change.op === "cell" ? m.change : undefined,
+          change:
+            m.change.op === "cell"
+              ? m.change
+              : event.delta &&
+                  "workflowRuns" in event.delta &&
+                  !(m.change.op === "command" && m.change.restoredFrom)
+                ? { op: "command" as const, label: "自动化" }
+                : undefined,
         };
       }),
     );
