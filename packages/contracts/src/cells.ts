@@ -19,22 +19,59 @@ export const initialFields: Field[] = [
   { id: "due", title: "截止日期", type: "date" },
   { id: "note", title: "关联笔记", type: "note" },
 ];
+// Scalar strings remain compact. Compound cells use tagged, versioned
+// payloads so the transport never depends on UI separators or field labels.
+type Compound =
+  | { v: 1; type: "multi"; optionIds: string[] }
+  | { v: 1; type: "relation"; recordIds: string[] }
+  | { v: 1; type: "attachment"; assetId: string; name: string };
+function encode(value: Compound) {
+  return JSON.stringify(value);
+}
+function values(v: unknown): string[] {
+  if (Array.isArray(v) && v.every((x) => typeof x === "string")) return v;
+  throw Error("资源格式不正确");
+}
 export function cellText(f: Field | undefined, s: string) {
-  if (!s || !f?.optionIds) return s;
-  const label = (id: string) => f.options?.[f.optionIds!.indexOf(id)] ?? id;
+  if (!s || !f) return s;
+  const label = (id: string) =>
+    f.options?.[f.optionIds?.indexOf(id) ?? -1] ?? id;
   if (f.type === "choice") return label(s);
-  if (f.type === "multi" && s.startsWith("[")) {
-    const ids: unknown = JSON.parse(s);
-    if (Array.isArray(ids)) return ids.map(label).join("，");
-  }
-  return s;
+  if (!["multi", "attachment", "relation"].includes(f.type)) return s;
+  // Plain labels are accepted for a not-yet-edited option list.
+  if (f.type === "multi" && !s.startsWith("[") && !s.startsWith("{")) return s;
+  const data = JSON.parse(s);
+  if (Array.isArray(data))
+    return f.type === "multi" ? values(data).map(label).join("，") : s;
+  if (data?.v !== 1 || data.type !== f.type) throw Error("资源格式不正确");
+  if (data.type === "multi")
+    return values(data.optionIds).map(label).join("，");
+  if (data.type === "relation") return JSON.stringify(values(data.recordIds));
+  if (!/^[0-9a-f]{64}$/.test(data.assetId) || typeof data.name !== "string")
+    throw Error("附件校验失败");
+  return JSON.stringify([data.assetId, data.name]);
 }
 export function cellWire(f: Field | undefined, s: string) {
-  if (!s || !f?.optionIds) return s;
-  const id = (v: string) => f.optionIds![f.options!.indexOf(v)] ?? v;
-  if (f.type === "choice") return id(s);
-  if (f.type === "multi") return JSON.stringify(s.split("，").map(id));
-  return s;
+  if (!s || !f) return s;
+  const id = (v: string) => f.optionIds?.[f.options?.indexOf(v) ?? -1] ?? v;
+  switch (f.type) {
+    case "choice":
+      return id(s);
+    case "multi":
+      return encode({ v: 1, type: "multi", optionIds: s.split("，").map(id) });
+    case "relation":
+      return encode({
+        v: 1,
+        type: "relation",
+        recordIds: values(JSON.parse(s)),
+      });
+    case "attachment": {
+      const [assetId, name] = values(JSON.parse(s));
+      return encode({ v: 1, type: "attachment", assetId, name });
+    }
+    default:
+      return s;
+  }
 }
 function transform(t: Sheet, convert: typeof cellText) {
   const fields = new Map((t.fields ?? initialFields).map((f) => [f.id, f]));
@@ -49,7 +86,8 @@ function transform(t: Sheet, convert: typeof cellText) {
     ...v,
     filter: value("status", v.filter),
     conditions: v.conditions?.map((c) =>
-      ["is", "not"].includes(c.op)
+      ["is", "not"].includes(c.op) &&
+      ["multi", "choice"].includes(fields.get(c.field)?.type ?? "")
         ? { ...c, value: value(c.field, c.value) }
         : c,
     ),

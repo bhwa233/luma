@@ -12,7 +12,8 @@ async function history(p: Page) {
   await action.click();
   await expect(p.getByText("查看逐次修改")).toBeVisible();
 }
-test.beforeEach(async ({ page: p }) => {
+test.beforeEach(async ({ page: p }, info) => {
+  if (info.title.startsWith("升级旧")) return;
   await p.goto("/");
   await saved(p);
 });
@@ -154,4 +155,51 @@ test("增量重放经过快照边界仍能校验，篡改不可恢复", async ({
     snapshots: 2,
   });
   expect(result.size).toBeLessThan(200);
+});
+test("升级旧 IndexedDB 时保留内容、建立基线并隔离旧操作", async ({
+  page: p,
+}) => {
+  await p.addInitScript(() => {
+    if (sessionStorage.upgraded) return;
+    sessionStorage.upgraded = "1";
+    const req = indexedDB.open("luma", 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      db.createObjectStore("cellHeads");
+      db.createObjectStore("outbox", { autoIncrement: true }).add({
+        resourceId: "intro",
+        baseRevision: 6,
+        mutationId: "legacy",
+      });
+      db.createObjectStore("resources", { keyPath: "id" }).add({
+        id: "intro",
+        revision: 7,
+        parent: null,
+        kind: "note",
+        title: "旧工作区",
+        doc: {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              attrs: { block_id: "old-paragraph" },
+              content: [{ type: "text", text: "保留的正文" }],
+            },
+          ],
+        },
+      });
+    };
+    req.onsuccess = () => req.result.close();
+  });
+  await p.goto("/");
+  await expect(title(p)).toHaveValue("旧工作区");
+  await title(p).fill("新版本");
+  await saved(p);
+  await p.reload();
+  await expect(p.locator(".tiptap")).toHaveText("保留的正文");
+  await history(p);
+  await p.getByText("设为比较起点").click();
+  await p.getByText("初始版本", { exact: true }).click();
+  await expect(p.getByText(/v8 → v7/)).toBeVisible();
+  await expect(p.getByText("改为与当前内容比较")).toBeVisible();
 });

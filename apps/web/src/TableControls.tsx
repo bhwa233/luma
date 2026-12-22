@@ -193,7 +193,14 @@ export function FieldEditor({
       : type === "lookup"
         ? { relation: link?.id, targetField: output?.id }
         : type === "formula"
-          ? { formula }
+          ? {
+              formula,
+              dependencies: [
+                ...new Set(
+                  Array.from(formula.matchAll(/\{([\w-]+)\}/g), (m) => m[1]),
+                ),
+              ],
+            }
           : {}),
     ...(type === "choice" || type === "multi"
       ? {

@@ -146,6 +146,7 @@ export function Note({ item, save, compact = false }: Props) {
         {
           op: "document",
           format: "prosemirror-steps",
+          imported: !!transaction.getMeta("luma-import"),
           paste:
             transaction.getMeta("uiEvent") === "paste" ||
             transaction.getMeta("luma-batch"),
@@ -222,7 +223,7 @@ export function Note({ item, save, compact = false }: Props) {
       ]);
     }
     flush();
-    chain.setMeta("luma-batch", true).run();
+    chain.setMeta("luma-import", true).setMeta("luma-batch", true).run();
   }
   function go(i: number) {
     let j = 0;

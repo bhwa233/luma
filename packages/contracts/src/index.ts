@@ -11,6 +11,7 @@ export type Field = {
   relation?: string;
   targetField?: string;
   formula?: string;
+  dependencies?: string[];
   optionIds?: string[];
   id: string;
   title: string;
@@ -78,6 +79,7 @@ export type DocumentChangeSet = {
   format: "prosemirror-steps";
   steps: unknown[];
   paste?: boolean;
+  imported?: boolean;
 };
 export type Change =
   | DocumentChangeSet

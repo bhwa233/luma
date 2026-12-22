@@ -16,7 +16,7 @@ import {
 import type { LocalRepository } from "@luma/repository";
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
-import { initialFields } from "./table-adapter";
+import { initialFields } from "@luma/contracts";
 export const blockText = (b: Block): string =>
   b.text ??
   (b.content?.map(blockText).join(b.type === "doc" ? "\n" : "") ||
@@ -105,6 +105,8 @@ export default function Versions({
 }) {
   const [log, setLog] = useState<Entry[]>([]),
     [marks, setMarks] = useState(new Map<string, Annotation>()),
+    [base, pin] = useState<number>(),
+    [limit, more] = useState(50),
     [index, set] = useState(-1),
     [error, fail] = useState(""),
     [confirm, ask] = useState(false),
@@ -123,6 +125,11 @@ export default function Versions({
   const preview = useMemo(
     () => (current ? replay(log, index) : null),
     [log, index],
+  );
+  const origin = useMemo(
+    () =>
+      base === undefined || confirm || !log[base] ? item : replay(log, base),
+    [base, log, confirm, item],
   );
   if (error)
     return (
@@ -146,9 +153,9 @@ export default function Versions({
     setMarks(new Map(marks).set(current.id, next));
     db.annotate(next).catch((e) => fail(tr(e.message)));
   }
-  const before = item.kind === "note" ? (item.doc.content ?? []) : [];
+  const before = origin.kind === "note" ? (origin.doc.content ?? []) : [];
   const after = preview.kind === "note" ? (preview.doc.content ?? []) : [];
-  const lines = compare(item, preview);
+  const lines = compare(origin, preview);
   function apply(copy = false) {
     let next = {
       ...preview,
@@ -163,7 +170,7 @@ export default function Versions({
         doc: {
           ...item.doc,
           content: [
-            ...before,
+            ...(item.doc.content ?? []),
             ...after.filter((_, i) => selected.includes(i)).map(cloneBlock),
           ],
         },
@@ -179,7 +186,9 @@ export default function Versions({
     <div className="grid h-[68vh] gap-4 grid-rows-[1fr_40%] sm:grid-cols-[1fr_246px] sm:grid-rows-1">
       <div className="overflow-auto p-2">
         <p className="text-xs text-muted-foreground">
-          {tr("当前内容 → 所选版本 ·")}
+          {origin === item
+            ? tr("当前内容 → 所选版本 ·")
+            : "v" + origin.revision + " → v" + preview.revision + " · "}
           <span className="text-red-500">{tr("移除")}</span> /{" "}
           <span className="text-green-600">{tr("添加")}</span>
         </p>
@@ -257,8 +266,16 @@ export default function Versions({
         <Button variant="ghost" size="sm" onClick={() => expand(!all)}>
           {all ? tr("合并连续编辑") : tr("查看逐次修改")}
         </Button>
+        <Button
+          variant="outline"
+          size="xs"
+          disabled={confirm}
+          onClick={() => pin(base === undefined ? index : undefined)}
+        >
+          {base === undefined ? tr("设为比较起点") : tr("改为与当前内容比较")}
+        </Button>
         <div className="overflow-auto flex-1 min-h-16">
-          {versions.map(({ end }) => {
+          {versions.slice(0, limit).map(({ end }) => {
             const e = log[end],
               m = marks.get(e.id);
             return (
@@ -279,11 +296,21 @@ export default function Versions({
                   {end === log.length - 1 ? tr("· 当前") : ""}
                 </span>
                 <small className="text-muted-foreground">
-                  {new Date(e.createdAt).toLocaleString(locale)} · {e.source}
+                  {new Date(e.createdAt).toLocaleString(locale)} ·{" "}
+                  {e.source === "import"
+                    ? tr("导入")
+                    : e.source === "web"
+                      ? "Web"
+                      : "MCP"}
                 </small>
               </Button>
             );
           })}
+          {versions.length > limit && (
+            <Button size="sm" variant="ghost" onClick={() => more(limit + 50)}>
+              {tr("加载更早的版本")}
+            </Button>
+          )}
         </div>
         <div className="flex gap-1">
           <Input

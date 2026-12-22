@@ -24,13 +24,19 @@ export class LocalRepository implements Repository {
   private clientId = crypto.randomUUID();
   private epoch = "";
   private db = openDB<Schema>("luma", 3, {
-    upgrade(db, old) {
+    upgrade(db, old, _next, transaction) {
       db.createObjectStore("assets", { keyPath: "id" });
       if (old >= 2) return;
       db.createObjectStore("history", { keyPath: ["resourceId", "revision"] });
       db.createObjectStore("annotations", { keyPath: "id" });
       db.createObjectStore("control");
-      if (old) return;
+      if (old === 1) {
+        // v1 saved edits into resources but its local audit entries have no
+        // replayable hash chain. Keep them intact, outside the sync queue.
+        transaction.objectStore("outbox").name = "legacyOperations";
+        db.createObjectStore("outbox", { autoIncrement: true });
+        return;
+      }
       db.createObjectStore("resources", { keyPath: "id" });
       db.createObjectStore("outbox", { autoIncrement: true });
       db.createObjectStore("cellHeads");
@@ -101,7 +107,7 @@ export class LocalRepository implements Repository {
         actorId: "owner",
         clientId: this.clientId,
         mutationId,
-        source: "web",
+        source: change.op === "document" && change.imported ? "import" : "web",
         resourceId: next.id,
         baseRevision: next.revision - 1,
         occurredAt: new Date().toISOString(),

@@ -456,6 +456,10 @@ const messages: Record<string, string> = {
   附件尚未上传: "Attachment has not been uploaded",
   工作区写入校验失败: "Workspace write validation failed",
   语言: "Language",
+  设为比较起点: "Compare from this version",
+  改为与当前内容比较: "Compare to current",
+  导入: "Import",
+  加载更早的版本: "Load earlier versions",
 };
 // Only call this for product strings. User titles and document bodies are opaque.
 export function tr(key: string) {

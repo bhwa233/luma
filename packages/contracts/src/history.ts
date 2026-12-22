@@ -1,3 +1,4 @@
+import { readSheet } from "./cells";
 import { create, type Delta } from "jsondiffpatch/with-text-diffs";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
@@ -188,6 +189,7 @@ const field = z.looseObject({
   targetTable: id.optional(),
   relation: id.optional(),
   targetField: id.optional(),
+  dependencies: z.array(id).optional(),
   formula: z.string().max(1024).optional(),
   optionIds: z.array(id).optional(),
   options: z.array(z.string()).optional(),
@@ -264,6 +266,15 @@ export function validateResources(items: Resource[]) {
   for (const item of items) {
     if (!resourceSchema.safeParse(item).success) throw Error("资源格式不正确");
     if (item.kind === "table") {
+      for (const f of item.fields ?? []) {
+        if (
+          f.optionIds &&
+          (f.options?.length !== f.optionIds.length ||
+            new Set(f.optionIds).size !== f.optionIds.length)
+        )
+          throw Error("表格内部 ID 重复");
+      }
+      readSheet(item);
       for (const list of [item.rows, item.fields ?? [], item.views ?? []])
         if (new Set(list.map((o) => o.id)).size !== list.length)
           throw Error("表格内部 ID 重复");
