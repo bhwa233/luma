@@ -274,7 +274,7 @@ export function Layouts({
               dateTime={key}
               className={
                 isToday(day)
-                  ? "text-blue-500 font-bold"
+                  ? "text-[var(--blue)] font-bold"
                   : isSameMonth(month, day)
                     ? ""
                     : "text-muted-foreground"

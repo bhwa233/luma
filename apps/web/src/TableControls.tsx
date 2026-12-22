@@ -534,7 +534,7 @@ export function FieldEditor({
                   <Setting label={tr("按钮颜色")}>
                     <input
                       type="color"
-                      value={config.buttonColor ?? "#9061ff"}
+                      value={config.buttonColor ?? document.documentElement.dataset.accent??"#8B5CF6"}
                       onChange={(e) =>
                         configure({ ...config, buttonColor: e.target.value })
                       }

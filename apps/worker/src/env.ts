@@ -17,5 +17,6 @@ export interface Env {
   DB: D1Database;
   FILES: R2Bucket;
   WORKSPACE: DurableObjectNamespace<WorkspaceDO>;
+  LUMA_TOKEN_KEY?:string;
   BETTER_AUTH_SECRET: string;
 }

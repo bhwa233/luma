@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -50,14 +50,21 @@ try {
         [bin, "d1", "execute", "DB", ...common, ...args],
         { cwd, stdio: "pipe" },
       );
+    process.env.LUMA_TEST_LEGACY = randomBytes(32).toString("hex");
+    const hash = createHash("sha256")
+      .update(JSON.stringify(process.env.LUMA_TEST_LEGACY))
+      .digest("hex");
     execute("--file", "migrations/0001_control.sql");
     execute("--file", "migrations/0002_activity.sql");
     execute(
       "--command",
-      "INSERT INTO sessions VALUES ('old',9999999999999); INSERT INTO api_tokens(hash,created) VALUES('legacy-token',1);",
+      "INSERT INTO sessions VALUES ('old',9999999999999); INSERT INTO api_tokens(hash,created) VALUES('" +
+        hash +
+        "',1);",
     );
     execute("--file", "migrations/0003_accounts.sql");
     execute("--file", "migrations/0004_scopes.sql");
+    execute("--file", "migrations/0005_keys_and_accent.sql");
   } else
     execFileSync(
       process.execPath,
@@ -76,6 +83,8 @@ try {
       "LUMA_WEBHOOK_URL:disabled",
       "--var",
       "LUMA_PHOTON_URL:http://127.0.0.1:" + photon.address().port + "/api/",
+      "--var",
+      "LUMA_TOKEN_KEY:" + randomBytes(32).toString("hex"),
       "--var",
       "BETTER_AUTH_SECRET:" + randomBytes(36).toString("hex"),
     ],

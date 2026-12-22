@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 export async function shares(browser, base, one) {
+  await shareDialog(one, base);
   const page = await browser.newPage({
     locale: "zh-CN",
     viewport: { width: 1360, height: 900 },
@@ -97,4 +98,53 @@ export async function shares(browser, base, one) {
   console.log(
     "Anonymous note and table layout, controls and details confirmed",
   );
+}
+async function shareDialog(p, base) {
+  const button = (name) => p.getByRole("button", { name, exact: true });
+  const dialog = p.getByRole("dialog", { name: "分享", exact: true });
+  const capture = async (name) => {
+    expect(
+      await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    if (process.env.LUMA_SHARE_DIR)
+      await dialog.screenshot({
+        path: process.env.LUMA_SHARE_DIR + "/" + name + ".png",
+      });
+  };
+  const viewport = p.viewportSize();
+  await p.emulateMedia({ colorScheme: "dark" });
+  for (const id of ["plan", "intro"]) {
+    await p.goto(base + "/#" + id);
+    if (id === "plan") await expect(p.locator(".vgrid canvas")).toBeVisible();
+    await button("分享").click();
+    await expect(dialog).toBeVisible();
+    if (id === "plan") {
+      await expect(dialog.locator("tbody tr")).toHaveCount(3);
+      await capture("share-table");
+      await button("展开完整预览").click();
+      await expect(
+        p.getByRole("dialog", { name: /快照预览/ }).locator("tbody tr"),
+      ).toHaveCount(8);
+      await p.keyboard.press("Escape");
+      await button("整张表").click();
+      await expect(dialog.getByText(/整张表包含隐藏列/)).toBeVisible();
+      await p.setViewportSize({ width: 390, height: 740 });
+      await capture("share-mobile");
+      await p.setViewportSize(viewport);
+    } else await capture("share-note");
+    await button("创建只读链接").click();
+    const link = dialog.getByLabel("只读链接");
+    await expect(link).toHaveValue(/\/s\//);
+    const url = await link.inputValue();
+    expect((await p.request.get(url)).ok()).toBe(true);
+    await button("撤销分享").click();
+    await button("取消").click();
+    await expect(link).toHaveValue(url);
+    await button("撤销分享").click();
+    await button("确认撤销").click();
+    await expect(dialog.getByText("分享已撤销")).toBeVisible();
+    expect((await p.request.get(url)).status()).toBe(404);
+    await p.keyboard.press("Escape");
+  }
+  await p.emulateMedia({ colorScheme: "light" });
 }

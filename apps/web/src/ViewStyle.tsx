@@ -41,7 +41,7 @@ export function ViewStyle({ view, fields, save }: Props) {
     save({ ...view, highlights: list });
   }
   const colors = [
-    "#9061ff",
+    document.documentElement.dataset.accent??"#8B5CF6",
     "#22a65a",
     "#ef5350",
     "#f59e0b",

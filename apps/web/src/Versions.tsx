@@ -272,7 +272,7 @@ export default function Versions({
             return (
               <Button
                 variant="ghost"
-                className="h-auto w-full flex-col items-start py-2 aria-pressed:bg-muted"
+                className="h-auto w-full flex-col items-start py-2 aria-pressed:bg-[var(--accent-soft)] aria-pressed:text-[var(--blue)]"
                 aria-pressed={index === end}
                 key={e.id}
                 onClick={() => {

@@ -126,7 +126,7 @@ export function UpdateNotice({ blocked }: { blocked: boolean }) {
         disabled={!compact && (blocked || updating)}
         onClick={refresh}
       >
-        <RefreshCw className={updating ? "animate-spin" : "text-violet-500"} />
+        <RefreshCw className={updating ? "animate-spin" : "text-[var(--blue)]"} />
         {!compact && label}
       </Button>
       {!compact && !updating && (

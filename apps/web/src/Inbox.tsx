@@ -153,7 +153,7 @@ export default function Inbox({
               >
                 <Bell
                   className={
-                    m.read ? "text-muted-foreground" : "text-violet-500"
+                    m.read ? "text-muted-foreground" : "text-[var(--blue)]"
                   }
                 />
                 <span className="min-w-0">

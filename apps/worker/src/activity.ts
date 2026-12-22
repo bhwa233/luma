@@ -71,9 +71,9 @@ export const audit: MiddlewareHandler<Context> = async (c, next) => {
     const token = hash
       ? await db
           .prepare(
-            "SELECT edit,user_id,scopes FROM api_tokens JOIN workspace_members USING(user_id) WHERE hash=? AND workspace_id='personal'",
+            "SELECT edit,user_id,scopes FROM api_tokens JOIN workspace_members USING(user_id) WHERE hash=? AND revoked IS NULL AND (expires IS NULL OR expires>?) AND workspace_id='personal'",
           )
-          .bind(hash)
+          .bind(hash, started)
           .first<{ edit: number; user_id: string; scopes: string }>()
       : null;
     if (!token) {

@@ -1,3 +1,4 @@
+import { AccentPicker, useAppearance } from "./Appearance";
 import { UpdateNotice } from "./UpdateNotice";
 import { askAI, type Intent } from "./ai-client";
 import { Bell, Sparkles } from "lucide-react";
@@ -135,7 +136,7 @@ function Unread({ pages }: { pages: Resource[] }) {
   }, [due, tick]);
   const unread = notices.filter((m) => m.due <= now).length;
   return unread ? (
-    <small aria-hidden className="ml-auto text-violet-500">
+    <small aria-hidden className="ml-auto text-[var(--blue)]">
       {unread}
     </small>
   ) : null;
@@ -184,7 +185,8 @@ function App({
   }, [id]);
   const [query, search] = useState("");
   const [parent, setParent] = useState<string | null>(null);
-  const [theme, setTheme] = useState(localStorage.theme || "system");
+  const appearance = useAppearance(),
+    theme = appearance.style.mode;
   const [width, setWidth] = useState(Number(localStorage.width) || 240);
   const [hidden, hide] = useState(matchMedia("(max-width: 760px)").matches);
   const [expanded, expand] = useState<string[]>(
@@ -272,6 +274,20 @@ function App({
   const home = id === "/home",
     inbox = id === "/inbox";
   const auditing = id === "/activity";
+  const [keyFilter, filterKey] = useState("");
+  useEffect(() => {
+    function activity(event: Event) {
+      filterKey((event as CustomEvent<string>).detail);
+      show("");
+      location.hash = "/activity";
+      setId("/activity");
+    }
+    window.addEventListener("luma-key-activity", activity);
+    return () => window.removeEventListener("luma-key-activity", activity);
+  }, []);
+  useEffect(() => {
+    if (!auditing) filterKey("");
+  }, [auditing]);
   const library =
     id === "/all" || id === "/favorites" || id === "/trash" ? id : undefined;
   const browsing = !!library || home || inbox;
@@ -327,26 +343,6 @@ function App({
   useEffect(() => {
     localStorage[prefix + "expanded"] = JSON.stringify(expanded);
   }, [expanded]);
-  useEffect(() => {
-    const media = matchMedia("(prefers-color-scheme:dark)");
-    const apply = () => {
-      const mode =
-        theme === "system"
-          ? media.matches
-            ? "dark"
-            : "light"
-          : theme === "dark"
-            ? "dark"
-            : "light";
-      document.documentElement.dataset.theme = mode;
-      for (const [key, value] of Object.entries(contributions.theme(mode)))
-        document.documentElement.style.setProperty("--" + key, value);
-    };
-    apply();
-    media.addEventListener("change", apply);
-    localStorage.theme = theme;
-    return () => media.removeEventListener("change", apply);
-  }, [theme]);
   useEffect(() => {
     localStorage.width = width;
   }, [width]);
@@ -1204,7 +1200,7 @@ function App({
                 aiVisible ? reveal(false) : askAI({ id: page?.id })
               }
             >
-              <Sparkles className="text-violet-500" />
+              <Sparkles className="text-[var(--blue)]" />
             </Button>
             {browsing ? (
               <small
@@ -1404,6 +1400,8 @@ function App({
             </Suspense>
           ) : auditing ? (
             <Activity
+              key={keyFilter}
+              initialClient={keyFilter}
               items={pages}
               connected={!!cloud && cloud !== tr("请重新登录")}
               settings={() => show(tr("个人设置"))}
@@ -1500,19 +1498,24 @@ function App({
           <DialogContent
             showCloseButton={panel !== tr("搜索")}
             className={
-              panel === tr("导入与导出")
-                ? "sm:max-w-4xl grid-cols-[minmax(0,1fr)] max-h-[90dvh] overflow-auto"
-                : panel === tr("工作区自动化")
-                  ? "sm:max-w-[1060px] grid-cols-[minmax(0,1fr)] max-h-[90dvh] overflow-auto sm:p-6"
-                  : panel === tr("从模板创建") || panel === tr("保存为模板")
-                    ? "sm:max-w-lg grid-cols-[minmax(0,1fr)]"
-                    : panel === tr("搜索")
-                      ? "finder-shell"
-                      : panel === tr("版本历史")
-                        ? "sm:max-w-5xl"
-                        : panel === tr("个人设置")
-                          ? "settings-shell sm:max-w-[960px] gap-0 p-0 overflow-hidden shadow-2xl"
-                          : ""
+              panel === tr("分享")
+                ? "grid-cols-[minmax(0,1fr)] max-h-[90dvh] overflow-auto sm:p-6 sm:gap-5 " +
+                  (cloud && page?.kind === "table"
+                    ? "sm:max-w-[720px]"
+                    : "sm:max-w-lg")
+                : panel === tr("导入与导出")
+                  ? "sm:max-w-4xl grid-cols-[minmax(0,1fr)] max-h-[90dvh] overflow-auto"
+                  : panel === tr("工作区自动化")
+                    ? "sm:max-w-[1060px] grid-cols-[minmax(0,1fr)] max-h-[90dvh] overflow-auto sm:p-6"
+                    : panel === tr("从模板创建") || panel === tr("保存为模板")
+                      ? "sm:max-w-lg grid-cols-[minmax(0,1fr)]"
+                      : panel === tr("搜索")
+                        ? "finder-shell"
+                        : panel === tr("版本历史")
+                          ? "sm:max-w-5xl"
+                          : panel === tr("个人设置")
+                            ? "settings-shell sm:max-w-[960px] gap-0 p-0 overflow-hidden shadow-2xl"
+                            : ""
             }
           >
             <DialogTitle
@@ -1676,7 +1679,7 @@ function App({
                       aria-pressed={theme === key}
                       data-mode={key}
                       data-search={String(label)}
-                      onClick={() => setTheme(key)}
+                      onClick={() => appearance.change({ mode: String(key) })}
                     >
                       <span className="theme-sample" aria-hidden="true">
                         <span />
@@ -1689,6 +1692,7 @@ function App({
                     </Button>
                   ))}
                 </div>
+                <AccentPicker {...appearance} />
               </Preferences>
             ) : panel === tr("新建文件夹") ? (
               <form

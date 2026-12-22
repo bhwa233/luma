@@ -11,6 +11,6 @@
   <rect width="256" height="256" rx="60"/>
   <g id="mark">
     <path fill="currentColor" d="M48 56a22 22 0 0 1 44 0v122h94a22 22 0 0 1 0 44H70a22 22 0 0 1-22-22Z"/>
-    <circle cx="166" cy="116" r="28" fill="#9061FF"/>
+    <circle cx="166" cy="116" r="28" fill="#9061FF" style="fill:var(--brand,#8B5CF6)"/>
   </g>
 </svg>

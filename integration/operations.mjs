@@ -651,13 +651,18 @@ export async function operations(one, base, api) {
   expect(await tool("activity_detail", { seq: history[0].seq })).toBeTruthy();
   await one.getByLabel("切换工作区").click();
   await one.getByText("个人设置").click();
-  await one.getByRole("button", { name: "远程 MCP", exact: true }).click();
-  const control = one.getByLabel("密钥权限");
-  await expect(control).toContainText("只读");
+  await one
+    .getByRole("button", { name: "MCP 与 API 密钥", exact: true })
+    .click();
   for (const label of ["管理", "编辑", "只读"]) {
-    await control.click();
-    await one.getByRole("option", { name: label, exact: true }).click();
-    await expect(control).toContainText(label);
+    await one.getByRole("button", { name: "创建密钥", exact: true }).click();
+    await one.getByLabel("密钥名称").fill("Client " + label);
+    const control = one.getByRole("group", { name: "密钥权限" });
+    await expect(control.getByText("只读")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await control.getByText(label, { exact: true }).click();
     const share = one.getByRole("checkbox", { name: "公开分享与撤销" });
     if (label === "管理") {
       await expect(share).not.toBeChecked();
@@ -667,8 +672,9 @@ export async function operations(one, base, api) {
     const pending = one.waitForRequest(
       (req) => req.url().endsWith("/api/tokens") && req.method() === "POST",
     );
-    await one.getByRole("button", { name: "创建令牌", exact: true }).click();
-    expect((await pending).postDataJSON()).toEqual({
+    await one.getByRole("button", { name: "创建密钥", exact: true }).click();
+    expect((await pending).postDataJSON()).toMatchObject({
+      name: "Client " + label,
       level: { 管理: "manage", 编辑: "edit", 只读: "read" }[label],
       scopes: label === "管理" ? ["share"] : [],
     });
@@ -676,6 +682,7 @@ export async function operations(one, base, api) {
       /^luma_/,
     );
     token = await one.getByLabel("MCP 令牌", { exact: true }).inputValue();
+    await one.getByRole("button", { name: "立即隐藏" }).click();
     expect(
       (await rest("list_resources")).some((r) => r.id === t.id),
     ).toBeTruthy();
@@ -700,6 +707,7 @@ export async function operations(one, base, api) {
     } else await rest("create_field", change(table, { field }), 403);
   }
   await one.keyboard.press("Escape");
+  await testKeys(one, api, base);
   const apiChanges = await rest("list_activity", { tool: "batch_records" });
   const success = apiChanges.find(
     (r) => r.outcome === "success" && r.resource === t.id,
@@ -712,5 +720,111 @@ export async function operations(one, base, api) {
   await rest("list_resources", {}, 401);
   console.log(
     "MCP and API scopes, transactions, files, history, workflows and shares confirmed",
+  );
+}
+
+async function testKeys(one, api, base) {
+  const session = async (path, method = "GET", body) =>
+    one.request.fetch(base + "/api/" + path, {
+      method,
+      headers: { "X-Luma": "1" },
+      data: body,
+    });
+  const list = async () => (await (await session("tokens")).json()).items;
+  const create = await (
+    await api("tokens", "POST", { level: "edit", name: "Temporary" })
+  ).json();
+  const id = create.id,
+    path = "tokens/" + id;
+  const request = async (action, revision, extra = {}) =>
+    api(path, "POST", { action, revision, ...extra });
+  const access = async (key) =>
+    (
+      await fetch(base + "/api/v1/list_resources", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + key,
+          "Content-Type": "application/json",
+        },
+        body: "{}",
+      })
+    ).status;
+  expect(await access(create.key)).toBe(200);
+  const row = (await list()).find((x) => x.id === id);
+  expect(row.lastUsed).toBeTruthy();
+  expect(Object.keys(row)).not.toEqual(expect.arrayContaining(["hash"]));
+  expect(row.sealed).toBeUndefined();
+  expect(row.key).toBeUndefined();
+  expect((await request("reveal", 1)).status()).toBe(428);
+  expect((await request("delete", 1)).status()).toBe(409);
+  expect(
+    (await api("tokens/verify", "POST", { password: "nope" })).status(),
+  ).toBe(403);
+  await one.getByLabel("切换工作区").click();
+  await one.getByText("个人设置", { exact: true }).click();
+  await one
+    .getByRole("button", { name: "MCP 与 API 密钥", exact: true })
+    .click();
+  await one.getByLabel("查看密钥 · Temporary").click();
+  await one
+    .getByLabel("账号密码", { exact: true })
+    .fill(process.env.LUMA_TEST_KEY);
+  await one.getByRole("button", { name: "验证", exact: true }).click();
+  const shown = one.getByLabel("MCP 令牌", { exact: true });
+  await expect(shown).toBeVisible();
+  expect((await shown.inputValue()) === create.key).toBe(true);
+  await expect(shown).toHaveCount(0, { timeout: 18000 });
+  await one.getByLabel("查看密钥 · Temporary").click();
+  await expect(shown).toBeVisible();
+  await one.getByText("立即隐藏").click();
+  await expect(shown).toHaveCount(0);
+  await one.setViewportSize({ width: 390, height: 844 });
+  const panel = one.locator(".key-panel");
+  await expect(panel).toBeVisible();
+  expect(
+    await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  ).toBe(true);
+  const filtered = one.waitForRequest(
+    (req) =>
+      req.url().includes("/api/activity?") &&
+      new URL(req.url()).searchParams.get("client") === row.client,
+  );
+  await one.getByLabel("密钥操作 · Temporary").click();
+  await one.getByRole("menuitem", { name: "查看操作记录" }).click();
+  await filtered;
+  await one.setViewportSize({ width: 1280, height: 800 });
+  expect((await request("copy", 1)).status()).toBe(200);
+  expect((await request("rename", 1, { name: "Demo" })).status()).toBe(200);
+  expect((await request("rename", 1, { name: "Stale" })).status()).toBe(409);
+  expect((await request("permissions", 2, { level: "read" })).status()).toBe(
+    200,
+  );
+  const rotated = await (await request("rotate", 3, { expires: null })).json();
+  expect(await access(create.key)).toBe(401);
+  expect(await access(rotated.key)).toBe(200);
+  expect((await request("revoke", 4)).status()).toBe(200);
+  expect(await access(rotated.key)).toBe(401);
+  expect((await request("reveal", 5)).status()).toBe(409);
+  expect((await request("delete", 5)).status()).toBe(200);
+  expect((await list()).some((x) => x.id === id)).toBe(false);
+  expect(
+    (
+      await fetch(base + "/api/tokens", {
+        headers: { Authorization: "Bearer " + create.key },
+      })
+    ).status,
+  ).toBe(401);
+  const exp = await (
+    await api("tokens", "POST", { expires: Date.now() + 400 })
+  ).json();
+  await new Promise((r) => setTimeout(r, 550));
+  expect(await access(exp.key)).toBe(401);
+  const style = await (await session("appearance")).json();
+  const payload = { ...style, mode: "dark", accent: "#123456" };
+  expect((await session("appearance", "PUT", payload)).status()).toBe(200);
+  expect((await session("appearance", "PUT", payload)).status()).toBe(409);
+  expect((await (await session("appearance")).json()).accent).toBe("#123456");
+  console.log(
+    "Key reauthentication, rotation, activity, expiry, deletion and appearance verified",
   );
 }

@@ -1,10 +1,15 @@
 import {
-  Select,
-  SelectTrigger,
-  SelectContent,
-  SelectItem,
-  SelectValue,
-} from "./ui/select";
+  Copy,
+  Link2,
+  Table2,
+  FileText,
+  Eye,
+  Expand,
+  Globe2,
+} from "lucide-react";
+import { Dialog, DialogTitle, DialogContent, DialogTrigger } from "./ui/dialog";
+import { displayValue } from "./field-values";
+import { Keys } from "./Keys";
 import { online } from "./spaces";
 import { Devices } from "./Account";
 import { prefix } from "./spaces";
@@ -15,7 +20,7 @@ import { tr, locale } from "./i18n";
 import { archiveBackup } from "./sync";
 import { readBackup } from "@luma/repository";
 import { useEffect, useRef, useState } from "react";
-import { Copy } from "lucide-react";
+
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import type { Resource } from "@luma/contracts";
@@ -141,9 +146,6 @@ export function CloudSettings({
   const [archives, list] = useState<{ date: string; key: string }[]>([]);
   const [message, report] = useState(""),
     [busy, lock] = useState(false),
-    [level, setLevel] = useState("read"),
-    [scopes, setScopes] = useState<string[]>([]),
-    [secret, reveal] = useState(""),
     [count, total] = useState(0);
   useEffect(() => {
     db.queue()
@@ -289,7 +291,7 @@ export function CloudSettings({
         </div>
       </section>
       <section id="setting-mcp" tabIndex={-1} data-keywords={tr("MCP 令牌")}>
-        <h2>{tr("远程 MCP")}</h2>
+        <h2>{tr("MCP 与 API 密钥")}</h2>
         {!connected ? (
           <p className="settings-copy">{tr("连接云同步后可管理 MCP 令牌。")}</p>
         ) : (
@@ -305,156 +307,7 @@ export function CloudSettings({
               aria-label={tr("API 地址")}
               value={location.origin + "/api/v1"}
             />
-            <div className="grid gap-2 border-t border-border pt-3">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-sm font-medium">{tr("密钥权限")}</span>
-                <Select
-                  disabled={busy}
-                  items={{
-                    read: tr("只读"),
-                    edit: tr("编辑"),
-                    manage: tr("管理"),
-                  }}
-                  value={level}
-                  onValueChange={(v) => {
-                    if (v && v !== level) {
-                      setLevel(v);
-                      setScopes([]);
-                      reveal("");
-                    }
-                  }}
-                >
-                  <SelectTrigger className="w-32" aria-label={tr("密钥权限")}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {["read", "edit", "manage"].map((v, i) => (
-                      <SelectItem key={v} value={v}>
-                        {tr(["只读", "编辑", "管理"][i])}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <p className="settings-copy">
-                {tr(
-                  level === "manage"
-                    ? "包含编辑权限，可管理表结构、视图、记录删除和版本恢复。"
-                    : level === "edit"
-                      ? "包含只读权限，可创建和编辑内容、上传附件、保存草稿。"
-                      : "仅可查询和导出，包括历史版本、附件和操作记录。",
-                )}
-              </p>
-              {level === "manage" && (
-                <fieldset className="grid gap-1 border-t border-border pt-2">
-                  <legend className="text-xs text-muted-foreground">
-                    {tr("额外授权，默认关闭")}
-                  </legend>
-                  {Object.entries({
-                    share: "公开分享与撤销",
-                    publish: "发布、运行与管理自动化",
-                    purge: "永久移出回收站",
-                  }).map(([key, label]) => {
-                    const checked = scopes.includes(key);
-                    return (
-                      <Button
-                        disabled={busy}
-                        role="checkbox"
-                        aria-checked={checked}
-                        key={key}
-                        variant="ghost"
-                        size="sm"
-                        className="justify-start font-normal"
-                        onClick={() => {
-                          setScopes(
-                            checked
-                              ? scopes.filter((v) => v !== key)
-                              : [...scopes, key],
-                          );
-                          reveal("");
-                        }}
-                      >
-                        <span
-                          aria-hidden
-                          className={
-                            "size-4 rounded border inline-grid place-items-center " +
-                            (checked
-                              ? "bg-foreground text-background"
-                              : "border-input")
-                          }
-                        >
-                          {checked ? "✓" : ""}
-                        </span>
-                        {tr(label)}
-                      </Button>
-                    );
-                  })}
-                </fieldset>
-              )}
-              <small className="text-muted-foreground">
-                {tr("MCP 和 API 共用密钥，仅在创建时显示。")}
-              </small>
-            </div>
-            {secret && (
-              <Input
-                type="password"
-                readOnly
-                aria-label={tr("MCP 令牌")}
-                value={secret}
-                onFocus={(e) => e.target.select()}
-              />
-            )}
-            <div className="flex gap-2 flex-wrap">
-              <Button
-                data-search={tr("创建令牌")}
-                size="sm"
-                disabled={busy}
-                onClick={() =>
-                  run(async () =>
-                    reveal(
-                      (
-                        await api<{ key: string }>("tokens", "POST", {
-                          level,
-                          scopes,
-                        })
-                      ).key,
-                    ),
-                  )
-                }
-              >
-                {tr("创建令牌")}
-              </Button>
-              {secret && (
-                <Button
-                  data-search={tr("复制令牌")}
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    run(async () => {
-                      await navigator.clipboard.writeText(secret);
-                      report(tr("已复制"));
-                    })
-                  }
-                >
-                  <Copy />
-                  {tr("复制令牌")}
-                </Button>
-              )}
-              <Button
-                data-search={tr("撤销所有令牌")}
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  run(async () => {
-                    await api("tokens", "DELETE");
-                    reveal("");
-                    report(tr("令牌已全部撤销"));
-                  })
-                }
-              >
-                {tr("撤销所有令牌")}
-              </Button>
-            </div>
+            <Keys />
           </div>
         )}
         {connected && message && (
@@ -523,107 +376,276 @@ export function Share({
     : [];
   const [link, set] = useState(""),
     [message, report] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [confirming, confirmRevoke] = useState(false);
+  const byId = new Map(table?.rows.map((r) => [r.id, r]));
+  const title = item.title || tr("未命名");
+  const Icon = table ? Table2 : FileText;
+  function preview(full: boolean) {
+    const columns = full ? visible : visible.slice(0, 6);
+    const sample = full ? rows : rows.slice(0, 3);
+    if (!columns.length)
+      return (
+        <p className="p-4 text-muted-foreground">{tr("没有可公开的字段")}</p>
+      );
+    return (
+      <table
+        className={
+          full
+            ? "w-full text-left text-sm"
+            : "w-full table-fixed text-left text-xs"
+        }
+      >
+        <thead className="sticky top-0 bg-[var(--bar)] text-muted-foreground">
+          <tr>
+            {columns.map((f) => (
+              <th
+                scope="col"
+                className="px-3 py-2 font-medium truncate"
+                key={f.id}
+                title={f.title}
+              >
+                {f.title}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {sample.map((r) => (
+            <tr key={r.id} className="border-t border-border">
+              {columns.map((f) => {
+                const value = displayValue(
+                  f,
+                  byId.get(r.id)?.cells[f.id] ?? "",
+                  items,
+                );
+                return (
+                  <td
+                    key={f.id}
+                    className={
+                      full
+                        ? "min-w-36 max-w-96 px-3 py-2 align-top whitespace-pre-wrap break-words"
+                        : "truncate px-3 py-2"
+                    }
+                    title={value}
+                  >
+                    {value || "—"}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+          {!sample.length && (
+            <tr>
+              <td
+                colSpan={columns.length}
+                className="p-4 text-center text-muted-foreground"
+              >
+                {tr("暂无记录")}
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    );
+  }
+  async function submit(revoke = false) {
+    if (busy) return;
+    setBusy(true);
+    report("");
+    try {
+      if (revoke) {
+        await api("shares/" + item.id, "DELETE");
+        set("");
+        report(tr("分享已撤销"));
+        confirmRevoke(false);
+      } else if (link) {
+        await navigator.clipboard.writeText(link);
+        report(tr("已复制"));
+      } else {
+        const { slug } = await api<{ slug: string }>(
+          "shares/" + item.id,
+          "POST",
+          table
+            ? {
+                revision: item.revision,
+                rows: rows.map((r) => r.id),
+                fields: visible.map((f) => f.id),
+              }
+            : undefined,
+        );
+        set(location.origin + "/s/" + slug);
+      }
+    } catch {
+      report(tr(revoke ? "撤销失败" : "创建或复制链接失败"));
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
-    <div className="grid gap-3">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2 font-medium">
+          <span className="rounded-md bg-muted p-1.5">
+            <Icon className="size-4" />
+          </span>
+          <span className="truncate" title={title}>
+            {title}
+          </span>
+        </div>
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Globe2 className="size-3.5 text-[var(--blue)]" />
+          {tr("持有链接的任何人均可查看")}
+          <Eye className="size-3.5" />
+        </span>
+      </div>
       {table ? (
         <>
-          <p>
-            {tr(
-              "分享固定快照，不含引用、附件和计算字段。忽略临时搜索。重新分享会替换上次链接。",
-            )}
-          </p>
-          <div className="flex gap-1">
-            {[false, true].map((flag) => (
-              <Button
-                key={String(flag)}
-                variant={flag === all ? "secondary" : "outline"}
-                aria-pressed={flag === all}
-                onClick={() => {
-                  toggle(flag);
-                  set("");
-                }}
-              >
-                {flag ? tr("整张表") : view.title}
-              </Button>
-            ))}
+          <div className="flex items-center justify-between gap-3">
+            <span className="shrink-0 font-medium">{tr("分享范围")}</span>
+            <div
+              role="group"
+              aria-label={tr("分享范围")}
+              className="flex min-w-0 rounded-lg bg-muted p-1"
+            >
+              {[false, true].map((flag) => (
+                <Button
+                  key={String(flag)}
+                  variant="ghost"
+                  size="sm"
+                  className="min-w-0 shrink aria-pressed:bg-secondary aria-pressed:shadow-sm last:shrink-0"
+                  aria-pressed={flag === all}
+                  disabled={busy}
+                  onClick={() => {
+                    if (flag === all) return;
+                    toggle(flag);
+                    set("");
+                    report("");
+                    confirmRevoke(false);
+                  }}
+                >
+                  <span
+                    className="truncate"
+                    title={flag ? undefined : view.title}
+                  >
+                    {flag ? tr("整张表") : view.title}
+                  </span>
+                </Button>
+              ))}
+            </div>
           </div>
-          <small>
-            {rows.length} {tr("条记录")} ·{" "}
-            {visible.map((f) => f.title).join(" / ")}
-          </small>
-          <div className="overflow-auto max-h-52">
-            <table>
-              <thead>
-                <tr>
-                  {visible.map((f) => (
-                    <th className="p-2" key={f.id}>
-                      {f.title}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.id}>
-                    {visible.map((f) => (
-                      <td className="p-2 border border-border" key={f.id}>
-                        {table.rows.find((x) => x.id === r.id)?.cells[f.id]}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
+            <div className="flex items-center justify-between gap-1">
+              <span className="font-medium">{tr("快照预览")}</span>
+              <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                {rows.length} {tr("条记录")} · {visible.length} {tr("个字段")}
+                <Dialog open={expanded} onOpenChange={setExpanded}>
+                  <DialogTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={tr("展开完整预览")}
+                        title={tr("展开完整预览")}
+                      />
+                    }
+                  >
+                    <Expand />
+                  </DialogTrigger>
+                  <DialogContent className="sm:max-w-6xl grid-cols-[minmax(0,1fr)]">
+                    <DialogTitle className="truncate pr-7">
+                      {tr("快照预览")} · {title}
+                    </DialogTitle>
+                    <div
+                      className="max-h-[70dvh] overflow-auto rounded-lg border border-border"
+                      tabIndex={0}
+                    >
+                      {expanded && preview(true)}
+                    </div>
+                  </DialogContent>
+                </Dialog>
+              </span>
+            </div>
+            <div className="share-sample overflow-hidden rounded-lg border border-border">
+              {preview(false)}
+            </div>
+            <div className="grid gap-1 text-xs leading-relaxed text-muted-foreground">
+              {all && (
+                <p className="font-medium text-foreground">
+                  {tr("整张表包含隐藏列和被筛选掉的记录。")}
+                </p>
+              )}
+              <p>
+                {tr(
+                  "分享固定快照，不含引用、附件和计算字段。忽略临时搜索。重新分享会替换上次链接。",
+                )}
+              </p>
+            </div>
           </div>
         </>
       ) : (
-        <p>{tr("公开笔记正文，折叠内容可展开。附件和嵌入资源保持私有。")}</p>
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          {tr("公开笔记正文，折叠内容可展开。附件和嵌入资源保持私有。")}
+        </p>
       )}
-      {link && <Input aria-label={tr("只读链接")} readOnly value={link} />}
-      <Button
-        disabled={!synced || (!!table && !visible.length)}
-        onClick={async () => {
-          try {
-            if (link) {
-              await navigator.clipboard.writeText(link);
-              report(tr("已复制"));
-              return;
-            }
-            const { slug } = await api<{ slug: string }>(
-              "shares/" + item.id,
-              "POST",
-              table
-                ? {
-                    revision: item.revision,
-                    rows: rows.map((r) => r.id),
-                    fields: visible.map((f) => f.id),
-                  }
-                : undefined,
-            );
-            set(location.origin + "/s/" + slug);
-            report("");
-          } catch {
-            report(tr("创建或复制链接失败"));
-          }
-        }}
-      >
-        {link ? tr("复制只读链接") : tr("创建只读链接")}
-      </Button>
-      <Button
-        variant="outline"
-        onClick={async () => {
-          try {
-            await api("shares/" + item.id, "DELETE");
-            set("");
-            report(tr("分享已撤销"));
-          } catch {
-            report(tr("撤销失败"));
-          }
-        }}
-      >
-        {tr("撤销分享")}
-      </Button>
-      {message && <small>{message}</small>}
+      {link && (
+        <Input
+          aria-label={tr("只读链接")}
+          readOnly
+          value={link}
+          onFocus={(e) => e.target.select()}
+        />
+      )}
+      {message && <small role="status">{message}</small>}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+        {confirming ? (
+          <>
+            <p className="w-full text-sm">{tr("撤销后，原链接将立即失效。")}</p>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => confirmRevoke(false)}
+            >
+              {tr("取消")}
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={busy}
+              onClick={() => submit(true)}
+            >
+              {tr("确认撤销")}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button
+              disabled={
+                busy || (!link && (!synced || (!!table && !visible.length)))
+              }
+              onClick={() => submit()}
+            >
+              {link ? <Copy /> : <Link2 />}
+              {link
+                ? tr("复制只读链接")
+                : !synced
+                  ? tr("等待同步")
+                  : tr("创建只读链接")}
+            </Button>
+            <Button
+              variant="ghost"
+              className="order-first text-destructive hover:text-destructive"
+              disabled={busy}
+              onClick={() => {
+                confirmRevoke(true);
+                report("");
+              }}
+            >
+              {tr("撤销分享")}
+            </Button>
+          </>
+        )}
+      </div>
     </div>
   );
 }

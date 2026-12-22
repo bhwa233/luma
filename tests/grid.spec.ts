@@ -281,3 +281,52 @@ test("中文输入法组合时回车不提交未完成的内容", async ({
   await p.reload();
   expect(await value(p)).toBe("中文输入");
 });
+
+test("六列空表宽屏铺满，窄屏横向滚动条留在表体", async ({ page: p }) => {
+  await p.emulateMedia({ colorScheme: "dark" });
+  await p.setViewportSize({ width: 1900, height: 820 });
+  await p.getByLabel("新建类型").click();
+  await p.getByText("新建表格").click();
+  await expect(p.getByText("暂无记录")).toBeVisible();
+  for (const name of ["股票代码", "股票名称", "最新价", "涨跌幅", "成交量"]) {
+    await p.getByLabel("新增字段").click();
+    await p.getByLabel("字段名称").fill(name);
+    await p.getByRole("button", { name: "创建字段", exact: true }).click();
+    await saved(p);
+  }
+  await p.reload();
+  const grid = p.locator(".vgrid canvas");
+  const openLast = async () => {
+    const width = (await grid.boundingBox())!.width;
+    await grid.click({ position: { x: width - 50, y: 18 } });
+    await expect(p.getByLabel("字段名称")).toHaveValue("成交量");
+    await p.keyboard.press("Escape");
+  };
+  await expect(grid).toBeVisible();
+  await openLast();
+  await p.setViewportSize({ width: 1070, height: 800 });
+  await expect
+    .poll(async () => (await grid.boundingBox())!.width)
+    .toBeLessThan(800);
+  await grid.hover({ position: { x: 40, y: 18 } });
+  await p.mouse.wheel(2000, 0);
+  // The first long, light horizontal stripe on a dark canvas is the scroll thumb.
+  await expect
+    .poll(() =>
+      grid.evaluate((canvas: HTMLCanvasElement) => {
+        const { width, height } = canvas;
+        const pixels = canvas
+          .getContext("2d")!
+          .getImageData(0, 0, width, height).data;
+        for (let y = 0; y < height; y++) {
+          let bright = 0;
+          for (let x = 0; x < width; x++)
+            if (pixels[(y * width + x) * 4] > 140) bright++;
+          if (bright > width / 2) return y / height;
+        }
+        return 0;
+      }),
+    )
+    .toBeGreaterThan(0.8);
+  await openLast();
+});

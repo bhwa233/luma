@@ -32,17 +32,18 @@ export function useCanvasGrid(
     });
     grid.current = instance;
     const unbind = bind(instance, el);
-    // Height-only refits interrupt active edits. Only refit percentage columns.
+    // Height-only refits interrupt active edits. Only refit automatic columns.
     let lastWidth = el.clientWidth;
     const resize = new ResizeObserver(() => {
       const width = el.clientWidth;
       if (!width || width === lastWidth) return;
       lastWidth = width;
+      const fill = instance.autoFillWidth;
       instance.autoFillWidth = true;
       try {
         instance.resize();
       } finally {
-        instance.autoFillWidth = false;
+        instance.autoFillWidth = fill;
       }
     });
     if (fit) resize.observe(el);
@@ -51,7 +52,7 @@ export function useCanvasGrid(
     );
     theme.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-theme"],
+      attributeFilter: ["data-theme", "data-accent"],
     });
     return () => {
       unbind?.();

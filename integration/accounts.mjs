@@ -49,7 +49,7 @@ if (process.env.LUMA_CASE === "race") {
   assert.equal(await mode(), "migration");
   assert.equal((await request("register", creds)).status, 409);
   const admin = (command, input) =>
-    execFileSync(process.execPath, ["owner.mjs", command, "--local", email], {
+    execFileSync(process.execPath, ["owner.mjs", command, "--local", email,...command==="bind"?["--bind-tokens"]:[]], {
       cwd: "apps/worker",
       input,
     });
@@ -57,6 +57,18 @@ if (process.env.LUMA_CASE === "race") {
   assert.equal(await mode(), "login");
   const first = await request("login", creds);
   assert.equal(first.status, 200);
+  const {items}=await (await request("tokens",null,cookie(first))).json()
+  assert.equal(items.length,1)
+  const legacy=items[0]
+  assert.equal(legacy.stored,false)
+  assert.equal(legacy.level,"read")
+  assert.equal(legacy.hash,undefined)
+  const useKey=key=>fetch(base+"/api/v1/list_resources",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:"{}"})
+  assert.equal((await useKey(process.env.LUMA_TEST_LEGACY)).status,200)
+  const rotated=await (await request("tokens/"+legacy.id,{action:"rotate",revision:legacy.revision,expires:null},cookie(first))).json()
+  assert.equal((await useKey(process.env.LUMA_TEST_LEGACY)).status,401)
+  assert.equal((await useKey(rotated.key)).status,200)
+  console.log("Existing key still usable and hash-only until regenerated")
   admin("reset", password + "2");
   assert.equal((await request("account", null, cookie(first))).status, 401);
   assert.equal((await request("login", creds)).status, 401);

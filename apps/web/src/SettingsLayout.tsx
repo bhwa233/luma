@@ -36,7 +36,7 @@ const groups = [
     entries: [
       { id: "storage", label: tr("存储与备份"), icon: HardDrive },
       { id: "cloud", label: tr("云同步"), icon: Cloud },
-      { id: "mcp", label: tr("远程 MCP"), icon: Network },
+      { id: "mcp", label: tr("MCP 与 API 密钥"), icon: Network },
       { id: "devices", label: tr("登录设备"), icon: Monitor },
     ],
   },

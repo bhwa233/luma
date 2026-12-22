@@ -3,6 +3,7 @@ import { mapName, placeData, placePatch, searchPlaces } from "@luma/contracts";
 import { definitionSchema, readSheet, initialFields } from "@luma/contracts";
 import { audit, activity } from "./activity";
 import { Hono } from "hono";
+import { keys } from "./keys";
 import { accounts, type AppEnv } from "./auth";
 import { publicPage, publicField, canPublish } from "./public-page";
 import { digest, type Resource } from "@luma/contracts";
@@ -12,12 +13,7 @@ import type { Context } from "hono";
 import { readPart, putPart, complete, hash } from "./asset-parts";
 import { attachments } from "./commands";
 import { decodeFile, encodeFile } from "./exchange";
-import {
-  extraTools,
-  grants,
-  id as resourceId,
-  type Command,
-} from "./operations";
+import { extraTools, id as resourceId, type Command } from "./operations";
 
 import { z } from "zod";
 export { WorkspaceDO } from "./workspace";
@@ -674,6 +670,7 @@ app.post("/api/forms/public/:token", async (c) => {
   });
 });
 app.route("/api", accounts);
+app.route("/api", keys);
 app.get("/api/automations", (c) => workspace(c.env, "/automations"));
 app.post("/api/ai/preview-http", async (c) =>
   workspace(c.env, "/preview-http", await c.req.json()),
@@ -872,40 +869,6 @@ async function detail(env: Env, seq: number) {
       }),
   );
 }
-app.post("/api/tokens", async (c) => {
-  const parsed = z
-    .object({
-      level: z.enum(["read", "edit", "manage"]).optional(),
-      edit: z.boolean().optional(),
-      scopes: grants.optional(),
-    })
-    .strict()
-    .safeParse(await c.req.json().catch(() => ({})));
-  if (!parsed.success) return c.json({ error: "授权参数无效" }, 400);
-  const level = parsed.data.level ?? (parsed.data.edit ? "edit" : "read");
-  const permissions = new Set(parsed.data.scopes ?? []);
-  if (permissions.size && level !== "manage")
-    return c.json({ error: "需要管理权限" }, 400);
-  if (level === "manage") permissions.add("manage");
-  const edit = level !== "read";
-  const key = "luma_" + token();
-  await c.env.DB.prepare(
-    "INSERT INTO api_tokens(hash,created,edit,user_id,scopes) VALUES (?,?,?,?,?)",
-  )
-    .bind(
-      digest(key),
-      Date.now(),
-      edit ? 1 : 0,
-      c.get("session").userId,
-      JSON.stringify([...permissions]),
-    )
-    .run();
-  return c.json({ key });
-});
-app.delete("/api/tokens", async (c) => {
-  await c.env.DB.prepare("DELETE FROM api_tokens").run();
-  return c.json({ ok: true });
-});
 app.post("/api/shares/:id", async (c) => {
   const id = c.req.param("id");
   const item = await workspace(c.env, "/item?id=" + encodeURIComponent(id));

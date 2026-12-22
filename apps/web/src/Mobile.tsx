@@ -208,7 +208,7 @@ export function MobileNav({
             variant="ghost"
             disabled={!ready}
             aria-pressed={route === id}
-            className="h-14 flex-col text-xs aria-pressed:text-violet-500"
+            className="h-14 flex-col text-xs aria-pressed:text-[var(--blue)]"
             onClick={() =>
               id === "search"
                 ? panel(tr("搜索"), null)

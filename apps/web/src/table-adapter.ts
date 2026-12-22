@@ -28,6 +28,7 @@ export function gridTheme(host: HTMLElement, list = false) {
     },
   };
   return themes.DEFAULT.extends({
+    scrollStyle: { barToSide: !list },
     underlayBackgroundColor: paper,
     headerStyle: {
       ...common,
@@ -41,7 +42,7 @@ export function gridTheme(host: HTMLElement, list = false) {
     selectionStyle: {
       cellBorderColor: blue,
       cellBorderLineWidth: 2,
-      cellBgColor: "rgba(0,114,245,0.05)",
+      cellBgColor: blue + "18",
     },
     columnResize: { lineColor: blue, bgColor: blue },
   });
@@ -196,15 +197,13 @@ export function gridColumns(
       ? (row: Record<string, string>) => format(row[f.id] ?? "", titles)
       : undefined;
   }
+  // Split 100% across all visible columns, including those beyond the fifth.
+  const percent = fields.length === 5 ? [36, 15, 12, 17, 20] : null;
   return fields.map((f, i) => ({
     field: f.id,
     title: f.title,
-    width:
-      widths[f.id] ??
-      (fields.length < 5
-        ? Math.floor(100 / fields.length) + "%"
-        : (["36%", "15%", "12%", "17%", "20%"][i] ?? 180)),
-    minWidth: 85,
+    width: widths[f.id] ?? (percent?.[i] ?? 100 / fields.length) + "%",
+    minWidth: fields.length > 5 && !widths[f.id] ? 140 : 85,
     editor: view?.readOnly ? undefined : editor(f, mount),
     disableColumnResize: !!(view?.locked || view?.readOnly),
     fieldFormat: formatter(f),
@@ -212,7 +211,8 @@ export function gridColumns(
       ...conditionalStyle(
         f,
         f.type === "button"
-          ? (f.buttonColor ?? "#9061ff")
+          ? (f.buttonColor ??
+            (() => document.documentElement.dataset.accent ?? "#8B5CF6"))
           : f.display === "hearts"
             ? "#e34b75"
             : f.display === "stars"
@@ -233,12 +233,12 @@ export function gridColumns(
           width = ring ? 20 : 64;
         return {
           type: "svg",
-          name: f.display + n,
+          name: f.display + n + document.documentElement.dataset.accent,
           positionType: TYPES.IconPosition.contentLeft,
           width,
           height: 20,
           marginRight: 7,
-          svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20">${ring ? `<circle cx="10" cy="10" r="8" fill="none" stroke="#999999" opacity=".25" stroke-width="3"/><circle cx="10" cy="10" r="8" fill="none" stroke="#9061ff" stroke-width="3" stroke-dasharray="${n * 0.50265} 51" transform="rotate(-90 10 10)"/>` : `<rect x="0" y="7" width="64" height="6" rx="3" fill="#999999" opacity=".25"/><rect x="0" y="7" width="${n * 0.64}" height="6" rx="3" fill="#9061ff"/>`}</svg>`,
+          svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20">${ring ? `<circle cx="10" cy="10" r="8" fill="none" stroke="#999999" opacity=".25" stroke-width="3"/><circle cx="10" cy="10" r="8" fill="none" stroke="${document.documentElement.dataset.accent}" stroke-width="3" stroke-dasharray="${n * 0.50265} 51" transform="rotate(-90 10 10)"/>` : `<rect x="0" y="7" width="64" height="6" rx="3" fill="#999999" opacity=".25"/><rect x="0" y="7" width="${n * 0.64}" height="6" rx="3" fill="${document.documentElement.dataset.accent}"/>`}</svg>`,
         };
       }
       if (

@@ -10,7 +10,25 @@
         const root = document.documentElement;
         let theme = "system";
         try {
-          theme = localStorage.theme || theme;
+          const user = JSON.parse(
+            localStorage.getItem("luma-profile") || "null",
+          )?.userId;
+          const v = JSON.parse(
+            localStorage.getItem(
+              (user ? "luma:personal:" + user + ":" : "") + "appearance",
+            ) ||
+              localStorage.getItem("appearance") ||
+              "null",
+          );
+          theme = v?.mode || localStorage.theme || theme;
+          const brand =
+            v?.accent === "mono"
+              ? "var(--ink)"
+              : /^#[a-f0-9]{6}$/i.test(v?.accent)
+                ? v.accent
+                : "#8B5CF6";
+          root.style.setProperty("--brand", brand);
+          root.style.setProperty("--blue", brand);
           const width = Number(localStorage.width);
           if (width >= 208 && width <= 360)
             root.style.setProperty("--boot-width", width + "px");
@@ -56,7 +74,6 @@
         --paper: #111;
         --selected: #292929;
         --hover: #242424;
-        --blue: #5ca8ff;
         --rail: #0a0a0a;
         --top: #141414;
         color: #ededed;
@@ -347,7 +364,7 @@
         width: 16px;
         height: 16px;
         margin-top: 6px;
-        accent-color: var(--blue, #0072f5);
+        accent-color: var(--blue, #8b5cf6);
       }
       .boot-body blockquote {
         margin: 12px 0;
@@ -355,7 +372,7 @@
         padding-left: 12px;
       }
       .boot-body a {
-        color: var(--blue, #0072f5);
+        color: var(--blue, #8b5cf6);
         text-decoration: underline;
       }
       .boot-body :is(code, pre) {

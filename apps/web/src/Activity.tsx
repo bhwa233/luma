@@ -230,12 +230,14 @@ export function Activity(props: Parameters<typeof RemoteActivity>[0]) {
   );
 }
 function RemoteActivity({
+  initialClient,
   items,
   connected,
   settings,
   history,
 }: {
   items: Resource[];
+  initialClient?: string;
   connected: boolean;
   settings: () => void;
   history: (r: Resource) => void;
@@ -249,7 +251,7 @@ function RemoteActivity({
     [selected, select] = useState<number>(),
     [tool, choose] = useState(""),
     [days, period] = useState(""),
-    [client, token] = useState(""),
+    [client, token] = useState(initialClient ?? ""),
     [clients, options] = useState<string[]>([]);
   useEffect(() => {
     if (!connected) return;
@@ -301,7 +303,12 @@ function RemoteActivity({
       "Token",
       client,
       token,
-      { "": "全部令牌", ...Object.fromEntries(clients.map((c) => [c, c])) },
+      {
+        "": "全部令牌",
+        ...Object.fromEntries(
+          [...clients, ...(client ? [client] : [])].map((c) => [c, c]),
+        ),
+      },
     ],
   ] as const;
   if (!connected)
@@ -380,7 +387,7 @@ function RemoteActivity({
                   )}
                   <Button
                     variant="ghost"
-                    className="flex w-full h-auto flex-col gap-1 items-stretch p-3 text-left transition-none aria-pressed:bg-background aria-pressed:border-border aria-pressed:shadow-sm aria-pressed:ring-1 aria-pressed:ring-border"
+                    className="flex w-full h-auto flex-col gap-1 items-stretch p-3 text-left transition-none aria-pressed:bg-background aria-pressed:border-border aria-pressed:shadow-sm aria-pressed:ring-1 aria-pressed:ring-[var(--blue)]"
                     aria-pressed={r.seq === current?.seq}
                     onClick={() => select(r.seq)}
                   >

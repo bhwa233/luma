@@ -428,7 +428,7 @@ export default function AIPanel({
         }}
       />
       <div className="flex items-center gap-1 border-b border-border px-4 h-14 shrink-0">
-        <Sparkles size={16} className="text-violet-500" />
+        <Sparkles size={16} className="text-[var(--blue)]" />
         <strong className="flex-1">Luma AI</strong>
         <Button
           variant="ghost"
@@ -506,7 +506,7 @@ export default function AIPanel({
             <>
               {(!messages.length || i.selection) && (
                 <div className="mt-10 grid justify-items-start gap-2">
-                  <Sparkles className="text-violet-500" />
+                  <Sparkles className="text-[var(--blue)]" />
                   <h2 className="font-semibold text-lg">
                     {tr("有什么可以帮你？")}
                   </h2>

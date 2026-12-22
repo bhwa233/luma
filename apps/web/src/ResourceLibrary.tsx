@@ -323,7 +323,7 @@ export default function ResourceLibrary({
           latest.current.selectedIds.has(
             table.getCellOriginRecord(col, row)?.id,
           )
-            ? "rgba(139,92,246,0.14)"
+            ? (document.documentElement.dataset.accent??"#8B5CF6")+"24"
             : table.theme.underlayBackgroundColor,
         padding: [0, 8, 0, 8],
         ...(mobile ? { lineHeight: 23 } : {}),
@@ -669,7 +669,7 @@ export default function ResourceLibrary({
             {(r, i, style) => (
               <Button
                 key={r.id}
-                className="absolute w-full border-b rounded-none border-border text-muted-foreground aria-pressed:text-violet-500"
+                className="absolute w-full border-b rounded-none border-border text-muted-foreground aria-pressed:text-[var(--blue)]"
                 variant="ghost"
                 style={style}
                 draggable={canDrag}
@@ -742,7 +742,7 @@ export default function ResourceLibrary({
                             run([r], { favorite: false }, "取消收藏")
                           }
                         >
-                          <Star className="text-violet-500" />
+                          <Star className="text-[var(--blue)]" />
                         </Button>
                       )}
                       <DropdownMenu>

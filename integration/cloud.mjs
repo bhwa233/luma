@@ -129,6 +129,29 @@ async function runCloud() {
     await (await import("./share.mjs")).shares(browser, base, one);
   const two = await login(true);
   console.log("second browser connected");
+  if (process.env.LUMA_OPS_ONLY) {
+    await one.getByLabel("切换工作区").click();
+    await one.getByText("个人设置", { exact: true }).click();
+    await one.getByRole("button", { name: "外观", exact: true }).click();
+    const updated = one.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/appearance") &&
+        r.request().method() === "PUT" &&
+        r.ok(),
+    );
+    await one.getByLabel("玫瑰粉", { exact: true }).click();
+    await updated;
+    await one.keyboard.press("Escape");
+    await two.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect
+      .poll(() =>
+        two.evaluate(() =>
+          document.documentElement.style.getPropertyValue("--brand"),
+        ),
+      )
+      .toBe("#EC4899");
+    console.log("Accent preference synchronized across two browser profiles");
+  }
   const title = (p) => p.getByLabel("标题", { exact: true });
   await title(one).fill("工作区同步测试");
   await expect(title(two)).toHaveValue("工作区同步测试", { timeout: 9000 });
@@ -366,13 +389,11 @@ async function runCloud() {
     await route.continue();
   });
   const bytes = Buffer.alloc(3 * 1024 * 1024 + 25, 70);
-  await one
-    .getByLabel("选择附件")
-    .setInputFiles({
-      name: "parts.bin",
-      mimeType: "application/octet-stream",
-      buffer: bytes,
-    });
+  await one.getByLabel("选择附件").setInputFiles({
+    name: "parts.bin",
+    mimeType: "application/octet-stream",
+    buffer: bytes,
+  });
   const file = two.getByRole("link", { name: "parts.bin" });
   await expect(file).toBeVisible({ timeout: 25000 });
   const result = await file.evaluate(async (el) =>

@@ -71,7 +71,7 @@ async function mode(env: Env) {
     ? "migration"
     : "register";
 }
-async function limit(c: C) {
+export async function limit(c: C) {
   const now = Date.now();
   const row = await c.env.DB.prepare(
     "INSERT INTO attempts VALUES(?,1,?) ON CONFLICT(ip) DO UPDATE SET counter=CASE WHEN until<=? THEN 1 ELSE counter+1 END,until=CASE WHEN until<=? THEN excluded.until ELSE until END RETURNING counter",

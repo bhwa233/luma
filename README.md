@@ -24,7 +24,7 @@
 
 ## 本地同步
 
-1. 在已忽略的 `apps/worker/.dev.vars` 中设置 `BETTER_AUTH_SECRET`，使用密码管理器生成独立的高熵随机值，至少 32 个字符。仅服务端使用。
+1. 在已忽略的 `apps/worker/.dev.vars` 中设置 `BETTER_AUTH_SECRET`，使用密码管理器生成独立的高熵随机值，至少 32 个字符。同时设置独立的 `LUMA_TOKEN_KEY`，用 32 个随机字节编码成 64 个十六进制字符。两者仅服务端使用。
 2. 运行 `pnpm build` 和 `pnpm --filter @luma/worker exec wrangler d1 migrations apply luma --local`。
 3. 运行 `pnpm preview:worker --port 8788`，打开 http://localhost:8788 ，从左下角工作区菜单进入登录同步或个人设置。新实例首位注册者成为管理员，随后关闭注册。首次注册应在受控网络完成。其他设备用同一邮箱和密码登录。开发服务器也可代理至 8788。
 
@@ -36,7 +36,11 @@
 
 ## MCP 与 HTTP API 本地测试
 
-在独立测试浏览器中连接本地 Worker，进入「个人设置 → 远程 MCP」，选择密钥权限后创建令牌。两个入口都只访问已同步到当前实例的工作区。请勿在测试实例导入正式数据。
+在独立测试浏览器中连接本地 Worker，进入「个人设置 → MCP 与 API 密钥」，选择密钥权限后创建令牌。两个入口都只访问已同步到当前实例的工作区。请勿在测试实例导入正式数据。
+
+迁移 `0005_keys_and_accent.sql` 保留旧密钥及权限。历史密钥只存有哈希，需重新生成才能查看，原密钥随即失效。新密钥加密保存，密码验证窗口为 2 分钟，显示 15 秒后自动隐藏。先撤销再删除，审计记录保留。单独备份 `LUMA_TOKEN_KEY`，直接替换会导致已保存的密钥无法再次显示，轮换前需安排重新加密或重新签发。
+
+「个人设置 → 外观」可选预设色或自定义 HEX。离线工作区保存在本机，登录后按账号同步。密钥和偏好管理仅通过所有者登录会话提供。
 
 | 密钥权限 | 可执行操作 |
 | --- | --- |
@@ -84,7 +88,7 @@ Cloudflare Workers Builds 的 Luma Production 监听 bhwa233/luma 的 main 分�
 ## 验证和部署准备
 
 - `pnpm test` 运行 UI 回归，`pnpm test:cloud` 构建并在隔离的本地 Cloudflare 模拟器验证同步、R2、分享及 MCP。可用 CHROMIUM_PATH 指定 Chrome。单独执行 `pnpm test:accounts` 可验证并发首位注册、旧库迁移和重置。
-- 发布前为每个环境单独创建 D1 和私有 R2，替换 apps/worker/wrangler.jsonc 中的占位数据库 ID 和桶名，确认 WorkspaceDO 迁移。通过 `wrangler secret put BETTER_AUTH_SECRET` 交互设置密钥，应用远程 D1 迁移。仅使用 HTTPS。
+- 发布前为每个环境单独创建 D1 和私有 R2，替换 apps/worker/wrangler.jsonc 中的占位数据库 ID 和桶名，确认 WorkspaceDO 迁移。通过 Worker Secrets 为目标环境分别设置独立的 `BETTER_AUTH_SECRET` 和 `LUMA_TOKEN_KEY`，应用远程 D1 迁移。仅使用 HTTPS。
 - 本地检查可运行 `pnpm --filter @luma/worker exec wrangler deploy --dry-run`。本地数据、密钥及绑定不会自动迁移到正式环境。
 
 ## 恢复演练

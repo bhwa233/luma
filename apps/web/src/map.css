@@ -76,7 +76,7 @@
   gap: 6px;
 }
 .place-card .place-add[aria-pressed="true"] {
-  background: #7037da;
+  background: var(--blue);
   color: white;
 }
 .place-card .place-box input {
@@ -85,7 +85,7 @@
   background: none;
 }
 .place-box:focus-within {
-  outline: 2px solid #8b5cf6;
+  outline: 2px solid var(--blue);
 }
 .place-results {
   margin-top: 5px;
@@ -120,7 +120,7 @@
 .place-surface .luma-pin b {
   display: grid;
   place-items: center;
-  background: #7535e6;
+  background: var(--blue);
   color: #fff;
   border-radius: 50%;
   font: 600 12px/1 system-ui;
@@ -142,8 +142,8 @@
   rotate: 45deg;
 }
 .place-surface .luma-pin.selected b {
-  background: #44218e;
-  outline: 6px solid #7535e640;
+  background: var(--accent-pressed);
+  outline: 6px solid color-mix(in srgb,var(--blue) 25%,transparent);
 }
 .place-card .leaflet-control-attribution,
 .place-card .leaflet-control-attribution a {

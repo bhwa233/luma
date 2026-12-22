@@ -132,7 +132,7 @@
   transition: transform 0.15s;
 }
 [aria-checked="true"] > .field-switch {
-  background: #9061ff;
+  background: var(--blue);
 }
 [aria-checked="true"] > .field-switch:after {
   transform: translateX(12px);

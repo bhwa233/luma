@@ -546,6 +546,7 @@ function SheetGrid(props: Props) {
   useLayoutEffect(() => {
     latest.current = { ...props, save };
   });
+  const automaticWidths = !columns.some((field) => view.widths?.[field.id]);
   const { host, grid } = useCanvasGrid(
     () => ({
       columns: gridColumns(
@@ -1014,7 +1015,7 @@ function SheetGrid(props: Props) {
       rowHeight,
     ],
     rows,
-    !columns.some((field) => view.widths?.[field.id]),
+    automaticWidths,
   );
   useLayoutEffect(() => {
     if (reveal.current) {
@@ -1172,7 +1173,7 @@ function SheetGrid(props: Props) {
       <div className="tools view-tools">
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>
-            <Sparkles className="text-violet-500" /> AI
+            <Sparkles className="text-[var(--blue)]" /> AI
           </DropdownMenuTrigger>
           <DropdownMenuContent>
             {(["生成公式", "解释公式", "填充列", "总结当前视图"] as const).map(
@@ -1485,7 +1486,7 @@ function SheetGrid(props: Props) {
             open={showDetail}
           />
         ) : (
-          <div className="sheet">
+          <div className="sheet canvas-sheet">
             <div className="flex">
               {!view.group && (
                 <GridGutter
@@ -1555,12 +1556,24 @@ function SheetGrid(props: Props) {
                   aria-label={tr("任务表格，方向键选择，回车编辑")}
                   style={{
                     height:
-                      headerHeight + rowHeight * (rows.length + grouped) + 1,
+                      headerHeight +
+                      (rows.length ? rowHeight * (rows.length + grouped) : 54) +
+                      1,
                   }}
                   onKeyDownCapture={(e) => {
                     if (e.nativeEvent.isComposing) e.stopPropagation();
                   }}
                 />
+                {/* Keep the empty message inside the canvas footprint so its
+                    horizontal scrollbar stays below the column headers. */}
+                {!rows.length && (
+                  <p
+                    className="pointer-events-none absolute inset-x-0 bottom-0 grid place-items-center text-muted-foreground"
+                    style={{ top: headerHeight }}
+                  >
+                    {table.rows.length ? tr("没有符合条件的记录") : tr("暂无记录")}
+                  </p>
+                )}
                 {menu &&
                   ("field" in menu ? (
                     <GridMenu
@@ -1848,11 +1861,6 @@ function SheetGrid(props: Props) {
               </div>
               {!view.readOnly && <div className="field-column">{addField}</div>}
             </div>
-            {rows.length === 0 && (
-              <p className="empty">
-                {table.rows.length ? tr("没有符合条件的记录") : tr("暂无记录")}
-              </p>
-            )}
             <Button
               variant="ghost"
               className="addrow"

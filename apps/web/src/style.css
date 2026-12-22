@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @theme inline {
+  --color-destructive: var(--destructive);
   --color-secondary: var(--selected);
   --color-secondary-foreground: var(--ink);
   --color-background: var(--paper);
@@ -17,6 +18,7 @@
   --color-ring: var(--blue);
 }
 :root {
+  --destructive: #ba2929;
   --paper: white;
   --ink: #171717;
   --muted: #4d4d4d;
@@ -30,6 +32,7 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --destructive: #ff7373;
   --paper: #111;
   --ink: #ededed;
   --muted: #b4b4b4;
@@ -489,11 +492,6 @@ form input {
   border-color: var(--blue) !important;
   font: inherit;
 }
-.empty {
-  padding: 16px;
-  text-align: center;
-  color: var(--muted);
-}
 form.table-form {
   flex-direction: column;
   align-items: stretch;
@@ -779,7 +777,7 @@ form.table-form input {
   color: var(--muted);
 }
 .preferences {
-  --accent-focus: #9061ff;
+  --accent-focus: var(--blue);
   display: grid;
   grid-template-columns: 215px minmax(0, 1fr);
   min-height: 0;
@@ -1247,10 +1245,10 @@ form.table-form input {
   }
 }
 .automation-bolt {
-  color: #c47c00;
+  color: var(--blue);
 }
 [data-theme="dark"] .automation-bolt {
-  color: #facc15;
+  color: var(--blue);
 }
 
 .grid-context-menu [data-variant="destructive"] {
@@ -1426,4 +1424,123 @@ main:has(> .page-table) > header {
  [data-slot="dialog-content"].mobile-detail{width:100%;height:100dvh;max-height:100dvh;max-width:none;border-radius:0}
  .note-host:focus-within .mobile-format{display:flex;position:fixed;bottom:var(--keyboard,0px);z-index:4;background:var(--paper);border-top:1px solid var(--line);left:0;right:0;justify-content:space-around;padding:6px}
  .tiptap{scroll-margin-bottom:72px}
+}
+
+:root {
+  --accent-soft: color-mix(in srgb, var(--blue) 12%, var(--paper));
+  --accent-pressed: color-mix(in srgb, var(--blue) 80%, var(--ink));
+}
+.accent-dot.accent-dot {
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  padding: 0;
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.accent-dot[aria-pressed="true"] {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+  color: var(--on-brand);
+}
+.row.selected,
+.settings-group button[aria-current],
+.view-tools button[aria-pressed="true"],
+.preferences .theme-picker button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--blue);
+}
+.settings-group button[aria-current],
+.row.selected {
+  box-shadow: inset 2px 0 var(--blue);
+}
+.preferences .theme-picker button[aria-pressed="true"] .theme-sample {
+  border-color: var(--blue);
+}
+.tiptap {
+  caret-color: var(--blue);
+}
+.tiptap blockquote {
+  border-color: var(--blue);
+}
+::selection {
+  background: color-mix(in srgb, var(--blue) 25%, transparent);
+}
+input[type="radio"],
+input[type="checkbox"],
+input[type="range"] {
+  accent-color: var(--blue);
+}
+button[role="checkbox"][aria-checked="true"] > span:first-child {
+  background: var(--blue);
+  color: var(--paper);
+}
+.key-panel {
+  container-type: inline-size;
+  min-width: 0;
+}
+.key-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 54px 90px 90px 76px;
+  gap: 6px;
+  align-items: center;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+.key-line + .key-line {
+  border-top: 1px solid var(--line);
+}
+.key-line small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+.key-head {
+  background: var(--bar);
+  color: var(--muted);
+}
+.key-head span:last-child {
+  text-align: right;
+}
+.key-line b {
+  display: none;
+}
+@container (max-width:535px) {
+  .key-head {
+    display: none;
+  }
+  .key-line:not(.key-head) {
+    grid-template-columns: minmax(0, 1fr) 76px;
+  }
+  .key-line > div:last-child {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .key-line > span:nth-child(2) {
+    grid-row: 2;
+    grid-column: 2;
+    justify-self: end;
+  }
+  .key-line > span:nth-child(n + 3) {
+    grid-column: 1;
+    color: var(--muted);
+  }
+  .key-line b {
+    display: inline;
+    font-weight: 400;
+  }
+}
+
+/* VTable owns horizontal scrolling, including on narrow screens. */
+.canvas-sheet.sheet {
+  min-width: 0;
+}
+.canvas-sheet .addrow {
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 639px) {
+  .share-sample :is(th, td):nth-child(n + 4) {
+    display: none;
+  }
 }
