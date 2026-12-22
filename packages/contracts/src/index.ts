@@ -46,6 +46,7 @@ export type Resource = {
 } & (
   | { kind: "note"; doc: Block }
   | { kind: "folder" }
+  | { kind: "shortcut"; target: string }
   | {
       kind: "table";
       detailMode?: DetailMode;

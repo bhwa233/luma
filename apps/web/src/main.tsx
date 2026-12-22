@@ -2,6 +2,7 @@ import { detailId } from "@luma/contracts";
 import { detail } from "./data";
 import { useMemo, useState, useEffect, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { Input } from "./ui/input";
 import { Note } from "./Note";
 import { Workspace, searchText } from "./References";
 import {
@@ -21,6 +22,10 @@ import {
   Moon,
   Monitor,
   RotateCcw,
+  ArrowUpRight,
+  Pencil,
+  FolderInput,
+  Link2,
   Undo2,
   Redo2,
   History,
@@ -50,8 +55,18 @@ import {
 import "@fontsource-variable/geist";
 import "./style.css";
 const db = new LocalRepository();
-const kinds = { folder: "文件夹", note: "笔记", table: "表格" };
-const icons = { note: FileText, table: Table2, folder: Folder };
+const kinds = {
+  shortcut: "快捷方式",
+  folder: "文件夹",
+  note: "笔记",
+  table: "表格",
+};
+const icons = {
+  shortcut: ArrowUpRight,
+  note: FileText,
+  table: Table2,
+  folder: Folder,
+};
 const nameOf = (r: Resource) => r.title || "未命名" + kinds[r.kind];
 type Save = (next: Resource, change: Change) => void;
 function App({ initial }: { initial: Resource[] }) {
@@ -80,7 +95,74 @@ function App({ initial }: { initial: Resource[] }) {
     () => active.filter((r) => r.kind === "note"),
     [active],
   );
-  const pages = active.filter((r) => r.kind !== "folder");
+  const pages = active.filter(
+    (r) => r.kind !== "folder" && r.kind !== "shortcut",
+  );
+  const [context, menu] = useState<string>();
+  const [moving, move] = useState<Resource>();
+  const [directory, choose] = useState<string | null>(null);
+  const [rename, label] = useState("");
+  const [drop, over] = useState("");
+  const sorted = useMemo(
+    () => [...active].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+    [active],
+  );
+  const index = useMemo(
+    () => new Map(active.map((r) => [r.id, searchText(r)])),
+    [active],
+  );
+  function legal(r: Resource, target: string | null) {
+    if (!target) return true;
+    const parent = current.current.get(target);
+    return (
+      parent?.kind === "folder" &&
+      !path(parent).some((v) => v.id === r.id || v.deleted)
+    );
+  }
+  function relocate(
+    r: Resource,
+    target: string | null,
+    before?: Resource,
+    shortcut = false,
+  ) {
+    if (!legal(r, target) || before?.id === r.id) return;
+    const children = sorted.filter((f) => f.parent === target && f.id !== r.id);
+    const pos = before ? children.indexOf(before) : children.length;
+    const prev = children[pos - 1]?.order ?? -1;
+    const order = before ? (prev + (before.order ?? 0)) / 2 : prev + 1;
+    if (shortcut) {
+      const initial: Resource = {
+        kind: "shortcut",
+        target: r.id,
+        title: r.title,
+        id: crypto.randomUUID(),
+        revision: 0,
+        parent: target,
+        order,
+      };
+      save(initial, { op: "create", initial });
+    } else
+      save(
+        { ...r, parent: target, order },
+        { op: "command", label: "移动资源" },
+      );
+    if (target)
+      expand([
+        ...new Set([
+          ...expanded,
+          ...path(current.current.get(target)!).map((x) => x.id),
+        ]),
+      ]);
+    show("");
+  }
+  function resourceAction(r: Resource, mode: string) {
+    move(r);
+    label(r.title);
+    choose(null);
+    search("");
+    show(mode);
+  }
+
   const page = pages.find((x) => x.id === id) ?? pages[0];
   useEffect(() => {
     localStorage.expanded = JSON.stringify(expanded);
@@ -224,6 +306,22 @@ function App({ initial }: { initial: Resource[] }) {
     save(item, { op: "metadata", patch });
   }
   function open(r: Resource) {
+    if (r.kind === "shortcut") {
+      const shortcutId = r.target;
+      const target = active.find(
+        (v) => v.id === shortcutId && v.kind !== "shortcut",
+      );
+      if (!target) {
+        show("快捷方式失效");
+        return;
+      }
+      r = target;
+    }
+    if (r.kind === "folder") {
+      expand([...new Set([...expanded, ...path(r).map((x) => x.id)])]);
+      show("");
+      return;
+    }
     location.hash = r.id;
     setId(r.id);
     show("");
@@ -238,7 +336,7 @@ function App({ initial }: { initial: Resource[] }) {
     if (innerWidth <= 760) hide(true);
   }
   function add(
-    kind: Resource["kind"],
+    kind: Exclude<Resource["kind"], "shortcut">,
     folder = page?.parent ?? null,
     label = "",
   ) {
@@ -284,7 +382,7 @@ function App({ initial }: { initial: Resource[] }) {
     );
   }
   function tree(pid: string | null, depth = 0): ReactNode {
-    return active
+    return sorted
       .filter((r) => r.parent === pid)
       .map((r) => {
         const Icon = icons[r.kind],
@@ -295,6 +393,35 @@ function App({ initial }: { initial: Resource[] }) {
             <div
               className={"row " + (r.id === page?.id ? "selected" : "")}
               style={{ marginLeft: depth * 16 }}
+              draggable
+              onContextMenu={(e) => {
+                e.preventDefault();
+                menu(r.id);
+              }}
+              onDragStart={(e) =>
+                e.dataTransfer.setData("application/x-luma-resource", r.id)
+              }
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                over(r.id);
+              }}
+              onDragEnd={() => over("")}
+              data-drop={drop === r.id ? "yes" : undefined}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                over("");
+                const from = current.current.get(
+                  e.dataTransfer.getData("application/x-luma-resource"),
+                );
+                if (from) {
+                  const into =
+                    isFolder &&
+                    e.clientY - e.currentTarget.getBoundingClientRect().top > 7;
+                  relocate(from, into ? r.id : r.parent, into ? undefined : r);
+                }
+              }}
             >
               <button
                 title={nameOf(r)}
@@ -324,6 +451,54 @@ function App({ initial }: { initial: Resource[] }) {
                   </small>
                 )}
               </button>
+              <DropdownMenu
+                open={context === r.id}
+                onOpenChange={(v) => menu(v ? r.id : undefined)}
+              >
+                <DropdownMenuTrigger
+                  aria-label={nameOf(r) + "操作"}
+                  className="icon"
+                  style={{ right: isFolder ? 26 : 0 }}
+                >
+                  <Ellipsis />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-44">
+                  <DropdownMenuItem onClick={() => resourceAction(r, "重命名")}>
+                    <Pencil />
+                    重命名
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => resourceAction(r, "移动到")}>
+                    <FolderInput />
+                    移动到
+                  </DropdownMenuItem>
+                  {r.kind !== "shortcut" && (
+                    <DropdownMenuItem
+                      onClick={() => resourceAction(r, "创建快捷方式")}
+                    >
+                      <ArrowUpRight />
+                      创建快捷方式
+                    </DropdownMenuItem>
+                  )}
+                  {r.kind !== "folder" && (
+                    <DropdownMenuItem
+                      onClick={() =>
+                        navigator.clipboard.writeText(
+                          location.href.split("#")[0] +
+                            "#" +
+                            (r.kind === "shortcut" ? r.target : r.id),
+                        )
+                      }
+                    >
+                      <Link2 />
+                      复制链接
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onClick={() => patch(r, { deleted: true })}>
+                    <Trash2 />
+                    移到回收站
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
               {isFolder && actions(r.id)}
             </div>
             {isFolder && opened && tree(r.id, depth + 1)}
@@ -334,11 +509,11 @@ function App({ initial }: { initial: Resource[] }) {
   const list =
     panel === "回收站"
       ? items.filter((r) => r.deleted)
-      : pages.filter((r) =>
+      : (panel === "搜索" ? active : pages).filter((r) =>
           panel === "收藏"
             ? r.favorite
             : panel === "搜索"
-              ? searchText(r).includes(query.toLowerCase())
+              ? index.get(r.id)?.includes(query.toLowerCase())
               : true,
         );
   return (
@@ -389,6 +564,15 @@ function App({ initial }: { initial: Resource[] }) {
               </button>
               <nav
                 aria-label="目录"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  over("");
+                  const from = current.current.get(
+                    e.dataTransfer.getData("application/x-luma-resource"),
+                  );
+                  if (from) relocate(from, null);
+                }}
                 onKeyDown={(e) => {
                   if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
                   e.preventDefault();
@@ -552,7 +736,77 @@ function App({ initial }: { initial: Resource[] }) {
             }
           >
             <DialogTitle>{panel}</DialogTitle>
-            {panel === "版本历史" && page ? (
+            {panel === "重命名" && moving ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  patch(moving, { title: rename.trim() });
+                  show("");
+                }}
+              >
+                <Input
+                  autoFocus
+                  aria-label="新名称"
+                  value={rename}
+                  onChange={(e) => label(e.target.value)}
+                />
+                <Button disabled={!rename.trim()} type="submit">
+                  保存
+                </Button>
+              </form>
+            ) : panel === "快捷方式失效" ? (
+              <p>原资源已移入回收站，恢复后可以重新打开。</p>
+            ) : moving && ["移动到", "创建快捷方式"].includes(panel) ? (
+              <>
+                <Input
+                  autoFocus
+                  placeholder="筛选文件夹…"
+                  value={query}
+                  onChange={(e) => search(e.target.value)}
+                />
+                <div className="grid gap-1 max-h-64 overflow-auto">
+                  <Button
+                    variant="ghost"
+                    aria-pressed={!directory}
+                    className="justify-start aria-pressed:bg-muted"
+                    onClick={() => choose(null)}
+                  >
+                    根目录
+                  </Button>
+                  {sorted
+                    .filter(
+                      (f) =>
+                        f.kind === "folder" &&
+                        legal(moving, f.id) &&
+                        f.title.toLowerCase().includes(query.toLowerCase()),
+                    )
+                    .map((f) => (
+                      <Button
+                        key={f.id}
+                        variant="ghost"
+                        className="justify-start aria-pressed:bg-muted"
+                        aria-pressed={directory === f.id}
+                        onClick={() => choose(f.id)}
+                      >
+                        <Folder />
+                        {path(f).map(nameOf).join(" / ")}
+                      </Button>
+                    ))}
+                </div>
+                <Button
+                  onClick={() =>
+                    relocate(
+                      moving,
+                      directory,
+                      undefined,
+                      panel === "创建快捷方式",
+                    )
+                  }
+                >
+                  {panel === "移动到" ? "确认移动" : "创建快捷方式"}
+                </Button>
+              </>
+            ) : panel === "版本历史" && page ? (
               <Suspense fallback="加载历史…">
                 <Versions
                   db={db}
@@ -622,7 +876,7 @@ function App({ initial }: { initial: Resource[] }) {
                 {panel === "搜索" && (
                   <input
                     autoFocus
-                    placeholder="搜索标题…"
+                    placeholder="搜索标题和正文…"
                     value={query}
                     onChange={(e) => search(e.target.value)}
                   />
@@ -642,7 +896,25 @@ function App({ initial }: { initial: Resource[] }) {
                             }
                           >
                             <Icon />
-                            {nameOf(r)}
+                            <span className="text-left">{nameOf(r)}</span>
+                            {panel === "搜索" && (
+                              <small className="ml-auto text-muted-foreground truncate">
+                                {path(r).slice(0, -1).map(nameOf).join(" / ")} ·{" "}
+                                {query &&
+                                  !r.title
+                                    .toLowerCase()
+                                    .includes(query.toLowerCase()) &&
+                                  (index.get(r.id) ?? "").slice(
+                                    Math.max(
+                                      0,
+                                      (index
+                                        .get(r.id)
+                                        ?.indexOf(query.toLowerCase()) ?? 0) -
+                                        8,
+                                    ),
+                                  )}
+                              </small>
+                            )}
                             {panel === "回收站" && <RotateCcw />}
                           </button>
                         );

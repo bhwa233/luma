@@ -194,6 +194,7 @@ const base = {
 };
 export const resourceSchema = z.discriminatedUnion("kind", [
   z.looseObject({ ...base, kind: z.literal("folder") }),
+  z.looseObject({ ...base, kind: z.literal("shortcut"), target: id }),
   z.looseObject({
     ...base,
     kind: z.literal("note"),
@@ -205,6 +206,7 @@ export const resourceSchema = z.discriminatedUnion("kind", [
   z.looseObject({
     ...base,
     kind: z.literal("table"),
+    detailMode: z.enum(["off", "auto", "on_demand"]).optional(),
     rows: z.array(z.object({ id, cells: z.record(id, z.string()) })),
     fields: z.array(field).min(1).optional(),
     views: z

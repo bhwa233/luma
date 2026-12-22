@@ -25,7 +25,7 @@ const p = (s: string) => ({ type: "paragraph", content: s ? [text(s)] : [] });
 const doc = (content: Block[]) =>
   generateUniqueIds({ type: "doc", content }, extensions);
 export function create(
-  kind: Resource["kind"],
+  kind: Exclude<Resource["kind"], "shortcut">,
   parent: string | null,
   title: string,
   id: string = crypto.randomUUID(),

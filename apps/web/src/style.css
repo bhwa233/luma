@@ -545,3 +545,10 @@ form.table-form input {
 [data-slot="dialog-content"] .tiptap {
   min-height: 130px;
 }
+.row[data-drop="yes"] {
+  box-shadow: inset 0 2px var(--blue);
+  background: var(--hover);
+}
+.row:hover > button:first-child {
+  padding-right: 45px;
+}

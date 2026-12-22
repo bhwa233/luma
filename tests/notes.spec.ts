@@ -23,7 +23,7 @@ test("斜杠、标题、大纲、选区工具栏和全文检索", async ({ page:
   await p.reload();
   await expect(p.locator(".tiptap h2")).toHaveText("可搜索的标题");
   await p.keyboard.press("Control+k");
-  await p.getByPlaceholder("搜索标题…").fill("测试正文");
+  await p.getByPlaceholder("搜索标题和正文…").fill("测试正文");
   await expect(p.getByRole("dialog")).toContainText("我的新文档");
 });
 test("Markdown 交换、附件独立保存和表格嵌入", async ({ page: p }) => {
