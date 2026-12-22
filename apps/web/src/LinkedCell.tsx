@@ -1,3 +1,4 @@
+import { primaryField } from "@luma/contracts";
 import { tr } from "./i18n";
 import { useContext, useState, type CSSProperties } from "react";
 import { Workspace, AssetLink } from "./References";
@@ -20,7 +21,7 @@ export function LinkedCell({
   anchor?: CSSProperties;
   close?: () => void;
 }) {
-  const { items, db } = useContext(Workspace);
+  const { items, db, open: openTable } = useContext(Workspace);
   const target = items.find(
     (t): t is Sheet => t.kind === "table" && t.id === field.targetTable,
   );
@@ -33,7 +34,7 @@ export function LinkedCell({
     toggle(false);
     close?.();
   }
-  const title = target ? (target.fields ?? initialFields)[0].id : "task";
+  const title = target ? primaryField(target).id : "task";
   const file = field.type === "attachment";
   return (
     <Popover
@@ -50,7 +51,9 @@ export function LinkedCell({
         render={<Button variant="outline" size="sm" />}
       >
         {file
-          ? ids(value)[1] || tr("上传附件")
+          ? ids(value)
+              .filter((_, i) => i % 2)
+              .join(" · ") || tr("上传附件")
           : tr("关联记录 · ") + ids(value).length}
       </PopoverTrigger>
       <PopoverContent
@@ -59,16 +62,42 @@ export function LinkedCell({
       >
         {file ? (
           <>
-            {selected[0] && <AssetLink id={selected[0]} title={selected[1]} />}
+            {selected.map((v, i) =>
+              i % 2 ? null : (
+                <div className="flex items-center gap-1" key={i}>
+                  <AssetLink id={v} title={selected[i + 1]} />
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => {
+                      const list = selected.filter(
+                        (_, j) => j !== i && j !== i + 1,
+                      );
+                      done(list.length ? JSON.stringify(list) : "");
+                    }}
+                  >
+                    {tr("移除")}
+                  </Button>
+                </div>
+              ),
+            )}
             <Input
               type="file"
+              multiple
               aria-label={tr("上传表格附件")}
               onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (file)
+                const file = Array.from(e.target.files ?? []);
+                if (file.length)
                   try {
-                    const a = await db.putAsset(file);
-                    done(JSON.stringify([a.id, a.name]));
+                    const uploaded = await Promise.all(
+                      file.map((f) => db.putAsset(f)),
+                    );
+                    done(
+                      JSON.stringify([
+                        ...selected,
+                        ...uploaded.flatMap((a) => [a.id, a.name]),
+                      ]),
+                    );
                   } catch (e) {
                     warn(e instanceof Error ? tr(e.message) : String(e));
                   }
@@ -83,6 +112,15 @@ export function LinkedCell({
               value={query}
               onChange={(e) => search(e.target.value)}
             />
+            {target && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => openTable(target)}
+              >
+                {tr("打开关联表")}
+              </Button>
+            )}
             {target?.rows
               .filter((r) => (r.cells[title] ?? "").includes(query))
               .map((r) => (
@@ -95,7 +133,9 @@ export function LinkedCell({
                     set(
                       selected.includes(r.id)
                         ? selected.filter((id) => id !== r.id)
-                        : [...selected, r.id],
+                        : field.single
+                          ? [r.id]
+                          : [...selected, r.id],
                     )
                   }
                 >

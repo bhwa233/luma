@@ -1,3 +1,4 @@
+import { isThisWeek, isToday, isThisMonth, parseISO } from "date-fns";
 import type {
   Row,
   Field,
@@ -28,6 +29,16 @@ export function project(
     const a = cell(r, c.field),
       b = c.value;
     switch (c.op) {
+      case "today":
+        return isToday(parseISO(a));
+      case "week":
+        return isThisWeek(parseISO(a), { weekStartsOn: 1 });
+      case "month":
+        return isThisMonth(parseISO(a));
+      case "hasAny":
+        return b
+          .split(/[,，]/)
+          .some((x) => !!x.trim() && a.split("，").includes(x.trim()));
       case "contains":
         return a.toLowerCase().includes(b.toLowerCase());
       case "is":
@@ -44,6 +55,12 @@ export function project(
         return !!r.cells[c.field];
     }
   }
+  function match(r: Row, conditions: Condition[] | undefined, any = false) {
+    return (
+      !conditions?.length ||
+      conditions[any ? "some" : "every"]((c) => matches(r, c))
+    );
+  }
   const visible = rows.filter(
     (r) =>
       (!view.filter || r.cells.status === view.filter) &&
@@ -51,10 +68,13 @@ export function project(
         fields.some((f) =>
           cell(r, f.id).toLowerCase().includes(query.toLowerCase()),
         )) &&
-      (!view.conditions?.length ||
-        view.conditions[view.matchAny ? "some" : "every"]((c) =>
-          matches(r, c),
-        )),
+      (view.eitherGroup &&
+      view.conditions?.length &&
+      view.extraConditions?.length
+        ? match(r, view.conditions, view.matchAny) ||
+          match(r, view.extraConditions, view.extraAny)
+        : match(r, view.conditions, view.matchAny) &&
+          match(r, view.extraConditions, view.extraAny)),
   );
   const sorts = [
     ...(view.sorts ?? []),
@@ -74,6 +94,9 @@ export function project(
   return visible.map((r) => ({
     ...r.cells,
     id: r.id,
+    ...(view.subgroup
+      ? { __subgroup: cell(r, view.subgroup) || tr("未填写") }
+      : {}),
     ...(view.group ? { __group: cell(r, view.group) || tr("未填写") } : {}),
   }));
 }

@@ -1,3 +1,7 @@
+import { DetailValue } from "./RecordDetail";
+import { Workspace } from "./References";
+import { useContext, useEffect } from "react";
+import { ids, type Sheet } from "./derived";
 import { tr } from "./i18n";
 import { useState } from "react";
 import {
@@ -15,7 +19,80 @@ import { Button } from "./ui/button";
 import { displayValue } from "./field-values";
 import { statusColors } from "./table-adapter";
 type Card = Record<string, string> & { id: string };
+function Cover({ id, label }: { id?: string; label: string }) {
+  const { db } = useContext(Workspace),
+    [src, set] = useState("");
+  useEffect(() => {
+    let live = true;
+    set("");
+    if (id)
+      db.asset(id).then((a) => {
+        if (live && a && /^image\/(png|jpeg|gif|webp|avif)$/.test(a.type))
+          set("data:" + a.type + ";base64," + a.data);
+      });
+    return () => {
+      live = false;
+    };
+  }, [db, id]);
+  return src ? (
+    <img
+      className="h-28 w-full object-cover rounded-md"
+      alt={label}
+      src={src}
+    />
+  ) : (
+    <span className="grid h-24 w-full place-items-center bg-muted text-3xl text-muted-foreground">
+      {Array.from(label)[0]}
+    </span>
+  );
+}
+function Form({
+  columns,
+  add,
+}: {
+  columns: Field[];
+  add: (cells: Record<string, string>) => void;
+}) {
+  const [values, set] = useState<Record<string, string>>({}),
+    [count, reset] = useState(0);
+  return (
+    <div className="max-w-lg mx-auto p-4 grid gap-4" key={count}>
+      {columns
+        .filter(
+          (f) =>
+            !f.inverse && !f.system && !["formula", "lookup"].includes(f.type),
+        )
+        .map((f) => (
+          <div key={f.id} className="grid gap-2">
+            <strong>{f.title}</strong>
+            {f.description}
+            <DetailValue
+              field={f}
+              value={values[f.id] ?? ""}
+              update={(v) => set((prev) => ({ ...prev, [f.id]: v }))}
+            />
+          </div>
+        ))}
+      <Button
+        onClick={() => {
+          add(values);
+          set({});
+          reset(count + 1);
+        }}
+      >
+        {tr("提交记录")}
+      </Button>
+      {count > 0 && (
+        <small>
+          {tr("已提交")} · {count}
+        </small>
+      )}
+    </div>
+  );
+}
 export function Layouts({
+  primary,
+  table,
   view,
   rows,
   fields,
@@ -25,6 +102,8 @@ export function Layouts({
   notes,
   open,
 }: {
+  table: Sheet;
+  primary: Field;
   view: TableView;
   rows: Card[];
   fields: Field[];
@@ -35,14 +114,18 @@ export function Layouts({
   open: (id: string) => void;
 }) {
   const [month, setMonth] = useState(() => startOfMonth(new Date()));
+  const [week, weekly] = useState(false),
+    [fold, collapse] = useState<string[]>([]);
   const calendar = view.layout === "calendar",
     gallery = view.layout === "gallery";
   const field = fields.find(
     (f) =>
       f.id === view.layoutField && f.type === (calendar ? "date" : "choice"),
   );
-  const start = startOfWeek(month, { weekStartsOn: 1 });
-  const title = columns[0];
+  const start = startOfWeek(week ? month : startOfMonth(month), {
+    weekStartsOn: 1,
+  });
+  const title = columns.find((f) => f.id === primary.id) ?? columns[0];
   function card(r: Card) {
     const value = (f: Field) => displayValue(f, r[f.id] ?? "", notes);
     const label = value(title) || tr("未命名记录");
@@ -58,15 +141,22 @@ export function Layouts({
         className="min-w-0 w-full h-auto flex-col items-start p-2 overflow-hidden text-xs"
       >
         {gallery && (
-          <span className="grid h-24 w-full place-items-center bg-muted text-3xl text-muted-foreground">
-            {Array.from(label)[0]}
-          </span>
+          <Cover
+            label={label}
+            id={
+              ids(
+                table.rows.find((v) => v.id === r.id)?.cells[
+                  columns.find((f) => f.type === "attachment")?.id ?? ""
+                ] ?? "",
+              )[0]
+            }
+          />
         )}
         <span className="w-full truncate text-left">{label}</span>
         {!calendar && (
           <span className="w-full truncate text-left font-normal text-muted-foreground">
             {columns
-              .slice(1)
+              .filter((f) => f.id !== title.id)
               .filter((f) => gallery || f !== field)
               .map(value)
               .filter(Boolean)
@@ -76,6 +166,16 @@ export function Layouts({
       </Button>
     );
   }
+  if (view.layout === "form") return <Form columns={columns} add={add} />;
+  if (view.layout === "list")
+    return (
+      <div className="grid p-2 gap-1">
+        {rows.map(card)}
+        <Button variant="ghost" onClick={() => add()}>
+          {tr("新增行")}
+        </Button>
+      </div>
+    );
   if (gallery)
     return (
       <div
@@ -129,7 +229,20 @@ export function Layouts({
                 className="size-2 rounded-full"
                 style={{ background: statusColors[index] ?? "gray" }}
               />
-              {key || tr("未填写")} · {list.length}
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-expanded={!fold.includes(key)}
+                onClick={() =>
+                  collapse(
+                    fold.includes(key)
+                      ? fold.filter((k) => k !== key)
+                      : [...fold, key],
+                  )
+                }
+              >
+                {key || tr("未填写")} · {list.length}
+              </Button>
             </>
           )}
           <Button
@@ -142,7 +255,7 @@ export function Layouts({
             <Plus />
           </Button>
         </div>
-        {list.map(card)}
+        {(calendar || !fold.includes(key)) && list.map(card)}
       </section>
     );
   }
@@ -162,19 +275,24 @@ export function Layouts({
     <div className="min-w-[720px] p-2">
       <div className="flex gap-2 items-center mb-2 text-sm">
         {format(month, tr("yyyy 年 M 月"))}
+        <Button size="sm" variant="outline" onClick={() => weekly(!week)}>
+          {tr(week ? "月历" : "周历")}
+        </Button>
         <Button
           className="ml-auto"
           size="icon-xs"
           variant="outline"
           aria-label={tr("上个月")}
-          onClick={() => setMonth(addMonths(month, -1))}
+          onClick={() =>
+            setMonth(week ? addDays(month, -7) : addMonths(month, -1))
+          }
         >
           <ChevronLeft />
         </Button>
         <Button
           size="xs"
           variant="outline"
-          onClick={() => setMonth(startOfMonth(new Date()))}
+          onClick={() => setMonth(new Date())}
         >
           {tr("今天")}
         </Button>
@@ -182,7 +300,9 @@ export function Layouts({
           size="icon-xs"
           aria-label={tr("下个月")}
           variant="outline"
-          onClick={() => setMonth(addMonths(month, 1))}
+          onClick={() =>
+            setMonth(week ? addDays(month, 7) : addMonths(month, 1))
+          }
         >
           <ChevronRight />
         </Button>
@@ -196,7 +316,7 @@ export function Layouts({
             {d}
           </span>
         ))}
-        {Array.from({ length: 42 }, (_, i) => {
+        {Array.from({ length: week ? 7 : 42 }, (_, i) => {
           const day = addDays(start, i);
           return lane(format(day, "yyyy-MM-dd"), day);
         })}

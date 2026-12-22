@@ -1,4 +1,4 @@
-import { cellWire, initialFields } from "./cells";
+import { cellWire, cellText, initialFields } from "./cells";
 import type { Field, Resource } from "./index";
 export type SheetResource = Extract<Resource, { kind: "table" }>;
 export const primaryField = (sheet: SheetResource) => {
@@ -65,4 +65,141 @@ export function assignRecord(
     row.cells[key] = cellWire(field, scalar(field, value));
   }
   if (create) table.rows.push(row);
+}
+export function fieldUsers(
+  items: Resource[],
+  sheet: SheetResource,
+  id: string,
+) {
+  const users = new Set<string>();
+  for (const table of items) {
+    if (table.kind !== "table" || table.deleted) continue;
+    const fields = table.fields ?? initialFields;
+    for (const f of fields) {
+      if (
+        (f.targetTable === sheet.id && f.inverse === id) ||
+        (table.id === sheet.id &&
+          (f.dependencies?.includes(id) || f.relation === id)) ||
+        (f.type === "lookup" &&
+          f.targetField === id &&
+          fields.find((l) => l.id === f.relation)?.targetTable === sheet.id)
+      )
+        users.add(table.title + " · " + f.title);
+    }
+  }
+  for (const rule of sheet.rules ?? [])
+    if (rule.watch === id || rule.target === id) users.add(rule.name);
+  for (const v of sheet.views ?? [])
+    if (v.layoutField === id) users.add(v.title);
+  return [...users];
+}
+export type Rule = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  trigger: "create" | "change";
+  watch: string;
+  equals: string;
+  target: string;
+  value: string;
+};
+export type Run = {
+  id: string;
+  name: string;
+  at: string;
+  rows: number;
+  source: string;
+  revision: number;
+  result: "ok" | "invalid";
+};
+export function applyRules(
+  previous: SheetResource,
+  table: SheetResource,
+  source: string,
+  now = new Date().toISOString(),
+): SheetResource {
+  const fields = table.fields ?? initialFields;
+  const rules = table.rules?.filter((r) => r.enabled) ?? [];
+  const systems = fields.filter((f) => f.system);
+  const defaults = fields.filter((f) => f.defaultValue);
+  if (!systems.length && !defaults.length && !rules.length) return table;
+  const old = new Map(previous.rows.map((row) => [row.id, row]));
+  const runs = new Map<string, Run>();
+  const next = { ...table, counters: { ...table.counters } };
+  const byId = new Map(fields.map((f) => [f.id, f]));
+  const known = new Map(
+    (previous.fields ?? initialFields).map((f) => [f.id, f.system]),
+  );
+  const rows = table.rows.map((row) => {
+    const prev = old.get(row.id);
+    if (prev === row && systems.every((f) => known.get(f.id) === f.system))
+      return row;
+    const cells = { ...row.cells };
+    if (!prev)
+      for (const f of defaults)
+        if (!cells[f.id])
+          cells[f.id] = cellWire(
+            f,
+            scalar(
+              f,
+              f.defaultValue === "@today" && f.type === "date"
+                ? now.slice(0, 10)
+                : f.defaultValue!,
+            ),
+          );
+    const original = { ...cells };
+    for (const rule of rules) {
+      if (
+        rule.trigger === "create"
+          ? !!prev
+          : !prev || prev.cells[rule.watch] === original[rule.watch]
+      )
+        continue;
+      const watch = byId.get(rule.watch),
+        target = byId.get(rule.target);
+      if (
+        rule.equals &&
+        watch &&
+        cellText(watch, original[rule.watch] ?? "") !== rule.equals
+      )
+        continue;
+      const run: Run = runs.get(rule.id) ?? {
+        id: rule.id,
+        name: rule.name,
+        at: now,
+        source,
+        rows: 0,
+        revision: table.revision,
+        result: "ok",
+      };
+      try {
+        if (!target || !watch) throw Error("Missing field");
+        const value = rule.value === "@today" ? now.slice(0, 10) : rule.value;
+        cells[target.id] = cellWire(target, scalar(target, value));
+        run.rows++;
+      } catch {
+        run.result = "invalid";
+      }
+      runs.set(rule.id, run);
+    }
+    const changed =
+      !prev ||
+      Object.keys({ ...cells, ...prev.cells }).some(
+        (k) => cells[k] !== prev.cells[k],
+      );
+    for (const f of systems) {
+      const oldValue =
+        known.get(f.id) === f.system ? prev?.cells[f.id] : undefined;
+      if (f.system === "serial") {
+        if (!oldValue) next.counters[f.id] = (next.counters[f.id] ?? 0) + 1;
+        cells[f.id] = oldValue ?? String(next.counters[f.id]);
+      } else
+        cells[f.id] =
+          !oldValue || (changed && f.system === "modified") ? now : oldValue;
+    }
+    return { ...row, cells };
+  });
+  if (runs.size)
+    next.runs = [...runs.values(), ...(table.runs ?? [])].slice(0, 100);
+  return { ...next, rows };
 }

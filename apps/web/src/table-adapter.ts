@@ -47,7 +47,12 @@ export function gridTheme(host: HTMLElement) {
 export { initialFields } from "@luma/contracts";
 // VTable owns focus, IME preparation and placement. React owns the shadcn input.
 function editor(field: Field, mount: HTMLDivElement) {
-  if (!["text", "number", "url"].includes(field.type)) return;
+  if (
+    field.system ||
+    field.multiline ||
+    !["text", "number", "url"].includes(field.type)
+  )
+    return;
   return new (class extends InputEditor {
     override prepareEdit(ctx: Parameters<InputEditor["prepareEdit"]>[0]) {
       super.prepareEdit(ctx);
@@ -82,6 +87,26 @@ export function gridColumns(
 ): ColumnsDefine {
   const titles = new Map(notes.map((n) => [n.id, n.title || tr("未命名笔记")]));
   function formatter(f: Field) {
+    if (f.type === "date" && f.dateFormat)
+      return (row: Record<string, string>) => {
+        const v = row[f.id] ?? "";
+        if (!v) return "";
+        return f.dateFormat === "short"
+          ? v.slice(5)
+          : f.dateFormat === "slash"
+            ? v.replaceAll("-", "/")
+            : new Date(v + "T00:00:00").toLocaleDateString();
+      };
+    if (f.type === "number" && f.format) {
+      const format = new Intl.NumberFormat(undefined, {
+        style: f.format,
+        currency: "CNY",
+        maximumFractionDigits: f.precision ?? 2,
+        minimumFractionDigits: f.precision ?? 2,
+      });
+      return (row: Record<string, string>) =>
+        row[f.id] ? format.format(Number(row[f.id])) : "";
+    }
     const format = contributions.formatter(f.type);
     return format
       ? (row: Record<string, string>) => format(row[f.id] ?? "", titles)
@@ -100,8 +125,11 @@ export function gridColumns(
     fieldFormat: formatter(f),
     icon: ({ dataValue }) => {
       const value = String(dataValue);
-      if (f.id !== "status" || !f.options?.includes(value)) return;
-      const fill = statusColors[f.options.indexOf(value) % statusColors.length];
+      if (f.type !== "choice" || !f.options?.includes(value)) return;
+      const chosen = f.colors?.[f.options.indexOf(value)] ?? "";
+      const fill = /^#[0-9a-f]{6}$/i.test(chosen)
+        ? chosen
+        : statusColors[f.options.indexOf(value) % statusColors.length];
       return {
         type: "svg",
         name: "state-" + fill,

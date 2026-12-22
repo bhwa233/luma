@@ -1,3 +1,4 @@
+import { primaryField } from "@luma/contracts";
 import { tr, locale } from "./i18n";
 import { readSheet } from "@luma/contracts";
 import { LinkedCell } from "./LinkedCell";
@@ -21,7 +22,7 @@ import { DateCell } from "./DateCell";
 import { Multi } from "./GridTools";
 import { parseValue } from "./field-values";
 import Versions from "./Versions";
-function DetailValue({
+export function DetailValue({
   field: f,
   value,
   update,
@@ -33,7 +34,17 @@ function DetailValue({
   const { items } = useContext(Workspace);
   const [editing, edit] = useState(false);
   const [invalid, warn] = useState(false);
-  if (f.type === "formula" || f.type === "lookup") return <span>{value}</span>;
+  if (f.multiline)
+    return (
+      <textarea
+        className="border border-border rounded-lg p-2 min-h-28"
+        aria-label={f.title}
+        defaultValue={value}
+        onBlur={(e) => update(e.target.value)}
+      />
+    );
+  if (f.inverse || f.system || f.type === "formula" || f.type === "lookup")
+    return <span>{value}</span>;
   if (f.type === "relation" || f.type === "attachment")
     return <LinkedCell field={f} value={value} save={update} />;
   if (f.type === "date" || f.type === "multi") {
@@ -202,7 +213,9 @@ export function RecordDetail({
           (mode === tr("正文历史") ? "sm:max-w-5xl" : "sm:max-w-xl")
         }
       >
-        <DialogTitle>{row.cells.task || tr("记录详情")}</DialogTitle>
+        <DialogTitle>
+          {row.cells[primaryField(table).id] || tr("记录详情")}
+        </DialogTitle>
         <div className="flex gap-1">
           {[
             tr("详情"),
@@ -236,7 +249,7 @@ export function RecordDetail({
                   <DetailValue
                     field={f}
                     value={
-                      (["attachment", "relation"].includes(f.type)
+                      (!f.inverse && ["attachment", "relation"].includes(f.type)
                         ? table.rows.find((r) => r.id === row.id)
                         : row
                       )?.cells[f.id] ?? ""

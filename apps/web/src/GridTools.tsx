@@ -22,6 +22,10 @@ import {
 } from "lucide-react";
 const ops = {
   contains: tr("包含"),
+  today: tr("今天"),
+  week: tr("本周"),
+  month: tr("本月"),
+  hasAny: tr("包含任一选项"),
   is: tr("等于"),
   not: tr("不等于"),
   gt: tr("大于"),
@@ -38,7 +42,8 @@ export function Rules({
   view,
   save,
   sort = false,
-}: Props & { sort?: boolean }) {
+  secondary = false,
+}: Props & { secondary?: boolean; sort?: boolean }) {
   const conditions = view.conditions ?? [],
     sorts = view.sorts ?? [];
   const count = sort ? sorts.length : conditions.length;
@@ -48,10 +53,16 @@ export function Rules({
       <PopoverTrigger
         render={<Button variant="ghost" size="sm" />}
         aria-pressed={!!count}
-        aria-label={sort ? tr("多条件排序") : tr("多条件筛选")}
+        aria-label={
+          sort
+            ? tr("多条件排序")
+            : secondary
+              ? tr("条件组二")
+              : tr("多条件筛选")
+        }
       >
         {sort ? <ChevronDown /> : <Filter />}
-        {sort ? "" : tr("条件")}
+        {sort ? "" : secondary ? tr("条件组二") : tr("条件")}
         {count || ""}
       </PopoverTrigger>
       <PopoverContent
@@ -94,7 +105,13 @@ export function Rules({
                 label={tr("条件字段 ") + (i + 1)}
                 value={r.field}
                 options={opts(fields)}
-                change={(field) => update({ field })}
+                change={(field) =>
+                  update(
+                    "desc" in r
+                      ? { field }
+                      : { field, op: "contains", value: "" },
+                  )
+                }
               />
               {"desc" in r ? (
                 <Picker
@@ -111,13 +128,24 @@ export function Rules({
                   <Picker
                     label={tr("匹配运算")}
                     value={r.op}
-                    options={Object.entries(ops).map(([value, label]) => ({
-                      value,
-                      label,
-                    }))}
+                    options={Object.entries(ops)
+                      .filter(([op]) => {
+                        const type = fields.find((f) => f.id === r.field)?.type;
+                        return ["today", "week", "month"].includes(op)
+                          ? type === "date"
+                          : op === "hasAny"
+                            ? type === "multi"
+                            : true;
+                      })
+                      .map(([value, label]) => ({
+                        value,
+                        label,
+                      }))}
                     change={(v) => update({ op: v as Condition["op"] })}
                   />
-                  {!["empty", "filled"].includes(r.op) && (
+                  {!["empty", "filled", "today", "week", "month"].includes(
+                    r.op,
+                  ) && (
                     <Input
                       aria-label={tr("条件值 ") + (i + 1)}
                       value={r.value}
@@ -193,11 +221,15 @@ export function ColumnTools({
   view,
   save,
   remove,
+  primary,
+  changePrimary,
   mode,
   setMode,
 }: Props & {
   mode: string;
   setMode: (v: string) => void;
+  primary: string;
+  changePrimary: (id: string) => void;
   remove: (id: string) => void;
 }) {
   const [deleting, set] = useState("");
@@ -226,8 +258,19 @@ export function ColumnTools({
             label={tr("分组字段")}
             options={[{ value: "", label: tr("不分组") }, ...opts(fields)]}
             value={view.group ?? ""}
-            change={(group) => save({ ...view, group })}
+            change={(group) => save({ ...view, group, subgroup: "" })}
           />
+          {view.group && (
+            <Picker
+              label={tr("二级分组")}
+              options={[
+                { value: "", label: tr("无二级分组") },
+                ...opts(fields.filter((f) => f.id !== view.group)),
+              ]}
+              value={view.subgroup ?? ""}
+              change={(subgroup) => save({ ...view, subgroup })}
+            />
+          )}
         </PopoverContent>
       </Popover>
       <Popover onOpenChange={() => set("")}>
@@ -240,6 +283,27 @@ export function ColumnTools({
           aria-label={tr("列配置")}
           className="max-h-[70vh] overflow-y-auto"
         >
+          <small>{tr("主字段")}</small>
+          <Picker
+            label={tr("主字段")}
+            value={primary}
+            options={opts(
+              fields.filter((f) =>
+                ["text", "url", "date", "number", "choice"].includes(f.type),
+              ),
+            )}
+            change={changePrimary}
+          />
+          <small>{tr("行高")}</small>
+          <Picker
+            label={tr("行高")}
+            value={String(view.height ?? 42)}
+            change={(height) => save({ ...view, height: Number(height) })}
+            options={[32, 42, 72, 108].map((n, i) => ({
+              value: String(n),
+              label: tr(["紧凑", "默认行高", "宽松", "超高"][i]),
+            }))}
+          />
           <small>{tr("行详情模式")}</small>
           <Picker
             label={tr("行详情模式")}
@@ -310,7 +374,7 @@ export function ColumnTools({
                 >
                   {show ? <Eye /> : <EyeOff />}
                 </Button>
-                {f.id !== "task" && (
+                {f.id !== primary && (
                   <Button
                     variant="ghost"
                     size="icon-xs"

@@ -1,3 +1,4 @@
+import { primaryField } from "@luma/contracts";
 import { NoteTable } from "./NoteTable";
 import { FindText } from "./FindText";
 import { cloneBlock } from "@luma/contracts";
@@ -21,7 +22,7 @@ import {
   Plus,
 } from "lucide-react";
 import type { Resource, Change } from "@luma/contracts";
-import { extensions } from "./data";
+import { create, extensions } from "./data";
 import { Workspace, references, plain } from "./References";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -53,7 +54,7 @@ const slashRange = (editor: Editor) => {
     };
 };
 export function Note({ item, save, compact = false }: Props) {
-  const { db, items, open } = useContext(Workspace);
+  const { db, items, open, save: saveResource } = useContext(Workspace);
   const latest = useRef(item);
   latest.current = item;
   const [finding, find] = useState(false),
@@ -846,6 +847,21 @@ export function Note({ item, save, compact = false }: Props) {
                 value={filter}
                 onChange={(e) => narrow(e.target.value)}
               />
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  const table = create(
+                    "table",
+                    item.parent,
+                    filter.trim() || tr("未命名"),
+                  );
+                  saveResource(table, { op: "create", initial: table });
+                  embed({ target: table.id, title: table.title });
+                }}
+              >
+                <Plus />
+                {tr("创建并嵌入表格")}
+              </Button>
               {items
                 .filter((r) =>
                   r.title.toLowerCase().includes(filter.toLowerCase()),
@@ -885,12 +901,13 @@ export function Note({ item, save, compact = false }: Props) {
                             onClick={() =>
                               embed({
                                 target: r.id,
-                                title: row.cells.task || tr("记录"),
+                                title:
+                                  row.cells[primaryField(r).id] || tr("记录"),
                                 record: row.id,
                               })
                             }
                           >
-                            {row.cells.task || tr("未命名")}
+                            {row.cells[primaryField(r).id] || tr("未命名")}
                           </Button>
                         ))}
                       </details>

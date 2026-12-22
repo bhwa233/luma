@@ -3,6 +3,7 @@ import {
   digest,
   changeDetail,
   assignRecord,
+  applyRules,
   readSheet,
   initialFields,
   entry,
@@ -430,6 +431,8 @@ export class WorkspaceDO extends DurableObject<Env> {
             );
           } else throw Error("Invalid edit");
         }
+        if (item.kind === "table" && prev?.item.kind === "table")
+          Object.assign(item, applyRules(prev.item, item, "mcp"));
         const op: Mutation = {
           workspaceId: "personal",
           actorId: "owner",

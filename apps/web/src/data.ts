@@ -112,6 +112,7 @@ export function create(
   parent: string | null,
   title: string,
   id: string = crypto.randomUUID(),
+  taskTemplate = false,
 ): Resource {
   const meta = { id, parent, title, revision: 0 };
   if (kind === "note") return { ...meta, kind, doc: doc([p("")]) };
@@ -119,11 +120,13 @@ export function create(
     return {
       ...meta,
       kind,
-      fields: initialFields.map((f) => ({
-        ...f,
-        title: tr(f.title),
-        ...(f.options ? { options: f.options.map(tr) } : {}),
-      })),
+      fields: !taskTemplate
+        ? [{ id: "name", title: tr("名称"), type: "text" }]
+        : initialFields.map((f) => ({
+            ...f,
+            title: tr(f.title),
+            ...(f.options ? { options: f.options.map(tr) } : {}),
+          })),
       rows: [],
     };
   return { ...meta, kind };
@@ -169,7 +172,7 @@ export function seed(): Resource[] {
         })),
       },
     ]);
-  const table = create("table", "luma", tr("迭代计划"), "plan");
+  const table = create("table", "luma", tr("迭代计划"), "plan", true);
   if (table.kind === "table")
     table.rows = [
       tr("完成多维表视图切换交互"),

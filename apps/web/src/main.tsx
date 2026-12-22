@@ -1,3 +1,4 @@
+import { applyRules } from "@luma/contracts";
 import { Activity } from "./Activity";
 import { copyNote, type NoteResource } from "@luma/contracts";
 import { RevisionConflict } from "@luma/repository";
@@ -312,10 +313,21 @@ function App({ initial }: { initial: Resource[] }) {
   const save: Save = (item, change) => commit(item, change, false);
   function commit(item: Resource, change: Change, replaying: boolean) {
     const previous = current.current.get(item.id);
-    const next = {
+    let next = {
       ...(change.op === "metadata" ? { ...previous!, ...change.patch } : item),
       revision: (previous?.revision ?? -1) + 1,
     } as Resource;
+    if (
+      !replaying &&
+      previous?.kind === "table" &&
+      next.kind === "table" &&
+      !(change.op === "command" && change.restoredFrom)
+    ) {
+      const applied = applyRules(previous, next, "web");
+      if (applied !== next && change.op === "cell")
+        change = { op: "command", label: tr("编辑记录") };
+      next = applied;
+    }
     if (!replaying) {
       const delta = previous
         ? patches.diff(
@@ -439,8 +451,12 @@ function App({ initial }: { initial: Resource[] }) {
     kind: Exclude<Resource["kind"], "shortcut">,
     folder = page?.parent ?? null,
     label = "",
+    taskTemplate = false,
   ) {
-    const r = { ...create(kind, folder, label), order: current.current.size };
+    const r = {
+      ...create(kind, folder, label, undefined, taskTemplate),
+      order: current.current.size,
+    };
     save(r, { op: "create", initial: r });
     if (kind === "folder") {
       expand([...new Set([...expanded, ...path(r).map((x) => x.id)])]);
@@ -460,6 +476,14 @@ function App({ initial }: { initial: Resource[] }) {
           {target ? <Plus /> : <ChevronDown />}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          <DropdownMenuItem
+            onClick={() =>
+              add("table", target ?? page?.parent ?? null, "", true)
+            }
+          >
+            <Table2 />
+            {tr("从任务模板创建")}
+          </DropdownMenuItem>
           {(["note", "table", "folder"] as const).map((k) => {
             const Icon = icons[k];
             return (

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { plainText as plain } from "@luma/contracts";
 import { calculate } from "./derived";
 import { project } from "./projection";
@@ -86,12 +87,16 @@ export function AssetLink({ id, title }: { id: string; title: string }) {
     </a>
   );
 }
-function Embed({ node }: NodeViewProps) {
-  const { items, open } = useContext(Workspace);
+const EmbeddedGrid = lazy(() => import("./Grid"));
+function Embed({ node, updateAttributes }: NodeViewProps) {
+  const [editing, edit] = useState(false);
+  const { items, open, save } = useContext(Workspace);
   const { target, title, asset, record } = node.attrs;
   const r = items.find((v) => v.id === target);
   const table = r?.kind === "table" ? readSheet(r) : undefined;
-  const view = table?.views?.find((v) => v.id === node.attrs.view);
+  const view =
+    (node.attrs.localView as import("@luma/contracts").TableView | null) ??
+    table?.views?.find((v) => v.id === node.attrs.view);
   const all = table?.fields ?? initialFields;
   const ids = [...new Set([...(view?.order ?? []), ...all.map((f) => f.id)])];
   const fields = ids.flatMap((k) =>
@@ -134,35 +139,70 @@ function Embed({ node }: NodeViewProps) {
               {plain(r.doc).slice(0, 160)}
             </p>
           )}
-          {r.kind === "table" && (
-            <div className="overflow-auto">
-              <table className="text-left w-full">
-                <thead>
-                  <tr>
-                    {fields.slice(0, 4).map((f) => (
-                      <th key={f.id}>{f.title}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows
-                    .filter((row) => !record || row.id === record)
-                    .slice(0, 5)
-                    .map((row) => (
-                      <tr key={row.id}>
-                        {fields.slice(0, 4).map((f) => (
-                          <td
-                            key={f.id}
-                            className="border-t border-border max-w-56 truncate"
-                          >
-                            {displayValue(f, row[f.id] ?? "", items)}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
+          {r.kind === "table" && !record && (
+            <Button
+              variant="outline"
+              size="sm"
+              aria-pressed={editing}
+              onClick={() => edit(!editing)}
+            >
+              {tr(editing ? "收起表格" : "编辑嵌入表格")}
+            </Button>
+          )}
+          {r.kind === "table" && editing ? (
+            <div
+              className="inline-grid-host"
+              onMouseDown={(e) => e.stopPropagation()}
+            >
+              <Suspense fallback={tr("正在加载表格…")}>
+                <EmbeddedGrid
+                  table={r}
+                  open={open}
+                  notes={items.filter((n) => n.kind === "note")}
+                  save={save}
+                  embedded={{
+                    view: view ?? {
+                      id: "default",
+                      title: tr("默认视图"),
+                      sort: false,
+                      filter: "",
+                    },
+                    save: (localView) => updateAttributes({ localView }),
+                  }}
+                />
+              </Suspense>
             </div>
+          ) : (
+            r.kind === "table" && (
+              <div className="overflow-auto">
+                <table className="text-left w-full">
+                  <thead>
+                    <tr>
+                      {fields.slice(0, 4).map((f) => (
+                        <th key={f.id}>{f.title}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows
+                      .filter((row) => !record || row.id === record)
+                      .slice(0, 5)
+                      .map((row) => (
+                        <tr key={row.id}>
+                          {fields.slice(0, 4).map((f) => (
+                            <td
+                              key={f.id}
+                              className="border-t border-border max-w-56 truncate"
+                            >
+                              {displayValue(f, row[f.id] ?? "", items)}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            )
           )}
         </>
       )}
@@ -176,6 +216,7 @@ export const ResourceEmbed = Node.create({
   draggable: true,
   selectable: true,
   addAttributes: () => ({
+    localView: { default: null, rendered: false },
     target: { default: null },
     record: { default: null },
     view: { default: null },

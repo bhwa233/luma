@@ -333,6 +333,51 @@ try {
     "archived segments verified, recovered conflict copy in a clean browser",
   );
 
+  await one.keyboard.press("Escape");
+  await one
+    .getByRole("navigation")
+    .getByText("迭代计划", { exact: true })
+    .click();
+  await one.getByRole("button", { name: "自动化", exact: true }).click();
+  await one.getByText("新建规则").click();
+  await one.getByPlaceholder("规则名称").fill("自动评审");
+  await one.getByPlaceholder("等于，留空不限").fill("开始评审");
+  await one.getByLabel("写入值").fill("已完成");
+  await one.getByRole("button", { name: "保存规则" }).click();
+  await expect(one.getByText("自动评审")).toBeVisible();
+  await one.keyboard.press("Escape");
+  await expect(one.getByRole("status")).toHaveText("已同步", { timeout: 8000 });
+  token = (await (await api("tokens", "POST", { edit: true })).json()).key;
+  const state = JSON.parse(
+    (await tool("list_records", { id: "plan", limit: 1 })).content[0].text,
+  );
+  const auto = {
+    id: "plan",
+    recordId: inserted.recordId,
+    expectedRevision: state.revision,
+    mutationId: randomUUID(),
+    cells: { task: "开始评审" },
+  };
+  expect((await tool("update_record", auto)).isError).toBeFalsy();
+  await api("tokens", "DELETE");
+  await one.getByRole("button", { name: "AI 操作记录" }).click();
+  await one.getByPlaceholder("搜索工具、标识或资源 ID").fill(auto.mutationId);
+  await expect(diff).toContainText("自动化 · 自动评审");
+  await expect(diff.locator("ins")).toHaveText(["开始评审", "已完成"]);
+  if (process.env.LUMA_RULE_SCREEN) {
+    await one.getByPlaceholder("搜索工具、标识或资源 ID").fill("");
+    await expect(
+      rail.getByRole("button", { name: /读取资源/ }).first(),
+    ).toBeVisible();
+    await expect(diff).toContainText("自动化 · 自动评审");
+    await one.mouse.move(1, 1);
+    await one.screenshot({
+      path: process.env.LUMA_RULE_SCREEN,
+      animations: "disabled",
+    });
+  }
+  console.log("MCP change and rule output in the same diff");
+  await one.goBack();
   const closed = one.evaluate(
     () =>
       new Promise((resolve, reject) => {

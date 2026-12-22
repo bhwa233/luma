@@ -186,6 +186,19 @@ const field = z.looseObject({
     "formula",
     "attachment",
   ]),
+  dateFormat: z.enum(["short", "local", "slash"]).optional(),
+  system: z.enum(["serial", "created", "modified"]).optional(),
+  defaultValue: z.string().optional(),
+  precision: z.number().int().min(0).max(6).optional(),
+  format: z.enum(["decimal", "percent", "currency"]).optional(),
+  description: z.string().optional(),
+  multiline: z.boolean().optional(),
+  colors: z.array(z.string()).optional(),
+  single: z.boolean().optional(),
+  inverse: id.optional(),
+  aggregate: z
+    .enum(["values", "sum", "count", "min", "max", "avg", "unique"])
+    .optional(),
   targetTable: id.optional(),
   relation: id.optional(),
   targetField: id.optional(),
@@ -194,6 +207,27 @@ const field = z.looseObject({
   optionIds: z.array(id).optional(),
   options: z.array(z.string()).optional(),
 });
+const conditionsSchema = z
+  .array(
+    z.object({
+      field: id,
+      op: z.enum([
+        "contains",
+        "is",
+        "not",
+        "gt",
+        "lt",
+        "empty",
+        "filled",
+        "today",
+        "week",
+        "month",
+        "hasAny",
+      ]),
+      value: z.string(),
+    }),
+  )
+  .optional();
 const base = {
   id,
   title: z.string(),
@@ -217,6 +251,36 @@ export const resourceSchema = z.discriminatedUnion("kind", [
   z.looseObject({
     ...base,
     kind: z.literal("table"),
+    primary: id.optional(),
+    counters: z.record(id, z.number().int().nonnegative()).optional(),
+    rules: z
+      .array(
+        z.object({
+          id,
+          name: z.string(),
+          enabled: z.boolean(),
+          trigger: z.enum(["create", "change"]),
+          watch: id,
+          equals: z.string(),
+          target: id,
+          value: z.string(),
+        }),
+      )
+      .optional(),
+    runs: z
+      .array(
+        z.object({
+          id,
+          name: z.string(),
+          at: z.string(),
+          rows: z.number().int().nonnegative(),
+          source: z.string(),
+          revision: z.number().int(),
+          result: z.enum(["ok", "invalid"]),
+        }),
+      )
+      .max(100)
+      .optional(),
     detailMode: z.enum(["off", "auto", "on_demand"]).optional(),
     rows: z.array(z.object({ id, cells: z.record(id, z.string()) })),
     fields: z.array(field).min(1).optional(),
@@ -226,25 +290,17 @@ export const resourceSchema = z.discriminatedUnion("kind", [
           id,
           title: z.string(),
           sort: z.boolean(),
-          layout: z.enum(["grid", "board", "calendar", "gallery"]).optional(),
-          layoutField: z.string().optional(),
-          conditions: z
-            .array(
-              z.object({
-                field: id,
-                op: z.enum([
-                  "contains",
-                  "is",
-                  "not",
-                  "gt",
-                  "lt",
-                  "empty",
-                  "filled",
-                ]),
-                value: z.string(),
-              }),
-            )
+          layout: z
+            .enum(["grid", "board", "calendar", "gallery", "list", "form"])
             .optional(),
+          layoutField: z.string().optional(),
+          conditions: conditionsSchema,
+          extraConditions: conditionsSchema,
+          extraAny: z.boolean().optional(),
+          eitherGroup: z.boolean().optional(),
+          height: z.number().positive().optional(),
+          subgroup: z.string().optional(),
+          stats: z.record(id, z.string()).optional(),
           matchAny: z.boolean().optional(),
           sorts: z.array(z.object({ field: id, desc: z.boolean() })).optional(),
           group: z.string().optional(),

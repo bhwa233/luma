@@ -9,6 +9,7 @@ export type ChangeDetail = {
   from: number | null;
   to: number;
   changes: {
+    rules?: string[];
     field?: string;
     block?: string;
     line?: number;
@@ -59,8 +60,23 @@ export function changeDetail(
     for (const f of table.fields ?? initialFields) {
       const from = prev?.cells[f.id] ?? null,
         to = row.cells[f.id] ?? null;
-      if (from !== to)
-        result.changes.push({ field: f.title, before: from, after: to });
+      if (from !== to) {
+        const runs = table.runs?.filter(
+          (run) =>
+            run.revision === table.revision &&
+            run.source === "mcp" &&
+            run.result === "ok" &&
+            table.rules?.some(
+              (rule) => rule.id === run.id && rule.target === f.id,
+            ),
+        );
+        result.changes.push({
+          field: f.title,
+          before: from,
+          after: to,
+          ...(runs?.length ? { rules: runs.map((run) => run.name) } : {}),
+        });
+      }
     }
   }
   return result;

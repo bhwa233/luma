@@ -169,9 +169,9 @@ test("VTable 状态、日期和关联笔记保留稳定 ID", async ({ page: p })
 test("VTable 新表首次录入和取消修改", async ({ page: p }) => {
   await p.getByLabel("新建类型").click();
   await p.getByText("新建表格").click();
-  await expect(p.getByText("暂无任务")).toBeVisible();
+  await expect(p.getByText("暂无记录")).toBeVisible();
   await p.getByText("新增行").click();
-  const input = p.getByRole("textbox", { name: "任务", exact: true });
+  const input = p.getByRole("textbox", { name: "名称", exact: true });
   await input.fill("空表第一行");
   await input.press("Enter");
   await saved(p);

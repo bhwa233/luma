@@ -7,6 +7,17 @@ export type Block = {
 };
 export type Row = { id: string; cells: Record<string, string> };
 export type Field = {
+  defaultValue?: string;
+  multiline?: boolean;
+  format?: "decimal" | "percent" | "currency";
+  precision?: number;
+  colors?: string[];
+  description?: string;
+  aggregate?: string;
+  single?: boolean;
+  inverse?: string;
+
+  dateFormat?: "short" | "local" | "slash";
   system?: "created" | "modified" | "serial";
   targetTable?: string;
   relation?: string;
@@ -33,12 +44,29 @@ export type Field = {
 };
 export type Condition = {
   field: string;
-  op: "contains" | "is" | "not" | "gt" | "lt" | "empty" | "filled";
+  op:
+    | "contains"
+    | "is"
+    | "not"
+    | "gt"
+    | "lt"
+    | "empty"
+    | "filled"
+    | "today"
+    | "week"
+    | "month"
+    | "hasAny";
   value: string;
 };
 export type SortRule = { field: string; desc: boolean };
 export type TableView = {
-  layout?: "grid" | "board" | "calendar" | "gallery";
+  height?: number;
+  subgroup?: string;
+  stats?: Record<string, string>;
+  extraConditions?: Condition[];
+  extraAny?: boolean;
+  eitherGroup?: boolean;
+  layout?: "grid" | "board" | "calendar" | "gallery" | "list" | "form";
   layoutField?: string;
   conditions?: Condition[];
   matchAny?: boolean;
@@ -69,6 +97,9 @@ export type Resource = {
   | { kind: "shortcut"; target: string }
   | {
       kind: "table";
+      rules?: import("./records").Rule[];
+      runs?: import("./records").Run[];
+      counters?: Record<string, number>;
       primary?: string;
       detailMode?: DetailMode;
       rows: Row[];

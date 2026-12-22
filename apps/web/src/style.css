@@ -680,3 +680,13 @@ form.table-form input {
   font-weight: 600;
   min-height: 28px;
 }
+.page-table .tools,
+.inline-grid-host .tools {
+  flex-wrap: wrap;
+}
+.inline-grid-host .scroll {
+  max-height: 460px;
+}
+.inline-grid-host {
+  margin-top: 14px;
+}

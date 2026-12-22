@@ -24,7 +24,13 @@ export const initialFields: Field[] = [
 type Compound =
   | { v: 1; type: "multi"; optionIds: string[] }
   | { v: 1; type: "relation"; recordIds: string[] }
-  | { v: 1; type: "attachment"; assetId: string; name: string };
+  | {
+      v: 1;
+      type: "attachment";
+      assetId: string;
+      name: string;
+      extra?: string[];
+    };
 function encode(value: Compound) {
   return JSON.stringify(value);
 }
@@ -49,7 +55,13 @@ export function cellText(f: Field | undefined, s: string) {
   if (data.type === "relation") return JSON.stringify(values(data.recordIds));
   if (!/^[0-9a-f]{64}$/.test(data.assetId) || typeof data.name !== "string")
     throw Error("附件校验失败");
-  return JSON.stringify([data.assetId, data.name]);
+  const extra = values(data.extra ?? []);
+  if (
+    extra.length % 2 ||
+    extra.some((v, i) => i % 2 === 0 && !/^[0-9a-f]{64}$/.test(v))
+  )
+    throw Error("Invalid attachments");
+  return JSON.stringify([data.assetId, data.name, ...extra]);
 }
 export function cellWire(f: Field | undefined, s: string) {
   if (!s || !f) return s;
@@ -66,8 +78,14 @@ export function cellWire(f: Field | undefined, s: string) {
         recordIds: values(JSON.parse(s)),
       });
     case "attachment": {
-      const [assetId, name] = values(JSON.parse(s));
-      return encode({ v: 1, type: "attachment", assetId, name });
+      const [assetId, name, ...extra] = values(JSON.parse(s));
+      return encode({
+        v: 1,
+        type: "attachment",
+        assetId,
+        name,
+        ...(extra.length ? { extra } : {}),
+      });
     }
     default:
       return s;
@@ -86,6 +104,12 @@ function transform(t: Sheet, convert: typeof cellText) {
     ...v,
     filter: value("status", v.filter),
     conditions: v.conditions?.map((c) =>
+      ["is", "not"].includes(c.op) &&
+      ["multi", "choice"].includes(fields.get(c.field)?.type ?? "")
+        ? { ...c, value: value(c.field, c.value) }
+        : c,
+    ),
+    extraConditions: v.extraConditions?.map((c) =>
       ["is", "not"].includes(c.op) &&
       ["multi", "choice"].includes(fields.get(c.field)?.type ?? "")
         ? { ...c, value: value(c.field, c.value) }

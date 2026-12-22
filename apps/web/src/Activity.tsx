@@ -139,6 +139,11 @@ function Inspector({
                 <tr className="align-top border-b border-border" key={i}>
                   <td className="p-3 break-all" title={v.block}>
                     {v.field ?? tr("段落") + " " + v.line}
+                    {v.rules?.map((name, i) => (
+                      <small className="block text-muted-foreground" key={i}>
+                        {tr("自动化")} · {name}
+                      </small>
+                    ))}
                   </td>
                   <td className="p-3 whitespace-pre-wrap break-all">
                     {v.before === null ? (

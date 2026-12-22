@@ -1,3 +1,5 @@
+import { functions, previewFormula } from "./derived";
+import { scalar } from "@luma/contracts";
 import { tr } from "./i18n";
 import { useContext } from "react";
 import { Workspace } from "./References";
@@ -107,6 +109,7 @@ const labels = {
   note: tr("关联笔记"),
 };
 export function FieldEditor({
+  tableId,
   fields,
   field,
   anchor,
@@ -115,6 +118,7 @@ export function FieldEditor({
   rows,
   notes,
 }: {
+  tableId: string;
   fields: Field[];
   field?: Field;
   anchor?: CSSProperties;
@@ -148,6 +152,13 @@ export function FieldEditor({
         t.id === (type === "lookup" ? link?.targetTable : config.targetTable),
     ) ?? (type === "relation" ? tables[0] : undefined);
   const outputs = dest ? (dest.fields ?? initialFields) : [];
+  const sources = outputs.filter(
+    (f) =>
+      f.type === "relation" &&
+      !f.inverse &&
+      f.targetTable === tableId &&
+      !(dest?.id === tableId && field?.id === f.id),
+  );
   const output = outputs.find((f) => f.id === config.targetField) ?? outputs[0];
   const picker = (
     label: string,
@@ -166,6 +177,7 @@ export function FieldEditor({
     () =>
       field?.options?.map((v, i) => ({
         id: field.optionIds?.[i] ?? crypto.randomUUID(),
+        color: field?.colors?.[i] ?? statusColors[i % statusColors.length],
         original: v,
         value: v,
       })) ?? [],
@@ -176,7 +188,18 @@ export function FieldEditor({
   const repeated =
     (type === "choice" || type === "multi") &&
     new Set(options).size !== options.length;
+  let invalidDefault = false;
+  if (
+    config.defaultValue &&
+    !(type === "date" && config.defaultValue === "@today")
+  )
+    try {
+      scalar({ type, title, id: "", options }, config.defaultValue);
+    } catch {
+      invalidDefault = true;
+    }
   const invalid =
+    invalidDefault ||
     (type === "relation" && !dest) ||
     (type === "lookup" && (!link || !output)) ||
     (type === "formula" && !validFormula(formula)) ||
@@ -185,13 +208,32 @@ export function FieldEditor({
     repeated ||
     ((type === "choice" || type === "multi") && !options.length);
   const draft: Field = {
+    description: config.description,
+    ...(type === "date" ? { dateFormat: config.dateFormat } : {}),
+    ...(type === "text" ? { multiline: config.multiline } : {}),
+    ...(type === "number"
+      ? { format: config.format, precision: config.precision }
+      : {}),
+    ...(type === "text" || type === "number" ? { system: config.system } : {}),
+    ...(["text", "number", "date", "check", "choice"].includes(type) &&
+    !config.system
+      ? { defaultValue: config.defaultValue }
+      : {}),
     id: field?.id ?? "",
     title,
     type,
     ...(type === "relation"
-      ? { targetTable: dest?.id }
+      ? {
+          targetTable: dest?.id,
+          single: config.single,
+          inverse: config.inverse,
+        }
       : type === "lookup"
-        ? { relation: link?.id, targetField: output?.id }
+        ? {
+            relation: link?.id,
+            targetField: output?.id,
+            aggregate: config.aggregate,
+          }
         : type === "formula"
           ? {
               formula,
@@ -205,6 +247,7 @@ export function FieldEditor({
     ...(type === "choice" || type === "multi"
       ? {
           options,
+          colors: items.filter((o) => o.value.trim()).map((o, i) => o.color),
           optionIds: items.filter((o) => o.value.trim()).map((o) => o.id),
         }
       : {}),
@@ -215,9 +258,15 @@ export function FieldEditor({
   const edits = convertColumn(rows, notes, field, draft, renames);
   const lost = edits.filter((e) => !e.after).length;
   function newOption(value = "") {
-    return { id: crypto.randomUUID(), original: "", value };
+    return {
+      id: crypto.randomUUID(),
+      color: statusColors[items.length % statusColors.length],
+      original: "",
+      value,
+    };
   }
   function changeType(next: Field["type"]) {
+    configure({ description: config.description });
     setType(next);
     if ((next === "choice" || next === "multi") && !items.length) {
       const unique = field
@@ -308,11 +357,137 @@ export function FieldEditor({
               change={(v) => changeType(v as Field["type"])}
             />
           </div>
+          {["text", "number"].includes(type) && (
+            <Picker
+              label={tr("字段用途")}
+              value={config.system ?? (config.multiline ? "long" : "normal")}
+              options={[
+                { value: "normal", label: tr("普通字段") },
+                ...(type === "number"
+                  ? [{ value: "serial", label: tr("自动编号") }]
+                  : [
+                      { value: "long", label: tr("长文本") },
+                      { value: "created", label: tr("创建时间") },
+                      { value: "modified", label: tr("最后修改时间") },
+                    ]),
+              ]}
+              change={(v) =>
+                configure({
+                  ...config,
+                  system: ["serial", "created", "modified"].includes(v)
+                    ? (v as Field["system"])
+                    : undefined,
+                  multiline: v === "long",
+                  defaultValue: undefined,
+                })
+              }
+            />
+          )}
+          {type === "date" && (
+            <Picker
+              label={tr("日期格式")}
+              value={config.dateFormat ?? "iso"}
+              change={(v) =>
+                configure({
+                  ...config,
+                  dateFormat:
+                    v === "iso" ? undefined : (v as Field["dateFormat"]),
+                })
+              }
+              options={[
+                { value: "iso", label: "2026-01-02" },
+                { value: "short", label: "01-02" },
+                { value: "slash", label: "2026/01/02" },
+                { value: "local", label: tr("本地日期") },
+              ]}
+            />
+          )}
+          {type === "number" && !config.system && (
+            <div className="grid grid-cols-2 gap-2">
+              <Picker
+                label={tr("数字格式")}
+                value={config.format ?? "raw"}
+                options={["raw", "decimal", "percent", "currency"].map(
+                  (value, i) => ({
+                    value,
+                    label: tr(["原始数字", "千分位", "百分比", "人民币"][i]),
+                  }),
+                )}
+                change={(v) =>
+                  configure({
+                    ...config,
+                    format: v === "raw" ? undefined : (v as Field["format"]),
+                  })
+                }
+              />
+              <Picker
+                label={tr("小数位")}
+                value={String(config.precision ?? 2)}
+                options={[0, 1, 2, 3, 4, 5, 6].map((n) => ({
+                  value: String(n),
+                  label: n + " " + tr("小数位"),
+                }))}
+                change={(v) => configure({ ...config, precision: Number(v) })}
+              />
+            </div>
+          )}
+          {["text", "number", "date", "check", "choice"].includes(type) &&
+            !config.system && (
+              <Input
+                aria-label={tr("默认值")}
+                placeholder={tr(
+                  type === "date" ? "默认日期或 @today" : "默认值",
+                )}
+                value={config.defaultValue ?? ""}
+                onChange={(e) =>
+                  configure({ ...config, defaultValue: e.target.value })
+                }
+              />
+            )}
+          {invalidDefault && <small role="alert">{tr("默认值格式有误")}</small>}
+          <Input
+            placeholder={tr("字段说明")}
+            value={config.description ?? ""}
+            onChange={(e) =>
+              configure({ ...config, description: e.target.value })
+            }
+          />
           {type === "relation" && dest && (
             <>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!!config.inverse}
+                aria-pressed={!!config.single}
+                onClick={() => configure({ ...config, single: !config.single })}
+              >
+                {config.single ? "✓ " : ""}
+                {tr("仅限一条关联")}
+              </Button>
+              {(sources.length > 0 || config.inverse) && (
+                <Picker
+                  label={tr("关联方向")}
+                  options={[
+                    { value: "", label: tr("手动关联") },
+                    ...sources.map((f) => ({
+                      value: f.id,
+                      label: tr("反向关联") + " · " + f.title,
+                    })),
+                  ]}
+                  value={config.inverse ?? ""}
+                  change={(v) =>
+                    configure({
+                      ...config,
+                      inverse: v || undefined,
+                      single: false,
+                    })
+                  }
+                />
+              )}
               <small>{tr("目标表")}</small>
               {picker(tr("目标表"), tables, dest.id, (targetTable) =>
-                configure({ targetTable }),
+                configure({ ...config, targetTable, inverse: undefined }),
               )}
             </>
           )}
@@ -323,6 +498,33 @@ export function FieldEditor({
                 {picker(tr("关联字段"), links, link.id, (relation) =>
                   configure({ relation }),
                 )}
+                <Picker
+                  label={tr("汇总方式")}
+                  value={config.aggregate ?? "values"}
+                  options={[
+                    "values",
+                    "unique",
+                    "count",
+                    "sum",
+                    "avg",
+                    "min",
+                    "max",
+                  ].map((value, i) => ({
+                    value,
+                    label: tr(
+                      [
+                        "原值",
+                        "去重",
+                        "计数",
+                        "求和",
+                        "平均值",
+                        "最小值",
+                        "最大值",
+                      ][i],
+                    ),
+                  }))}
+                  change={(aggregate) => configure({ ...config, aggregate })}
+                />
                 <small>{tr("目标列")}</small>
                 {picker(tr("目标列"), outputs, output.id, (targetField) =>
                   configure({ ...config, targetField }),
@@ -334,11 +536,39 @@ export function FieldEditor({
           {type === "formula" && (
             <>
               <Input
+                list="function-names"
                 aria-label={tr("公式表达式")}
                 placeholder={tr("DATE_DIFF({截止日期}, TODAY())")}
                 value={expr}
                 onChange={(e) => expression(e.target.value)}
               />
+              <datalist id="function-names">
+                {Object.entries(functions).map(([name, help]) => (
+                  <option key={name} value={name + "(" + (help ? "" : ")")}>
+                    {name}({help})
+                  </option>
+                ))}
+              </datalist>
+              <Picker
+                label={tr("插入函数")}
+                value=""
+                options={[
+                  { value: "", label: tr("插入函数") },
+                  ...Object.entries(functions).map(([name, help]) => ({
+                    value: name,
+                    label: name + "(" + help + ")",
+                  })),
+                ]}
+                change={(name) => {
+                  if (name)
+                    expression(
+                      expr + name + "(" + (functions[name] ? "" : ")"),
+                    );
+                }}
+              />
+              <small className="break-all">
+                {tr("首行预览")} · {previewFormula(formula, rows[0])}
+              </small>
               <div className="flex gap-1 flex-wrap">
                 {fields
                   .filter((f) => f.id !== field?.id)
@@ -402,11 +632,18 @@ export function FieldEditor({
                     >
                       <GripVertical />
                     </Button>
-                    <span
-                      className="size-2 shrink-0 rounded-full"
-                      style={{
-                        background: statusColors[i % statusColors.length],
-                      }}
+                    <input
+                      type="color"
+                      aria-label={tr("选项颜色") + String(i + 1)}
+                      className="size-5 shrink-0 cursor-pointer"
+                      value={items[i].color}
+                      onChange={(e) =>
+                        setItems(
+                          items.map((o, k) =>
+                            i === k ? { ...o, color: e.target.value } : o,
+                          ),
+                        )
+                      }
                     />
                     <Input
                       className="min-w-0 flex-1! border-transparent shadow-none"
@@ -473,6 +710,7 @@ export function FieldEditor({
   );
 }
 export function Views({
+  reorder,
   fields,
   views,
   view,
@@ -480,6 +718,7 @@ export function Views({
   save,
 }: {
   fields: Field[];
+  reorder: (v: TableView[]) => void;
   views: TableView[];
   view: TableView;
   select: (id: string) => void;
@@ -540,6 +779,40 @@ export function Views({
               </Button>
             ))}
             <hr className="border-border" />
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                let title = view.title + tr("（副本）");
+                while (views.some((v) => v.title === title)) title += "+";
+                save({
+                  ...structuredClone(view),
+                  id: crypto.randomUUID(),
+                  title,
+                });
+                setOpen(false);
+              }}
+            >
+              {tr("复制当前视图")}
+            </Button>
+            <div className="flex gap-1">
+              {[-1, 1].map((d) => (
+                <Button
+                  key={d}
+                  size="xs"
+                  variant="ghost"
+                  disabled={!views[views.indexOf(view) + d]}
+                  onClick={() => {
+                    const list = [...views],
+                      i = list.indexOf(view);
+                    list.splice(i + d, 0, ...list.splice(i, 1));
+                    reorder(list);
+                  }}
+                >
+                  {tr(d < 0 ? "上移视图" : "下移视图")}
+                </Button>
+              ))}
+            </div>
             <Button
               variant="ghost"
               className="justify-start"
@@ -607,6 +880,8 @@ export function Views({
                 board: tr("看板"),
                 calendar: tr("月历"),
                 gallery: tr("画册"),
+                list: tr("列表"),
+                form: tr("表单"),
               }).map(([value, label]) => ({ value, label }))}
             />
             {layoutField && (
