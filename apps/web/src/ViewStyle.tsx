@@ -167,15 +167,32 @@ export function ViewStyle({ view, fields, save }: Props) {
                     <Trash2 />
                   </Button>
                 </div>
-                <Picker
-                  label={tr("着色范围")}
-                  value={r.target ?? ""}
-                  options={[
-                    { value: "", label: tr("整行") },
-                    ...fields.map((f) => ({ value: f.id, label: f.title })),
-                  ]}
-                  change={(target) => patch(i, { target: target || undefined })}
-                />
+                <div className="grid grid-cols-2 gap-2">
+                  <Picker
+                    label={tr("着色方式")}
+                    value={r.mode ?? "background"}
+                    options={[
+                      { value: "background", label: tr("背景色") },
+                      { value: "text", label: tr("文字颜色") },
+                    ]}
+                    change={(mode) =>
+                      patch(i, {
+                        mode: mode === "text" ? "text" : "background",
+                      })
+                    }
+                  />
+                  <Picker
+                    label={tr("着色范围")}
+                    value={r.target ?? ""}
+                    options={[
+                      { value: "", label: tr("整行") },
+                      ...fields.map((f) => ({ value: f.id, label: f.title })),
+                    ]}
+                    change={(target) =>
+                      patch(i, { target: target || undefined })
+                    }
+                  />
+                </div>
                 <div className="flex gap-2">
                   {colors.map((color) => (
                     <Button

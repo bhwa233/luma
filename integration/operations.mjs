@@ -235,6 +235,28 @@ export async function operations(one, base, api) {
       },
     }),
   );
+  const view = {
+    id: "board",
+    title: "Board",
+    layout: "board",
+    layoutField: "select",
+    highlights: [
+      {
+        mode: "text",
+        target: "task",
+        color: "#22a65a",
+        conditions: [{ field: "select", op: "is", value: "beta" }],
+      },
+    ],
+  };
+  const style = change(table, { view });
+  table = await tool("update_view", style);
+  expect(await rest("update_view", style)).toEqual(table);
+  const configured = await rest("list_views", { id: t.id });
+  expect(await tool("list_views", { id: t.id })).toEqual(configured);
+  expect(configured.views.find((v) => v.id === "board").highlights).toEqual(
+    view.highlights,
+  );
   table = await tool("delete_view", change(table, { viewId: "board" }));
   const draft = change(table, { title: "Number", formula: "1+1" });
   table = await rest("draft_formula", draft);

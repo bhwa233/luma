@@ -189,7 +189,7 @@ Luma 使用 [GNU Affero General Public License v3.0](./LICENSE)（AGPL-3.0-only�
 
 在字段编辑器中选择「数字 → 数字格式」设置进度条、进度环、星级、爱心、百分比或货币。进度按 0–100 输入，评分为整数，满分可设 1–10。百分比按比率存储，0.25 显示为 25%。「文本 → 字段用途」可选只读的创建人和修改人。「高级」中的地理位置复用地图选点，按钮绑定本表已发布并启用的手动工作流。按钮限定触发行，工作流内配置的跨资源动作仍会执行。
 
-「视图样式」可创建命名列组，折叠后保留数据。条件格式支持整行或单列、多条件且或关系，按列表顺序取首个匹配项。锁定保护视图配置，仍可写记录。只读同时阻止从该视图编辑记录。两者都可在原处解除，作用范围仅限当前视图。记录详情支持新增、修改、删除单人备注。
+「视图样式」可创建命名列组，折叠后保留数据。条件格式支持整行或单列、文字颜色或背景色、多条件且或关系。文字与背景各自采用首条匹配规则。例如选「文字颜色」和「涨跌幅」列，添加大于 0 为绿色、小于 0 为红色两条规则，零值与空值保持原色。锁定保护视图配置，仍可写记录。只读同时阻止从该视图编辑记录。两者都可在原处解除，作用范围仅限当前视图。记录详情支持新增、修改、删除单人备注。
 
 公式沿用字段 ID 和受限表达式。示例使用 API 中的字段 ID，界面中可插入字段名称。
 
@@ -207,7 +207,7 @@ Luma 使用 [GNU Affero General Public License v3.0](./LICENSE)（AGPL-3.0-only�
 | 操作 | 权限 | 参数与结果 |
 | --- | --- | --- |
 | create_field、update_field | manage | field 的 display 可取 progress、ring、stars、hearts，另有 ratingMax、currency、system、flowId、buttonLabel、buttonColor、buttonIcon。位置使用 location 类型与序列化的 Place |
-| create_view、update_view | manage | view 中保存 locked、readOnly、columnGroups 和 highlights。每条规则含 conditions、color，可选 any 和目标列 target |
+| create_view、update_view | manage | view 中保存 locked、readOnly、columnGroups 和 highlights。每条规则含 conditions、color，可选 any、目标列 target 和 mode（text 或 background，省略时为 background） |
 | comment_record | edit | recordId 和 text 新增备注，带 commentId 修改，带 commentId 和 remove=true 删除。read_record 返回 row.comments |
 | run_workflow | publish | flowId 和可选 recordId。省略记录 ID 仍按整表运行 |
 | attachment_inventory | read | offset、limit、unused，返回文件元数据和引用资源 refs |

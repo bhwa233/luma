@@ -1641,55 +1641,54 @@ function SheetGrid(props: Props) {
                         key={menu.left + ":" + menu.top}
                         close={closeMenu}
                         restoreFocus={() => grid.current?.getElement().focus()}
+                        ai={[
+                          {
+                            label: tr("解释这条记录"),
+                            run: () =>
+                              askAI({
+                                id: table.id,
+                                rows: [menu.id],
+                                columns: columns.map((f) => f.id),
+                                prompt: tr("解释这条记录"),
+                                readonly: view.readOnly,
+                              }),
+                          },
+                          ...(menu.cell
+                            ? [
+                                {
+                                  label: tr("解释单元格"),
+                                  run: () =>
+                                    askAI({
+                                      id: table.id,
+                                      rows: [menu.id],
+                                      columns: [menu.cell!],
+                                      prompt: tr("解释单元格"),
+                                      readonly: view.readOnly,
+                                    }),
+                                },
+                              ]
+                            : []),
+                          ...(!view.readOnly &&
+                          menu.cell &&
+                          writable(table).some((f) => f.id === menu.cell)
+                            ? [
+                                {
+                                  label: tr("补全单元格"),
+                                  run: () =>
+                                    askAI({
+                                      id: table.id,
+                                      rows: [menu.id],
+                                      columns: columns.map((f) => f.id),
+                                      field: menu.cell,
+                                      mode: "fill",
+                                      prompt: tr("补全单元格"),
+                                    }),
+                                },
+                              ]
+                            : []),
+                        ]}
                         groups={[
                           [
-                            {
-                              icon: Sparkles,
-                              label: tr("AI 解释记录"),
-                              run: () =>
-                                askAI({
-                                  id: table.id,
-                                  rows: [menu.id],
-                                  columns: columns.map((f) => f.id),
-                                  prompt: tr("解释这条记录"),
-                                  readonly: view.readOnly,
-                                }),
-                            },
-                            ...(menu.cell
-                              ? [
-                                  {
-                                    icon: Sparkles,
-                                    label: tr("AI 解释单元格"),
-                                    run: () =>
-                                      askAI({
-                                        id: table.id,
-                                        rows: [menu.id],
-                                        columns: [menu.cell!],
-                                        prompt: tr("解释单元格"),
-                                        readonly: view.readOnly,
-                                      }),
-                                  },
-                                ]
-                              : []),
-                            ...(!view.readOnly &&
-                            menu.cell &&
-                            writable(table).some((f) => f.id === menu.cell)
-                              ? [
-                                  {
-                                    icon: Sparkles,
-                                    label: tr("AI 补全"),
-                                    run: () =>
-                                      askAI({
-                                        id: table.id,
-                                        rows: [menu.id],
-                                        columns: columns.map((f) => f.id),
-                                        field: menu.cell,
-                                        mode: "fill",
-                                        prompt: tr("补全单元格"),
-                                      }),
-                                  },
-                                ]
-                              : []),
                             ...(table.detailMode === "off"
                               ? []
                               : [

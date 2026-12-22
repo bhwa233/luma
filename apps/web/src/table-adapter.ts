@@ -86,6 +86,73 @@ function editor(field: Field, mount: HTMLDivElement) {
     }
   })();
 }
+function conditionalStyle(
+  field: Field,
+  base: string | (() => string) | undefined,
+  view: TableView | undefined,
+  all: Field[],
+) {
+  const rules =
+    view?.highlights?.filter(
+      (rule) => !rule.target || rule.target === field.id,
+    ) ?? [];
+  const background = rules.filter((rule) => rule.mode !== "text");
+  const text = rules.filter((rule) => rule.mode === "text");
+  function match(
+    { table, col, row }: TYPES.StylePropertyFunctionArg,
+    list: typeof rules,
+  ) {
+    const data = table.getCellOriginRecord(col, row);
+    if (!data?.id) return;
+    return list.find(
+      (rule) =>
+        selectRows(
+          [{ id: data.id, cells: data }],
+          all,
+          {
+            id: "",
+            title: "",
+            filter: "",
+            sort: false,
+            conditions: rule.conditions,
+            matchAny: rule.any,
+          },
+          (_, key) => data[key] ?? "",
+        ).length,
+    )?.color;
+  }
+  const theme = (key: string) =>
+    getComputedStyle(document.body).getPropertyValue(key).trim();
+  return {
+    color: text.length
+      ? (args: TYPES.StylePropertyFunctionArg) =>
+          match(args, text) ??
+          (typeof base === "function" ? base() : base) ??
+          theme("--ink")
+      : base,
+    ...(background.length
+      ? {
+          bgColor: (args: TYPES.StylePropertyFunctionArg) => {
+            const color = match(args, background);
+            if (!color) return theme("--paper");
+            const bg =
+              document.documentElement.dataset.theme === "dark" ? 28 : 255;
+            return (
+              "rgb(" +
+              [1, 3, 5]
+                .map((i) =>
+                  Math.round(
+                    bg * 0.8 + parseInt(color.slice(i, i + 2), 16) * 0.2,
+                  ),
+                )
+                .join(",") +
+              ")"
+            );
+          },
+        }
+      : {}),
+  };
+}
 export function gridColumns(
   fields: Field[],
   notes: Resource[],
@@ -142,54 +209,8 @@ export function gridColumns(
     disableColumnResize: !!(view?.locked || view?.readOnly),
     fieldFormat: formatter(f),
     style: {
-      ...(view?.highlights?.length
-        ? {
-            bgColor: ({ table, col, row }: TYPES.StylePropertyFunctionArg) => {
-              const data = table.getCellOriginRecord(col, row);
-              if (!data?.id)
-                return getComputedStyle(document.body)
-                  .getPropertyValue("--paper")
-                  .trim();
-              for (const rule of view.highlights ?? []) {
-                if (rule.target && rule.target !== f.id) continue;
-                if (
-                  !selectRows(
-                    [{ id: data.id, cells: data }],
-                    all,
-                    {
-                      id: "",
-                      title: "",
-                      filter: "",
-                      sort: false,
-                      conditions: rule.conditions,
-                      matchAny: rule.any,
-                    },
-                    (_, key) => data[key] ?? "",
-                  ).length
-                )
-                  continue;
-                const bg =
-                  document.documentElement.dataset.theme === "dark" ? 28 : 255;
-                return (
-                  "rgb(" +
-                  [1, 3, 5]
-                    .map((i) =>
-                      Math.round(
-                        bg * 0.8 +
-                          parseInt(rule.color.slice(i, i + 2), 16) * 0.2,
-                      ),
-                    )
-                    .join(",") +
-                  ")"
-                );
-              }
-              return getComputedStyle(document.body)
-                .getPropertyValue("--paper")
-                .trim();
-            },
-          }
-        : {}),
-      color:
+      ...conditionalStyle(
+        f,
         f.type === "button"
           ? (f.buttonColor ?? "#9061ff")
           : f.display === "hearts"
@@ -197,6 +218,9 @@ export function gridColumns(
             : f.display === "stars"
               ? "#de920b"
               : undefined,
+        view,
+        all,
+      ),
     },
     icon: ({ dataValue }) => {
       if (
