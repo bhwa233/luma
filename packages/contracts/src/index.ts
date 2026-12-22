@@ -33,7 +33,9 @@ export type TableView = {
   filter: string;
   sort: boolean;
 };
+export type DetailMode = "off" | "on_demand" | "auto";
 export type Resource = {
+  detailOf?: { table: string; row: string };
   id: string;
   parent: string | null;
   title: string;
@@ -44,7 +46,13 @@ export type Resource = {
 } & (
   | { kind: "note"; doc: Block }
   | { kind: "folder" }
-  | { kind: "table"; rows: Row[]; fields?: Field[]; views?: TableView[] }
+  | {
+      kind: "table";
+      detailMode?: DetailMode;
+      rows: Row[];
+      fields?: Field[];
+      views?: TableView[];
+    }
 );
 export type DocumentChangeSet = {
   op: "document";
@@ -58,6 +66,7 @@ export type Change =
       op: "command";
       label: string;
       restoredFrom?: string;
+      copyFrom?: string;
       delta?: import("jsondiffpatch").Delta;
     }
   | {
@@ -104,3 +113,7 @@ export interface Repository {
   commit(next: Resource, change: Change): Promise<void>;
 }
 export * from "./history";
+
+export function detailId(table: string, row: string) {
+  return "detail-" + table + "-" + row;
+}

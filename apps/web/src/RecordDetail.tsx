@@ -1,0 +1,242 @@
+import { useContext, useState, useEffect } from "react";
+import {
+  type Field,
+  type Row,
+  type Resource,
+  replay,
+  patches,
+  detailId,
+} from "@luma/contracts";
+import { Note } from "./Note";
+import { Workspace } from "./References";
+import { detail } from "./data";
+import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Picker } from "./TableControls";
+import { DateCell } from "./DateCell";
+import { Multi } from "./GridTools";
+import { parseValue } from "./field-values";
+import Versions from "./Versions";
+function DetailValue({
+  field: f,
+  value,
+  update,
+}: {
+  field: Field;
+  value: string;
+  update: (s: string) => void;
+}) {
+  const { items } = useContext(Workspace);
+  const [editing, edit] = useState(false);
+  const [invalid, warn] = useState(false);
+  if (f.type === "date" || f.type === "multi") {
+    const props = {
+      anchor: { inset: 0, width: "100%", height: "100%" },
+      save: update,
+      value,
+      close: () => edit(false),
+    };
+    return (
+      <div className="relative">
+        <Button
+          variant="ghost"
+          className="justify-start w-full"
+          onClick={() => edit(true)}
+        >
+          {value || "未填写"}
+        </Button>
+        {editing &&
+          (f.type === "date" ? (
+            <DateCell label={f.title} {...props} />
+          ) : (
+            <Multi field={f} {...props} />
+          ))}
+      </div>
+    );
+  }
+  if (f.type === "choice" || f.type === "note")
+    return (
+      <Picker
+        label={f.title}
+        value={value}
+        change={update}
+        options={[
+          { value: "", label: "未填写" },
+          ...(f.type === "choice"
+            ? (f.options ?? []).map((s) => ({ label: s, value: s }))
+            : items
+                .filter((n) => n.kind === "note")
+                .map((n) => ({ label: n.title || "未命名", value: n.id }))),
+        ]}
+      />
+    );
+  if (f.type === "check")
+    return (
+      <Button
+        aria-pressed={!!value}
+        variant="ghost"
+        onClick={() => update(value ? "" : "1")}
+      >
+        {value ? "已勾选" : "未勾选"}
+      </Button>
+    );
+  return (
+    <div>
+      <Input
+        aria-label={f.title}
+        defaultValue={value}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing)
+            e.currentTarget.blur();
+        }}
+        onBlur={(e) => {
+          const v = parseValue(f, e.target.value, items);
+          warn(v === undefined);
+          if (v !== undefined) update(v);
+          else e.target.value = value;
+        }}
+      />
+      {invalid && <small role="alert">输入格式有误，已保留原值</small>}
+    </div>
+  );
+}
+function RowHistory({
+  table,
+  row,
+  fields,
+}: {
+  table: string;
+  row: string;
+  fields: Field[];
+}) {
+  const { db } = useContext(Workspace);
+  const [lines, set] = useState<string[]>([]);
+  useEffect(() => {
+    db.history(table)
+      .then(({ log }) => {
+        let state = replay(log, 0);
+        const result: string[] = [];
+        for (const [i, e] of log.entries()) {
+          if (state.kind !== "table") break;
+          const before = i
+            ? structuredClone(state.rows.find((r) => r.id === row))
+            : undefined;
+          if (i)
+            state = patches.patch(state, structuredClone(e.delta)) as Resource;
+          if (state.kind !== "table") break;
+          const after = state.rows.find((r) => r.id === row);
+          if (!before && !after) continue;
+          const keys = new Set([
+            ...Object.keys(before?.cells ?? {}),
+            ...Object.keys(after?.cells ?? {}),
+          ]);
+          const changes = [...keys]
+            .filter((k) => before?.cells[k] !== after?.cells[k])
+            .map(
+              (k) =>
+                (fields.find((f) => f.id === k)?.title ?? k) +
+                " " +
+                (before?.cells[k] || "—") +
+                " → " +
+                (after?.cells[k] || "—"),
+            );
+          if (changes.length || !before || !after)
+            result.unshift(
+              new Date(e.createdAt).toLocaleString() +
+                " · " +
+                e.summary +
+                " · " +
+                changes.join("，"),
+            );
+        }
+        set(result);
+      })
+      .catch((e) => set([e.message]));
+  }, [table, row, db, fields]);
+  return (
+    <div className="grid gap-2">
+      {lines.map((s, i) => (
+        <div key={i} className="break-words border-b border-border py-2">
+          {s}
+        </div>
+      ))}
+    </div>
+  );
+}
+export function RecordDetail({
+  table,
+  fields,
+  row,
+  write,
+  close,
+}: {
+  table: Resource;
+  fields: Field[];
+  row: Row;
+  write: (id: string, key: string, value: string) => void;
+  close: () => void;
+}) {
+  const { all, save, db } = useContext(Workspace);
+  const [draft] = useState(() => detail(table.id, row.id));
+  const stored = all.find((r) => r.id === detailId(table.id, row.id));
+  const doc = stored?.kind === "note" ? stored : draft;
+  const [mode, tab] = useState("");
+  return (
+    <Dialog
+      open
+      onOpenChange={(v) => {
+        if (!v) close();
+      }}
+    >
+      <DialogContent
+        className={
+          "max-h-[85vh] overflow-auto p-6 " +
+          (mode === "正文历史" ? "sm:max-w-5xl" : "sm:max-w-xl")
+        }
+      >
+        <DialogTitle>{row.cells.task || "记录详情"}</DialogTitle>
+        <div className="flex gap-1">
+          {["详情", "记录历史", "正文历史"].map((t) => (
+            <Button
+              key={t}
+              size="sm"
+              variant="ghost"
+              aria-pressed={(mode || "详情") === t}
+              disabled={!stored && t === "正文历史"}
+              onClick={() => tab(t)}
+            >
+              {t}
+            </Button>
+          ))}
+        </div>
+        {mode === "正文历史" ? (
+          <Versions db={db} item={doc} save={save} close={() => tab("")} />
+        ) : mode === "记录历史" ? (
+          <RowHistory table={table.id} row={row.id} fields={fields} />
+        ) : (
+          <>
+            <div className="grid grid-cols-[105px_1fr] gap-2 items-center">
+              {fields.map((f) => (
+                <div className="contents" key={f.id}>
+                  <span className="text-muted-foreground truncate">
+                    {f.title}
+                  </span>
+                  <DetailValue
+                    field={f}
+                    value={row.cells[f.id] ?? ""}
+                    update={(v) => write(row.id, f.id, v)}
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="border-t border-border pt-3">
+              <small>详情正文</small>
+              <Note item={doc} save={save} compact />
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -12,6 +12,8 @@ import { FileText, Table2, Paperclip } from "lucide-react";
 export const Workspace = createContext<{
   db: LocalRepository;
   items: Resource[];
+  all: Resource[];
+  save: (item: Resource, c: import("@luma/contracts").Change) => void;
   open: (r: Resource) => void;
 }>(null!);
 export function plain(node: Block): string {

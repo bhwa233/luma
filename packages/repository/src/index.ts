@@ -53,7 +53,7 @@ export class LocalRepository implements Repository {
       ? items.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
       : seed;
   }
-  async commit(next: Resource, change: Change) {
+  async commit(next: Resource, change: Change, related: Resource[] = []) {
     next = clean(next);
     const tx = (await this.db).transaction(
       ["resources", "outbox", "cellHeads", "history", "control"],
@@ -118,6 +118,18 @@ export class LocalRepository implements Repository {
       await logs.add(event);
       await tx.objectStore("outbox").add(mutation);
       await store.put(next);
+      for (const child of related) {
+        const op: Mutation = {
+          ...mutation,
+          resourceId: child.id,
+          baseRevision: -1,
+          mutationId: crypto.randomUUID(),
+          change: { op: "create", initial: child },
+        };
+        await store.add(child);
+        await logs.add(entry(child, undefined, undefined, op));
+        await tx.objectStore("outbox").add(op);
+      }
       await tx.done;
     } catch (e) {
       try {

@@ -1,3 +1,4 @@
+import { RecordDetail } from "./RecordDetail";
 import { project, Rules, ColumnTools, Multi } from "./GridTools";
 import Papa from "papaparse";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
@@ -37,6 +38,8 @@ type Props = {
 };
 export default function Grid(props: Props) {
   const { table, save } = props;
+  const [opened, showDetail] = useState<string>();
+  const record = table.rows.find((r) => r.id === opened);
   const [mount] = useState(() => document.createElement("div"));
   const host = useRef<HTMLDivElement>(null);
   const grid = useRef<ListTable | null>(null);
@@ -130,6 +133,7 @@ export default function Grid(props: Props) {
       { ...table, rows: list },
       {
         op: "command",
+        copyFrom: action === "copy" ? id : undefined,
         label: { delete: "删除记录", copy: "复制记录", move: "拖动记录" }[
           action
         ],
@@ -408,12 +412,13 @@ export default function Grid(props: Props) {
     let left = instance.scrollLeft,
       top = instance.scrollTop;
     instance.on(TABLE_EVENT_TYPE.SCROLL, () => {
-      if (left !== instance.scrollLeft || top !== instance.scrollTop)
+      if (left !== instance.scrollLeft || top !== instance.scrollTop) {
         setTarget(undefined);
+        rowMenu(undefined);
+      }
       left = instance.scrollLeft;
       top = instance.scrollTop;
       scroll(top);
-      rowMenu(undefined);
     });
     instance.on(
       TABLE_EVENT_TYPE.CHANGE_CELL_VALUE,
@@ -509,6 +514,18 @@ export default function Grid(props: Props) {
   }
   return (
     <>
+      {record && (
+        <RecordDetail
+          table={table}
+          fields={fields}
+          row={record}
+          write={write}
+          close={() => {
+            showDetail(undefined);
+            grid.current?.getElement().focus();
+          }}
+        />
+      )}
       {createPortal(
         <Input
           className="absolute rounded-none border-2 px-3 focus-visible:ring-0"
@@ -526,6 +543,16 @@ export default function Grid(props: Props) {
           fields={ordered}
           view={view}
           save={saveView}
+          mode={table.detailMode ?? "on_demand"}
+          setMode={(v) =>
+            save(
+              {
+                ...table,
+                detailMode: v as import("@luma/contracts").DetailMode,
+              },
+              { op: "command", label: "设置行详情模式" },
+            )
+          }
           remove={removeField}
         />
         <FieldEditor
@@ -705,6 +732,18 @@ export default function Grid(props: Props) {
                     }}
                   />
                   <PopoverContent align="start" className="w-44 gap-1 p-1">
+                    {table.detailMode !== "off" && (
+                      <Button
+                        variant="ghost"
+                        className="justify-start"
+                        onClick={() => {
+                          showDetail(menu.id);
+                          rowMenu(undefined);
+                        }}
+                      >
+                        打开详情
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       className="justify-start"

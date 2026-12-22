@@ -1,3 +1,5 @@
+import { detailId } from "@luma/contracts";
+import { detail } from "./data";
 import { useMemo, useState, useEffect, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { Note } from "./Note";
@@ -71,7 +73,7 @@ function App({ initial }: { initial: Resource[] }) {
   const path = (r: Resource): Resource[] =>
     r.parent ? [...path(current.current.get(r.parent)!), r] : [r];
   const active = useMemo(
-    () => items.filter((r) => !path(r).some((x) => x.deleted)),
+    () => items.filter((r) => !r.detailOf && !path(r).some((x) => x.deleted)),
     [items],
   );
   const notes = useMemo(
@@ -143,7 +145,7 @@ function App({ initial }: { initial: Resource[] }) {
       : { ...value, deleted: back };
     (back ? redo : undo).push(action);
     commit(next, { op: "command", label: back ? "撤销" : "重做" }, true);
-    if (next.kind !== "folder" && !next.deleted) open(next);
+    if (!next.detailOf && next.kind !== "folder" && !next.deleted) open(next);
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -187,10 +189,31 @@ function App({ initial }: { initial: Resource[] }) {
     }
     if (replaying || (change.op === "command" && change.restoredFrom))
       reset((n) => n + 1);
+    const related: Resource[] = [];
+    if (next.kind === "table" && previous?.kind === "table") {
+      const existing = new Set(previous.rows.map((r) => r.id));
+      const source =
+        change.op === "command" && change.copyFrom
+          ? current.current.get(detailId(next.id, change.copyFrom))
+          : undefined;
+      for (const row of next.rows) {
+        if (
+          existing.has(row.id) ||
+          current.current.has(detailId(next.id, row.id))
+        )
+          continue;
+        if (next.detailMode !== "auto" && !source) continue;
+        const child = detail(next.id, row.id);
+        if (source?.kind === "note") child.doc = structuredClone(source.doc);
+        current.current.set(child.id, child);
+        related.push(child);
+      }
+    }
+    if (!previous && next.detailOf) change = { op: "create", initial: next };
     current.current.set(next.id, next);
     setItems([...current.current.values()]);
     setPending((n) => n + 1);
-    db.commit(next, change)
+    db.commit(next, change, related)
       .catch((e) => fail(e.message))
       .finally(() => setPending((n) => n - 1));
   }
@@ -319,7 +342,7 @@ function App({ initial }: { initial: Resource[] }) {
               : true,
         );
   return (
-    <Workspace.Provider value={{ db, items: pages, open }}>
+    <Workspace.Provider value={{ db, items: pages, open, all: items, save }}>
       <div className="workspace">
         {!hidden && (
           <>

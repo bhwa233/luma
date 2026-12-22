@@ -267,7 +267,13 @@ export function ColumnTools({
   view,
   save,
   remove,
-}: Props & { remove: (id: string) => void }) {
+  mode,
+  setMode,
+}: Props & {
+  mode: string;
+  setMode: (v: string) => void;
+  remove: (id: string) => void;
+}) {
   const [deleting, set] = useState("");
   const hidden = view.hidden ?? [];
   const visible = fields.filter((f) => !hidden.includes(f.id));
@@ -308,6 +314,17 @@ export function ColumnTools({
           aria-label="列配置"
           className="max-h-[70vh] overflow-y-auto"
         >
+          <small>行详情模式</small>
+          <Picker
+            label="行详情模式"
+            value={mode}
+            options={[
+              { value: "off", label: "关闭" },
+              { value: "on_demand", label: "按需创建" },
+              { value: "auto", label: "自动创建" },
+            ]}
+            change={setMode}
+          />
           {fields.map((f, i) => {
             const show = !hidden.includes(f.id);
             const n = visible.indexOf(f) + 1;

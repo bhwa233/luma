@@ -542,3 +542,6 @@ form.table-form input {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+[data-slot="dialog-content"] .tiptap {
+  min-height: 130px;
+}

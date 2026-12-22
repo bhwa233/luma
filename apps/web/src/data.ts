@@ -1,3 +1,4 @@
+import { detailId } from "@luma/contracts";
 import { ResourceEmbed } from "./References";
 import { Markdown } from "@tiptap/markdown";
 import { createLowlight, common } from "lowlight";
@@ -122,4 +123,19 @@ export function seed(): Resource[] {
     create("folder", null, "灵感创作", "ideas"),
     create("folder", null, "生活手记", "life"),
   ];
+}
+
+export function detail(
+  table: string,
+  row: string,
+): Extract<Resource, { kind: "note" }> {
+  return {
+    kind: "note",
+    title: "记录详情",
+    id: detailId(table, row),
+    parent: null,
+    revision: 0,
+    detailOf: { table, row },
+    doc: doc([p("")]),
+  };
 }
