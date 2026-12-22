@@ -27,6 +27,7 @@ export type Proposal = {
   state?: "applied" | "rejected";
 };
 export type Round = {
+  appliedAt?:number;
   id: string;
   thread: string;
   at: number;

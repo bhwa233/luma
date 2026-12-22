@@ -18,6 +18,7 @@ type Event = {
   record_id: string | null;
   field_id: string | null;
   mutation_id: string | null;
+  operation_group_id: string | null;
   revision: number | null;
 };
 const statuses: Record<string, string> = {
@@ -184,6 +185,7 @@ function Inspector({
             recordId: r.record_id,
             fieldId: r.field_id,
             mutationId: r.mutation_id,
+            operationGroupId: r.operation_group_id,
           }).map(
             ([key, v]) =>
               v !== null && (
@@ -307,7 +309,7 @@ function RemoteActivity({
   if (!connected)
     return (
       <div className="p-8 grid gap-4 justify-items-start">
-        <h2>{tr("AI 操作记录")}</h2>
+        <h2>{tr("操作审计")}</h2>
         {tr("连接云同步后查看 MCP 操作记录。")}
         <Button onClick={settings}>{tr("个人设置")}</Button>
       </div>

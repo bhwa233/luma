@@ -13,6 +13,7 @@ export type Trace = {
   revision?: number;
   code?: number;
   retry?: boolean;
+  group?: string;
 };
 type Context = { Bindings: Env; Variables: { trace: Trace } };
 const methods = new Set([
@@ -111,7 +112,7 @@ export const audit: MiddlewareHandler<Context> = async (c, next) => {
   } finally {
     await db
       .prepare(
-        "UPDATE ai_activity SET user_id=?,workspace_id=?,outcome=?,code=?,elapsed=?,resource=?,record_id=?,field_id=?,mutation_id=?,revision=? WHERE seq=?",
+        "UPDATE ai_activity SET user_id=?,workspace_id=?,outcome=?,code=?,elapsed=?,resource=?,record_id=?,field_id=?,mutation_id=?,revision=?,operation_group_id=? WHERE seq=?",
       )
       .bind(
         user,
@@ -124,6 +125,7 @@ export const audit: MiddlewareHandler<Context> = async (c, next) => {
         trace.field ?? null,
         trace.mutation ?? null,
         trace.revision ?? null,
+        trace.group ?? null,
         row.seq,
       )
       .run();
@@ -136,6 +138,8 @@ export const activity: MiddlewareHandler<Context> = async (c) => {
   const tool = c.req.query("tool") ?? "",
     client = c.req.query("client") ?? "",
     since = Number(c.req.query("since")) || 0;
+  if (c.req.query("changesOnly") === "1")
+    return c.json(await changes(c.env, before, tool, since));
   const { results } = await c.env.DB.prepare(
     "SELECT * FROM ai_activity WHERE seq<? AND started>=? AND (?='' OR tool=?) AND (?='' OR client=?) AND (?='' OR outcome=?) AND instr(lower(tool||' '||method||' '||client||' '||coalesce(resource,'')||' '||coalesce(record_id,'')||' '||coalesce(mutation_id,'')),lower(?))>0 ORDER BY seq DESC LIMIT 51",
   )
@@ -150,3 +154,50 @@ export const activity: MiddlewareHandler<Context> = async (c) => {
     clients: clients.results.map((v) => v.client),
   });
 };
+
+// Narrow the audit stream before paging. Only the workspace can verify
+// that a successful request actually changed the target revision.
+export async function changes(
+  env: Env,
+  before = Number.MAX_SAFE_INTEGER,
+  tool = "",
+  since = 0,
+) {
+  type Row = {
+    seq: number;
+    resource: string;
+    mutation_id: string;
+    revision: number;
+    record_id: string | null;
+  };
+  const items: (Row & { count: number })[] = [];
+  // Continue past requests that only incremented the revision. Bound each scan
+  // and carry the last inspected sequence forward even on an empty page.
+  for (let scan = 0; scan < 5; scan++) {
+    const rows = await env.DB.prepare(
+      `SELECT seq,started,client,method,tool,resource,record_id,mutation_id,revision,operation_group_id FROM ai_activity
+ WHERE seq<? AND started>=? AND (?='' OR tool=?) AND outcome='success' AND mutation_id IS NOT NULL AND revision IS NOT NULL AND resource IS NOT NULL ORDER BY seq DESC LIMIT 26`,
+    )
+      .bind(before, since, tool, tool)
+      .all<Row>();
+    const page = rows.results.slice(0, 25);
+    if (!page.length) return { items, before: null };
+    const response = await env.WORKSPACE.getByName("personal").fetch(
+      "https://workspace/activity-summaries",
+      { method: "POST", body: JSON.stringify(page) },
+    );
+    if (!response.ok) throw Error("Change history unavailable");
+    const counts = await response.json<Record<string, number>>();
+    for (const row of page) {
+      before = row.seq;
+      if (counts[row.seq] > 0) items.push({ ...row, count: counts[row.seq] });
+      if (items.length === 25)
+        return {
+          items,
+          before: row.seq === rows.results.at(-1)!.seq ? null : before,
+        };
+    }
+    if (rows.results.length <= 25) return { items, before: null };
+  }
+  return { items, before };
+}

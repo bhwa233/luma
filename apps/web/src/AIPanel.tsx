@@ -238,6 +238,7 @@ export default function AIPanel({
       await record({
         ...r,
         revision: resource.revision + 1,
+        appliedAt: Date.now(),
         tools: [
           ...(r.tools ?? []),
           {
@@ -486,6 +487,7 @@ export default function AIPanel({
         <Button
           variant="ghost"
           size="icon-sm"
+          className="ai-expand"
           aria-label={tr("全屏")}
           onClick={() => expand(!full)}
         >
@@ -723,7 +725,7 @@ export default function AIPanel({
           )}
         </div>
       </div>
-      <div className="p-3 w-full max-w-3xl mx-auto">
+      <div className="ai-composer p-3 w-full max-w-3xl mx-auto">
         <div className="rounded-xl border border-border p-2 shadow-sm">
           <div className="flex flex-wrap gap-1">
             {page && (

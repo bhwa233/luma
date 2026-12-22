@@ -9,6 +9,7 @@ import {
   Cloud,
   Languages,
   Network,
+  History,
   Search,
   X,
   ChevronRight,
@@ -36,8 +37,14 @@ const groups = [
     entries: [
       { id: "storage", label: tr("存储与备份"), icon: HardDrive },
       { id: "cloud", label: tr("云同步"), icon: Cloud },
-      { id: "mcp", label: tr("远程 MCP"), icon: Network },
       { id: "devices", label: tr("登录设备"), icon: Monitor },
+    ],
+  },
+  {
+    title: tr("开发者"),
+    entries: [
+      { id: "mcp", label: tr("远程 MCP"), icon: Network },
+      { id: "audit", label: tr("操作审计"), icon: History },
     ],
   },
 ];

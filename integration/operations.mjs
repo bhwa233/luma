@@ -58,7 +58,13 @@ export async function operations(one, base, api) {
   );
   console.log("MCP and API catalog", catalog.operations.length);
   const right = () => ({ mutationId: uuid() });
-  const noteInput = { title: "API note", text: "initial", ...right() };
+  const operationGroupId = uuid();
+  const noteInput = {
+    operationGroupId,
+    title: "API note",
+    text: "initial",
+    ...right(),
+  };
   await rest("create_note", noteInput, 403);
   await tool("create_note", noteInput, true);
   expect(
@@ -69,6 +75,26 @@ export async function operations(one, base, api) {
   token = await make("edit");
   const note = await rest("create_note", noteInput);
   expect(await tool("create_note", noteInput)).toEqual(note);
+  const feed = await rest("list_activity", {
+    changesOnly: true,
+    tool: "create_note",
+  });
+  expect(feed).toEqual(
+    await tool("list_activity", { changesOnly: true, tool: "create_note" }),
+  );
+  expect(feed.items).toHaveLength(1);
+  expect(feed.items[0]).toMatchObject({
+    operation_group_id: operationGroupId,
+    resource: note.id,
+  });
+  expect(
+    (
+      await tool("list_activity", {
+        changesOnly: true,
+        before: feed.items[0].seq,
+      })
+    ).items,
+  ).toHaveLength(0);
   const created = await rest("list_recent_notes", { limit: 1 });
   expect(created[0].id).toBe(note.id);
   expect(await tool("list_recent_notes", { limit: 1 })).toEqual(created);
@@ -80,11 +106,20 @@ export async function operations(one, base, api) {
   });
   let n = await tool(
     "insert_block",
-    change(note, { text: "search-me", type: "heading" }),
+    change(note, { operationGroupId, text: "search-me", type: "heading" }),
   );
   expect((await rest("search_resources", { query: "search-me" }))[0].id).toBe(
     n.id,
   );
+  const group = await tool("list_activity", { changesOnly: true });
+  expect(group.items.map((r) => r.operation_group_id)).toEqual([
+    operationGroupId,
+    operationGroupId,
+  ]);
+  expect(group.items.map((r) => r.tool)).toEqual([
+    "insert_block",
+    "create_note",
+  ]);
   n = await rest(
     "update_block",
     change(n, { blockId: n.blockId, text: "updated" }),
@@ -95,6 +130,20 @@ export async function operations(one, base, api) {
     "update_resource",
     change(n, { favorite: true, parent: folder.id }),
   );
+  const noChange = change(n, { favorite: true });
+  n = await rest("update_resource", noChange);
+  const edits = await rest("list_activity", {
+    changesOnly: true,
+    tool: "update_resource",
+  });
+  expect(edits.items.some((r) => r.mutation_id === noChange.mutationId)).toBe(
+    false,
+  );
+  expect(
+    (await tool("list_activity", { tool: "update_resource" })).some(
+      (r) => r.mutation_id === noChange.mutationId,
+    ),
+  ).toBe(true);
   const a = await rest(
     "upload_attachment",
     change(n, { name: "text.txt", data: "data:text/plain;base64,SGk=" }),

@@ -288,6 +288,7 @@ export function CloudSettings({
           {!connected && message && <small aria-live="polite">{message}</small>}
         </div>
       </section>
+      <Devices connected={connected} />
       <section id="setting-mcp" tabIndex={-1} data-keywords={tr("MCP 令牌")}>
         <h2>{tr("远程 MCP")}</h2>
         {!connected ? (
@@ -463,7 +464,26 @@ export function CloudSettings({
           </small>
         )}
       </section>
-      <Devices connected={connected} />
+
+      <section id="setting-audit" tabIndex={-1}>
+        <h2>{tr("操作审计")}</h2>
+        <p className="settings-copy">
+          {tr(
+            "查看读取、写入、失败和重复请求，以及内置 AI 和自动化的执行记录。",
+          )}
+        </p>
+        <Button
+          className="mt-3"
+          variant="outline"
+          onClick={() =>
+            window.dispatchEvent(
+              new CustomEvent("luma-key-activity", { detail: "" }),
+            )
+          }
+        >
+          {tr("打开操作审计")}
+        </Button>
+      </section>
     </>
   );
 }

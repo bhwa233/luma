@@ -12,6 +12,7 @@ import {
   type ResourcePatch,
 } from "@luma/contracts";
 import { Activity } from "./Activity";
+import { ChangeFeed } from "./ChangeFeed";
 import { copyNote, type NoteResource } from "@luma/contracts";
 import { RevisionConflict } from "@luma/repository";
 import { contributions } from "./contributions";
@@ -187,7 +188,10 @@ function App({
   const [parent, setParent] = useState<string | null>(null);
   const [theme, setTheme] = useState(localStorage.theme || "system");
   const [width, setWidth] = useState(Number(localStorage.width) || 240);
-  const [hidden, hide] = useState(matchMedia("(max-width: 760px)").matches);
+  const [mobile, setMobile] = useState(
+    () => matchMedia("(max-width: 760px)").matches,
+  );
+  const [hidden, hide] = useState(mobile);
   const [expanded, expand] = useState<string[]>(
     JSON.parse(localStorage[prefix + "expanded"] || '["work","luma"]'),
   );
@@ -272,7 +276,17 @@ function App({
 
   const home = id === "/home",
     inbox = id === "/inbox";
-  const auditing = id === "/activity";
+  const auditLog = id === "/audit";
+  const auditing = id === "/activity" || auditLog;
+  useEffect(() => {
+    function activity() {
+      show("");
+      location.hash = "/audit";
+      setId("/audit");
+    }
+    window.addEventListener("luma-key-activity", activity);
+    return () => window.removeEventListener("luma-key-activity", activity);
+  }, []);
   const library =
     id === "/all" || id === "/favorites" || id === "/trash" ? id : undefined;
   const browsing = !!library || home || inbox;
@@ -303,6 +317,7 @@ function App({
   useEffect(() => {
     if (ready && page) sessionStorage.setItem(prefix + "last-page", page.id);
   }, [ready, page?.id]);
+  const openAI = () => askAI({ id: page?.id, follow: true });
   const directoryView = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const nav = directoryView.current;
@@ -362,7 +377,10 @@ function App({
     const hash = () =>
       setId(location.hash.slice(1).replace(/^memo=/, "") || "intro");
     const media = matchMedia("(max-width: 760px)");
-    const resize = () => hide(media.matches);
+    const resize = () => {
+      setMobile(media.matches);
+      hide(media.matches);
+    };
     media.addEventListener("change", resize);
     window.addEventListener("keydown", key);
     window.addEventListener("hashchange", hash);
@@ -971,7 +989,7 @@ function App({
               <Button
                 variant="plain"
                 className="nav aria-pressed:bg-muted"
-                aria-pressed={auditing}
+                aria-pressed={auditing && !auditLog}
                 onClick={() => {
                   location.hash = "/activity";
                   setId("/activity");
@@ -979,7 +997,7 @@ function App({
                 }}
               >
                 <History />
-                {tr("AI 操作记录")}
+                {tr("AI 变更记录")}
               </Button>
               <Button
                 variant="plain"
@@ -1187,7 +1205,7 @@ function App({
                 browsing
                   ? libraryTitle
                   : auditing
-                    ? tr("AI 操作记录")
+                    ? tr(auditLog ? "操作审计" : "AI 变更记录")
                     : undefined
               }
               items={sorted}
@@ -1196,19 +1214,17 @@ function App({
               open={open}
               add={add}
             />
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={tr("打开 AI")}
-              title="Luma AI · ⌘J"
-              onClick={() =>
-                aiVisible
-                  ? reveal(false)
-                  : askAI({ id: page?.id, follow: true })
-              }
-            >
-              <Sparkles className="text-violet-500" />
-            </Button>
+            {!mobile && (
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={tr("打开 AI")}
+                title="Luma AI · ⌘J"
+                onClick={() => (aiVisible ? reveal(false) : openAI())}
+              >
+                <Sparkles className="text-violet-500" />
+              </Button>
+            )}
             {browsing ? (
               <small
                 role="status"
@@ -1405,7 +1421,17 @@ function App({
                 disabled={!!pending || !!error || !ready}
               />
             </Suspense>
-          ) : auditing ? (
+          ) : auditing && !auditLog ? (
+            <ChangeFeed
+              items={pages}
+              connected={!!cloud && cloud !== tr("请重新登录")}
+              open={open}
+              history={(r) => {
+                open(r);
+                show(tr("版本历史"));
+              }}
+            />
+          ) : auditLog ? (
             <Activity
               items={pages}
               connected={!!cloud && cloud !== tr("请重新登录")}
@@ -1490,8 +1516,9 @@ function App({
             </Suspense>
           </div>
         )}
-        {hidden && !panel && (
+        {mobile && hidden && !panel && (
           <MobileNav
+            openAI={openAI}
             route={id}
             insert={insert}
             active={active}

@@ -25,7 +25,20 @@ export function registry(c: Context<AppEnv>) {
     config: { description: string; inputSchema: S; scope?: Scope },
     handle: (arg: z.output<z.ZodObject<S>>) => Promise<Result>,
   ) {
-    const schema = z.strictObject(config.inputSchema);
+    const schema = z.strictObject({
+      ...config.inputSchema,
+      ...("mutationId" in config.inputSchema
+        ? {
+            operationGroupId: z
+              .string()
+              .uuid()
+              .optional()
+              .describe(
+                "同一次任务的多个写入可共用此 UUID，mutationId 仍须逐次独立",
+              ),
+          }
+        : {}),
+    });
     const scope =
       config.scope ?? ("mutationId" in config.inputSchema ? "edit" : "read");
     ops.set(name, {
@@ -35,13 +48,19 @@ export function registry(c: Context<AppEnv>) {
       run: async (arg) => {
         const parsed = schema.safeParse(arg);
         if (!parsed.success) return fail(400, "参数无效");
-        const ids = parsed.data as { mutationId?: string; id?: string };
+        const { operationGroupId, ...input } = parsed.data as Record<
+          string,
+          unknown
+        >;
+        if (typeof operationGroupId === "string")
+          trace.group = operationGroupId;
+        const ids = input as { mutationId?: string; id?: string };
         if (ids.id) trace.resource = ids.id;
         if (ids.mutationId) trace.mutation = ids.mutationId;
         if (scope !== "read" && !trace.scopes.includes(scope))
           return fail(403, "缺少权限 " + scope);
         try {
-          return await handle(parsed.data);
+          return await handle(input as z.output<z.ZodObject<S>>);
         } catch {
           return fail(400, "操作失败，请检查参数或资源状态");
         }

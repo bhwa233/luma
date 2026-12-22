@@ -17,3 +17,28 @@ test("移动首页快速创建待办和表格视图切换", async ({ page: p }) 
   await p.getByText("切换到网格").tap();
   await expect(p.locator(".vgrid canvas")).toBeVisible();
 });
+
+test("手机从底栏打开 AI，沿用当前笔记和表格视图，放宽窗口后回到顶部", async ({
+  page: p,
+}) => {
+  const nav = p.getByRole("navigation", { name: "移动导航" });
+  const ai = nav.getByRole("button", { name: "打开 AI" });
+  const header = p.locator("header").getByLabel("打开 AI");
+  await p.goto("/#intro");
+  await expect(header).toHaveCount(0);
+  await expect(nav.getByRole("button")).toHaveCount(5);
+  await expect(ai).toBeInViewport();
+  await ai.tap();
+  const panel = p.locator(".ai-panel");
+  await expect(panel.getByText("产品设计原则", { exact: true })).toBeVisible();
+  await panel.getByLabel("关闭 AI").tap();
+  await p.goto("/#plan");
+  await p.getByText("切换到网格").tap();
+  await expect(p.locator(".vgrid canvas")).toBeVisible();
+  await ai.tap();
+  await expect(panel.getByText(/迭代计划 · 默认视图/)).toBeVisible();
+  await panel.getByLabel("关闭 AI").tap();
+  await p.setViewportSize({ width: 1100, height: 800 });
+  await expect(header).toBeVisible();
+  await expect(ai).toHaveCount(0);
+});
