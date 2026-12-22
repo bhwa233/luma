@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { randomUUID as uuid } from "node:crypto";
+import { createHash, randomUUID as uuid } from "node:crypto";
 
 export async function operations(one, base, api) {
   const make = async (level, scopes = []) =>
@@ -35,6 +35,17 @@ export async function operations(one, base, api) {
     ).toBe(error);
     if (!error) return JSON.parse(result.content[0].text);
   };
+  expect(await rest("list_http_connections")).toEqual(
+    await tool("list_http_connections"),
+  );
+  const prefs = await (
+    await api("ai/settings", "POST", { action: "status" })
+  ).json();
+  expect(prefs).toMatchObject({ provider: "cloudflare", used: 0, limit: 50 });
+  expect(JSON.stringify(prefs)).not.toContain("key");
+  const suggestion = { prompt: "Test", mutationId: uuid() };
+  await rest("ai_suggest", suggestion, 403);
+  await tool("ai_suggest", suggestion, true);
   const catalog = await (await request("/api/v1")).json();
   expect(catalog.operations.map((o) => o.name).sort()).toEqual(
     (await rpc("tools/list", {})).tools.map((t) => t.name).sort(),
@@ -87,8 +98,63 @@ export async function operations(one, base, api) {
     (await rest("download_attachment", { id: a.id, assetId: a.assetId })).name,
   ).toBe("text.txt");
   await tool("remove_attachment", change(a, { assetId: a.assetId }), true);
-  n = a;
+  const hash = (s) =>
+    createHash("sha256").update(JSON.stringify(s)).digest("hex");
+  const chunks = ["SGVs", "bG8="];
+  for (const data of chunks) {
+    const input = change(a, { data, partId: hash(data) });
+    expect(await tool("upload_attachment_part", input)).toEqual(
+      await rest("upload_attachment_part", input),
+    );
+  }
+  const parts = chunks.map(hash),
+    assetId = hash(chunks.join(""));
+  const input = change(a, {
+    parts,
+    name: "hello.txt",
+    type: "text/plain",
+    assetId,
+  });
+  n = await rest("complete_attachment", input);
+  expect(await tool("complete_attachment", input)).toEqual(n);
+  expect(
+    (await tool("download_attachment", { id: a.id, assetId })).parts,
+  ).toEqual(parts);
+  expect(
+    (await rest("download_attachment", { id: a.id, assetId, part: 1 })).data,
+  ).toBe(chunks[1]);
+
+  const inventory = await rest("attachment_inventory");
+  expect(await tool("attachment_inventory")).toEqual(inventory);
+  expect(inventory.rows.find((r) => r.id === assetId)).toMatchObject({
+    size: 5,
+    refs: [{ id: a.id }],
+  });
   const t = await rest("create_table", { ...right(), title: "API table" });
+  const simulation = {
+    id: t.id,
+    definition: {
+      name: "Quotes",
+      trigger: "daily",
+      interval: 60,
+      actions: [
+        {
+          kind: "http",
+          value: "",
+          external: {
+            connection: "prices",
+            inputs: [{ key: "symbol", field: "task" }],
+            outputs: [{ path: "$.price", field: "task" }],
+          },
+        },
+      ],
+    },
+  };
+  const preview = await rest("simulate_workflow", simulation);
+  expect(preview.error).toBeUndefined();
+  expect((await tool("simulate_workflow", simulation)).changes).toEqual(
+    preview.changes,
+  );
   const field = {
     id: "select",
     title: "Choices",
@@ -99,6 +165,28 @@ export async function operations(one, base, api) {
   token = await make("manage");
   n = await tool("remove_attachment", change(n, { assetId: a.assetId }));
   let table = await tool("create_field", change(t, { field }));
+  const tags = {
+    id: "tags",
+    title: "Tags",
+    type: "multi",
+    options: ["x", "y"],
+    defaultValue: "x,y",
+  };
+  await tool(
+    "create_field",
+    change(table, { field: { ...tags, defaultValue: "missing" } }),
+    true,
+  );
+  table = await rest("create_field", change(table, { field: tags }));
+  await rest(
+    "update_field",
+    change(table, { field: { ...tags, defaultValue: "missing" } }),
+    400,
+  );
+  table = await tool(
+    "update_field",
+    change(table, { field: { ...tags, defaultValue: "y，x" } }),
+  );
   const bad = change(table, {
     changes: [
       { op: "insert", cells: { task: "rollback" } },
@@ -124,6 +212,12 @@ export async function operations(one, base, api) {
       })
     ).rows[0].cells.task,
   ).toBe("A");
+  expect((await tool("list_records", { id: t.id })).rows[0].cells.tags).toBe(
+    "y，x",
+  );
+  expect((await rest("query_records", { id: t.id })).rows[0].cells.tags).toBe(
+    "y，x",
+  );
   table = await rest(
     "create_view",
     change(table, {
@@ -182,9 +276,32 @@ export async function operations(one, base, api) {
       ],
     }),
   );
+  const remark = change(removedRow, { recordId: "testrow", text: "review" });
+  const added = await rest("comment_record", remark);
+  expect(await tool("comment_record", remark)).toEqual(added);
+  expect(
+    (await tool("read_record", { id: copy.id, recordId: "testrow" })).row
+      .comments[0].text,
+  ).toBe("review");
+  const edited = await tool(
+    "comment_record",
+    change(added, {
+      recordId: "testrow",
+      commentId: remark.mutationId,
+      text: "done",
+    }),
+  );
+  const cleanRow = await rest(
+    "comment_record",
+    change(edited, {
+      recordId: "testrow",
+      commentId: remark.mutationId,
+      remove: true,
+    }),
+  );
   const deletedRow = await tool(
     "delete_record",
-    change(removedRow, { recordId: "testrow" }),
+    change(cleanRow, { recordId: "testrow" }),
   );
   const gone = await tool("list_removed", { id: copy.id });
   expect(gone).toEqual(await rest("list_removed", { id: copy.id }));
@@ -269,6 +386,37 @@ export async function operations(one, base, api) {
   const fid = { flowId: flow.mutationId };
   await rest("publish_workflow", change(n, fid), 403);
   token = await make("manage", ["publish", "share", "purge"]);
+  {
+    let stocks = await rest("create_table", {
+      ...right(),
+      title: "Test quotes",
+    });
+    stocks = await rest(
+      "batch_records",
+      change(stocks, {
+        changes: [{ op: "insert", recordId: "symbol", cells: { task: "AAA" } }],
+      }),
+    );
+    const definition = structuredClone(simulation.definition);
+    definition.trigger = "manual";
+    delete definition.interval;
+    definition.actions[0].external.connection = "missing-" + uuid();
+    const draft = change(stocks, { definition });
+    stocks = await tool("draft_workflow", draft);
+    const flowId = draft.mutationId;
+    stocks = await rest("publish_workflow", change(stocks, { flowId }));
+    const run = change(stocks, { flowId });
+    const queued = await tool("run_workflow", run);
+    expect(await rest("run_workflow", run)).toEqual(queued);
+    const id = stocks.id;
+    await expect
+      .poll(async () => (await rest("list_workflows", { id })).runs[0]?.error, {
+        timeout: 12000,
+      })
+      .toBe("external");
+    expect((await tool("list_workflows", { id })).runs).toHaveLength(1);
+    expect((await rest("list_records", { id })).rows[0].cells.task).toBe("AAA");
+  }
   {
     const files = [
       {

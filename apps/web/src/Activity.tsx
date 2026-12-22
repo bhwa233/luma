@@ -204,7 +204,32 @@ function Inspector({
     </article>
   );
 }
-export function Activity({
+import { AIActivity } from "./AIActivity";
+export function Activity(props: Parameters<typeof RemoteActivity>[0]) {
+  const [tab, pick] = useState(0);
+  return (
+    <>
+      <div className="flex gap-1 px-5 py-2 border-b border-border">
+        {["MCP / API", "内置 AI", "自动化"].map((k, j) => (
+          <Button
+            key={k}
+            variant={tab === j ? "secondary" : "ghost"}
+            size="sm"
+            onClick={() => pick(j)}
+          >
+            {tr(k)}
+          </Button>
+        ))}
+      </div>
+      {tab === 0 ? (
+        <RemoteActivity {...props} />
+      ) : (
+        <AIActivity items={props.items} automation={tab === 2} />
+      )}
+    </>
+  );
+}
+function RemoteActivity({
   items,
   connected,
   settings,
@@ -288,7 +313,7 @@ export function Activity({
       </div>
     );
   return (
-    <section className="flex flex-col h-[calc(100dvh-64px)]">
+    <section className="flex flex-col h-[calc(100dvh-110px)]">
       <div className="flex flex-wrap items-center gap-2 px-5 py-3 border-b border-border">
         <div className="flex-1 min-w-48">
           <Input

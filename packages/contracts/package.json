@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./share-language": "./src/shareLanguage.ts",
     "./migration": "./src/migration.ts"
   },
   "dependencies": {

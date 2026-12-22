@@ -1,3 +1,14 @@
+import { writable } from "@luma/automation";
+import { Sparkles } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "./ui/dropdown-menu";
+import { askAI } from "./ai-client";
+import { ViewStyle } from "./ViewStyle";
+import { RichCell } from "./RichFields";
 import { FormStudio } from "./FormStudio";
 import { Recycle } from "./Recycle";
 import { FormulaCache } from "@luma/formula";
@@ -84,8 +95,8 @@ export default function Grid(props: Props) {
   );
 }
 function SheetGrid(props: Props) {
-  const { table, save } = props;
-  const { items } = useContext(Workspace);
+  const { table } = props;
+  const { items, db } = useContext(Workspace);
   const cache = useMemo(() => new FormulaCache(), [table.id]);
   const projected = useMemo(
     () => calculate(table, items, cache),
@@ -116,6 +127,28 @@ function SheetGrid(props: Props) {
       !props.embedded &&
       matchMedia("(max-width:760px) and (pointer:coarse)").matches,
   );
+  const locked = view.locked || view.readOnly;
+  const save: Props["save"] = (t, c) => {
+    if (view.readOnly || (locked && c.op === "view")) {
+      warn(tr("请先解锁视图"));
+      return;
+    }
+    props.save(t, c);
+  };
+  function runButton(field: Field, rowId: string) {
+    const current = latest.current.table;
+    const flow = current.workflows?.find(
+      (w) => w.id === field.flowId && w.enabled && w.live?.trigger === "manual",
+    );
+    if (!flow || !current.rows.some((r) => r.id === rowId))
+      return warn(tr("请先发布并启用手动工作流"));
+    latest.current.save(current, {
+      op: "command",
+      runFlow: flow.id,
+      runRecord: rowId,
+      label: field.title,
+    });
+  }
   const asList = mobileList && (!view.layout || view.layout === "grid");
   const primary = primaryField(table);
   const rowHeight = view.height ?? defaultHeight;
@@ -127,9 +160,14 @@ function SheetGrid(props: Props) {
       .filter((f): f is Field => !!f);
   }, [fields, view.order]);
   const columns = useMemo(() => {
-    const shown = ordered.filter((f) => !view.hidden?.includes(f.id));
+    const collapsed = new Set(
+      view.columnGroups?.filter((g) => g.collapsed).flatMap((g) => g.fields),
+    );
+    const shown = ordered.filter(
+      (f) => !view.hidden?.includes(f.id) && !collapsed.has(f.id),
+    );
     return shown.length ? shown : [fields[0]];
-  }, [ordered, view.hidden, fields]);
+  }, [ordered, view.hidden, view.columnGroups, fields]);
   const [picked, pick] = useState<string[]>([]),
     [batch, setBatch] = useState(false),
     [key, choose] = useState(""),
@@ -138,7 +176,7 @@ function SheetGrid(props: Props) {
   const [warning, warn] = useState("");
   const [menu, setMenu] = useState<
     { left: number; top: number } & (
-      { field: Field; anchor: Target["anchor"] } | { id: string }
+      { field: Field; anchor: Target["anchor"] } | { id: string; cell?: string }
     )
   >();
   function closeMenu() {
@@ -194,6 +232,12 @@ function SheetGrid(props: Props) {
     }
     const viewsNext = views.map((v) => ({
       ...v,
+      highlights: v.highlights?.filter(
+        (r) => r.target !== id && !r.conditions.some((c) => c.field === id),
+      ),
+      columnGroups: v.columnGroups
+        ?.map((g) => ({ ...g, fields: g.fields.filter((key) => key !== id) }))
+        .filter((g) => g.fields.length),
       group: v.group === id ? "" : v.group,
       subgroup: v.group === id || v.subgroup === id ? "" : v.subgroup,
       extraConditions: v.extraConditions?.filter((c) => c.field !== id),
@@ -277,7 +321,11 @@ function SheetGrid(props: Props) {
     setMode("");
     setTarget(undefined);
   }
-  function saveView(after: TableView | null) {
+  function saveView(after: TableView | null, style = false) {
+    if (locked && !style) {
+      warn(tr("请先解锁视图"));
+      return;
+    }
     if (props.embedded) {
       if (after) props.embedded.save(after);
       return;
@@ -290,7 +338,7 @@ function SheetGrid(props: Props) {
         ? views.map((v) => (v === before ? after : v))
         : [...views, after]
       : views.filter((v) => v.id !== view.id);
-    save({ ...table, views: next }, { op: "view", before, after });
+    props.save({ ...table, views: next }, { op: "view", before, after });
     if (after?.id !== view.id) select(after?.id ?? "default");
   }
   const status = fields.find((f) => f.id === "status") ?? {
@@ -327,6 +375,24 @@ function SheetGrid(props: Props) {
     reveal.current = !before;
     const values = new Map(edits.map((e) => [e.recordId, e.after]));
     const nextViews = views.map((v) => {
+      if (
+        v.highlights?.some((r) =>
+          r.conditions.some(
+            (c) => c.field === after.id && renames.has(c.value),
+          ),
+        )
+      )
+        v = {
+          ...v,
+          highlights: v.highlights.map((r) => ({
+            ...r,
+            conditions: r.conditions.map((c) =>
+              c.field === after.id
+                ? { ...c, value: renames.get(c.value) ?? c.value }
+                : c,
+            ),
+          })),
+        };
       if (
         v.conditions?.some((c) => c.field === after.id && renames.has(c.value))
       )
@@ -381,6 +447,7 @@ function SheetGrid(props: Props) {
     if (after.id === "status" && !after.options) setMode("");
   }
   function write(id: string, field: string, after: string, updated?: Field) {
+    if (view.readOnly) return;
     const { table, save } = latest.current;
     const record = table.rows.find((r) => r.id === id);
     const before = record?.cells[field] ?? "";
@@ -441,7 +508,10 @@ function SheetGrid(props: Props) {
     return groups;
   }, [view.group, rows]);
   const checked = rows.filter((r) => picked.includes(r.id)).map((r) => r.id);
-  const editable = fields.filter((f) => !special(f) && !f.system);
+  const editable = fields.filter(
+    (f) =>
+      !special(f) && !f.system && f.type !== "button" && f.type !== "location",
+  );
   const batchField = editable.find((f) => f.id === key) ?? editable[0];
   function batchWrite(remove = false) {
     const result = remove
@@ -468,22 +538,30 @@ function SheetGrid(props: Props) {
     warn("");
   }
   const canMove =
+    !view.readOnly &&
     rows.length === table.rows.length &&
     !view.group &&
     !view.sort &&
     !view.sorts?.length;
   useLayoutEffect(() => {
-    latest.current = props;
+    latest.current = { ...props, save };
   });
   const { host, grid } = useCanvasGrid(
     () => ({
-      columns: gridColumns(columns, latest.current.notes, mount, view.widths),
+      columns: gridColumns(
+        columns,
+        latest.current.notes,
+        mount,
+        view.widths,
+        view,
+        fields,
+      ),
       groupBy: view.group
         ? view.subgroup
           ? ["__group", "__subgroup"]
           : "__group"
         : undefined,
-      excelOptions: { fillHandle: !view.group },
+      excelOptions: { fillHandle: !view.group && !view.readOnly },
       hierarchyExpandLevel: 3,
       frozenColCount: Math.min(view.frozen ?? 0, columns.length - 1),
       defaultRowHeight: rowHeight,
@@ -530,6 +608,7 @@ function SheetGrid(props: Props) {
       }
       let source: Range | undefined;
       function applyRange(fill?: Range) {
+        if (view.readOnly) return;
         const range = selected();
         if (!range) return;
         const edits = new Map<string, Record<string, string>>();
@@ -618,6 +697,7 @@ function SheetGrid(props: Props) {
         event?: MouseEvent | PointerEvent | TouchEvent,
       ) {
         const field = columns[col];
+        if (view.readOnly && row === 0) return;
         if (!field || row < 0) return;
         const { left, top, width, height } = instance.getCellRelativeRect(
           col,
@@ -633,7 +713,7 @@ function SheetGrid(props: Props) {
           setMenu({ ...point, field, anchor: { left, top, width, height } });
         else {
           const id = instance.getCellOriginRecord(col, row)?.id;
-          if (id) setMenu({ ...point, id });
+          if (id) setMenu({ ...point, id, cell: field.id });
         }
       }
       instance.on(TABLE_EVENT_TYPE.CONTEXTMENU_CELL, ({ col, row, event }) => {
@@ -650,7 +730,53 @@ function SheetGrid(props: Props) {
           });
       });
 
+      async function addAttachments(col: number, row: number, files: File[]) {
+        const f = columns[col],
+          id = instance.getCellOriginRecord(col, row)?.id;
+        if (actions.current.view.readOnly || !id || f?.type !== "attachment")
+          return;
+        try {
+          const list: string[] = [];
+          for (const file of files) {
+            const a = await db.putAsset(file);
+            list.push(a.id, a.name);
+          }
+          const current = latest.current.table;
+          if (
+            actions.current.view.readOnly ||
+            current.id !== table.id ||
+            !current.fields?.some(
+              (x) => x.id === f.id && x.type === "attachment",
+            )
+          )
+            return;
+          const before = current.rows.find((r) => r.id === id)?.cells[f.id];
+          write(
+            id,
+            f.id,
+            JSON.stringify([...JSON.parse(before || "[]"), ...list]),
+          );
+        } catch (e) {
+          warn(e instanceof Error ? tr(e.message) : tr("操作失败"));
+        }
+      }
+      function dragFiles(e: DragEvent) {
+        if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+      }
+      function dropFiles(e: DragEvent) {
+        if (!e.dataTransfer?.files.length || !el) return;
+        e.preventDefault();
+        const rect = el.getBoundingClientRect();
+        const { col, row } = instance.getCellAtRelativePosition(
+          e.clientX - rect.left,
+          e.clientY - rect.top,
+        );
+        void addAttachments(col, row, Array.from(e.dataTransfer.files));
+      }
+      el.addEventListener("dragover", dragFiles);
+      el.addEventListener("drop", dropFiles);
       function paste(e: ClipboardEvent) {
+        if (actions.current.view.readOnly) return;
         const target = e.target as HTMLElement;
         if (
           !el?.contains(target) ||
@@ -660,6 +786,16 @@ function SheetGrid(props: Props) {
           return;
         const range = instance.getSelectedCellRanges()[0];
         if (!range || range.start.row < 1) return;
+        if (e.clipboardData?.files.length) {
+          e.preventDefault();
+          e.stopPropagation();
+          void addAttachments(
+            range.start.col,
+            range.start.row,
+            Array.from(e.clipboardData.files),
+          );
+          return;
+        }
         const text = e.clipboardData?.getData("text/plain");
         if (!text) return;
         e.preventDefault();
@@ -730,6 +866,11 @@ function SheetGrid(props: Props) {
         const field = columns[col];
         if (!field || row < 0) return false;
         const record = instance.getCellOriginRecord(col, row);
+        if (view.readOnly) {
+          if (row > 0 && record?.id && field.type === "attachment")
+            showDetail(record.id);
+          return true;
+        }
         if (row > 0) {
           if (!record?.id) return false;
           if (
@@ -740,12 +881,17 @@ function SheetGrid(props: Props) {
             window.open(record[field.id], "_blank", "noopener,noreferrer");
             return true;
           }
+          if (field.type === "button") {
+            if (!event || event.detail <= 1) runButton(field, record.id);
+            return true;
+          }
           if (field.system || field.inverse) return true;
           if (field.multiline) {
             showDetail(record.id);
             return true;
           }
-          if (["text", "url", "number"].includes(field.type)) return false;
+          if (!field.display && ["text", "url", "number"].includes(field.type))
+            return false;
           if (["formula", "lookup"].includes(field.type)) return true;
           if (field.type === "check") {
             write(record.id, field.id, record[field.id] === "1" ? "" : "1");
@@ -849,11 +995,16 @@ function SheetGrid(props: Props) {
       return () => {
         window.removeEventListener("keydown", composing, true);
         el.removeEventListener("keydown", key, true);
+        el?.removeEventListener("dragover", dragFiles);
+        el?.removeEventListener("drop", dropFiles);
         document.removeEventListener("paste", paste, true);
       };
     },
     [
       columns,
+      view.readOnly,
+      view.locked,
+      view.highlights,
       view.subgroup,
       view.group,
       view.frozen,
@@ -965,6 +1116,19 @@ function SheetGrid(props: Props) {
           table={table}
           fields={fields}
           row={projected.find((r) => r.id === record.id)!}
+          readOnly={view.readOnly}
+          runButton={(f) => runButton(f, record.id)}
+          comment={(comments) =>
+            save(
+              {
+                ...table,
+                rows: table.rows.map((r) =>
+                  r.id === record.id ? { ...r, comments } : r,
+                ),
+              },
+              { op: "command", label: tr("记录备注") },
+            )
+          }
           write={write}
           close={() => {
             showDetail(undefined);
@@ -981,7 +1145,7 @@ function SheetGrid(props: Props) {
         />,
         mount,
       )}
-      {!props.embedded && (
+      {!props.embedded && !view.readOnly && (
         <div className="table-actions">
           <Recycle resource={table} />
           <Automation
@@ -1006,7 +1170,38 @@ function SheetGrid(props: Props) {
         </div>
       )}
       <div className="tools view-tools">
-        {!props.embedded && view.layout === "form" && (
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>
+            <Sparkles className="text-violet-500" /> AI
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            {(["生成公式", "解释公式", "填充列", "总结当前视图"] as const).map(
+              (p, j) =>
+                view.readOnly && (j === 0 || j === 2) ? null : (
+                  <DropdownMenuItem
+                    key={p}
+                    onClick={() =>
+                      askAI({
+                        id: table.id,
+                        mode: j === 0 ? "formula" : j === 2 ? "fill" : "chat",
+                        field:
+                          j === 2
+                            ? columns.find((f) => f.type === "text")?.id
+                            : undefined,
+                        prompt: tr(p),
+                        columns: columns.map((f) => f.id),
+                        rows: rows.map((r) => r.id),
+                        readonly: view.readOnly,
+                      })
+                    }
+                  >
+                    {tr(p)}
+                  </DropdownMenuItem>
+                ),
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {!locked && !props.embedded && view.layout === "form" && (
           <FormStudio table={table} view={view} save={saveView} />
         )}
         {!props.embedded && gridView && (
@@ -1029,6 +1224,7 @@ function SheetGrid(props: Props) {
             select={select}
             save={saveView}
             reorder={(views) =>
+              !locked &&
               save(
                 { ...table, views },
                 { op: "command", label: tr("移动视图") },
@@ -1037,56 +1233,69 @@ function SheetGrid(props: Props) {
           />
         )}
         <span />
-        {!gridView && addField}
-        {gridView && view.group && batchToggle}
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => setMode(mode === tr("筛选") ? "" : tr("筛选"))}
-
-          aria-pressed={
-            !!filter ||
-            !!view.conditions?.length ||
-            !!view.extraConditions?.length
-          }
-        >
-          <Filter />
-          {tr("筛选")}
-        </Button>
-        <div className="flex items-center sort-controls">
-          <Button
-            size="sm"
-            variant="ghost"
-            hidden={!canSort}
-            onClick={() => saveView({ ...view, sort: !sort })}
-            disabled={!canSort}
-            aria-pressed={sort}
-          >
-            <ArrowDownUp />
-            {sort ? tr("日期升序") : tr("排序")}
-          </Button>
-          <Rules sort fields={fields} view={view} save={saveView} />
-        </div>
-        <ColumnTools
-          fields={ordered}
+        <ViewStyle
+          key={view.id}
+          fields={fields}
           view={view}
-          save={saveView}
-          mode={table.detailMode ?? "on_demand"}
-          setMode={(v) =>
-            save(
-              {
-                ...table,
-                detailMode: v as import("@luma/contracts").DetailMode,
-              },
-              { op: "command", label: tr("设置行详情模式") },
-            )
-          }
-          primary={primary.id}
-          changePrimary={(primary) =>
-            save({ ...table, primary }, { op: "command", label: tr("主字段") })
-          }
-          remove={removeField}
+          save={(v) => saveView(v, true)}
         />
+        {!gridView && !view.readOnly && addField}
+        {gridView && view.group && batchToggle}
+        {!locked && (
+          <>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setMode(mode === tr("筛选") ? "" : tr("筛选"))}
+
+              aria-pressed={
+                !!filter ||
+                !!view.conditions?.length ||
+                !!view.extraConditions?.length
+              }
+            >
+              <Filter />
+              {tr("筛选")}
+            </Button>
+            <div className="flex items-center sort-controls">
+              <Button
+                size="sm"
+                variant="ghost"
+                hidden={!canSort}
+                onClick={() => saveView({ ...view, sort: !sort })}
+                disabled={!canSort}
+                aria-pressed={sort}
+              >
+                <ArrowDownUp />
+                {sort ? tr("日期升序") : tr("排序")}
+              </Button>
+              <Rules sort fields={fields} view={view} save={saveView} />
+            </div>
+            <ColumnTools
+              fields={ordered}
+              view={view}
+              save={saveView}
+              mode={table.detailMode ?? "on_demand"}
+              setMode={(v) =>
+                save(
+                  {
+                    ...table,
+                    detailMode: v as import("@luma/contracts").DetailMode,
+                  },
+                  { op: "command", label: tr("设置行详情模式") },
+                )
+              }
+              primary={primary.id}
+              changePrimary={(primary) =>
+                save(
+                  { ...table, primary },
+                  { op: "command", label: tr("主字段") },
+                )
+              }
+              remove={removeField}
+            />
+          </>
+        )}
         <Button
           size="icon-sm"
           variant="ghost"
@@ -1098,9 +1307,32 @@ function SheetGrid(props: Props) {
           <Search />
         </Button>
       </div>
+      {!!view.columnGroups?.length && (
+        <div className="flex gap-1 px-3 flex-wrap">
+          {view.columnGroups.map((g, i) => (
+            <Button
+              key={i}
+              size="xs"
+              variant="ghost"
+              disabled={locked}
+              aria-expanded={!g.collapsed}
+              onClick={() =>
+                saveView({
+                  ...view,
+                  columnGroups: view.columnGroups?.map((x) =>
+                    x === g ? { ...g, collapsed: !g.collapsed } : x,
+                  ),
+                })
+              }
+            >
+              {g.collapsed ? "▸" : "▾"} {g.title} · {g.fields.length}
+            </Button>
+          ))}
+        </div>
+      )}
       {(mode || query || filter) && (
         <div className="tools">
-          {(mode === tr("筛选") || filter) && (
+          {!locked && (mode === tr("筛选") || filter) && (
             <>
               <Rules fields={fields} view={view} save={saveView} />
               {!!view.conditions?.length && !!view.extraConditions?.length && (
@@ -1132,7 +1364,7 @@ function SheetGrid(props: Props) {
               />
             </>
           )}
-          {!!states.length && (mode === tr("筛选") || filter) && (
+          {!locked && !!states.length && (mode === tr("筛选") || filter) && (
             <Picker
               label={phrase("按{name}筛选", status.title)}
               value={filter}
@@ -1387,6 +1619,18 @@ function SheetGrid(props: Props) {
                               setMenu(undefined);
                             },
                           },
+                          {
+                            icon: Sparkles,
+                            label: tr("AI 解释字段"),
+                            run: () =>
+                              askAI({
+                                id: table.id,
+                                field: menu.field.id,
+                                columns: [menu.field.id],
+                                rows: rows.map((r) => r.id),
+                                prompt: tr("解释这个字段"),
+                              }),
+                          },
                         ],
                       ]}
                     />
@@ -1399,6 +1643,53 @@ function SheetGrid(props: Props) {
                         restoreFocus={() => grid.current?.getElement().focus()}
                         groups={[
                           [
+                            {
+                              icon: Sparkles,
+                              label: tr("AI 解释记录"),
+                              run: () =>
+                                askAI({
+                                  id: table.id,
+                                  rows: [menu.id],
+                                  columns: columns.map((f) => f.id),
+                                  prompt: tr("解释这条记录"),
+                                  readonly: view.readOnly,
+                                }),
+                            },
+                            ...(menu.cell
+                              ? [
+                                  {
+                                    icon: Sparkles,
+                                    label: tr("AI 解释单元格"),
+                                    run: () =>
+                                      askAI({
+                                        id: table.id,
+                                        rows: [menu.id],
+                                        columns: [menu.cell!],
+                                        prompt: tr("解释单元格"),
+                                        readonly: view.readOnly,
+                                      }),
+                                  },
+                                ]
+                              : []),
+                            ...(!view.readOnly &&
+                            menu.cell &&
+                            writable(table).some((f) => f.id === menu.cell)
+                              ? [
+                                  {
+                                    icon: Sparkles,
+                                    label: tr("AI 补全"),
+                                    run: () =>
+                                      askAI({
+                                        id: table.id,
+                                        rows: [menu.id],
+                                        columns: columns.map((f) => f.id),
+                                        field: menu.cell,
+                                        mode: "fill",
+                                        prompt: tr("补全单元格"),
+                                      }),
+                                  },
+                                ]
+                              : []),
                             ...(table.detailMode === "off"
                               ? []
                               : [
@@ -1414,6 +1705,7 @@ function SheetGrid(props: Props) {
                             {
                               icon: Copy,
                               label: tr("复制行"),
+                              disabled: view.readOnly,
                               run: () => rowAction("copy", menu.id),
                             },
                           ],
@@ -1444,6 +1736,7 @@ function SheetGrid(props: Props) {
                             {
                               icon: Trash2,
                               label: tr("删除行"),
+                              disabled: view.readOnly,
                               destructive: true,
                               run: () => rowAction("delete", menu.id),
                             },
@@ -1453,7 +1746,21 @@ function SheetGrid(props: Props) {
                     )
                   ))}
                 {target &&
-                  (target.recordId && special(target.field) ? (
+                  (target.recordId &&
+                  (target.field.type === "location" || target.field.display) ? (
+                    <RichCell
+                      key={target.recordId + target.field.id}
+                      field={target.field}
+                      anchor={target.anchor}
+                      value={
+                        table.rows.find((r) => r.id === target.recordId)?.cells[
+                          target.field.id
+                        ] ?? ""
+                      }
+                      save={(v) => write(target.recordId!, target.field.id, v)}
+                      close={() => setTarget(undefined)}
+                    />
+                  ) : target.recordId && special(target.field) ? (
                     <LinkedCell
                       key={target.recordId + target.field.id}
                       field={target.field}
@@ -1540,14 +1847,19 @@ function SheetGrid(props: Props) {
                     />
                   ))}
               </div>
-              <div className="field-column">{addField}</div>
+              {!view.readOnly && <div className="field-column">{addField}</div>}
             </div>
             {rows.length === 0 && (
               <p className="empty">
                 {table.rows.length ? tr("没有符合条件的记录") : tr("暂无记录")}
               </p>
             )}
-            <Button variant="ghost" className="addrow" onClick={() => add()}>
+            <Button
+              variant="ghost"
+              className="addrow"
+              disabled={view.readOnly}
+              onClick={() => add()}
+            >
               <Plus />
               {tr("新增行")}
             </Button>

@@ -5,7 +5,8 @@
   "exports": "./src/index.ts",
   "dependencies": {
     "@luma/contracts": "workspace:*",
+    "date-fns": "^4.4.0",
     "jsep": "^1.6.0",
-    "date-fns": "^4.4.0"
+    "re2js": "^2.11.0"
   }
 }

@@ -5,11 +5,31 @@ export type Block = {
   marks?: { type: string; attrs?: Record<string, unknown> }[];
   content?: Block[];
 };
-export type Row = { id: string; cells: Record<string, string> };
+export type RecordComment = {
+  id: string;
+  author: string;
+  text: string;
+  createdAt: string;
+  updatedAt?: string;
+  parentId?: string;
+  resolved?: boolean;
+};
+export type Row = {
+  comments?: RecordComment[];
+  id: string;
+  cells: Record<string, string>;
+};
 export type Field = {
   defaultValue?: string;
   multiline?: boolean;
   format?: "decimal" | "percent" | "currency";
+  currency?: string;
+  display?: "progress" | "ring" | "stars" | "hearts";
+  ratingMax?: number;
+  flowId?: string;
+  buttonLabel?: string;
+  buttonColor?: string;
+  buttonIcon?: "play" | "bolt" | "check";
   precision?: number;
   colors?: string[];
   description?: string;
@@ -18,7 +38,7 @@ export type Field = {
   inverse?: string;
 
   dateFormat?: "short" | "local" | "slash";
-  system?: "created" | "modified" | "serial";
+  system?: "created" | "modified" | "serial" | "creator" | "modifier";
   targetTable?: string;
   relation?: string;
   targetField?: string;
@@ -39,6 +59,8 @@ export type Field = {
     | "relation"
     | "lookup"
     | "formula"
+    | "button"
+    | "location"
     | "attachment";
   options?: string[];
 };
@@ -59,7 +81,17 @@ export type Condition = {
   value: string;
 };
 export type SortRule = { field: string; desc: boolean };
+export type HighlightRule = {
+  conditions: Condition[];
+  any?: boolean;
+  target?: string;
+  color: string;
+};
 export type TableView = {
+  locked?: boolean;
+  readOnly?: boolean;
+  highlights?: HighlightRule[];
+  columnGroups?: { title: string; fields: string[]; collapsed: boolean }[];
   form?: import("./forms").FormConfig;
   height?: number;
   subgroup?: string;
@@ -128,6 +160,7 @@ export type Change =
   | {
       op: "command";
       runFlow?: string;
+      runRecord?: string;
       label: string;
       restoredFrom?: string;
       copyFrom?: string;
@@ -193,4 +226,6 @@ export * from "./projection";
 export * from "./operationNames";
 export * from "./resourceBatch";
 export * from "./recycle";
+export * from "./optionColors";
 export * from "./forms";
+export * from "./assets";

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check } from "lucide-react";
+import { Check, Ellipsis, Trash2 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
@@ -10,11 +10,17 @@ export function OptionColor({
   value,
   index,
   reset,
+  name,
+  rename,
+  remove,
   onChange,
 }: {
   value: string;
   index: number;
   reset: string;
+  name: string;
+  rename: (v: string) => void;
+  remove: () => void;
   onChange: (color: string) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -36,26 +42,32 @@ export function OptionColor({
     >
       <PopoverTrigger
         render={<Button type="button" variant="ghost" size="icon-xs" />}
-        title={label}
+        title={tr("更多")}
         aria-label={label}
+        className="option-more"
       >
-        <span
-          className="size-3.5 rounded-full ring-1 ring-inset ring-foreground/15"
-          style={{ backgroundColor: value }}
-        />
+        <Ellipsis />
       </PopoverTrigger>
       <PopoverContent
         aria-label={tr("选择颜色")}
         align="start"
-        className="w-52 p-3"
+        side="right"
+        sideOffset={24}
+        className="field-menu w-56 p-3"
         onKeyDown={(e) => {
           if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
             e.stopPropagation();
             e.preventDefault();
-            choose(hex);
+            if (e.target.name === "hex") choose(hex);
+            else setOpen(false);
           }
         }}
       >
+        <Input
+          aria-label={tr("选项名称")}
+          value={name}
+          onChange={(e) => rename(e.target.value.replace(/[,，]/g, ""))}
+        />
         <small className="text-muted-foreground">{tr("选择颜色")}</small>
         <div className="grid grid-cols-5 gap-2">
           {palette.map((color) => (
@@ -78,6 +90,7 @@ export function OptionColor({
         </div>
         <div className="flex gap-1 items-center">
           <Input
+            name="hex"
             className="font-mono text-xs"
             aria-label={tr("自定义颜色")}
             value={draft}
@@ -108,6 +121,19 @@ export function OptionColor({
           onClick={() => choose(reset)}
         >
           {tr("恢复默认颜色")}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          type="button"
+          className="justify-start text-red-500 hover:text-red-500"
+          onClick={() => {
+            setOpen(false);
+            remove();
+          }}
+        >
+          <Trash2 />
+          {tr("删除选项")}
         </Button>
       </PopoverContent>
     </Popover>

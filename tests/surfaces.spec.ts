@@ -44,10 +44,12 @@ test("表格紧凑页头、独立浮层色、优先级改色和重排持久化",
   await cell(16);
   await p.getByLabel("选项颜色 2").click();
   await p.getByText("恢复默认颜色").click();
-  await expect(p.getByLabel("选项颜色 2").locator("span")).toHaveCSS(
-    "background-color",
-    "rgb(239, 83, 80)",
+  await expect(p.getByLabel("单选选项 2")).toHaveCSS(
+    "--option-color",
+    "#ef5350",
   );
+  await p.getByLabel("选项颜色 2").click();
+  await expect(p.getByLabel("#ef5350")).toHaveAttribute("aria-pressed", "true");
 });
 test("左下角切换工作区，菜单向上展开", async ({ page: p }) => {
   await p.goto("/#plan");

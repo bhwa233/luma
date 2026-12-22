@@ -13,7 +13,39 @@ export const actionSchema = z.object({
     "remind",
     "cancel",
     "webhook",
+    "http",
+    "ai",
   ]),
+  external: z
+    .object({
+      connection: key.optional(),
+      inputs: z
+        .array(z.object({ key, field: key }))
+        .min(1)
+        .max(10),
+      outputs: z
+        .array(
+          z.object({
+            path: z
+              .string()
+              .regex(/^\$(?:\.[\w-]+|\[\d{1,4}\])*$/)
+              .max(200),
+            field: key,
+          }),
+        )
+        .max(4),
+      summary: z
+        .object({
+          field: key,
+          path: z
+            .string()
+            .regex(/^\$(?:\.[\w-]+|\[\d{1,4}\])*$/)
+            .max(200),
+          notify: z.boolean().optional(),
+        })
+        .optional(),
+    })
+    .optional(),
   delay: z.number().int().min(0).max(525600).optional(),
   resource: key.optional(),
   field: key.optional(),
@@ -30,6 +62,7 @@ export const definitionSchema = z.object({
   offsetDays: z.number().int().min(-365).max(365).optional(),
   weekday: z.number().int().min(0).max(6).optional(),
   monthday: z.number().int().min(1).max(31).optional(),
+  interval: z.number().int().min(1).max(1440).optional(),
   hour: z.number().int().min(0).max(23).optional(),
   zone: z
     .string()

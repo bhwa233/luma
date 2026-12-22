@@ -90,7 +90,60 @@ export function validateFlow(
   ]) {
     if (expr && inspectFormula(expr, cols).error) return "formula";
   }
+  if (
+    def.interval &&
+    (def.trigger !== "daily" ||
+      def.weekday !== undefined ||
+      def.monthday !== undefined ||
+      def.dateField)
+  )
+    return "interval";
   for (const a of def.actions) {
+    if (a.kind === "http" || a.kind === "ai") {
+      const x = a.external;
+      if (
+        !x ||
+        !["manual", "daily"].includes(def.trigger) ||
+        source.kind !== "table" ||
+        def.actions.length !== 1 ||
+        def.cascade ||
+        a.expression
+      )
+        return "external";
+      if (a.kind === "http" ? !x.connection : !x.summary || x.outputs.length)
+        return "connection";
+      if (!x.outputs.length && !x.summary) return "destination";
+      if (
+        new Set(x.inputs.map((i) => i.key)).size !== x.inputs.length ||
+        x.inputs.some(
+          (i) =>
+            !cols.some(
+              (f) =>
+                f.id === i.field &&
+                !f.system &&
+                !["formula", "lookup", "attachment", "button"].includes(f.type),
+            ),
+        )
+      )
+        return "input";
+      if (
+        new Set(x.outputs.map((o) => o.field)).size !== x.outputs.length ||
+        x.outputs.some(
+          (o) =>
+            !writable(source).some(
+              (f) => f.id === o.field && f.type !== "button",
+            ),
+        )
+      )
+        return "destination";
+      if (
+        x.summary &&
+        !cols.some(
+          (f) => f.id === x.summary?.field && f.type === "note" && !f.system,
+        )
+      )
+        return "destination";
+    }
     const dest =
       a.kind === "set"
         ? source
@@ -116,6 +169,7 @@ export type Trigger = {
   origin: "web" | "api" | "mcp" | "manual" | "daily" | "preview";
   now?: string;
   flow?: string;
+  recordId?: string;
   event?: string;
 };
 export function plan(
@@ -271,6 +325,8 @@ export function plan(
         }
         let editable: Map<string, Row> | undefined;
         for (const row of rows) {
+          if (!chain.length && trigger.recordId && row.id !== trigger.recordId)
+            continue;
           if (
             def.trigger === "daily" &&
             def.dateField &&
@@ -304,7 +360,11 @@ export function plan(
             let target = current.id,
               field = step.kind as string,
               was = "";
-            if (step.kind === "set" || step.kind === "insert") {
+            if (step.kind === "http" || step.kind === "ai") {
+              if (run.changes.length >= 20) throw Error("limit");
+              target = "external";
+              field = step.external!.connection ?? "AI";
+            } else if (step.kind === "set" || step.kind === "insert") {
               target = step.kind === "set" ? current.id : step.resource!;
               const t = edit(target);
               if (t.kind !== "table") throw Error("destination");

@@ -1,3 +1,5 @@
+import { selectRows, type TableView } from "@luma/contracts";
+import { richValue } from "./RichFields";
 import { contributions } from "./contributions";
 import { tr } from "./i18n";
 import { TYPES, themes, type ColumnsDefine } from "@visactor/vtable";
@@ -49,6 +51,7 @@ export { initialFields } from "@luma/contracts";
 // VTable owns focus, IME preparation and placement. React owns the shadcn input.
 function editor(field: Field, mount: HTMLDivElement) {
   if (
+    field.display ||
     field.system ||
     field.multiline ||
     !["text", "number", "url"].includes(field.type)
@@ -88,9 +91,19 @@ export function gridColumns(
   notes: Resource[],
   mount: HTMLDivElement,
   widths: Record<string, number> = {},
+  view?: TableView,
+  all = fields,
 ): ColumnsDefine {
   const titles = new Map(notes.map((n) => [n.id, n.title || tr("未命名笔记")]));
   function formatter(f: Field) {
+    if (
+      f.display ||
+      f.type === "button" ||
+      f.type === "location" ||
+      f.system === "creator" ||
+      f.system === "modifier"
+    )
+      return (row: Record<string, string>) => richValue(f, row[f.id] ?? "");
     if (f.type === "date" && f.dateFormat)
       return (row: Record<string, string>) => {
         const v = row[f.id] ?? "";
@@ -104,7 +117,7 @@ export function gridColumns(
     if (f.type === "number" && f.format) {
       const format = new Intl.NumberFormat(undefined, {
         style: f.format,
-        currency: "CNY",
+        currency: f.currency ?? "CNY",
         maximumFractionDigits: f.precision ?? 2,
         minimumFractionDigits: f.precision ?? 2,
       });
@@ -125,9 +138,85 @@ export function gridColumns(
         ? Math.floor(100 / fields.length) + "%"
         : (["36%", "15%", "12%", "17%", "20%"][i] ?? 180)),
     minWidth: 85,
-    editor: editor(f, mount),
+    editor: view?.readOnly ? undefined : editor(f, mount),
+    disableColumnResize: !!(view?.locked || view?.readOnly),
     fieldFormat: formatter(f),
+    style: {
+      ...(view?.highlights?.length
+        ? {
+            bgColor: ({ table, col, row }: TYPES.StylePropertyFunctionArg) => {
+              const data = table.getCellOriginRecord(col, row);
+              if (!data?.id)
+                return getComputedStyle(document.body)
+                  .getPropertyValue("--paper")
+                  .trim();
+              for (const rule of view.highlights ?? []) {
+                if (rule.target && rule.target !== f.id) continue;
+                if (
+                  !selectRows(
+                    [{ id: data.id, cells: data }],
+                    all,
+                    {
+                      id: "",
+                      title: "",
+                      filter: "",
+                      sort: false,
+                      conditions: rule.conditions,
+                      matchAny: rule.any,
+                    },
+                    (_, key) => data[key] ?? "",
+                  ).length
+                )
+                  continue;
+                const bg =
+                  document.documentElement.dataset.theme === "dark" ? 28 : 255;
+                return (
+                  "rgb(" +
+                  [1, 3, 5]
+                    .map((i) =>
+                      Math.round(
+                        bg * 0.8 +
+                          parseInt(rule.color.slice(i, i + 2), 16) * 0.2,
+                      ),
+                    )
+                    .join(",") +
+                  ")"
+                );
+              }
+              return getComputedStyle(document.body)
+                .getPropertyValue("--paper")
+                .trim();
+            },
+          }
+        : {}),
+      color:
+        f.type === "button"
+          ? (f.buttonColor ?? "#9061ff")
+          : f.display === "hearts"
+            ? "#e34b75"
+            : f.display === "stars"
+              ? "#de920b"
+              : undefined,
+    },
     icon: ({ dataValue }) => {
+      if (
+        (f.display === "progress" || f.display === "ring") &&
+        dataValue !== "" &&
+        dataValue != null
+      ) {
+        const n = Math.max(0, Math.min(100, Number(dataValue) || 0)),
+          ring = f.display === "ring",
+          width = ring ? 20 : 64;
+        return {
+          type: "svg",
+          name: f.display + n,
+          positionType: TYPES.IconPosition.contentLeft,
+          width,
+          height: 20,
+          marginRight: 7,
+          svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20">${ring ? `<circle cx="10" cy="10" r="8" fill="none" stroke="#999999" opacity=".25" stroke-width="3"/><circle cx="10" cy="10" r="8" fill="none" stroke="#9061ff" stroke-width="3" stroke-dasharray="${n * 0.50265} 51" transform="rotate(-90 10 10)"/>` : `<rect x="0" y="7" width="64" height="6" rx="3" fill="#999999" opacity=".25"/><rect x="0" y="7" width="${n * 0.64}" height="6" rx="3" fill="#9061ff"/>`}</svg>`,
+        };
+      }
       if (
         (f.type !== "choice" && f.type !== "multi") ||
         !dataValue ||

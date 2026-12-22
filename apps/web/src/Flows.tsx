@@ -1,3 +1,6 @@
+import { useConsent } from "./AIConsent";
+import { ExternalStep } from "./ExternalStep";
+import { askAI } from "./ai-client";
 import { Recycle } from "./Recycle";
 import { useContext, useState } from "react";
 import { Plus, ChevronRight, Play, Trash2, ArrowDown } from "lucide-react";
@@ -39,6 +42,8 @@ const actions = {
   remind: "创建提醒",
   cancel: "取消提醒",
   webhook: "发送 Webhook",
+  http: "HTTP 请求",
+  ai: "AI 总结并关联笔记",
 };
 const labels = (o: Record<string, string>) =>
   Object.entries(o).map(([value, k]) => ({ value, label: tr(k) }));
@@ -49,7 +54,11 @@ function Summary({ run, items }: { run: FlowRun; items: Resource[] }) {
     <div className="grid gap-2 text-xs rounded-lg bg-muted p-3 break-words">
       <strong>
         {run.name} · {run.count} {tr("条记录")} ·{" "}
-        {run.error ? tr("失败") : tr("成功")}
+        {run.error
+          ? tr("失败")
+          : run.changes.some((c) => c.target === "external")
+            ? tr("等待执行")
+            : tr("成功")}
       </strong>
       {run.changes.some((c) => c.target === "webhook") && (
         <span>
@@ -90,6 +99,7 @@ export default function Flows({
   initial?: string;
   scoped?: boolean;
 }) {
+  const { confirm, dialog } = useConsent();
   const { items, save, all: resources } = useContext(Workspace);
   const [id, select] = useState(initial);
   const [draft, edit] = useState<Flow>();
@@ -147,6 +157,21 @@ export default function Flows({
     );
     return {
       kind,
+      ...(["http", "ai"].includes(kind)
+        ? {
+            external: {
+              inputs: [{ key: "symbol", field: fields[0]?.id ?? "" }],
+              outputs: [],
+              summary:
+                kind === "ai"
+                  ? {
+                      field: cols.find((c) => c.type === "note")?.id ?? "",
+                      path: "$",
+                    }
+                  : undefined,
+            },
+          }
+        : {}),
       resource: kind === "insert" || kind === "append" ? dest?.id : undefined,
       field:
         kind === "set"
@@ -195,7 +220,7 @@ export default function Flows({
     return (
       <div className="grid gap-3 min-w-0">
         <div className="text-xs text-muted-foreground">
-          {source.title} · {tr("草稿")} · v{draft.version + 1}
+          {dialog} {source.title} · {tr("草稿")} · v{draft.version + 1}
         </div>
         <Input
           aria-label={tr("工作流名称")}
@@ -214,7 +239,12 @@ export default function Flows({
                   ["manual", "daily"].includes(o.value) ||
                   (table ? o.value !== "document" : o.value === "document"),
               )}
-              change={(v) => patch({ trigger: v as Definition["trigger"] })}
+              change={(v) =>
+                patch({
+                  trigger: v as Definition["trigger"],
+                  interval: undefined,
+                })
+              }
             />
             {def.trigger === "change" && (
               <Picker
@@ -231,15 +261,24 @@ export default function Flows({
                 <Picker
                   label={tr("重复周期")}
                   value={
-                    def.weekday !== undefined
-                      ? "week"
-                      : def.monthday !== undefined
-                        ? "month"
-                        : "day"
+                    def.interval
+                      ? "interval"
+                      : def.weekday !== undefined
+                        ? "week"
+                        : def.monthday !== undefined
+                          ? "month"
+                          : "day"
                   }
-                  options={labels({ day: "每天", week: "每周", month: "每月" })}
+                  options={labels({
+                    interval: "按分钟或小时",
+                    day: "每天",
+                    week: "每周",
+                    month: "每月",
+                  })}
                   change={(v) =>
                     patch({
+                      interval: v === "interval" ? 60 : undefined,
+                      dateField: undefined,
                       weekday: v === "week" ? 1 : undefined,
                       monthday: v === "month" ? 1 : undefined,
                     })
@@ -270,7 +309,21 @@ export default function Flows({
                     change={(v) => patch({ monthday: Number(v) })}
                   />
                 )}
-                {table && (
+                {def.interval !== undefined && (
+                  <label>
+                    {tr("间隔分钟（60 为每小时）")}
+                    <Input
+                      type="number"
+                      min={1}
+                      max={1440}
+                      value={def.interval}
+                      onChange={(e) =>
+                        patch({ interval: Number(e.target.value) })
+                      }
+                    />
+                  </label>
+                )}
+                {table && !def.interval && (
                   <Picker
                     label={tr("日期字段")}
                     value={def.dateField ?? ""}
@@ -297,7 +350,7 @@ export default function Flows({
                 )}
               </>
             )}
-            {def.trigger === "daily" && (
+            {def.trigger === "daily" && !def.interval && (
               <Picker
                 label={tr("每天定时")}
                 value={String(def.hour ?? 9)}
@@ -363,7 +416,9 @@ export default function Flows({
                   label={tr("动作类型")}
                   value={action.kind}
                   options={labels(actions).filter(
-                    (o) => o.value !== "set" || fields.length,
+                    (o) =>
+                      (table || !["http", "ai"].includes(o.value)) &&
+                      (o.value !== "set" || fields.length),
                   )}
                   change={(v) =>
                     patch({
@@ -410,38 +465,46 @@ export default function Flows({
                   />
                 )}
               </div>
-              <div className="flex gap-2">
-                <Input
-                  aria-label={tr("动作值")}
-                  placeholder={tr(
-                    action.kind === "note" ? "笔记标题" : "写入值",
-                  )}
-                  value={
-                    action.expression ? display(action.value) : action.value
-                  }
-                  onChange={(e) =>
-                    step(i, {
-                      value: action.expression
-                        ? from(e.target.value)
-                        : e.target.value,
-                    })
-                  }
+              {action.external ? (
+                <ExternalStep
+                  source={source}
+                  action={action}
+                  change={(s) => step(i, s)}
                 />
-                <Button
-                  variant={action.expression ? "default" : "outline"}
-                  aria-pressed={!!action.expression}
-                  onClick={() =>
-                    step(i, {
-                      expression: !action.expression,
-                      value: action.expression
-                        ? display(action.value)
-                        : from(action.value),
-                    })
-                  }
-                >
-                  ƒx {tr("公式")}
-                </Button>
-              </div>
+              ) : (
+                <div className="flex gap-2">
+                  <Input
+                    aria-label={tr("动作值")}
+                    placeholder={tr(
+                      action.kind === "note" ? "笔记标题" : "写入值",
+                    )}
+                    value={
+                      action.expression ? display(action.value) : action.value
+                    }
+                    onChange={(e) =>
+                      step(i, {
+                        value: action.expression
+                          ? from(e.target.value)
+                          : e.target.value,
+                      })
+                    }
+                  />
+                  <Button
+                    variant={action.expression ? "default" : "outline"}
+                    aria-pressed={!!action.expression}
+                    onClick={() =>
+                      step(i, {
+                        expression: !action.expression,
+                        value: action.expression
+                          ? display(action.value)
+                          : from(action.value),
+                      })
+                    }
+                  >
+                    ƒx {tr("公式")}
+                  </Button>
+                </div>
+              )}
               <Input
                 placeholder={tr("分支条件，留空总是执行")}
                 aria-label={tr("分支条件")}
@@ -557,7 +620,15 @@ export default function Flows({
               !!preview.error ||
               preview.downstream.some((run) => run.error)
             }
-            onClick={() => persist(publish(draft))}
+            onClick={async () => {
+              if (
+                !def.actions.some((a) => a.external) ||
+                (await confirm(
+                  tr("允许云端按规则发送所选字段并调用配置的服务？"),
+                ))
+              )
+                persist(publish(draft));
+            }}
           >
             {tr("确认发布")}
           </Button>
@@ -583,6 +654,15 @@ export default function Flows({
               {tr("完成时填写日期")}
             </Button>
           )}
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() =>
+            askAI({ id: source.id, mode: "workflow", prompt: tr("生成工作流") })
+          }
+        >
+          {tr("AI 创建")}
+        </Button>
         <Recycle resource={source} flows />
         <Button size="sm" onClick={() => start()}>
           <Plus />

@@ -1,4 +1,5 @@
-import { Bell } from "lucide-react";
+import { askAI, type Intent } from "./ai-client";
+import { Bell, Sparkles } from "lucide-react";
 import { space, profile, switchSpace, online } from "./spaces";
 import { prefix } from "./spaces";
 import { BrandMark, Wordmark } from "./Brand";
@@ -72,6 +73,7 @@ import { LocalRepository } from "@luma/repository";
 import type { Resource, Change } from "@luma/contracts";
 import { seed, create, extensions } from "./data";
 import { lazy, Suspense } from "react";
+const AIPanel = lazy(() => import("./AIPanel"));
 const Inbox = lazy(() => import("./Inbox"));
 import { Settings as Preferences } from "./Storage";
 import { patches, clean } from "@luma/contracts";
@@ -152,12 +154,33 @@ function App({
   const [items, setItems] = useState(initial);
   const current = useRef(new Map(initial.map((r) => [r.id, r])));
   const [id, setId] = useState(
-    location.hash.slice(1) ||
+    location.hash.slice(1).replace(/^memo=/, "") ||
       sessionStorage.getItem(prefix + "last-page") ||
       "intro",
   );
   const authRequested = useRef(false);
   const [panel, show] = useState("");
+  const [ai, ask] = useState<Intent>(),
+    [aiVisible, reveal] = useState(false);
+  useEffect(() => {
+    function handle(e: Event) {
+      show("");
+      ask({ ...(e as CustomEvent<Intent>).detail });
+      reveal(true);
+    }
+    function shortcut(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "j") {
+        e.preventDefault();
+        askAI({ id });
+      }
+    }
+    window.addEventListener("luma-ai", handle);
+    window.addEventListener("keydown", shortcut);
+    return () => {
+      window.removeEventListener("luma-ai", handle);
+      window.removeEventListener("keydown", shortcut);
+    };
+  }, [id]);
   const [query, search] = useState("");
   const [parent, setParent] = useState<string | null>(null);
   const [theme, setTheme] = useState(localStorage.theme || "system");
@@ -334,7 +357,8 @@ function App({
         show(tr("搜索"));
       }
     };
-    const hash = () => setId(location.hash.slice(1) || "intro");
+    const hash = () =>
+      setId(location.hash.slice(1).replace(/^memo=/, "") || "intro");
     const media = matchMedia("(max-width: 760px)");
     const resize = () => hide(media.matches);
     media.addEventListener("change", resize);
@@ -482,6 +506,7 @@ function App({
       const flow = change.op === "command" ? change.runFlow : undefined;
       const result = plan(previous, next, [...current.current.values()], {
         origin: flow ? "manual" : "web",
+        recordId: change.op === "command" ? change.runRecord : undefined,
         flow,
       });
       if (result.runs.length) {
@@ -540,10 +565,24 @@ function App({
     setItems([...current.current.values()]);
     if (conflicts.includes(next.id)) return;
     setPending((n) => n + 1);
-    db.commit(next, change, related, previous, targets)
-      .then(() => requestSync())
+    return db
+      .commit(next, change, related, previous, targets)
+      .then(() => {
+        requestSync();
+        return true;
+      })
       .catch((e) => {
         // Only roll back still-current optimistic targets. Preserve subsequent edits.
+        if (
+          change.op === "command" &&
+          change.label === "Luma AI" &&
+          previous &&
+          current.current.get(next.id) === next
+        ) {
+          current.current.set(next.id, previous);
+          setItems([...current.current.values()]);
+          reset((n) => n + 1);
+        }
         if (related.length) {
           for (const target of related) {
             if (current.current.get(target.id) !== target) continue;
@@ -1146,7 +1185,7 @@ function App({
                 browsing
                   ? libraryTitle
                   : auditing
-                    ? tr("AI 操作记录") + " · MCP"
+                    ? tr("AI 操作记录")
                     : undefined
               }
               items={sorted}
@@ -1155,6 +1194,17 @@ function App({
               open={open}
               add={add}
             />
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={tr("打开 AI")}
+              title="Luma AI · ⌘J"
+              onClick={() =>
+                aiVisible ? reveal(false) : askAI({ id: page?.id })
+              }
+            >
+              <Sparkles className="text-violet-500" />
+            </Button>
             {browsing ? (
               <small
                 role="status"
@@ -1391,6 +1441,36 @@ function App({
             </section>
           )}
         </main>
+        {ai && (
+          <div style={{ display: aiVisible ? "contents" : "none" }}>
+            <Suspense fallback={null}>
+              <AIPanel
+                request={ai}
+                close={() => reveal(false)}
+                configure={() => show(tr("个人设置"))}
+                write={async (r) => {
+                  const old = current.current.get(r.id);
+                  if (
+                    !old ||
+                    old.deleted ||
+                    old.revision !== r.revision ||
+                    conflicts.includes(r.id) ||
+                    error ||
+                    !ready
+                  )
+                    return false;
+                  const ok = await commit(
+                    r,
+                    { op: "command", label: "Luma AI" },
+                    false,
+                  );
+                  if (ok && r.kind === "note") reset((n) => n + 1);
+                  return !!ok;
+                }}
+              />
+            </Suspense>
+          </div>
+        )}
         {hidden && !panel && (
           <MobileNav
             route={id}
@@ -1675,7 +1755,7 @@ async function mount() {
   const cached = await window.lumaStartup;
   delete window.lumaStartup;
   const id =
-    location.hash.slice(1) ||
+    location.hash.slice(1).replace(/^memo=/, "") ||
     sessionStorage.getItem(prefix + "last-page") ||
     "intro";
   const note = cached?.path.at(-1);

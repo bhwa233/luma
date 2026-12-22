@@ -5,7 +5,7 @@ import { project } from "./projection";
 import { displayValue } from "./field-values";
 import { tr } from "./i18n";
 import { readSheet, initialFields } from "@luma/contracts";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useState } from "react";
 import {
   Node,
   NodeViewWrapper,
@@ -13,9 +13,9 @@ import {
   type NodeViewProps,
 } from "@tiptap/react";
 import type { Resource, Block } from "@luma/contracts";
-import type { LocalRepository, Asset } from "@luma/repository";
+import type { LocalRepository } from "@luma/repository";
 import { Button } from "./ui/button";
-import { FileText, Table2, Paperclip } from "lucide-react";
+import { FileText, Table2 } from "lucide-react";
 export const Workspace = createContext<{
   db: LocalRepository;
   items: Resource[];
@@ -31,50 +31,10 @@ export function references(b: Block, id: string): boolean {
     !!b.content?.some((x) => references(x, id))
   );
 }
-export function AssetLink({ id, title }: { id: string; title: string }) {
-  const { db } = useContext(Workspace);
-  const [asset, set] = useState<Asset>();
-  useEffect(() => {
-    let live = true;
-    db.asset(id).then((a) => {
-      if (live) set(a);
-    });
-    return () => {
-      live = false;
-    };
-  }, [id, db]);
-  if (!asset)
-    return (
-      <small>
-        {tr("附件不可用 ·")}
-        {title}
-      </small>
-    );
-  const image = /^image\/(png|gif|jpeg|webp|avif)$/.test(asset.type);
-  const url =
-    "data:" +
-    (image ? asset.type : "application/octet-stream") +
-    ";base64," +
-    asset.data;
-  return (
-    <a
-      href={url}
-      download={title || asset.name}
-      className="inline-flex items-center gap-1"
-    >
-      {image ? (
-        <img className="rounded-lg max-h-96" alt={title} src={url} />
-      ) : (
-        <>
-          <Paperclip />
-          {title || asset.name}
-        </>
-      )}
-    </a>
-  );
-}
+import { AssetLink, fileRefsFromDoc } from "./Attachment";
+export { AssetLink };
 const EmbeddedGrid = lazy(() => import("./Grid"));
-function Embed({ node, updateAttributes }: NodeViewProps) {
+function Embed({ editor, node, updateAttributes }: NodeViewProps) {
   const [editing, edit] = useState(false);
   const { items, open, save, ready } = useContext(Workspace);
   const { target, title, asset, record } = node.attrs;
@@ -107,7 +67,11 @@ function Embed({ node, updateAttributes }: NodeViewProps) {
       data-drag-handle=""
     >
       {asset ? (
-        <AssetLink id={asset} title={title} />
+        <AssetLink
+          id={asset}
+          title={title}
+          gallery={() => fileRefsFromDoc(editor.getJSON() as Block)}
+        />
       ) : !ready ? (
         <span>{title}</span>
       ) : !r || missing ? (

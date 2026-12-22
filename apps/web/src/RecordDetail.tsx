@@ -1,5 +1,9 @@
+import { RecordComments } from "./RecordComments";
+import { RichCell, richValue } from "./RichFields";
 import { optionColor } from "./optionColors";
-import { primaryField } from "@luma/contracts";
+import { AssetLink } from "./Attachment";
+import { ids } from "./derived";
+import { plainText, primaryField } from "@luma/contracts";
 import { tr, locale } from "./i18n";
 import { readSheet } from "@luma/contracts";
 import { LinkedCell } from "./LinkedCell";
@@ -35,6 +39,10 @@ export function DetailValue({
   const { items } = useContext(Workspace);
   const [editing, edit] = useState(false);
   const [invalid, warn] = useState(false);
+  if (f.type === "location" || f.display)
+    return <RichCell field={f} value={value} save={update} />;
+  if (f.type === "button" || f.system)
+    return <span>{richValue(f, value)}</span>;
   if (f.multiline)
     return (
       <textarea
@@ -194,17 +202,42 @@ export function RecordDetail({
   fields,
   row,
   write,
+  readOnly,
+  runButton,
+  comment,
   close,
 }: {
   table: Extract<Resource, { kind: "table" }>;
   fields: Field[];
   row: Row;
+  readOnly?: boolean;
+  runButton: (f: Field) => void;
+  comment: (list: NonNullable<Row["comments"]>) => void;
   write: (id: string, key: string, value: string, updated?: Field) => void;
   close: () => void;
 }) {
   const { all, save, db } = useContext(Workspace);
   const [draft] = useState(() => detail(table.id, row.id));
-  const allowNote = table.kind === "table" && table.detailMode !== "off";
+  function attachments(field: Field) {
+    const files = ids(
+      table.rows.find((r) => r.id === row.id)?.cells[field.id] ?? "",
+    );
+    const gallery = files.filter((_, i) => i % 2 === 0);
+    return (
+      <div className="grid gap-2">
+        {gallery.map((id, i) => (
+          <AssetLink
+            key={i}
+            id={id}
+            title={files[2 * i + 1]}
+            gallery={gallery}
+          />
+        ))}
+      </div>
+    );
+  }
+  const allowNote =
+    !readOnly && table.kind === "table" && table.detailMode !== "off";
   const stored = all.find((r) => r.id === detailId(table.id, row.id));
   const doc = stored?.kind === "note" ? stored : draft;
   const [mode, tab] = useState("");
@@ -254,19 +287,42 @@ export function RecordDetail({
                   <span className="text-muted-foreground truncate">
                     {f.title}
                   </span>
-                  <DetailValue
-                    field={f}
-                    value={
-                      (!f.inverse && ["attachment", "relation"].includes(f.type)
-                        ? table.rows.find((r) => r.id === row.id)
-                        : row
-                      )?.cells[f.id] ?? ""
-                    }
-                    update={(v, updated) => write(row.id, f.id, v, updated)}
-                  />
+                  {readOnly && f.type === "attachment" ? (
+                    attachments(f)
+                  ) : readOnly ? (
+                    <span>{richValue(f, row.cells[f.id] ?? "")}</span>
+                  ) : f.type === "button" ? (
+                    <Button variant="outline" onClick={() => runButton(f)}>
+                      {richValue(f, "")}
+                    </Button>
+                  ) : (
+                    <DetailValue
+                      field={f}
+                      value={
+                        (!f.inverse &&
+                        ["attachment", "relation"].includes(f.type)
+                          ? table.rows.find((r) => r.id === row.id)
+                          : row
+                        )?.cells[f.id] ?? ""
+                      }
+                      update={(v, updated) => write(row.id, f.id, v, updated)}
+                    />
+                  )}
                 </div>
               ))}
             </div>
+            <RecordComments
+              comments={row.comments}
+              save={readOnly ? undefined : comment}
+            />
+            {readOnly &&
+              stored?.kind === "note" &&
+              !stored.deleted &&
+              table.detailMode !== "off" && (
+                <div className="whitespace-pre-wrap border-t border-border pt-3">
+                  {plainText(stored.doc)}
+                </div>
+              )}
             {allowNote && (
               <div className="border-t border-border pt-3">
                 <small>{tr("详情正文")}</small>

@@ -1,3 +1,15 @@
+import { useConsent } from "./AIConsent";
+import {
+  settings,
+  stream,
+  serviceName,
+  problem,
+  formulaInstruction,
+  unfence,
+  saveRound,
+  policy,
+} from "./ai-client";
+import { Input } from "./ui/input";
 import { useEffect, useRef, useState } from "react";
 import {
   EditorView,
@@ -67,6 +79,7 @@ export default function FormulaEditor({
   save: (v: string) => void;
   close: () => void;
 }) {
+  const { confirm, dialog } = useConsent();
   const fields = table.fields ?? [];
   const [value, set] = useState(initial);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
@@ -126,6 +139,7 @@ export default function FormulaEditor({
         }),
         EditorView.theme({
           "&": { fontSize: "14px" },
+          "&.cm-focused": { outline: "none" },
           ".cm-content": { minHeight: "100px", caretColor: "var(--ink)" },
           ".cm-tooltip": {
             background: "var(--paper)",
@@ -155,6 +169,83 @@ export default function FormulaEditor({
     });
     view.focus();
   }
+  const [question, ask] = useState(""),
+    [progress, status] = useState(""),
+    [busy, wait] = useState(false);
+  const cancel = useRef<AbortController>();
+  useEffect(() => () => cancel.current?.abort(), []);
+  async function writeFormula() {
+    wait(true);
+    status("");
+    const at = Date.now(),
+      id = crypto.randomUUID();
+    let answer = "";
+    try {
+      const service = await settings();
+      if (
+        !(await confirm(
+          tr("发送问题和字段定义至") + " " + serviceName(service) + "?",
+        ))
+      )
+        return;
+      cancel.current = new AbortController();
+      let error = "";
+      try {
+        await stream(
+          service,
+          JSON.stringify({
+            question,
+            fields: available.map(({ id, title, type }) => ({
+              id,
+              title,
+              type,
+            })),
+          }),
+          formulaInstruction,
+          cancel.current.signal,
+          (t) => (answer += t),
+        );
+        const text = unfence(answer).replace(/^=/, "");
+        if (inspectFormula(encodeFormula(text, fields), fields, self).error)
+          throw Error();
+        insert(text, true);
+      } catch (e) {
+        error = cancel.current.signal.aborted ? tr("已停止") : problem(e);
+        status(error);
+      }
+      await saveRound({
+        id,
+        thread: id,
+        at,
+        duration: Date.now() - at,
+        question,
+        answer,
+        intent: { id: table.id, mode: "formula" },
+        sources: [{ id: table.id, title: table.title }],
+        model: serviceName(service),
+        status: cancel.current.signal.aborted
+          ? "stopped"
+          : error
+            ? "error"
+            : "done",
+        tools: [
+          {
+            name: "preview_formula",
+            status: cancel.current.signal.aborted
+              ? "stopped"
+              : error
+                ? "error"
+                : "done",
+          },
+        ],
+        message: error,
+      });
+    } catch (e) {
+      status(problem(e));
+    } finally {
+      wait(false);
+    }
+  }
   const date = available.find((f) => f.type === "date");
   return (
     <Dialog
@@ -167,23 +258,89 @@ export default function FormulaEditor({
         className="sm:max-w-2xl max-h-[90dvh] overflow-auto grid-cols-[minmax(0,1fr)]"
         onKeyDown={(e) => e.stopPropagation()}
       >
-        <DialogTitle>{tr("编辑公式")}</DialogTitle>
-        <div className="flex flex-wrap gap-1 max-h-24 overflow-auto">
-          {available.map((f) => (
+        {dialog} <DialogTitle>{tr("编辑公式")}</DialogTitle>
+        {policy() !== "read" && (
+          <div className="flex gap-2">
+            <Input
+              placeholder={tr("描述你想计算的内容")}
+              value={question}
+              onChange={(e) => ask(e.target.value)}
+            />
             <Button
-              key={f.id}
-              size="xs"
               variant="outline"
-              onClick={() => insert(refName(f))}
+              disabled={!question.trim()}
+              onClick={() => (busy ? cancel.current?.abort() : writeFormula())}
             >
-              {f.title}
+              {tr(busy ? "停止" : "用 AI 写公式")}
             </Button>
-          ))}
-        </div>
-        <div ref={setHost} className="rounded-lg border border-border p-2" />
+          </div>
+        )}
+        {progress && <small role="alert">{progress}</small>}
+        <div
+          ref={setHost}
+          className="rounded-lg border border-border p-2 focus-within:border-ring"
+        />
         {report.error && value && (
           <small role="alert">{formulaError(report.error)}</small>
         )}
+        <div className="grid grid-cols-2 border border-border rounded-lg overflow-hidden">
+          <div className="border-r border-border p-2 min-w-0">
+            <small className="px-2 text-muted-foreground">{tr("字段")}</small>
+            <div className="max-h-40 overflow-auto">
+              {available.map((f) => (
+                <Button
+                  key={f.id}
+                  size="xs"
+                  variant="ghost"
+                  className="w-full justify-start truncate"
+                  onClick={() => insert(refName(f))}
+                >
+                  {f.title}
+                </Button>
+              ))}
+            </div>
+          </div>
+          <div className="min-w-0 p-2">
+            <small className="px-2 text-muted-foreground">{tr("函数")}</small>
+            <div className="max-h-40 overflow-auto">
+              {Object.entries(functions).map(([key, args]) => (
+                <Button
+                  className="w-full justify-start font-mono text-xs"
+                  key={key}
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => insert(key + (args ? "(" : "()"))}
+                >
+                  <span className="truncate">
+                    {key}({args})
+                  </span>
+                </Button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="max-h-28 overflow-auto">
+          <div className="min-w-0 flex items-center flex-wrap gap-x-4 rounded-lg bg-muted py-2 px-3">
+            <small>
+              {tr("结果预览")} ·{" "}
+              {tr(
+                {
+                  number: "数字",
+                  date: "日期",
+                  text: "文本",
+                  boolean: "布尔值",
+                  list: "列表",
+                  unknown: "自动",
+                }[report.type],
+              )}
+            </small>
+            {preview.map((v, i) => (
+              <div key={i} className="truncate max-w-40 text-xs py-1" title={v}>
+                {i + 1} · {v || "—"}
+              </div>
+            ))}
+          </div>
+        </div>
         <div className="flex gap-2 items-center flex-wrap">
           <span className="text-muted-foreground text-xs">
             {tr("公式模板")}
@@ -217,41 +374,6 @@ export default function FormulaEditor({
           >
             {tr("今天")}
           </Button>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="max-h-36 overflow-auto">
-            {Object.entries(functions).map(([key, args]) => (
-              <Button
-                className="w-full justify-start font-mono text-xs"
-                key={key}
-                variant="ghost"
-                size="sm"
-                onClick={() => insert(key + (args ? "(" : "()"))}
-              >
-                {key}({args})
-              </Button>
-            ))}
-          </div>
-          <div className="min-w-0 rounded-lg bg-muted p-3">
-            <small>
-              {tr("结果预览")} ·{" "}
-              {tr(
-                {
-                  number: "数字",
-                  date: "日期",
-                  text: "文本",
-                  boolean: "布尔值",
-                  list: "列表",
-                  unknown: "自动",
-                }[report.type],
-              )}
-            </small>
-            {preview.map((v, i) => (
-              <div key={i} className="truncate py-1" title={v}>
-                {i + 1} · {v || "—"}
-              </div>
-            ))}
-          </div>
         </div>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={close}>

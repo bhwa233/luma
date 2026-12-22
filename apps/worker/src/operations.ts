@@ -15,6 +15,7 @@ export const id = z
   .refine((v) => !["__proto__", "constructor", "prototype"].includes(v));
 const title = z.string().trim().min(1).max(500);
 const mutationId = z.string().uuid();
+import { manifest, hash } from "./asset-parts";
 const revision = z.number().int().nonnegative();
 const write = { id, expectedRevision: revision, mutationId };
 const create = { mutationId, title, parent: id.nullable().optional() };
@@ -226,19 +227,30 @@ export const extraTools = {
     matchAny: z.boolean().optional(),
     sorts: view.shape.sorts,
   }),
+  comment_record: op("edit", "新增、修改或删除记录备注，修改删除需 commentId", {
+    ...write,
+    recordId: id,
+    commentId: id.optional(),
+    text: z.string().trim().min(1).max(5000).optional(),
+    remove: z.boolean().optional(),
+  }),
   delete_record: op("manage", "删除记录", { ...write, recordId: id }),
   batch_records: op(
     "edit",
     "同表批量增改删，包含删除需要管理授权，整批原子提交",
     { ...write, changes },
   ),
-  create_field: op("manage", "新增字段，选项由 options 指定", {
-    ...write,
-    field,
-  }),
+  create_field: op(
+    "manage",
+    "新增字段，选项由 options 指定，defaultValue 用选项名称，多选以逗号分隔",
+    {
+      ...write,
+      field,
+    },
+  ),
   update_field: op(
     "manage",
-    "按 ID 更新字段和选项，提供完整定义，保留 optionIds 可重命名",
+    "按 ID 更新字段和选项，提供完整定义，保留 optionIds 可重命名，defaultValue 使用新名称，多选以逗号分隔",
     { ...write, field },
   ),
   delete_field: op("manage", "删除未引用的非主字段", { ...write, fieldId: id }),
@@ -258,7 +270,10 @@ export const extraTools = {
     ...flow,
     enabled: z.boolean(),
   }),
-  run_workflow: op("publish", "手动执行已启用的工作流", flow),
+  run_workflow: op("publish", "执行手动工作流，recordId 限定当前记录", {
+    ...flow,
+    recordId: id.optional(),
+  }),
   delete_workflow: op("publish", "删除工作流", flow),
   list_history: op("read", "按版本列出历史摘要", { id, ...page }),
   read_version: op("read", "读取历史版本", { id, revision }),
@@ -311,6 +326,17 @@ export const extraTools = {
   }),
   revoke_share: op("share", "撤销公开分享", write),
   list_shares: op("share", "列出已公开分享", {}),
+  upload_attachment_part: op(
+    "edit",
+    "暂存纯 Base64 分片，partId 为该字符串的 digest，重复提交幂等",
+    { ...write, partId: hash, data: z.string().min(4).max(4194304) },
+  ),
+  complete_attachment: op("edit", "校验有序分片并关联附件", {
+    ...write,
+    ...manifest.shape,
+    recordId: id.optional(),
+    fieldId: id.optional(),
+  }),
   upload_attachment: op(
     "edit",
     "上传附件并追加到笔记或表格记录，data 为 base64 data URL",
@@ -327,8 +353,14 @@ export const extraTools = {
   ),
   download_attachment: op("read", "按资源与附件 ID 下载附件", {
     id,
+    part: z.number().int().nonnegative().optional(),
     assetId: z.string().regex(/^[a-f0-9]{64}$/),
   }),
+  attachment_inventory: op(
+    "read",
+    "工作区附件清单与当前可见引用，支持分页和未引用筛选",
+    { ...page, unused: z.boolean().optional() },
+  ),
   list_attachments: op("read", "列出资源引用的附件", { id }),
   remove_attachment: op("manage", "从当前资源移除附件引用，保留历史", {
     ...write,

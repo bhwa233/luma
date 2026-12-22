@@ -1,0 +1,413 @@
+import { test, expect, type Page } from "@playwright/test";
+import { simulate, validateFlow } from "../packages/automation/src";
+import {
+  type SheetResource,
+  type Definition,
+  validateResources,
+} from "../packages/contracts/src";
+import { executeExternal, atPath } from "../apps/worker/src/external";
+import { Assistant } from "../apps/worker/src/ai";
+import type { Env } from "../apps/worker/src/env";
+test("外部动作只在执行时请求，按字段写回，关联摘要去重", async () => {
+  const table: SheetResource = {
+    id: "prices",
+    title: "行情",
+    revision: 1,
+    parent: null,
+    kind: "table",
+    fields: [
+      { id: "symbol", type: "text", title: "代码" },
+      { id: "price", type: "number", title: "价格" },
+      { id: "note", type: "note", title: "报告" },
+    ],
+    rows: [{ id: "one", cells: { symbol: "AAA" } }],
+  };
+  const def: Definition = {
+    name: "报告",
+    trigger: "daily",
+    interval: 60,
+    actions: [
+      {
+        kind: "http",
+        value: "summarize",
+        external: {
+          connection: "quotes",
+          inputs: [{ key: "symbol", field: "symbol" }],
+          outputs: [{ path: "$.data[0].price", field: "price" }],
+          summary: { path: "$.report", field: "note", notify: true },
+        },
+      },
+    ],
+  };
+  const env = {
+    LUMA_HTTP_CONNECTIONS: JSON.stringify({
+      quotes: { url: "https://example.org/quote", params: ["symbol"] },
+    }),
+  } as Env;
+  let calls = 0,
+    summaries = 0;
+  const ai = {
+    async complete() {
+      summaries++;
+      return "results";
+    },
+  } as unknown as Assistant;
+  const fetch = globalThis.fetch;
+  globalThis.fetch = async (u) => {
+    expect(String(u)).toBe("https://example.org/quote?symbol=AAA");
+    calls++;
+    return Response.json({ data: [{ price: 32.16 }], report: "new results" });
+  };
+  try {
+    const run = simulate(def, table, [table]);
+    expect(calls).toBe(0);
+    expect(run.error).toBeUndefined();
+    expect(run.changes[0].target).toBe("external");
+    const result = await executeExternal(
+      env,
+      ai,
+      table,
+      structuredClone(run),
+      def.actions[0],
+      () => false,
+    );
+    expect(table.rows[0].cells).toMatchObject({
+      price: "32.16",
+      note: result.notes[0].id,
+    });
+    expect(table.reminders?.length).toBe(1);
+    validateResources([table, ...result.notes]);
+    const replay = await executeExternal(
+      env,
+      ai,
+      table,
+      run,
+      def.actions[0],
+      (id) => result.receipts.includes(id),
+    );
+    expect(replay.notes).toHaveLength(0);
+    expect(summaries).toBe(1);
+    env.LUMA_HTTP_CONNECTIONS = JSON.stringify({
+      quotes: {
+        url: "https://example.org/report",
+        method: "POST",
+        params: ["symbol"],
+        body: { period: "latest" },
+      },
+    });
+    env.AI = {
+      toMarkdown: async () => ({ data: "quarterly earnings" }),
+    } as unknown as Ai;
+    globalThis.fetch = async (_u, options) => {
+      expect(options?.method).toBe("POST");
+      expect(new Headers(options?.headers).get("Idempotency-Key")).toBeTruthy();
+      expect(JSON.parse(String(options?.body))).toEqual({
+        period: "latest",
+        symbol: "AAA",
+      });
+      return new Response("fixture", {
+        headers: { "content-type": "application/pdf" },
+      });
+    };
+    const step = def.actions[0];
+    step.external!.outputs = [];
+    step.external!.summary!.path = "$";
+    const resultPdf = await executeExternal(
+      env,
+      ai,
+      table,
+      simulate(def, table, [table]),
+      step,
+      () => false,
+    );
+    expect(resultPdf.notes).toHaveLength(1);
+    expect(summaries).toBe(2);
+    const over = {
+      ...table,
+      rows: Array.from({ length: 21 }, (_, j) => ({
+        id: "r" + j,
+        cells: { symbol: "ABC" },
+      })),
+    };
+    expect(simulate(def, over, [over])).toMatchObject({
+      error: "limit",
+      changes: [],
+    });
+
+    expect(
+      validateFlow({ ...def, trigger: "change" }, table, [table]),
+    ).toBeTruthy();
+    expect(() => atPath({}, "$.constructor")).toThrow();
+  } finally {
+    globalThis.fetch = fetch;
+  }
+});
+async function mock(p: Page) {
+  await p.route("**/api/ai/settings", (r) =>
+    r.fulfill({
+      json: {
+        provider: "cloudflare",
+        model: "demo",
+        limit: 10,
+        used: 0,
+        bases: [],
+        services: [{ id: "cloudflare", available: true, models: ["demo"] }],
+      },
+    }),
+  );
+  await p.route("**/api/ai/chat", (r) =>
+    r.fulfill({
+      contentType: "text/event-stream",
+      body: 'data: {"text":"改写"}\n\ndata: {"text":"成功"}\n\ndata: {"done":true}\n\n',
+    }),
+  );
+
+  await p.goto("/#intro");
+  await expect(p.locator(".tiptap").first()).toBeVisible();
+}
+test("AI 追加须确认，保存后可重载，内置操作保留差异", async ({ page: p }) => {
+  await mock(p);
+  await p.getByLabel("打开 AI", { exact: true }).click();
+  const ai = p.locator(".ai-panel");
+  await ai.getByRole("combobox").first().click();
+  await p.getByRole("option", { name: "追加到笔记" }).click();
+  await ai.locator("textarea").fill("追加一个段落");
+  await ai.getByLabel("发送给 AI").click();
+  await p.getByRole("button", { name: "确认发送" }).click();
+  await expect(
+    ai.getByText("改写成功", { exact: false }).first(),
+  ).toBeVisible();
+  await expect(p.locator(".tiptap").first()).not.toContainText("改写成功");
+  await ai.getByRole("button", { name: "应用", exact: true }).click();
+  await expect(ai.getByText("已应用")).toBeVisible();
+  await p.reload();
+  await expect(p.locator(".tiptap").first()).toContainText("改写成功");
+  await p.goto("/#/activity");
+  await p.getByRole("button", { name: "内置 AI" }).click();
+  await expect(p.getByText("追加一个段落").first()).toBeVisible();
+});
+test("AI 变更遇到并发修改拒绝应用", async ({ page: p }) => {
+  await mock(p);
+  await p.getByLabel("打开 AI", { exact: true }).click();
+  const ai = p.locator(".ai-panel");
+  await ai.getByRole("combobox").first().click();
+  await p.getByRole("option", { name: "生成标题" }).click();
+  await ai.locator("textarea").fill("生成标题");
+  await ai.getByLabel("发送给 AI").click();
+  await p.getByRole("button", { name: "确认发送" }).click();
+  await expect(
+    ai.getByRole("button", { name: "应用", exact: true }),
+  ).toBeEnabled();
+  await p.locator(".tiptap").first().press("End");
+  await p.keyboard.insertText("new");
+  await expect(ai.getByText("内容已变更")).toBeVisible();
+  await expect(
+    ai.getByRole("button", { name: "应用", exact: true }),
+  ).toBeDisabled();
+});
+function respond(p: Page, text: string) {
+  return p.route("**/api/ai/chat", (r) =>
+    r.fulfill({
+      contentType: "text/event-stream",
+      body: "data: " + JSON.stringify({ text }) + '\n\ndata: {"done":true}\n\n',
+    }),
+  );
+}
+test("AI 公式三行预览与二次确认", async ({ page: p }) => {
+  await mock(p);
+  await respond(p, "1+2");
+  await p.goto("/#plan");
+  await p.getByLabel("新增字段").click();
+  await p.getByLabel("字段名称").fill("计算");
+  await p.getByLabel("字段类型").click();
+  await p.getByRole("option", { name: "公式", exact: true }).click();
+  await p.getByRole("button", { name: "编辑公式" }).click();
+  await p.getByPlaceholder("描述你想计算的内容").fill("一加二");
+  await p.getByRole("button", { name: "用 AI 写公式" }).click();
+  await p.getByRole("button", { name: "确认发送" }).click();
+  await expect(p.getByText("1 · 3", { exact: true })).toBeVisible();
+  await p.getByRole("button", { name: "应用公式" }).click();
+  await expect(p.getByLabel("公式表达式")).toHaveValue("1+2");
+});
+test("AI 选区与 Markdown、公式、来源", async ({ page: p }) => {
+  await mock(p);
+  const editor = p.locator(".tiptap").first();
+  await editor.press("Control+Home");
+  await p.keyboard.press("Shift+End");
+  await p.getByRole("button", { name: "AI", exact: true }).click();
+  const ai = p.locator(".ai-panel");
+  await ai.getByRole("button", { name: "润色" }).click();
+  await ai.getByLabel("发送给 AI").click();
+  await p.getByRole("button", { name: "确认发送" }).click();
+  await ai.getByRole("button", { name: "应用", exact: true }).click();
+  await expect(editor).toContainText("改写成功");
+  await ai.getByLabel("新对话").click();
+  await respond(
+    p,
+    "**摘要**\n\n```js\nconst x = 1;\n```\n\n$$x^2$$\n\n[表格](#memo=plan)\n\n![private](https://example.org/leak)",
+  );
+  await ai.locator("textarea").fill("总结");
+  await ai.getByLabel("发送给 AI").click();
+  await p.getByRole("button", { name: "确认发送" }).click();
+  await expect(
+    ai.locator('[data-streamdown="strong"]').filter({ hasText: "摘要" }),
+  ).toBeVisible();
+  await expect(ai.locator("code")).toContainText("const x = 1");
+  await expect(ai.locator(".katex").first()).toBeVisible();
+  await expect(ai.locator("img")).toHaveCount(0);
+  await ai.locator('a[href="#memo=plan"]').click();
+  await expect(p.locator(".vgrid canvas")).toBeVisible();
+});
+test("搜索问 AI，不发送取消的请求", async ({ page: p }) => {
+  await mock(p);
+  let sent = false;
+  p.on("request", (r) => {
+    if (r.url().includes("/api/ai/chat")) sent = true;
+  });
+  await p.keyboard.press("Control+k");
+  await p.getByRole("tab", { name: "问 AI" }).click();
+  await p.getByRole("combobox", { name: "搜索" }).fill("今天如何安排");
+  await p.getByText("仅发送问题").click();
+  const ai = p.locator(".ai-panel");
+  await expect(ai.locator("textarea")).toHaveValue("今天如何安排");
+  await ai.getByLabel("发送给 AI").click();
+  await p.getByRole("button", { name: "取消", exact: true }).click();
+  expect(sent).toBeFalsy();
+});
+import { DatabaseSync } from "node:sqlite";
+test("Workers AI 分片流、配额与凭据隔离", async () => {
+  const db = new DatabaseSync(":memory:");
+  const sql = {
+    exec(stmt: string, ...args: string[]) {
+      if (stmt.startsWith("CREATE")) db.exec(stmt);
+      else {
+        const rows = db.prepare(stmt).all(...args);
+        return { toArray: () => rows };
+      }
+    },
+  } as unknown as SqlStorage;
+  const env = {
+    LUMA_AI_MODELS: "demo",
+    AI: {
+      run: async () =>
+        new ReadableStream({
+          start(out) {
+            const bytes = new TextEncoder().encode(
+              'data: {"response":"摘要"}\n\ndata: [DONE]\n\n',
+            );
+            out.enqueue(bytes.slice(0, 20));
+            out.enqueue(bytes.slice(20));
+            out.close();
+          },
+        }),
+    },
+  } as unknown as Env;
+  const ai = new Assistant(sql, env);
+  try {
+    const service = {
+      id: "sandbox",
+      models: ["demo"],
+      base: "https://api.openai.com/v1",
+      key: "not-a-real-key",
+    };
+    await expect(
+      ai.settings({
+        action: "add",
+        service: { ...service, base: "https://other.example.org/" },
+      }),
+    ).rejects.toThrow();
+    expect(
+      await (await ai.settings({ action: "add", service })).text(),
+    ).not.toContain(service.key);
+    await ai.settings({
+      action: "defaults",
+      model: "demo",
+      provider: "cloudflare",
+      limit: 1,
+    });
+    expect(
+      await ai.stream({ prompt: "hello" }, new AbortController().signal).text(),
+    ).toContain("摘要");
+    await expect(ai.complete("again")).rejects.toThrow("quota");
+  } finally {
+    db.close();
+  }
+});
+test("AI 按当前视图填充列，可逐行拒绝或应用", async ({ page: p }) => {
+  await mock(p);
+  await p.goto("/#plan");
+  await p.route("**/api/ai/chat", (r) => {
+    const { sources } = JSON.parse(r.request().postDataJSON().prompt);
+    const text = JSON.stringify(
+      sources[0].rows.slice(0, 2).map(({ id }: { id: string }, j: number) => ({
+        row: id,
+        value: "AI draft " + j,
+      })),
+    );
+    return r.fulfill({
+      contentType: "text/event-stream",
+      body: "data: " + JSON.stringify({ text }) + '\n\ndata: {"done":true}\n\n',
+    });
+  });
+  await p
+    .locator(".view-tools")
+    .getByRole("button", { name: "AI", exact: true })
+    .click();
+  await p.getByRole("menuitem", { name: "填充列" }).click();
+  const ai = p.locator(".ai-panel");
+  await ai.getByLabel("发送给 AI").click();
+  await p.getByRole("button", { name: "确认发送" }).click();
+  await expect(ai.getByRole("button", { name: "全部应用" })).toBeVisible();
+  await ai.getByRole("button", { name: "拒绝", exact: true }).first().click();
+  await ai.getByRole("button", { name: "应用", exact: true }).click();
+  await expect(ai.getByText("已应用")).toBeVisible();
+  await expect(ai.getByText("已拒绝")).toBeVisible();
+});
+test("停止 AI 不生成写入提案", async ({ page: p }) => {
+  await mock(p);
+  await p.route("**/api/ai/chat", () => {});
+  await p.getByLabel("打开 AI", { exact: true }).click();
+  const ai = p.locator(".ai-panel");
+  await ai.locator("textarea").fill("等待");
+  await ai.getByLabel("发送给 AI").click();
+  await p.getByRole("button", { name: "确认发送" }).click();
+  await ai.getByLabel("停止", { exact: true }).click();
+  await expect(ai.getByRole("alert")).toHaveText("已停止");
+  await expect(
+    ai.getByRole("button", { name: "应用", exact: true }),
+  ).toHaveCount(0);
+});
+test("定时行情配置模拟、确认发布及重载", async ({ page: p }) => {
+  await p.route("**/api/ai/connections", (r) =>
+    r.fulfill({ json: [{ id: "quotes", method: "GET", params: ["symbol"] }] }),
+  );
+  await p.goto("/#plan");
+  await p.getByText("工作区自动化").click();
+  await p.getByText("新建工作流").click();
+  await p.getByLabel("工作流名称").fill("定时行情");
+  const pick = async (label: string, value: string) => {
+    await p.getByRole("combobox", { name: label, exact: true }).click();
+    await p.getByRole("option", { name: value, exact: true }).click();
+  };
+  await pick("触发时机", "每天定时");
+  await pick("重复周期", "按分钟或小时");
+  await p.getByLabel("间隔分钟（60 为每小时）").fill("45");
+  await pick("动作类型", "HTTP 请求");
+  await pick("HTTP 连接", "GET · quotes");
+  await p.getByRole("button", { name: "添加映射" }).click();
+  await p.getByLabel("响应路径", { exact: true }).fill("$.price");
+  await p.getByText("模拟执行").click();
+  await expect(p.getByRole("dialog")).toContainText("8 条记录");
+  await p.getByText("确认发布").click();
+  await p.getByText("确认发送").click();
+  await expect(p.getByRole("status", { includeHidden: true })).toHaveText(
+    "已保存到本地",
+  );
+  await p.reload();
+  await p.getByText("工作区自动化").click();
+  await p.getByText("定时行情", { exact: true }).click();
+  await expect(p.getByLabel("间隔分钟（60 为每小时）")).toHaveValue("45");
+  await expect(p.getByLabel("响应路径", { exact: true })).toHaveValue(
+    "$.price",
+  );
+});

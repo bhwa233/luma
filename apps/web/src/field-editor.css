@@ -1,0 +1,305 @@
+[data-slot="popover-content"].field-panel {
+  width: min(338px, calc(100vw - 16px));
+  max-height: min(85dvh, var(--available-height));
+  padding: 0;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.field-panel form.field-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-height: 0;
+  gap: 0;
+  color: var(--ink);
+  font-size: 14px;
+}
+.field-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px 12px 4px;
+}
+.field-name,
+.field-action,
+.field-line {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  min-width: 0;
+}
+.field-name svg,
+.field-action svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  stroke-width: 1.7;
+}
+.field-name {
+  font-weight: 600;
+  font-size: 16px;
+  margin-bottom: 4px;
+}
+.field-name input,
+.field-line input,
+.field-expression input {
+  width: 100%;
+  min-width: 0;
+  outline: none;
+}
+.field-name:focus-within,
+.field-line:focus-within,
+.field-expression:focus-within {
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.field-action,
+.field-line {
+  font-size: 13px;
+  color: var(--muted);
+}
+.field-action:hover,
+.field-line:hover,
+.field-action[aria-expanded="true"],
+.option-row:hover,
+.option-row:focus-within {
+  background: var(--hover);
+}
+.field-action > span:first-child,
+.field-line > span:first-child {
+  margin-right: auto;
+  white-space: nowrap;
+}
+.field-action > svg:last-child {
+  width: 14px;
+  height: 14px;
+}
+.field-line {
+  justify-content: space-between;
+  white-space: nowrap;
+}
+.field-line input {
+  max-width: 68%;
+  text-align: right;
+  color: var(--ink);
+}
+.field-line [data-slot="select-trigger"] {
+  width: auto;
+  max-width: 65%;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  box-shadow: none !important;
+  background: none !important;
+  font-size: 13px;
+  color: var(--ink);
+}
+.field-line [data-slot="select-value"] {
+  min-width: 0;
+  overflow: hidden;
+}
+.field-line [data-slot="select-trigger"] > svg {
+  transform: rotate(-90deg);
+  width: 14px;
+}
+.field-config:not(:empty),
+.field-extra {
+  margin-top: 6px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.field-config:empty + .field-extra {
+  margin-top: 4px;
+}
+.field-switch {
+  background: var(--selected);
+  padding: 2px;
+  width: 30px;
+  height: 18px;
+  border-radius: 12px;
+}
+.field-switch:after {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  background: white;
+  box-shadow: 0 1px 3px #0002;
+  border-radius: 50%;
+  transition: transform 0.15s;
+}
+[aria-checked="true"] > .field-switch {
+  background: #9061ff;
+}
+[aria-checked="true"] > .field-switch:after {
+  transform: translateX(12px);
+}
+.field-section,
+.field-help,
+.field-panel small {
+  display: block;
+  padding: 5px 7px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.field-panel small[role="alert"] {
+  color: light-dark(#a43b21, #fda78f);
+}
+.field-panel .option-row {
+  min-height: 34px;
+  padding: 0 4px;
+  color: var(--muted);
+  gap: 6px;
+}
+.field-tag {
+  --tag: color-mix(in srgb, var(--option-color) 55%, var(--ink));
+  color: var(--tag);
+  background: color-mix(in srgb, var(--option-color) 18%, var(--paper));
+  font-size: 13px;
+  max-width: 100%;
+  padding: 2px 9px;
+  line-height: 19px;
+  border-radius: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.option-row input.field-tag {
+  flex: 0 1 auto;
+  field-sizing: content;
+  min-width: 30px;
+  max-width: calc(100% - 64px);
+  cursor: text;
+}
+.option-row input.field-tag:is(:focus, :placeholder-shown) {
+  flex: 1;
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 6px;
+  padding-block: 5px;
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+.option-row .option-more {
+  margin-left: auto;
+}
+.field-panel .field-add {
+  color: var(--muted);
+  margin-top: 3px;
+}
+.field-tags {
+  max-width: 68%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+.field-extra textarea,
+.field-expression {
+  background: var(--panel);
+  border-radius: 7px;
+  width: 100%;
+  padding: 8px;
+  font-size: 13px;
+}
+.field-expression input {
+  font:
+    13px/2 ui-monospace,
+    monospace;
+}
+.field-expression small {
+  padding-left: 0;
+}
+.field-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+}
+.field-warning {
+  display: flex;
+  gap: 8px;
+  padding: 9px;
+  margin: 0 12px 10px;
+  font-size: 12px;
+  border-radius: 7px;
+  color: light-dark(#92400e, #fcd68c);
+  background: #f59e0b17;
+}
+[data-slot="popover-content"].field-menu {
+  max-height: min(494px, var(--available-height));
+  max-width: calc(100vw - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.field-menu [role="option"][aria-selected="true"] {
+  background: var(--selected);
+}
+.field-menu > button {
+  flex: none;
+}
+@media (hover: hover) and (min-width: 641px) {
+  .option-row:not(:hover, :focus-within, :has([aria-expanded="true"]))
+    > button {
+    opacity: 0;
+  }
+}
+@media (max-width: 640px) {
+  .z-50:has(> .field-panel) {
+    position: fixed !important;
+    inset: auto 0 0 !important;
+    transform: none !important;
+    width: 100% !important;
+  }
+  [data-slot="popover-content"].field-panel {
+    width: 100%;
+    max-height: 88dvh;
+    box-shadow:
+      0 0 0 100vmax #0006,
+      0 -8px 28px #0002 !important;
+    border-radius: 16px 16px 0 0;
+    padding: 8px 0 env(safe-area-inset-bottom);
+  }
+  .field-panel:before {
+    content: "";
+    display: block;
+    width: 36px;
+    height: 4px;
+    border-radius: 8px;
+    background: var(--line);
+    margin: 0 auto 5px;
+    flex: none;
+  }
+  .field-panel .field-footer {
+    order: -1;
+    justify-content: space-between;
+    border: 0;
+    padding: 0 12px;
+  }
+  .field-name,
+  .field-action,
+  .field-line,
+  .field-panel .option-row,
+  .field-panel .field-add,
+  .field-panel .field-footer button,
+  .field-menu [role="option"] {
+    min-height: 44px;
+  }
+  .field-panel .option-row button {
+    width: 36px;
+    height: 40px;
+  }
+  .field-panel input:focus,
+  .field-menu input:focus {
+    font-size: 16px;
+  }
+  .field-scroll {
+    padding: 0 14px 8px;
+  }
+}

@@ -499,9 +499,21 @@ export function Share({
       (f) =>
         f.id === id &&
         (all || !view.hidden?.includes(id)) &&
-        !["note", "relation", "attachment", "formula", "lookup"].includes(
-          f.type,
-        ),
+        f.system !== "creator" &&
+        f.system !== "modifier" &&
+        (all ||
+          !view.columnGroups?.some(
+            (g) => g.collapsed && g.fields.includes(id),
+          )) &&
+        ![
+          "button",
+          "location",
+          "note",
+          "relation",
+          "attachment",
+          "formula",
+          "lookup",
+        ].includes(f.type),
     ),
   );
   const rows = table

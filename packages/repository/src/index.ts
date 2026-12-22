@@ -8,6 +8,7 @@ import {
   type Entry,
   type Annotation,
 } from "@luma/contracts";
+import { assetHash, assetLimit, partLength } from "@luma/contracts";
 import { readBackup, type Backup, type Asset } from "./backup";
 export * from "./backup";
 import { databaseVersion } from "./schema";
@@ -407,15 +408,30 @@ export class LocalRepository implements Repository {
     if (typeof window !== "undefined")
       window.dispatchEvent(new Event("luma-sync"));
   }
+  async assetIds() {
+    return (await this.db).getAllKeys("assets");
+  }
   async putAsset(file: File) {
-    if (file.size > 20 * 1024 * 1024) throw Error("单个附件不能超过 20 MB");
-    const data = await new Promise<string>((resolve, reject) => {
-      const r = new FileReader();
-      r.onerror = () => reject(r.error);
-      r.onload = () => resolve(String(r.result).split(",")[1]);
-      r.readAsDataURL(file);
-    });
-    const asset = { id: digest(data), data, type: file.type, name: file.name };
+    if (file.size > assetLimit) throw Error("单个附件不能超过 200 MB");
+    const chunks: string[] = [];
+    const step = (partLength * 3) / 4;
+    for (let offset = 0; offset < file.size; offset += step)
+      chunks.push(
+        await new Promise<string>((resolve, reject) => {
+          const r = new FileReader();
+          r.onerror = () => reject(r.error);
+          r.onload = () => resolve(String(r.result).split(",")[1]);
+          r.readAsDataURL(file.slice(offset, offset + step));
+        }),
+      );
+    const data = chunks.join("");
+    const asset = {
+      id: assetHash(data),
+      createdAt: Date.now(),
+      data,
+      type: file.type,
+      name: file.name,
+    };
     await (await this.db).put("assets", asset);
     return asset;
   }

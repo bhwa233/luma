@@ -1,3 +1,4 @@
+import { shareLanguage } from "@luma/contracts/share-language";
 import type { Block } from "@luma/contracts";
 import { html } from "hono/html";
 
@@ -7,9 +8,9 @@ export function publicNote(
   english: boolean,
 ): ReturnType<typeof html> {
   if (b.type === "placeMap")
-    return html`<small>${english ? "Private map" : "私有地图"}</small>`;
+    return html`<small>${shareLanguage(english)("私有地图")}</small>`;
   if (b.type === "resourceEmbed")
-    return html`<small>${english ? "Private reference" : "私有引用"}</small>`;
+    return html`<small>${shareLanguage(english)("私有引用")}</small>`;
   if (b.type === "text") {
     let text = html`${b.text ?? ""}`;
     for (const mark of b.marks ?? []) {
@@ -100,7 +101,9 @@ export function publicNote(
         ${body}
       </ul>`;
     case "taskItem":
-      return html`<li>${b.attrs?.checked ? "☑" : "☐"} ${body}</li>`;
+      return html`<li class="${b.attrs?.checked ? "done" : "pending"}">
+        <span class="box">${b.attrs?.checked ? "☑" : "☐"}</span>${body}
+      </li>`;
     case "bulletList":
       return html`<ul>
         ${body}

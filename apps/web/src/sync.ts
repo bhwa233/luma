@@ -4,6 +4,8 @@ import { readBackup } from "@luma/repository";
 import { tr } from "./i18n";
 import { LocalRepository, type Asset } from "@luma/repository";
 import {
+  assetHash,
+  partLength,
   type Entry,
   type Annotation,
   type Resource,
@@ -66,18 +68,70 @@ async function pull(seq: number) {
   }
   return { ...b, events: log };
 }
+async function retry<T>(operation: () => Promise<T>) {
+  for (let i = 0; ; i++) {
+    try {
+      return await operation();
+    } catch (e) {
+      if (i >= 2 || (e instanceof CloudError && e.status < 500)) throw e;
+      await new Promise((r) => setTimeout(r, 400 * 2 ** i));
+    }
+  }
+}
 async function files(ids: string[]) {
   return Promise.all(
     ids.map(async (id) => {
-      const asset = await api<Asset>("assets/" + id);
-      if (digest(asset.data) !== id || asset.id !== id)
+      const asset = await api<Asset & { parts?: string[] }>("assets/" + id);
+      if (asset.parts) {
+        const chunks: string[] = [];
+        for (const [i, hash] of asset.parts.entries()) {
+          const { data } = await retry(() =>
+            api<{ data: string }>("assets/" + id + "/parts/" + i),
+          );
+          if (assetHash(data) !== hash) throw Error(tr("附件校验失败"));
+          chunks.push(data);
+        }
+        asset.data = chunks.join("");
+        delete asset.parts;
+      }
+      if (
+        asset.data.startsWith("data:")
+          ? digest(asset.data) !== id
+          : assetHash(asset.data) !== id
+      )
         throw Error(tr("附件校验失败"));
+      if (asset.id !== id) throw Error(tr("附件校验失败"));
       return asset;
     }),
   );
 }
 async function upload(db: LocalRepository, ids: string[]) {
-  for (const id of ids) await api("assets/" + id, "PUT", await db.asset(id));
+  for (const id of ids) {
+    const a = await db.asset(id);
+    if (!a) throw Error(tr("附件不可用"));
+    if (a.data.length <= partLength || a.data.startsWith("data:"))
+      await api("assets/" + id, "PUT", a);
+    else {
+      const parts: string[] = [];
+      for (let i = 0; i < a.data.length; i += partLength) {
+        const data = a.data.slice(i, i + partLength),
+          hash = assetHash(data),
+          path = "asset-parts/" + hash;
+        if (!(await retry(() => api<{ exists: boolean }>(path))).exists)
+          await retry(() => api(path, "PUT", { data }));
+        parts.push(hash);
+      }
+      await retry(() =>
+        api("asset-complete", "POST", {
+          parts,
+          assetId: id,
+          type: a.type,
+          name: a.name,
+          createdAt: a.createdAt,
+        }),
+      );
+    }
+  }
 }
 export type Choice = "merge" | "cloud" | "separate";
 export type Summary = { local: number; remote: number };

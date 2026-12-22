@@ -14,8 +14,9 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { createPortal } from "react-dom";
 import { useState, type ReactNode } from "react";
-import { GripVertical, X } from "lucide-react";
+import { GripVertical, Ellipsis } from "lucide-react";
 import { Button } from "./ui/button";
+import { tint } from "./FieldSettings";
 import { tr } from "./i18n";
 
 type Item = { id: string; value: string; color: string };
@@ -117,14 +118,10 @@ export function SortableOptions({
               className="option-overlay flex items-center h-full gap-2 rounded-md px-1.5 text-sm shadow-xl"
             >
               <GripVertical className="size-4" />
-              <span
-                className="size-3.5 rounded-full shrink-0"
-                style={{ background: active.color }}
-              />
-              <span className="truncate flex-1">
+              <span className="field-tag" style={tint(active.color)}>
                 {active.value || tr("选项名称")}
               </span>
-              <X className="size-4" />
+              <Ellipsis className="size-4 ml-auto" />
             </div>
           )}
         </DragOverlay>,

@@ -1,3 +1,4 @@
+import { askAI } from "./ai-client";
 import {
   Fragment,
   useEffect,
@@ -194,6 +195,7 @@ export function SearchDialog({
   path,
   close,
 }: Props) {
+  const [asking, ask] = useState(false);
   const [text, setText] = useState(""),
     q = normalize(text.trim());
   const [sort, order] = useState<keyof typeof sorts>("match"),
@@ -315,6 +317,11 @@ export function SearchDialog({
         }
         if (e.key === "Enter") {
           e.preventDefault();
+          if (asking) {
+            close();
+            askAI({ prompt: text, id: item?.id });
+            return;
+          }
           visit(e.metaKey || e.ctrlKey);
         }
       }}
@@ -359,6 +366,23 @@ export function SearchDialog({
         >
           <PanelRight />
         </Button>
+        <div role="tablist" className="flex gap-1">
+          {["搜索", "问 AI"].map((k, j) => (
+            <Button
+              role="tab"
+              key={k}
+              aria-selected={asking === !!j}
+              size="sm"
+              variant={asking === !!j ? "secondary" : "ghost"}
+              onClick={() => {
+                ask(!!j);
+                input.current?.focus();
+              }}
+            >
+              {tr(k)}
+            </Button>
+          ))}
+        </div>
         {menu(
           "筛选",
           types,
@@ -379,7 +403,38 @@ export function SearchDialog({
         </Button>
       </div>
       <div className="finder-body">
-        <div className="finder-left">
+        <div
+          className="finder-left"
+          style={
+            asking ? { gridTemplateRows: "auto 44px minmax(0,1fr)" } : undefined
+          }
+        >
+          {asking && (
+            <div className="p-3 grid gap-2 border-b border-border text-sm">
+              <span>{tr("从搜索结果中选择上下文，再发送到 AI 面板。")}</span>
+              <div className="flex flex-wrap gap-1">
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    close();
+                    askAI({ prompt: text, id: item?.id });
+                  }}
+                >
+                  {tr("转到 AI 面板")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    close();
+                    askAI({ prompt: text });
+                  }}
+                >
+                  {tr("仅发送问题")}
+                </Button>
+              </div>
+            </div>
+          )}
           <div className="finder-summary">
             <span aria-live="polite">
               {tr(filter === "all" ? "搜索结果" : types[filter])} ({hits.length}
@@ -414,6 +469,11 @@ export function SearchDialog({
                     if (i !== current) select(i);
                   }}
                   onClick={(e) => {
+                    if (asking) {
+                      close();
+                      askAI({ prompt: text, id: r.id });
+                      return;
+                    }
                     if (narrow() && !mobile) {
                       input.current?.blur();
                       select(i);

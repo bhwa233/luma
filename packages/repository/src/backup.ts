@@ -1,12 +1,19 @@
 import {
   digest,
+  assetHash,
   replay,
   validateResources,
   type Entry,
   type Annotation,
   type Resource,
 } from "@luma/contracts";
-export type Asset = { id: string; data: string; type: string; name: string };
+export type Asset = {
+  createdAt?: number;
+  id: string;
+  data: string;
+  type: string;
+  name: string;
+};
 export interface Backup {
   assets: Asset[];
   format: "luma-1";
@@ -32,11 +39,15 @@ export function readBackup(raw: string): Backup {
     data.assets.some(
       (a) =>
         typeof a.data !== "string" ||
-        a.data.length > 28000000 ||
-        !/^[a-zA-Z0-9+/]*={0,2}$/.test(a.data) ||
         typeof a.name !== "string" ||
         typeof a.type !== "string" ||
-        digest(a.data) !== a.id,
+        (a.data.startsWith("data:")
+          ? !/^data:[\w.+-]+\/[\w.+-]+;base64,[A-Za-z0-9+/]*={0,2}$/.test(
+              a.data,
+            ) ||
+            a.data.length > 6000000 ||
+            digest(a.data) !== a.id
+          : assetHash(a.data) !== a.id),
     )
   )
     throw Error("附件校验失败");

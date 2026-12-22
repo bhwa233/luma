@@ -6,11 +6,13 @@
     "dev": "wrangler dev"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "^2.0.96",
     "@block65/webcrypto-web-push": "^2.0.0",
     "@luma/automation": "workspace:*",
     "@luma/contracts": "workspace:*",
     "@luma/formula": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.3",
+    "ai": "^6.0.351",
     "better-auth": "1.7.31",
     "hono": "^4.12.0",
     "papaparse": "^5.7.2",

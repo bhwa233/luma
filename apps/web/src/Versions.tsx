@@ -2,7 +2,7 @@ import { cloneBlock, documentReferences, plainText } from "@luma/contracts";
 import { tr, locale } from "./i18n";
 import { cellText } from "@luma/contracts";
 import { useEffect, useMemo, useState } from "react";
-import { diffChars } from "diff";
+import { TextDiff } from "./TextDiff";
 import { Star } from "lucide-react";
 import {
   type Annotation,
@@ -207,23 +207,10 @@ export default function Versions({
         {item.kind === "note" && (
           <>
             <div className="whitespace-pre-wrap break-words leading-7">
-              {diffChars(
-                before.map(plainText).join("\n"),
-                after.map(plainText).join("\n"),
-              ).map((s, i) => (
-                <span
-                  key={i}
-                  className={
-                    s.added
-                      ? "bg-green-500/20"
-                      : s.removed
-                        ? "bg-red-500/20 line-through"
-                        : ""
-                  }
-                >
-                  {s.value}
-                </span>
-              ))}
+              <TextDiff
+                before={before.map(plainText).join("\n")}
+                after={after.map(plainText).join("\n")}
+              />
             </div>
             <div className="mt-5 border-t border-border pt-3">
               {tr("所选版本的块")}

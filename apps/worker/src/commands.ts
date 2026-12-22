@@ -49,8 +49,20 @@ export function validateFields(table: SheetResource, all: Resource[]) {
       const values = f.options ?? [];
       check(new Set(values).size === values.length);
       if (!f.optionIds) f.optionIds = values.map(() => crypto.randomUUID());
-      check(f.optionIds.length === values.length);
+      check(
+        f.optionIds.length === values.length &&
+          new Set(f.optionIds).size === values.length,
+      );
+      if (f.defaultValue) f.defaultValue = scalar(f, f.defaultValue);
     }
+    if (f.type === "button")
+      check(
+        table.workflows?.some(
+          (w) => w.id === f.flowId && w.live?.trigger === "manual",
+        ),
+      );
+    if (f.display) check(f.type === "number" && !f.system);
+    if (f.defaultValue && f.type === "number") scalar(f, f.defaultValue);
     if (f.type === "formula") {
       const report = inspectFormula(f.formula ?? "", fields, f.id);
       check(!report.error);
@@ -78,6 +90,11 @@ export function validateFields(table: SheetResource, all: Resource[]) {
 }
 function validateView(v: TableView, fields: Field[]) {
   const refs = [
+    ...(v.columnGroups ?? []).flatMap((g) => g.fields),
+    ...(v.highlights ?? []).flatMap((r) => [
+      r.target,
+      ...r.conditions.map((c) => c.field),
+    ]),
     ...(v.hidden ?? []),
     ...(v.order ?? []),
     v.group,
@@ -276,6 +293,10 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
         check(flow.live && (!c.enabled || !validateFlow(flow.live, item, all)));
         flow.enabled = c.enabled;
       }
+      if (c.action === "run_workflow" && c.recordId)
+        check(
+          item.kind === "table" && item.rows.some((r) => r.id === c.recordId),
+        );
       if (c.action === "run_workflow")
         check(
           flow.live &&
@@ -285,8 +306,10 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
         );
       return { flowId: flow.id };
     }
+    case "complete_attachment":
     case "upload_attachment": {
-      const assetId = digest(c.data);
+      const assetId =
+        c.action === "complete_attachment" ? c.assetId : digest(c.data);
       if (item.kind === "note")
         (item.doc.content ??= []).push({
           type: "resourceEmbed",
@@ -321,6 +344,33 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
   check(item.kind === "table");
   const fields = (item.fields ??= structuredClone(initialFields));
   switch (c.action) {
+    case "comment_record": {
+      const row = item.rows.find((r) => r.id === c.recordId);
+      check(row);
+      const comments = (row.comments ??= []);
+      const old = comments.find((x) => x.id === c.commentId);
+      check(!c.commentId || old);
+      const now = new Date().toISOString();
+      if (c.remove) {
+        check(old);
+        row.comments = comments.filter((x) => x !== old);
+      } else {
+        check(c.text);
+        if (old) {
+          old.text = c.text;
+          old.updatedAt = now;
+        } else {
+          check(comments.length < 500);
+          comments.push({
+            id: c.mutationId,
+            author: "owner",
+            text: c.text,
+            createdAt: now,
+          });
+        }
+      }
+      return { commentId: c.commentId ?? c.mutationId };
+    }
     case "move_record": {
       const at = item.rows.findIndex((r) => r.id === c.recordId);
       check(at >= 0 && c.index < item.rows.length);
@@ -416,6 +466,17 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
       for (const v of item.views ?? []) {
         for (const key of ["hidden", "order"] as const)
           if (v[key]) v[key] = v[key].filter((k) => k !== c.fieldId);
+        v.highlights = v.highlights?.filter(
+          (r) =>
+            r.target !== c.fieldId &&
+            !r.conditions.some((x) => x.field === c.fieldId),
+        );
+        v.columnGroups = v.columnGroups
+          ?.map((g) => ({
+            ...g,
+            fields: g.fields.filter((k) => k !== c.fieldId),
+          }))
+          .filter((g) => g.fields.length);
         if (v.widths) delete v.widths[c.fieldId];
         if (v.stats) delete v.stats[c.fieldId];
         validateView(v, fields);
@@ -441,6 +502,7 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
         for (const r of item.rows) {
           const val = r.cells[f.id];
           if (!val) continue;
+          if (f.display) scalar(f, val);
           if (old.type !== f.type)
             r.cells[f.id] = cellWire(f, scalar(f, cellText(old, val)));
           else if (["choice", "multi"].includes(f.type))

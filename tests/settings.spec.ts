@@ -90,7 +90,9 @@ test("设置搜索只定位操作，目录跟随滚动，所有分组保持挂�
   const nav = d.locator("nav");
   const active = nav.locator("[aria-current=location]");
   const scroll = d.locator(".settings-scroll");
-  await expect(scroll.locator("section")).toHaveCount(7);
+  await expect(scroll.locator("section")).toHaveCount(8);
+  await nav.getByText("模型与权限", { exact: true }).click();
+  await expect(d.locator("#setting-ai")).toBeInViewport();
   await nav.getByText("云同步", { exact: true }).click();
   await expect(active).toHaveText("云同步");
   await expect(d.getByText("连接账号")).toBeInViewport();
@@ -108,7 +110,7 @@ test("设置搜索只定位操作，目录跟随滚动，所有分组保持挂�
   await input.press("Enter");
   await expect(d.getByLabel("导入备份文件")).toBeFocused();
   await expect(d.locator("[data-located]")).toBeInViewport();
-  await expect(scroll.locator("section")).toHaveCount(7);
+  await expect(scroll.locator("section")).toHaveCount(8);
   await page.keyboard.press("Escape");
   await expect(input).toHaveValue("");
   await input.fill("无此选项");

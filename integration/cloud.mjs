@@ -74,6 +74,59 @@ async function runCloud() {
   expect(unauthorized.status).toBe(401);
   const one = await login(false);
   console.log("first upload confirmed");
+  if (process.env.LUMA_ASSET_LIMIT) {
+    const { createHash } = await import("node:crypto");
+    const all = createHash("sha256").update('"');
+    const parts = [];
+    const count = 200 * 1024 * 1024;
+    for (let start = 0; start < count; start += 3 * 1024 * 1024) {
+      const data = Buffer.alloc(
+        Math.min(count - start, 3 * 1024 * 1024),
+        parts.length,
+      ).toString("base64");
+      all.update(data);
+      const id = createHash("sha256")
+        .update(JSON.stringify(data))
+        .digest("hex");
+      const r = await one.request.put(base + "/api/asset-parts/" + id, {
+        headers: { "X-Luma": "1" },
+        data: { data },
+      });
+      expect(r.ok()).toBe(true);
+      parts.push(id);
+      if (parts.length % 20 === 0) console.log("staged", parts.length);
+    }
+    const assetId = all.update('"').digest("hex");
+    const start = Date.now();
+    const r = await one.request.post(base + "/api/asset-complete", {
+      headers: { "X-Luma": "1" },
+      data: {
+        assetId,
+        parts,
+        type: "application/octet-stream",
+        name: "200MiB.bin",
+      },
+    });
+    expect(r.ok()).toBe(true);
+    console.log("complete", parts.length, "parts in", Date.now() - start, "ms");
+    const dl = createHash("sha256").update('"');
+    for (const [index, id] of parts.entries()) {
+      const req = await one.request.get(
+        base + "/api/assets/" + assetId + "/parts/" + index,
+      );
+      const { data } = await req.json();
+      dl.update(data);
+      expect(
+        createHash("sha256").update(JSON.stringify(data)).digest("hex"),
+      ).toBe(id);
+      await req.dispose();
+    }
+    expect(dl.update('"').digest("hex")).toBe(assetId);
+    console.log("200 MiB full round trip verified");
+    return;
+  }
+  if (!process.env.LUMA_OPS_ONLY)
+    await (await import("./share.mjs")).shares(browser, base, one);
   const two = await login(true);
   console.log("second browser connected");
   const title = (p) => p.getByLabel("标题", { exact: true });
@@ -306,6 +359,31 @@ async function runCloud() {
     timeout: 7500,
   });
   console.log("attachment round trip confirmed");
+  let puts = 0;
+  await one.route("**/api/asset-parts/*", async (route) => {
+    if (route.request().method() === "PUT" && ++puts === 2)
+      return route.abort();
+    await route.continue();
+  });
+  const bytes = Buffer.alloc(3 * 1024 * 1024 + 25, 70);
+  await one
+    .getByLabel("选择附件")
+    .setInputFiles({
+      name: "parts.bin",
+      mimeType: "application/octet-stream",
+      buffer: bytes,
+    });
+  const file = two.getByRole("link", { name: "parts.bin" });
+  await expect(file).toBeVisible({ timeout: 25000 });
+  const result = await file.evaluate(async (el) =>
+    Array.from(
+      new Uint8Array(await (await fetch(el.href)).arrayBuffer()).slice(-4),
+    ),
+  );
+  expect(result).toEqual([70, 70, 70, 70]);
+  expect(puts).toBe(3);
+  await one.unroute("**/api/asset-parts/*");
+  console.log("chunked upload retry and download confirmed");
   for (const p of [one, two])
     await p
       .getByRole("navigation")

@@ -188,10 +188,26 @@ export const fieldSchema = z.looseObject({
     "relation",
     "lookup",
     "formula",
+    "button",
+    "location",
     "attachment",
   ]),
   dateFormat: z.enum(["short", "local", "slash"]).optional(),
-  system: z.enum(["serial", "created", "modified"]).optional(),
+  currency: z
+    .enum(["CNY", "USD", "EUR", "JPY", "GBP", "HKD", "CAD", "AUD"])
+    .optional(),
+  display: z.enum(["progress", "ring", "stars", "hearts"]).optional(),
+  ratingMax: z.number().int().min(1).max(10).optional(),
+  flowId: id.optional(),
+  buttonLabel: z.string().max(50).optional(),
+  buttonColor: z
+    .string()
+    .regex(/^#[0-9a-f]{6}$/i)
+    .optional(),
+  buttonIcon: z.enum(["play", "bolt", "check"]).optional(),
+  system: z
+    .enum(["serial", "created", "modified", "creator", "modifier"])
+    .optional(),
   defaultValue: z.string().optional(),
   precision: z.number().int().min(0).max(6).optional(),
   format: z.enum(["decimal", "percent", "currency"]).optional(),
@@ -233,6 +249,29 @@ const conditionsSchema = z
   )
   .optional();
 export const viewSchema = z.looseObject({
+  locked: z.boolean().optional(),
+  readOnly: z.boolean().optional(),
+  columnGroups: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1).max(80),
+        fields: z.array(id).min(1),
+        collapsed: z.boolean(),
+      }),
+    )
+    .max(100)
+    .optional(),
+  highlights: z
+    .array(
+      z.object({
+        conditions: conditionsSchema.unwrap().min(1).max(20),
+        any: z.boolean().optional(),
+        target: id.optional(),
+        color: z.string().regex(/^#[0-9a-f]{6}$/i),
+      }),
+    )
+    .max(50)
+    .optional(),
   form: formSchema.optional(),
   id,
   title: z.string(),
@@ -328,7 +367,26 @@ export const resourceSchema = z.discriminatedUnion("kind", [
       .max(100)
       .optional(),
     detailMode: z.enum(["off", "auto", "on_demand"]).optional(),
-    rows: z.array(z.object({ id, cells: z.record(id, z.string()) })),
+    rows: z.array(
+      z.object({
+        id,
+        comments: z
+          .array(
+            z.object({
+              id,
+              author: id,
+              text: z.string().trim().min(1).max(5000),
+              createdAt: z.string(),
+              updatedAt: z.string().optional(),
+              parentId: id.optional(),
+              resolved: z.boolean().optional(),
+            }),
+          )
+          .max(500)
+          .optional(),
+        cells: z.record(id, z.string()),
+      }),
+    ),
     fields: z.array(fieldSchema).min(1).optional(),
     views: z.array(viewSchema).min(1).optional(),
   }),

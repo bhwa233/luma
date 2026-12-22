@@ -1,3 +1,4 @@
+import { placeSchema } from "./maps";
 import { cellWire, cellText, initialFields } from "./cells";
 import type { Field, Resource } from "./index";
 export type SheetResource = Extract<Resource, { kind: "table" }>;
@@ -8,13 +9,27 @@ export const primaryField = (sheet: SheetResource) => {
 export function scalar(f: Field, input: string) {
   const v = input.trim();
   if (
-    ["attachment", "formula", "lookup", "relation", "note"].includes(f.type) ||
+    ["button", "attachment", "formula", "lookup", "relation", "note"].includes(
+      f.type,
+    ) ||
     f.system
   )
     throw Error("Read-only field");
   if (!v) return "";
   switch (f.type) {
+    case "location":
+      return JSON.stringify(placeSchema.parse(JSON.parse(v)));
     case "number":
+      if (f.display) {
+        const n = Number(v),
+          rating = f.display === "stars" || f.display === "hearts";
+        if (
+          n < 0 ||
+          n > (rating ? (f.ratingMax ?? 5) : 100) ||
+          (rating && !Number.isInteger(n))
+        )
+          throw Error("Invalid range");
+      }
       if (!Number.isFinite(Number(v))) throw Error("Invalid number");
       return String(Number(v));
     case "url":
@@ -209,7 +224,12 @@ export function applyRules(
     for (const f of systems) {
       const oldValue =
         known.get(f.id) === f.system ? prev?.cells[f.id] : undefined;
-      if (f.system === "serial") {
+      if (f.system === "creator" || f.system === "modifier") {
+        cells[f.id] =
+          !oldValue || (changed && f.system === "modifier")
+            ? "owner"
+            : oldValue;
+      } else if (f.system === "serial") {
         if (!oldValue) next.counters[f.id] = (next.counters[f.id] ?? 0) + 1;
         cells[f.id] = oldValue ?? String(next.counters[f.id]);
       } else

@@ -1,4 +1,14 @@
-import { functions, inspectFormula } from "./derived";
+import "./field-editor.css";
+import {
+  ChoiceDefault,
+  DefaultValue,
+  Setting,
+  ToggleRow,
+  TypeMenu,
+  fieldIcons,
+  tint,
+} from "./FieldSettings";
+import { inspectFormula } from "./derived";
 import { samples, formulaError } from "./derived";
 import { SortableOptions } from "./SortableOptions";
 import { availableTitle } from "./tableNames";
@@ -9,7 +19,7 @@ import { tr } from "./i18n";
 import { useContext } from "react";
 import { Workspace } from "./References";
 import { initialFields } from "./table-adapter";
-import { displayFormula, encodeFormula, refName, type Sheet } from "./derived";
+import { displayFormula, encodeFormula, type Sheet } from "./derived";
 import { convertColumn, displayValue } from "./field-values";
 import { optionColor, defaultColor, nextOptionColor } from "./optionColors";
 import { OptionColor } from "./OptionColor";
@@ -20,7 +30,7 @@ import {
   GalleryHorizontal,
   List,
   ClipboardList,
-  X,
+  TextAlignStart,
   TriangleAlert,
   ChevronDown,
   Plus,
@@ -106,6 +116,8 @@ export function Picker({
   );
 }
 export const fieldTypeLabels = {
+  location: tr("地理位置"),
+  button: tr("按钮"),
   relation: tr("跨表关联"),
   lookup: tr("查找引用"),
   formula: tr("公式"),
@@ -119,6 +131,13 @@ export const fieldTypeLabels = {
   date: tr("日期"),
   note: tr("关联笔记"),
 };
+function SettingPicker(props: Parameters<typeof Picker>[0]) {
+  return (
+    <Setting label={props.label}>
+      <Picker {...props} />
+    </Setting>
+  );
+}
 export function FieldEditor({
   compact = false,
   tableId,
@@ -158,6 +177,11 @@ export function FieldEditor({
   const [editingFormula, editFormula] = useState(false);
   const analysis = inspectFormula(formula, fields, field?.id);
   const workspace = useContext(Workspace);
+  const flows =
+    tables
+      .find((t) => t.id === tableId)
+      ?.workflows?.filter((w) => w.live?.trigger === "manual" && w.enabled) ??
+    [];
   const previewTable: Sheet = {
     id: tableId,
     fields,
@@ -191,7 +215,7 @@ export function FieldEditor({
     id: string,
     change: (v: string) => void,
   ) => (
-    <Picker
+    <SettingPicker
       label={label}
       value={id}
       options={list.map((v) => ({ value: v.id, label: v.title }))}
@@ -207,6 +231,25 @@ export function FieldEditor({
         value: v,
       })) ?? [],
   );
+  const [descriptionOpen, describe] = useState(!!field?.description);
+  // Track defaults by option ID until the draft is saved, so renames and moves are lossless.
+  const [defaults, setDefaults] = useState(() => {
+    const values = new Set(
+      field?.defaultValue?.split(/[,，]/).map((v) => v.trim()),
+    );
+    return items
+      .filter((item) => values.has(item.value))
+      .map((item) => item.id);
+  });
+  const isChoice = type === "choice" || type === "multi";
+  const defaultValue = isChoice
+    ? items
+        .filter((item) => defaults.includes(item.id))
+        .map((item) => item.value.trim())
+        .filter(Boolean)
+        .join("，")
+    : config.defaultValue;
+  const Icon = fieldIcons[type];
   const options = items.map((o) => o.value.trim()).filter(Boolean);
   const fallback = availableTitle(fieldTypeLabels[type], fields);
   const title = name.trim() || (!field ? fallback : "");
@@ -215,17 +258,25 @@ export function FieldEditor({
     (type === "choice" || type === "multi") &&
     new Set(options).size !== options.length;
   let invalidDefault = false;
-  if (
-    config.defaultValue &&
-    !(type === "date" && config.defaultValue === "@today")
-  )
+  if (defaultValue && !(type === "date" && defaultValue === "@today"))
     try {
-      scalar({ type, title, id: "", options }, config.defaultValue);
+      scalar(
+        {
+          display: config.display,
+          ratingMax: config.ratingMax,
+          type,
+          title,
+          id: "",
+          options,
+        },
+        defaultValue,
+      );
     } catch {
       invalidDefault = true;
     }
   const invalid =
     invalidDefault ||
+    (type === "button" && !flows.some((w) => w.id === config.flowId)) ||
     (type === "relation" && !dest) ||
     (type === "lookup" && (!link || !output)) ||
     (type === "formula" && !!analysis.error) ||
@@ -234,15 +285,29 @@ export function FieldEditor({
     repeated;
   const draft: Field = {
     description: config.description,
+    ...(type === "button"
+      ? {
+          flowId: config.flowId,
+          buttonLabel: config.buttonLabel,
+          buttonColor: config.buttonColor,
+          buttonIcon: config.buttonIcon,
+        }
+      : {}),
     ...(type === "date" ? { dateFormat: config.dateFormat } : {}),
     ...(type === "text" ? { multiline: config.multiline } : {}),
     ...(type === "number"
-      ? { format: config.format, precision: config.precision }
+      ? {
+          display: config.system ? undefined : config.display,
+          ratingMax: config.ratingMax,
+          currency: config.currency,
+          format: config.format,
+          precision: config.precision,
+        }
       : {}),
     ...(type === "text" || type === "number" ? { system: config.system } : {}),
-    ...(["text", "number", "date", "check", "choice"].includes(type) &&
+    ...(["text", "number", "date", "check", "choice", "multi"].includes(type) &&
     !config.system
-      ? { defaultValue: config.defaultValue }
+      ? { defaultValue: defaultValue || undefined }
       : {}),
     id: field?.id ?? "",
     title,
@@ -292,6 +357,8 @@ export function FieldEditor({
   }
   function changeType(next: Field["type"]) {
     configure({ description: config.description });
+    if (!isChoice || !["choice", "multi"].includes(next)) setDefaults([]);
+    else if (next === "choice") setDefaults(defaults.slice(0, 1));
     setType(next);
     if ((next === "choice" || next === "multi") && !items.length) {
       const unique = field
@@ -311,6 +378,9 @@ export function FieldEditor({
     setName("");
     setType("text");
     setItems([]);
+    describe(false);
+    setDefaults([]);
+    editFormula(false);
     configure({});
     expression("");
     close();
@@ -345,10 +415,10 @@ export function FieldEditor({
       <PopoverContent
         align={field ? "start" : "end"}
         aria-label={tr("字段设置")}
-        className="w-80 max-h-[var(--available-height)] overflow-auto p-3"
+        className="field-panel"
       >
         <form
-          className="table-form"
+          className="field-form"
           onSubmit={(e) => {
             e.preventDefault();
             if (invalid) return;
@@ -360,372 +430,533 @@ export function FieldEditor({
             dismiss();
           }}
         >
-          <label className="grid gap-1.5">
-            <small>{tr("字段名称")}</small>
-            <Input
-              autoFocus
-              aria-label={tr("字段名称")}
-              placeholder={field ? tr("字段名称") : fallback}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
-          {duplicate && <small role="alert">{tr("字段名称已存在")}</small>}
-          <div className="grid gap-1.5">
-            <small>{tr("字段类型")}</small>
-            <Picker
-              label={tr("字段类型")}
-              value={type}
-              options={Object.entries(fieldTypeLabels).map(
-                ([value, label]) => ({
-                  value,
-                  label,
-                }),
-              )}
-              change={(v) => changeType(v as Field["type"])}
-            />
-          </div>
-          {["text", "number"].includes(type) && (
-            <Picker
-              label={tr("字段用途")}
-              value={config.system ?? (config.multiline ? "long" : "normal")}
-              options={[
-                { value: "normal", label: tr("普通字段") },
-                ...(type === "number"
-                  ? [{ value: "serial", label: tr("自动编号") }]
-                  : [
-                      { value: "long", label: tr("长文本") },
-                      { value: "created", label: tr("创建时间") },
-                      { value: "modified", label: tr("最后修改时间") },
-                    ]),
-              ]}
-              change={(v) =>
-                configure({
-                  ...config,
-                  system: ["serial", "created", "modified"].includes(v)
-                    ? (v as Field["system"])
-                    : undefined,
-                  multiline: v === "long",
-                  defaultValue: undefined,
-                })
-              }
-            />
-          )}
-          {type === "date" && (
-            <Picker
-              label={tr("日期格式")}
-              value={config.dateFormat ?? "iso"}
-              change={(v) =>
-                configure({
-                  ...config,
-                  dateFormat:
-                    v === "iso" ? undefined : (v as Field["dateFormat"]),
-                })
-              }
-              options={[
-                { value: "iso", label: "2026-01-02" },
-                { value: "short", label: "01-02" },
-                { value: "slash", label: "2026/01/02" },
-                { value: "local", label: tr("本地日期") },
-              ]}
-            />
-          )}
-          {type === "number" && !config.system && (
-            <div className="grid grid-cols-2 gap-2">
-              <Picker
-                label={tr("数字格式")}
-                value={config.format ?? "raw"}
-                options={["raw", "decimal", "percent", "currency"].map(
-                  (value, i) => ({
-                    value,
-                    label: tr(["原始数字", "千分位", "百分比", "人民币"][i]),
-                  }),
-                )}
-                change={(v) =>
-                  configure({
-                    ...config,
-                    format: v === "raw" ? undefined : (v as Field["format"]),
-                  })
-                }
-              />
-              <Picker
-                label={tr("小数位")}
-                value={String(config.precision ?? 2)}
-                options={[0, 1, 2, 3, 4, 5, 6].map((n) => ({
-                  value: String(n),
-                  label: n + " " + tr("小数位"),
-                }))}
-                change={(v) => configure({ ...config, precision: Number(v) })}
-              />
-            </div>
-          )}
-          {["text", "number", "date", "check", "choice"].includes(type) &&
-            !config.system && (
+          <div className="field-scroll">
+            <label className="field-name">
+              <Icon />
               <Input
-                aria-label={tr("默认值")}
-                placeholder={tr(
-                  type === "date" ? "默认日期或 @today" : "默认值",
-                )}
-                value={config.defaultValue ?? ""}
-                onChange={(e) =>
-                  configure({ ...config, defaultValue: e.target.value })
-                }
+                autoFocus
+                plain
+                aria-label={tr("字段名称")}
+                placeholder={field ? tr("字段名称") : fallback}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
               />
-            )}
-          {invalidDefault && <small role="alert">{tr("默认值格式有误")}</small>}
-          <Input
-            placeholder={tr("字段说明")}
-            value={config.description ?? ""}
-            onChange={(e) =>
-              configure({ ...config, description: e.target.value })
-            }
-          />
-          {type === "relation" && dest && (
-            <>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={!!config.inverse}
-                aria-pressed={!!config.single}
-                onClick={() => configure({ ...config, single: !config.single })}
-              >
-                {config.single ? "✓ " : ""}
-                {tr("仅限一条关联")}
-              </Button>
-              {(sources.length > 0 || config.inverse) && (
-                <Picker
-                  label={tr("关联方向")}
+            </label>
+            {duplicate && <small role="alert">{tr("字段名称已存在")}</small>}
+            <TypeMenu
+              labels={fieldTypeLabels}
+              value={type}
+              change={changeType}
+            />
+            <div className="field-config">
+              {["text", "number"].includes(type) && (
+                <SettingPicker
+                  label={tr("字段用途")}
+                  value={
+                    config.system ?? (config.multiline ? "long" : "normal")
+                  }
                   options={[
-                    { value: "", label: tr("手动关联") },
-                    ...sources.map((f) => ({
-                      value: f.id,
-                      label: tr("反向关联") + " · " + f.title,
-                    })),
+                    { value: "normal", label: tr("普通字段") },
+                    ...(type === "number"
+                      ? [{ value: "serial", label: tr("自动编号") }]
+                      : [
+                          { value: "long", label: tr("长文本") },
+                          { value: "creator", label: tr("创建人") },
+                          { value: "modifier", label: tr("修改人") },
+                          { value: "created", label: tr("创建时间") },
+                          { value: "modified", label: tr("最后修改时间") },
+                        ]),
                   ]}
-                  value={config.inverse ?? ""}
                   change={(v) =>
                     configure({
                       ...config,
-                      inverse: v || undefined,
-                      single: false,
+                      system: [
+                        "serial",
+                        "created",
+                        "modified",
+                        "creator",
+                        "modifier",
+                      ].includes(v)
+                        ? (v as Field["system"])
+                        : undefined,
+                      multiline: v === "long",
+                      defaultValue: undefined,
                     })
                   }
                 />
               )}
-              <small>{tr("目标表")}</small>
-              {picker(tr("目标表"), tables, dest.id, (targetTable) =>
-                configure({ ...config, targetTable, inverse: undefined }),
-              )}
-            </>
-          )}
-          {type === "lookup" &&
-            (link && output ? (
-              <>
-                <small>{tr("关联字段")}</small>
-                {picker(tr("关联字段"), links, link.id, (relation) =>
-                  configure({ relation }),
-                )}
-                <Picker
-                  label={tr("汇总方式")}
-                  value={config.aggregate ?? "values"}
+              {type === "date" && (
+                <SettingPicker
+                  label={tr("日期格式")}
+                  value={config.dateFormat ?? "iso"}
+                  change={(v) =>
+                    configure({
+                      ...config,
+                      dateFormat:
+                        v === "iso" ? undefined : (v as Field["dateFormat"]),
+                    })
+                  }
                   options={[
-                    "values",
-                    "unique",
-                    "count",
-                    "sum",
-                    "avg",
-                    "min",
-                    "max",
-                  ].map((value, i) => ({
-                    value,
-                    label: tr(
-                      [
-                        "原值",
-                        "去重",
-                        "计数",
-                        "求和",
-                        "平均值",
-                        "最小值",
-                        "最大值",
-                      ][i],
-                    ),
-                  }))}
-                  change={(aggregate) => configure({ ...config, aggregate })}
+                    { value: "iso", label: "2026-01-02" },
+                    { value: "short", label: "01-02" },
+                    { value: "slash", label: "2026/01/02" },
+                    { value: "local", label: tr("本地日期") },
+                  ]}
                 />
-                <small>{tr("目标列")}</small>
-                {picker(tr("目标列"), outputs, output.id, (targetField) =>
-                  configure({ ...config, targetField }),
-                )}
-              </>
-            ) : (
-              <small role="alert">{tr("请先创建跨表关联")}</small>
-            ))}
-          {type === "formula" && (
-            <>
-              <Input
-                list="function-names"
-                aria-label={tr("公式表达式")}
-                placeholder={tr("DATE_DIFF({截止日期}, TODAY())")}
-                value={expr}
-                onChange={(e) => expression(e.target.value)}
-              />
-              <datalist id="function-names">
-                {Object.entries(functions).map(([name, help]) => (
-                  <option key={name} value={name + "(" + (help ? "" : ")")}>
-                    {name}({help})
-                  </option>
-                ))}
-              </datalist>
-              <Picker
-                label={tr("插入函数")}
-                value=""
-                options={[
-                  { value: "", label: tr("插入函数") },
-                  ...Object.entries(functions).map(([name, help]) => ({
-                    value: name,
-                    label: name + "(" + help + ")",
-                  })),
-                ]}
-                change={(name) => {
-                  if (name)
-                    expression(
-                      expr + name + "(" + (functions[name] ? "" : ")"),
-                    );
-                }}
-              />
-              <small className="break-all">
-                {tr("首行预览")} ·{" "}
-                {!analysis.error
-                  ? samples(
-                      previewTable,
-                      workspace.items,
-                      formula,
-                      field?.id,
-                    )[0]
-                  : "—"}
-              </small>
-              <div className="flex gap-1 flex-wrap">
-                {fields
-                  .filter((f) => f.id !== field?.id)
-                  .map((f) => (
-                    <Button
-                      key={f.id}
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      onClick={() => expression(expr + refName(f))}
-                    >
-                      {f.title}
-                    </Button>
-                  ))}
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => editFormula(true)}
-              >
-                {tr("编辑公式")}
-              </Button>
-              {editingFormula && (
-                <Suspense fallback={null}>
-                  <FormulaEditor
-                    initial={expr}
-                    table={previewTable}
-                    items={workspace.items}
-                    self={field?.id}
-                    close={() => editFormula(false)}
-                    save={(v) => {
-                      expression(v);
-                      editFormula(false);
-                    }}
+              )}
+              {type === "button" && (
+                <>
+                  <Setting label={tr("按钮文本")}>
+                    <Input
+                      plain
+                      maxLength={50}
+                      placeholder={tr("运行")}
+                      value={config.buttonLabel ?? ""}
+                      onChange={(e) =>
+                        configure({ ...config, buttonLabel: e.target.value })
+                      }
+                    />
+                  </Setting>
+                  <SettingPicker
+                    label={tr("按钮图标")}
+                    value={config.buttonIcon ?? "play"}
+                    options={["play", "bolt", "check"].map((value, i) => ({
+                      value,
+                      label: ["▶", "ϟ", "✓"][i],
+                    }))}
+                    change={(v) =>
+                      configure({
+                        ...config,
+                        buttonIcon: v as Field["buttonIcon"],
+                      })
+                    }
                   />
-                </Suspense>
+                  <Setting label={tr("按钮颜色")}>
+                    <input
+                      type="color"
+                      value={config.buttonColor ?? "#9061ff"}
+                      onChange={(e) =>
+                        configure({ ...config, buttonColor: e.target.value })
+                      }
+                    />
+                  </Setting>
+                  {flows.length ? (
+                    <SettingPicker
+                      label={tr("手动工作流")}
+                      value={config.flowId ?? ""}
+                      options={[
+                        { value: "", label: tr("请选择") },
+                        ...flows.map((w) => ({
+                          value: w.id,
+                          label: w.live!.name,
+                        })),
+                      ]}
+                      change={(flowId) => configure({ ...config, flowId })}
+                    />
+                  ) : (
+                    <small>{tr("请先发布并启用手动工作流")}</small>
+                  )}
+                </>
               )}
-              {expr && !!analysis.error && (
-                <small role="alert">{formulaError(analysis.error)}</small>
+              {type === "number" && !config.system && (
+                <div>
+                  <SettingPicker
+                    label={tr("数字格式")}
+                    value={config.display ?? config.format ?? "raw"}
+                    options={[
+                      "raw",
+                      "decimal",
+                      "percent",
+                      "currency",
+                      "progress",
+                      "ring",
+                      "stars",
+                      "hearts",
+                    ].map((value, i) => ({
+                      value,
+                      label: tr(
+                        [
+                          "原始数字",
+                          "千分位",
+                          "百分比",
+                          "货币",
+                          "进度条",
+                          "进度环",
+                          "评分 · 星星",
+                          "评分 · 爱心",
+                        ][i],
+                      ),
+                    }))}
+                    change={(v) =>
+                      configure({
+                        ...config,
+                        format: ["decimal", "percent", "currency"].includes(v)
+                          ? (v as Field["format"])
+                          : undefined,
+                        display: [
+                          "progress",
+                          "ring",
+                          "stars",
+                          "hearts",
+                        ].includes(v)
+                          ? (v as Field["display"])
+                          : undefined,
+                      })
+                    }
+                  />
+                  {config.format === "currency" && (
+                    <SettingPicker
+                      label={tr("币种")}
+                      value={config.currency ?? "CNY"}
+                      options={[
+                        "CNY",
+                        "USD",
+                        "EUR",
+                        "JPY",
+                        "GBP",
+                        "HKD",
+                        "CAD",
+                        "AUD",
+                      ].map((value) => ({ value, label: value }))}
+                      change={(currency) => configure({ ...config, currency })}
+                    />
+                  )}
+                  {config.display === "stars" || config.display === "hearts" ? (
+                    <SettingPicker
+                      label={tr("满分")}
+                      value={String(config.ratingMax ?? 5)}
+                      options={Array.from({ length: 10 }, (_, i) => ({
+                        value: String(i + 1),
+                        label: String(i + 1),
+                      }))}
+                      change={(v) =>
+                        configure({ ...config, ratingMax: Number(v) })
+                      }
+                    />
+                  ) : config.display ? (
+                    <small>{tr("进度范围 0–100")}</small>
+                  ) : (
+                    <SettingPicker
+                      label={tr("小数位")}
+                      value={String(config.precision ?? 2)}
+                      options={[0, 1, 2, 3, 4, 5, 6].map((n) => ({
+                        value: String(n),
+                        label: n + " " + tr("小数位"),
+                      }))}
+                      change={(v) =>
+                        configure({ ...config, precision: Number(v) })
+                      }
+                    />
+                  )}
+                </div>
               )}
-            </>
-          )}
-          {(type === "choice" || type === "multi") && (
-            <div>
-              <small>{tr("选项")}</small>
-              <SortableOptions items={items} move={move}>
-                {(i) => {
-                  const item = items[i];
-                  return (
-                    <>
-                      <OptionColor
-                        index={i}
-                        value={item.color}
-                        reset={defaultColor(i, field?.id, item.id)}
-                        onChange={(color) =>
-                          setItems(
-                            items.map((o) =>
-                              o === item ? { ...o, color } : o,
-                            ),
-                          )
-                        }
-                      />
-                      <Input
-                        className="min-w-0 flex-1! border-transparent shadow-none"
-                        aria-label={
-                          fieldTypeLabels[type] +
-                          tr("选项") +
-                          (i ? " " + (i + 1) : "")
-                        }
-                        value={item.value}
-                        placeholder={tr("选项名称")}
-                        onChange={(e) => {
-                          const [value, ...rest] =
-                            e.target.value.split(/[,，]/);
-                          setItems([
-                            ...items.slice(0, i),
-                            { ...item, value },
-                            ...rest.map(newOption),
-                            ...items.slice(i + 1),
-                          ]);
-                        }}
-                      />
+              {config.format && type === "number" && !config.system && (
+                <Setting label={tr("预览")}>
+                  <span>
+                    {new Intl.NumberFormat(undefined, {
+                      style: config.format,
+                      currency: config.currency ?? "CNY",
+                      minimumFractionDigits: config.precision ?? 2,
+                      maximumFractionDigits: config.precision ?? 2,
+                    }).format(config.format === "percent" ? 0.25 : 1234)}
+                  </span>
+                </Setting>
+              )}
+              {config.system && (
+                <p className="field-help">
+                  {tr(
+                    {
+                      creator: "自动记录创建人",
+                      modifier: "自动记录修改人",
+                      serial: "新记录自动生成编号",
+                      created: "创建记录时自动填入",
+                      modified: "记录修改时自动更新",
+                    }[config.system],
+                  )}
+                </p>
+              )}
+              {type === "relation" && dest && (
+                <>
+                  {picker(tr("目标表"), tables, dest.id, (targetTable) =>
+                    configure({ ...config, targetTable, inverse: undefined }),
+                  )}
+                  {(sources.length > 0 || config.inverse) && (
+                    <SettingPicker
+                      label={tr("关联方向")}
+                      options={[
+                        { value: "", label: tr("手动关联") },
+                        ...sources.map((f) => ({
+                          value: f.id,
+                          label: tr("反向关联") + " · " + f.title,
+                        })),
+                      ]}
+                      value={config.inverse ?? ""}
+                      change={(v) =>
+                        configure({
+                          ...config,
+                          inverse: v || undefined,
+                          single: false,
+                        })
+                      }
+                    />
+                  )}
+                  <ToggleRow
+                    label={tr("仅限一条关联")}
+                    disabled={!!config.inverse}
+                    on={!!config.single}
+                    toggle={() =>
+                      configure({ ...config, single: !config.single })
+                    }
+                  />
+                </>
+              )}
+              {type === "lookup" &&
+                (link && output ? (
+                  <>
+                    {picker(tr("关联字段"), links, link.id, (relation) =>
+                      configure({
+                        ...config,
+                        relation,
+                        targetField: undefined,
+                      }),
+                    )}
+                    {picker(tr("目标列"), outputs, output.id, (targetField) =>
+                      configure({ ...config, targetField }),
+                    )}
+                    <SettingPicker
+                      label={tr("汇总方式")}
+                      value={config.aggregate ?? "values"}
+                      options={[
+                        "values",
+                        "unique",
+                        "count",
+                        "sum",
+                        "avg",
+                        "min",
+                        "max",
+                      ].map((value, i) => ({
+                        value,
+                        label: tr(
+                          [
+                            "原值",
+                            "去重",
+                            "计数",
+                            "求和",
+                            "平均值",
+                            "最小值",
+                            "最大值",
+                          ][i],
+                        ),
+                      }))}
+                      change={(aggregate) =>
+                        configure({ ...config, aggregate })
+                      }
+                    />
+                  </>
+                ) : (
+                  <small role="alert">{tr("请先创建跨表关联")}</small>
+                ))}
+              {type === "formula" && (
+                <>
+                  <div className="field-expression">
+                    <div className="flex justify-between items-center">
+                      <small>{tr("公式表达式")}</small>
                       <Button
                         type="button"
+                        size="xs"
                         variant="ghost"
-                        size="icon-xs"
-                        aria-label={tr("删除选项 ") + (i + 1)}
-                        onClick={() =>
-                          setItems(items.filter((x) => x !== item))
-                        }
+                        className="text-[var(--blue)]"
+                        onClick={() => editFormula(true)}
                       >
-                        <X />
+                        {tr("编辑公式")}
                       </Button>
-                    </>
-                  );
-                }}
-              </SortableOptions>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => setItems([...items, newOption()])}
-              >
-                <Plus />
-                {tr("添加选项")}
-              </Button>
-              {repeated && <small role="alert">{tr("选项名称不能重复")}</small>}
+                    </div>
+                    <Input
+                      plain
+                      aria-label={tr("公式表达式")}
+                      placeholder={tr("DATE_DIFF({截止日期}, TODAY())")}
+                      value={expr}
+                      onChange={(e) => expression(e.target.value)}
+                    />
+                  </div>
+                  <small className="break-all">
+                    {tr("首行预览")} ·{" "}
+                    {!analysis.error
+                      ? samples(
+                          previewTable,
+                          workspace.items,
+                          formula,
+                          field?.id,
+                        )[0]
+                      : "—"}
+                  </small>
+                  {editingFormula && (
+                    <Suspense fallback={null}>
+                      <FormulaEditor
+                        initial={expr}
+                        table={previewTable}
+                        items={workspace.items}
+                        self={field?.id}
+                        close={() => editFormula(false)}
+                        save={(v) => {
+                          expression(v);
+                          editFormula(false);
+                        }}
+                      />
+                    </Suspense>
+                  )}
+                  {expr && !!analysis.error && (
+                    <small role="alert">{formulaError(analysis.error)}</small>
+                  )}
+                </>
+              )}
+              {(type === "choice" || type === "multi") && (
+                <div>
+                  <div className="field-section">{tr("选项")}</div>
+                  <SortableOptions items={items} move={move}>
+                    {(i) => {
+                      const item = items[i];
+                      return (
+                        <>
+                          <Input
+                            plain
+                            className="field-tag"
+                            style={tint(item.color)}
+                            autoFocus={
+                              !item.original &&
+                              !item.value &&
+                              i === items.length - 1
+                            }
+                            onFocus={(e) => e.target.select()}
+                            onKeyDown={(e) => {
+                              if (
+                                e.key === "Enter" &&
+                                !e.nativeEvent.isComposing
+                              ) {
+                                e.preventDefault();
+                                e.currentTarget.blur();
+                              }
+                            }}
+                            aria-label={
+                              fieldTypeLabels[type] +
+                              tr("选项") +
+                              (i ? " " + (i + 1) : "")
+                            }
+                            value={item.value}
+                            placeholder={tr("选项名称")}
+                            onChange={(e) => {
+                              const [value, ...rest] =
+                                e.target.value.split(/[,，]/);
+                              setItems([
+                                ...items.slice(0, i),
+                                { ...item, value },
+                                ...rest.map(newOption),
+                                ...items.slice(i + 1),
+                              ]);
+                            }}
+                          />
+                          <OptionColor
+                            index={i}
+                            name={item.value}
+                            rename={(value) =>
+                              setItems(
+                                items.map((o) =>
+                                  o === item ? { ...o, value } : o,
+                                ),
+                              )
+                            }
+                            remove={() => {
+                              setItems(items.filter((o) => o !== item));
+                              setDefaults(
+                                defaults.filter((id) => id !== item.id),
+                              );
+                            }}
+                            value={item.color}
+                            reset={defaultColor(i, field?.id, item.id)}
+                            onChange={(color) =>
+                              setItems(
+                                items.map((o) =>
+                                  o === item ? { ...o, color } : o,
+                                ),
+                              )
+                            }
+                          />
+                        </>
+                      );
+                    }}
+                  </SortableOptions>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="field-add"
+                    onClick={() => setItems([...items, newOption()])}
+                  >
+                    <Plus />
+                    {tr("添加选项")}
+                  </Button>
+                  {repeated && (
+                    <small role="alert">{tr("选项名称不能重复")}</small>
+                  )}
+                </div>
+              )}
             </div>
-          )}
+            <div className="field-extra">
+              {isChoice ? (
+                <ChoiceDefault
+                  items={items}
+                  selected={defaults}
+                  set={setDefaults}
+                  multiple={type === "multi"}
+                />
+              ) : (
+                ["text", "number", "date", "check"].includes(type) &&
+                !config.system && (
+                  <DefaultValue
+                    type={type}
+                    value={config.defaultValue ?? ""}
+                    change={(defaultValue) =>
+                      configure({ ...config, defaultValue })
+                    }
+                  />
+                )
+              )}
+              {invalidDefault && (
+                <small role="alert">{tr("默认值格式有误")}</small>
+              )}
+              {descriptionOpen ? (
+                <textarea
+                  autoFocus={!field?.description}
+                  aria-label={tr("字段说明")}
+                  placeholder={tr("字段说明")}
+                  rows={2}
+                  value={config.description ?? ""}
+                  onChange={(e) =>
+                    configure({ ...config, description: e.target.value })
+                  }
+                />
+              ) : (
+                <Button
+                  variant="plain"
+                  type="button"
+                  className="field-action field-description"
+                  onClick={() => describe(true)}
+                >
+                  <TextAlignStart />
+                  {tr("添加字段说明")}
+                </Button>
+              )}
+            </div>
+          </div>
           {lost > 0 && (
-            <div
-              role="alert"
-              className="flex gap-2 rounded-md bg-muted p-2 text-xs"
-            >
+            <div role="alert" className="field-warning">
               <TriangleAlert className="size-4 shrink-0 text-amber-500" />
               {tr("保存后，")}
               {lost} {tr("条无法转换的值将被清空。")}
             </div>
           )}
-          <div className="flex justify-end gap-2 border-t border-border pt-3">
-            <Button type="button" variant="outline" size="sm" onClick={dismiss}>
+          <div className="field-footer">
+            <Button type="button" variant="ghost" size="sm" onClick={dismiss}>
               {tr("取消")}
             </Button>
             <Button type="submit" size="sm" disabled={invalid}>

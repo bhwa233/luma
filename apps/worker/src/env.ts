@@ -1,5 +1,9 @@
 import type { WorkspaceDO } from "./workspace";
 export interface Env {
+  AI?: Ai;
+  LUMA_AI_BASES?: string;
+  LUMA_AI_MODELS?: string;
+  LUMA_HTTP_CONNECTIONS?: string;
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;

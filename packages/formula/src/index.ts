@@ -1,3 +1,4 @@
+import { extra, extended } from "./extended";
 import { primaryField } from "@luma/contracts";
 
 import { readSheet } from "@luma/contracts";
@@ -52,6 +53,7 @@ export function dependencies(input: string) {
   return [...ids];
 }
 export const functions: Record<string, string> = {
+  ...extended,
   SUM: "value, …",
   AVG: "value, …",
   MIN: "value, …",
@@ -120,6 +122,24 @@ function parse(input: string) {
   }
   return fn;
 }
+type Rollup = (relation: string, field: string, mode: string) => Value;
+// Lower only named method calls. No member access or JavaScript dispatch.
+function callParts(c: jsep.CallExpression) {
+  if (c.callee.type === "Identifier")
+    return {
+      name: (c.callee as jsep.Identifier).name.toUpperCase(),
+      args: c.arguments,
+    };
+  if (c.callee.type !== "MemberExpression") fail();
+  const m = c.callee as jsep.MemberExpression;
+  if (m.computed || m.property.type !== "Identifier") fail();
+  const name = (m.property as jsep.Identifier).name.toUpperCase();
+  return {
+    name,
+    args:
+      name === "JOIN" ? [...c.arguments, m.object] : [m.object, ...c.arguments],
+  };
+}
 function compile(input: string) {
   if (!input.trim() || input.length > 1024) fail();
   const refs: string[] = [];
@@ -132,13 +152,28 @@ function compile(input: string) {
     read: (id: string) => Value,
     validate = false,
     time?: Clock,
+    rollup?: Rollup,
   ) {
+    let remaining = 30000,
+      scope: { current: Value; index: number } | undefined;
     function run(e: jsep.Expression): Value {
+      if (--remaining < 0) fail();
+      const v = visit(e);
+      if (
+        Array.isArray(v)
+          ? v.length > 8192
+          : typeof v === "string" && v.length > 8192
+      )
+        fail();
+      return v;
+    }
+    function visit(e: jsep.Expression): Value {
       switch (e.type) {
         case "Literal":
           return (e as jsep.Literal).value as Value;
         case "Identifier": {
           const s = (e as jsep.Identifier).name;
+          if (scope && (s === "current" || s === "index")) return scope[s];
           const id = refs[Number(s.slice(1))];
           if (!/^_\d+$/.test(s) || !id) fail();
           return read(id);
@@ -183,9 +218,8 @@ function compile(input: string) {
         }
         case "CallExpression": {
           const c = e as jsep.CallExpression;
-          if (c.callee.type !== "Identifier") fail();
-          const name = (c.callee as jsep.Identifier).name.toUpperCase(),
-            n = c.arguments.length;
+          const { name, args: nodes } = callParts(c),
+            n = nodes.length;
           if (!Object.hasOwn(functions, name)) fail("#NAME?");
           const params = functions[name],
             minimum = params
@@ -199,11 +233,68 @@ function compile(input: string) {
             (name === "IFS" && n % 2)
           )
             fail();
+          const at = (i: number) => run(nodes[i]);
+          if (name === "MAP" || name === "FILTER") {
+            const list = at(0),
+              prior = scope;
+            try {
+              if (validate) {
+                scope = { current: 1, index: 0 };
+                at(1);
+                return 1;
+              }
+              if (!Array.isArray(list)) fail("#VALUE!");
+              let size = 0;
+              return list.flatMap((current, index) => {
+                scope = { current, index };
+                const v = at(1);
+                const out =
+                  name === "FILTER"
+                    ? v
+                      ? [current]
+                      : []
+                    : Array.isArray(v)
+                      ? v
+                      : [v];
+                if ((size += String(out).length + out.length) > 16384) fail();
+                return out;
+              });
+            } finally {
+              scope = prior;
+            }
+          }
+          if (name === "ROLLUP") {
+            if (nodes[0].type !== "Identifier") fail("#REF!");
+            const id =
+              refs[Number((nodes[0] as jsep.Identifier).name.slice(1))];
+            if (!id) fail("#REF!");
+            if (validate) {
+              nodes.forEach(run);
+              return 1;
+            }
+            if (!rollup) fail("#REF!");
+            return rollup(id, String(at(1)), String(at(2)).toLowerCase());
+          }
           if (validate) {
-            c.arguments.forEach(run);
+            nodes.forEach(run);
             return 1;
           }
-          const at = (i: number) => run(c.arguments[i]);
+          if (name === "SWITCH") {
+            const test = at(0);
+            for (let i = 1; i + 1 < n; i += 2)
+              if (test === at(i)) return at(i + 1);
+            return n % 2 === 0 ? at(n - 1) : "";
+          }
+          if (name === "COALESCE") {
+            for (let i = 0; i < n; i++) {
+              const v = at(i);
+              if (v !== "" && v != null && (!Array.isArray(v) || v.length))
+                return v;
+            }
+            return "";
+          }
+          if (name === "AND") return nodes.every((x) => Boolean(run(x)));
+          if (name === "OR") return nodes.some((x) => Boolean(run(x)));
           if (name === "IF") return at(at(0) ? 1 : 2);
           if (name === "IFERROR") {
             try {
@@ -218,7 +309,8 @@ function compile(input: string) {
             for (let i = 0; i < n; i += 2) if (at(i)) return at(i + 1);
             return "";
           }
-          const args = c.arguments.map(run);
+          const args = nodes.map(run);
+          if (Object.hasOwn(extended, name)) return extra(name, args);
           const flat = args.flat();
           const [x, y, z] = args,
             str = String(x),
@@ -235,10 +327,6 @@ function compile(input: string) {
               return Number(Number(x).toFixed(Number(y ?? 0)));
             case "ABS":
               return Math.abs(Number(x));
-            case "AND":
-              return args.every(Boolean);
-            case "OR":
-              return args.some(Boolean);
             case "NOT":
               return !x;
             case "LEFT":
@@ -277,6 +365,7 @@ function compile(input: string) {
             case "UNIQUE":
               return [...new Set(flat)];
             case "JOIN":
+              if (str.length * flat.length > 65536) fail();
               return args.slice(1).flat().join(str);
           }
           if (name === "TODAY" && !args.length)
@@ -361,6 +450,45 @@ export function calculate(
           },
           time,
           memo,
+          (relation, field, mode) => {
+            const link = fields.find(
+              (x) => x.id === relation && x.type === "relation",
+            );
+            const target = sheets.get(link?.targetTable ?? "");
+            if (!link || !target || target.deleted) fail("#REF!");
+            const cols = target.fields ?? initialFields;
+            const dest =
+              cols.find((c) => c.id === field) ??
+              cols.find((c) => c.title === field);
+            if (!dest) fail("#REF!");
+            if (
+              ![
+                "sum",
+                "avg",
+                "count",
+                "min",
+                "max",
+                "values",
+                "unique",
+              ].includes(mode)
+            )
+              fail("#VALUE!");
+            const keys = new Set(ids(r.cells[link.id]));
+            const values = target.rows
+              .filter((row) =>
+                link.inverse
+                  ? ids(row.cells[link.inverse]).includes(r.id)
+                  : keys.has(row.id),
+              )
+              .map((row) => cell(target, row, dest.id));
+            if (mode === "values" || mode === "unique")
+              return (
+                mode === "unique" ? [...new Set(values)] : values
+              ).flatMap((v) => toValue(dest, v));
+            const v = aggregate(values, mode);
+            if (v.startsWith("#")) fail(v);
+            return v === "" ? "" : Number(v);
+          },
         );
         typed.set(key, value);
         if (t.id === table.id) types?.set(r.id + ":" + f.id, value);
@@ -399,6 +527,16 @@ export function calculate(
           const result = cell(target, row, dest);
           return f.type === "relation" && !result ? unnamed : result;
         });
+        if (
+          f.type === "relation" ||
+          !f.aggregate ||
+          f.aggregate === "values" ||
+          f.aggregate === "unique"
+        ) {
+          const list = f.aggregate === "unique" ? [...new Set(values)] : values;
+          typed.set(key, list);
+          if (t.id === table.id) types?.set(r.id + ":" + f.id, list);
+        }
         text =
           f.type === "lookup"
             ? aggregate(values, f.aggregate)
@@ -492,10 +630,16 @@ export function evaluate(
   read: (id: string) => Value,
   time?: Clock,
   memo?: FormulaCache,
+  rollup?: Rollup,
 ) {
   const fn = parse(input);
-  const run = (reader: typeof read) => fn(reader, false, time);
-  if (memo && !/\b(?:TODAY|NOW|IF|IFS|IFERROR)\s*\(/i.test(input))
+  const run = (reader: typeof read) => fn(reader, false, time, rollup);
+  if (
+    memo &&
+    !/\b(?:TODAY|NOW|ROLLUP|IF|IFS|IFERROR|COALESCE|SWITCH|AND|OR)\s*\(/i.test(
+      input,
+    )
+  )
     return memo.compute(input, read, run);
   return run(read);
 }
@@ -534,8 +678,38 @@ function resultType(
     }
     case "CallExpression": {
       const c = node as jsep.CallExpression;
-      const name = (c.callee as jsep.Identifier).name.toUpperCase();
-      const types = c.arguments.map((x) => resultType(x, refs, fields));
+      const { name, args: nodes } = callParts(c);
+      const types = nodes.map((x) => resultType(x, refs, fields));
+      if (
+        ["MAP", "FILTER", "SPLIT", "SORT", "REVERSE", "FLATTEN"].includes(name)
+      )
+        return "list";
+      if (["REGEX_MATCH", "XOR", "ISEMPTY", "INCLUDES"].includes(name))
+        return "boolean";
+      if (["DATE_PARSE", "TIMEZONE"].includes(name)) return "date";
+      if (
+        [
+          "LOWER",
+          "UPPER",
+          "MID",
+          "REGEX_EXTRACT",
+          "REGEX_REPLACE",
+          "DATE_FORMAT",
+        ].includes(name)
+      )
+        return "text";
+      if (
+        [
+          "FIRST",
+          "LAST",
+          "AT",
+          "ROLLUP",
+          "COALESCE",
+          "SWITCH",
+          "SLICE",
+        ].includes(name)
+      )
+        return "unknown";
       if (
         ["DATE_ADD", "DATE_DIFF", "MONTH", "YEAR"].includes(name) &&
         ["list", "boolean", "number"].includes(types[0])

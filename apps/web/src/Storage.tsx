@@ -1,3 +1,5 @@
+import { AISettings } from "./AISettings";
+import { AttachmentManager } from "./Attachment";
 import { profile } from "./spaces";
 import { AccountSettings } from "./Account";
 import { tr, locale, language } from "./i18n";
@@ -107,7 +109,9 @@ export function Settings({
             </SelectContent>
           </Select>
         </section>
+        <AISettings />
         <section id="setting-storage" tabIndex={-1}>
+          <AttachmentManager />
           <div className="settings-row mb-5">
             <div>
               <h2>{tr("导入与导出")}</h2>

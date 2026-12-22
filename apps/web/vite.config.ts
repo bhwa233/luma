@@ -1,3 +1,4 @@
+import { shareAssets } from "./share-assets";
 import { defineConfig } from "vite";
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
@@ -32,11 +33,18 @@ export default defineConfig({
   worker: { format: "es" },
   optimizeDeps: {
     include: [
+      "pdfjs-dist",
+      "@tiptap/pm/transform",
+      "idb",
+      "katex",
+      "streamdown",
+      "@streamdown/math",
       "@luma/contracts > read-excel-file/universal-single-thread",
       "@luma/contracts > write-excel-file/universal-single-thread",
     ],
   },
   plugins: [
+    shareAssets(),
     react(),
     tailwind(),
     {

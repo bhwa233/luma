@@ -34,6 +34,20 @@ export function LinkedCell({
     toggle(false);
     close?.();
   }
+  async function upload(file: File[]) {
+    if (file.length)
+      try {
+        const uploaded = await Promise.all(file.map((f) => db.putAsset(f)));
+        done(
+          JSON.stringify([
+            ...selected,
+            ...uploaded.flatMap((a) => [a.id, a.name]),
+          ]),
+        );
+      } catch (e) {
+        warn(e instanceof Error ? tr(e.message) : String(e));
+      }
+  }
   const title = target ? primaryField(target).id : "task";
   const file = field.type === "attachment";
   return (
@@ -57,6 +71,23 @@ export function LinkedCell({
           : tr("关联记录 · ") + ids(value).length}
       </PopoverTrigger>
       <PopoverContent
+        onDragOver={(e) => {
+          if (file) e.preventDefault();
+        }}
+        onDrop={(e) => {
+          if (file) {
+            e.preventDefault();
+            e.stopPropagation();
+            void upload(Array.from(e.dataTransfer.files));
+          }
+        }}
+        onPaste={(e) => {
+          if (file && e.clipboardData.files.length) {
+            e.preventDefault();
+            e.stopPropagation();
+            void upload(Array.from(e.clipboardData.files));
+          }
+        }}
         align="start"
         className="grid gap-2 max-h-80 overflow-auto"
       >
@@ -65,7 +96,11 @@ export function LinkedCell({
             {selected.map((v, i) =>
               i % 2 ? null : (
                 <div className="flex items-center gap-1" key={i}>
-                  <AssetLink id={v} title={selected[i + 1]} />
+                  <AssetLink
+                    gallery={selected.filter((_, j) => j % 2 === 0)}
+                    id={v}
+                    title={selected[i + 1]}
+                  />
                   <Button
                     size="xs"
                     variant="ghost"
@@ -81,26 +116,16 @@ export function LinkedCell({
                 </div>
               ),
             )}
+            <small className="text-muted-foreground">
+              {tr("拖入或粘贴文件，每个最多 200 MB")}
+            </small>
             <Input
               type="file"
               multiple
               aria-label={tr("上传表格附件")}
               onChange={async (e) => {
                 const file = Array.from(e.target.files ?? []);
-                if (file.length)
-                  try {
-                    const uploaded = await Promise.all(
-                      file.map((f) => db.putAsset(f)),
-                    );
-                    done(
-                      JSON.stringify([
-                        ...selected,
-                        ...uploaded.flatMap((a) => [a.id, a.name]),
-                      ]),
-                    );
-                  } catch (e) {
-                    warn(e instanceof Error ? tr(e.message) : String(e));
-                  }
+                await upload(file);
               }}
             />
             {error && <small role="alert">{error}</small>}

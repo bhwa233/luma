@@ -4,12 +4,12 @@ import { definitionSchema, readSheet, initialFields } from "@luma/contracts";
 import { audit, activity } from "./activity";
 import { Hono } from "hono";
 import { accounts, type AppEnv } from "./auth";
-import { html } from "hono/html";
-import { publicNote } from "./public-note";
+import { publicPage, publicField, canPublish } from "./public-page";
 import { digest, type Resource } from "@luma/contracts";
 import type { Env } from "./env";
 import { registry } from "./registry";
 import type { Context } from "hono";
+import { readPart, putPart, complete, hash } from "./asset-parts";
 import { attachments } from "./commands";
 import { decodeFile, encodeFile } from "./exchange";
 import {
@@ -67,123 +67,14 @@ app.get("/s/:slug", async (c) => {
     return c.notFound();
   c.header(
     "Content-Security-Policy",
-    "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
   );
   c.header("Referrer-Policy", "no-referrer");
   const english = (c.req.query("lang") ?? c.req.header("Accept-Language") ?? "")
     .toLowerCase()
     .startsWith("en");
   c.header("Vary", "Accept-Language");
-  const fields =
-    r.kind === "table"
-      ? (
-          r.fields ?? [
-            { id: "task", title: "任务", type: "text" },
-            { id: "status", title: "状态", type: "choice" },
-            { id: "priority", title: "优先级", type: "choice" },
-            { id: "due", title: "截止日期", type: "date" },
-          ]
-        ).filter((f) => !["note", "attachment", "relation"].includes(f.type))
-      : [];
-  return c.html(
-    html`<!doctype html>
-      <html lang="${english ? "en" : "zh-CN"}">
-        <meta charset="utf-8" /><meta
-          name="viewport"
-          content="width=device-width,initial-scale=1"
-        /><title>${r.title} · Luma</title
-        ><style>
-          body {
-            max-width: 800px;
-            margin: 10vh auto;
-            padding: 20px;
-            font: 16px/1.8 system-ui;
-            color-scheme: light dark;
-          }
-          article {
-            white-space: pre-wrap;
-            overflow-wrap: anywhere;
-          }
-          article p {
-            min-height: 1em;
-          }
-          article blockquote {
-            margin-inline: 0;
-            padding-left: 1rem;
-            border-left: 3px solid #8886;
-          }
-          article pre {
-            padding: 1rem;
-            background: #8881;
-            overflow: auto;
-          }
-          article .tasks {
-            list-style: none;
-            padding-left: 0;
-          }
-          article .tasks > li > p:first-child {
-            display: inline;
-          }
-          article .tasks > li {
-            margin: 0.4em 0;
-          }
-          article .table-scroll {
-            overflow-x: auto;
-          }
-          article table {
-            width: 100%;
-            table-layout: fixed;
-          }
-          article th {
-            text-align: left;
-            background: #8881;
-          }
-          article :is(th, td, aside) p {
-            margin: 0;
-          }
-          article summary {
-            cursor: pointer;
-            font-weight: 600;
-          }
-          article aside {
-            padding: 12px 16px;
-            border-radius: 8px;
-            background: #8881;
-          }
-          table {
-            border-collapse: collapse;
-          }
-          td,
-          th {
-            padding: 8px;
-            border: 1px solid #8886;
-          }
-          small {
-            opacity: 0.7;
-          }</style
-        ><small>Luma · ${english ? "Read-only" : "只读分享"}</small>
-        <h1>${r.title}</h1>
-        ${
-          r.kind === "note"
-            ? html`<article>${publicNote(r.doc, english)}</article>`
-            : html`<table>
-                <thead>
-                  <tr>
-                    ${fields.map((f) => html`<th>${f.title}</th>`)}
-                  </tr>
-                </thead>
-                <tbody>
-                  ${r.rows.map(
-                    (row) =>
-                      html`<tr>
-                        ${fields.map((f) => html`<td>${row.cells[f.id] ?? ""}</td>`)}
-                      </tr>`,
-                  )}
-                </tbody>
-              </table>`
-        }
-      </html>`,
-  );
+  return c.html(publicPage(r, english));
 });
 async function gateway(c: Context<AppEnv>) {
   const trace = c.get("trace");
@@ -419,6 +310,27 @@ async function gateway(c: Context<AppEnv>) {
     async (input) => edit("draft_formula", input),
   );
   register(
+    "ai_suggest",
+    {
+      scope: "publish",
+      description:
+        "用默认模型处理显式提供的文本，不读取工作区或自动写入。会消耗模型额度。重试复用 mutationId。",
+      inputSchema: {
+        prompt: z.string().trim().min(1).max(24000),
+        mutationId: z.string().uuid(),
+      },
+    },
+    async (input) => call("/ai/suggest", input),
+  );
+  register(
+    "list_http_connections",
+    {
+      description: "列出可用连接名、方法及允许的参数名，不含凭据",
+      inputSchema: {},
+    },
+    async () => call("/connections"),
+  );
+  register(
     "list_workflows",
     {
       description: "查看笔记或表格的草稿、发布版本和最近执行摘要",
@@ -547,7 +459,29 @@ async function gateway(c: Context<AppEnv>) {
           await result.json<Resource[]>(),
           cmd.root,
           cmd.format,
-          async (id) => (await c.env.FILES.get("assets/" + id))?.json(),
+          async (id) => {
+            const a = await (
+              await c.env.FILES.get("assets/" + id)
+            )?.json<{
+              id: string;
+              type: string;
+              name: string;
+              data: string;
+              parts?: string[];
+              size?: number;
+            }>();
+            if (a?.parts) {
+              if ((a.size ?? 0) > 64 * 1024 * 1024) throw Error("size");
+              const data: string[] = [];
+              for (const hash of a.parts) {
+                const obj = await c.env.FILES.get("asset-parts/" + hash);
+                if (!obj) throw Error("asset");
+                data.push(await obj.text());
+              }
+              a.data = data.join("");
+            }
+            return a;
+          },
           (await import("@luma/formula")).calculate,
         );
         return ok({ name: "Luma-export.zip", data: base64(zip) });
@@ -628,8 +562,34 @@ async function gateway(c: Context<AppEnv>) {
           return ok(await encodeFile(item, cmd.format));
         if (!attachments(item).some((a) => a.id === cmd.assetId))
           return fail(404, "附件不存在");
+        if (cmd.part !== undefined) {
+          const data = await readPart(c.env, cmd.assetId, cmd.part);
+          return data ? ok({ data }) : fail(404, "附件不可用");
+        }
         const obj = await c.env.FILES.get("assets/" + cmd.assetId);
         return obj ? ok(await obj.json()) : fail(404, "附件不可用");
+      }
+      case "upload_attachment_part":
+      case "complete_attachment": {
+        const res = await workspace(c.env, "/item?id=" + cmd.id);
+        if (!res.ok) return fail(404, "资源不存在");
+        if (cmd.action === "complete_attachment") {
+          await complete(c.env, cmd);
+          break;
+        }
+        if ((await res.json<Resource>()).revision !== cmd.expectedRevision)
+          return fail(409, "版本冲突");
+        const receipt = "attachment-receipts/" + cmd.mutationId;
+        const fp = digest([cmd.id, cmd.expectedRevision, cmd.partId]);
+        await putPart(c.env, cmd.partId, cmd.data);
+        if (
+          !(await c.env.FILES.put(receipt, fp, {
+            onlyIf: { etagDoesNotMatch: "*" },
+          })) &&
+          (await (await c.env.FILES.get(receipt))?.text()) !== fp
+        )
+          return fail(409, "幂等键冲突");
+        return ok({ partId: cmd.partId });
       }
       case "upload_attachment": {
         const { name, data } = cmd;
@@ -693,6 +653,17 @@ app.post("/api/forms/public/:token", async (c) => {
   });
 });
 app.route("/api", accounts);
+app.get("/api/ai/connections", (c) => workspace(c.env, "/connections"));
+app.post("/api/ai/settings", async (c) =>
+  workspace(c.env, "/ai/settings", await c.req.json()),
+);
+app.post("/api/ai/chat", async (c) =>
+  owner(c.env).fetch("https://workspace/ai/chat", {
+    method: "POST",
+    body: JSON.stringify(await c.req.json()),
+    signal: c.req.raw.signal,
+  }),
+);
 app.post("/api/notifications", async (c) =>
   workspace(c.env, "/notifications", {
     data: await c.req.json(),
@@ -787,6 +758,39 @@ app.get("/api/archives/:key", async (c) => {
   });
 });
 app.post("/api/archive", (c) => workspace(c.env, "/archive", {}));
+app.put("/api/asset-parts/:id", async (c) => {
+  try {
+    const id = hash.parse(c.req.param("id"));
+    if (!(await c.env.FILES.head("asset-parts/" + id)))
+      await putPart(c.env, id, (await c.req.json()).data);
+    return c.json({ ok: true });
+  } catch {
+    return c.json({ error: "附件校验失败" }, 400);
+  }
+});
+app.get("/api/asset-parts/:id", async (c) =>
+  c.json({
+    exists: !!(await c.env.FILES.head(
+      "asset-parts/" + hash.parse(c.req.param("id")),
+    )),
+  }),
+);
+app.post("/api/asset-complete", async (c) => {
+  try {
+    await complete(c.env, await c.req.json());
+    return c.json({ ok: true });
+  } catch {
+    return c.json({ error: "附件校验失败" }, 400);
+  }
+});
+app.get("/api/assets/:id/parts/:n", async (c) => {
+  const data = await readPart(
+    c.env,
+    c.req.param("id"),
+    Number(c.req.param("n")),
+  );
+  return data ? c.json({ data }) : c.notFound();
+});
 app.put("/api/assets/:id", async (c) => {
   const a = await c.req.json();
   if (
@@ -796,7 +800,16 @@ app.put("/api/assets/:id", async (c) => {
     a.id !== c.req.param("id")
   )
     return c.json({ error: "附件校验失败" }, 400);
-  await c.env.FILES.put("assets/" + a.id, JSON.stringify(a));
+  await c.env.FILES.put(
+    "assets/" + a.id,
+    JSON.stringify({
+      id: a.id,
+      data: a.data,
+      type: a.type,
+      name: a.name,
+      createdAt: a.createdAt,
+    }),
+  );
   return c.json({ ok: true });
 });
 app.get("/api/assets/:id", async (c) => {
@@ -929,13 +942,7 @@ function shareSnapshot(
     byId = new Map(t.rows.map((row) => [row.id, row]));
   const fields = scope.data.fields
     .map((key) => (t.fields ?? initialFields).find((f) => f.id === key))
-    .filter(
-      (f) =>
-        !!f &&
-        !["note", "attachment", "relation", "lookup", "formula"].includes(
-          f.type,
-        ),
-    );
+    .filter(canPublish);
   if (
     !fields.length ||
     new Set(scope.data.rows).size !== scope.data.rows.length ||
@@ -946,14 +953,15 @@ function shareSnapshot(
   return JSON.stringify({
     kind: "table",
     title: t.title,
-    fields: fields.map((f) => ({
-      id: f!.id,
-      title: f!.title,
-      type: f!.type,
-    })),
+    fields: fields.map((f) =>
+      publicField(
+        f,
+        scope.data.rows.map((id) => byId.get(id)!.cells[f.id] ?? ""),
+      ),
+    ),
     rows: scope.data.rows.map((id) => ({
       cells: Object.fromEntries(
-        fields.map((f) => [f!.id, byId.get(id)!.cells[f!.id] ?? ""]),
+        fields.map((f) => [f.id, byId.get(id)!.cells[f.id] ?? ""]),
       ),
     })),
   });

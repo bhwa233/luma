@@ -310,3 +310,30 @@ test("按时区、日期提前天数和星期触发，通知仅关联匹配记�
   ]);
   expect(run("2026-01-05T17:00:00Z").item.reminders).toBeUndefined();
 });
+
+test("按钮只运行当前行的手动工作流", () => {
+  const manual = publish({
+    id: "action",
+    enabled: false,
+    version: 0,
+    draft: {
+      ...def,
+      trigger: "manual",
+      condition: "",
+      actions: [{ kind: "set", field: "task", value: "processed" }],
+    },
+  });
+  const source = {
+    ...sheet,
+    workflows: [manual],
+    rows: [...sheet.rows, { id: "second", cells: { task: "Other" } }],
+  };
+  const result = plan(source, source, [source], {
+    origin: "manual",
+    flow: "action",
+    recordId: "second",
+  });
+  expect(
+    result.item.kind === "table" && result.item.rows.map((r) => r.cells.task),
+  ).toEqual(["Review", "processed"]);
+});

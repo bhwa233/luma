@@ -45,6 +45,8 @@
 
 两个入口共用 `Authorization: Bearer <密钥>`。MCP 使用 `/mcp` 的 Streamable HTTP。HTTP 客户端用 `GET /api/v1` 获取操作名、权限和输入结构，再将 JSON 参数直接发往 `POST /api/v1/{操作名}`。例如向 `/api/v1/list_resources` 发送 `{}`。身份凭据和令牌管理仅供已登录的所有者使用。
 
+字段操作 `create_field` 和 `update_field` 需要管理权限。提交完整的 `field` 定义，单选的 `defaultValue` 为一个选项名称，多选可填写 `"设计，开发"`。中英文逗号均可，选项必须存在于 `options`。改名时保留对应的 `optionIds`，默认值同步使用新名称。清除默认值可省略 `defaultValue`。默认值仅在新记录未填值时生效，已有记录保持原值。
+
 修改既有资源时传入 `id`、`expectedRevision` 和唯一的 UUID `mutationId`。同一写入重试复用参数及 UUID，版本冲突时重新读取资源。单次 `batch_records` 最多处理同一表的 200 条操作，包含删除时需管理权限。永久移出回收站须确认标题，旧历史和归档仍保留。云端模板与浏览器本机模板分别保存。
 
 应用 `0004_scopes.sql` 后，旧令牌按原有编辑标志映射到只读或编辑，管理和额外授权默认关闭。旧只读令牌不再允许创建笔记。使用 `pnpm build` 后运行 `pnpm test:operations`，测试在临时的本地 Worker 和数据库中执行，不连接生产工作区。
@@ -85,7 +87,7 @@ unset owner_password
 
 - 在「个人设置」切换简体中文或 English。语言偏好保存在本机。切换后保留已经创建的内容、字段标题及选项名称。
 - 点击平铺的视图标签切换视图，点击当前标签管理视图，用加号新建视图。新增视图和字段留空时按类型自动命名，重名时追加序号。单选和多选支持搜索并创建选项，多选点击「完成」提交。看板使用单选字段，月历使用日期字段。拖放卡片会修改对应单元格。筛选保留隐藏行的位置，排序或分组时禁用行号拖动。
-- 公式支持四则运算、比较、SUM、IF、CONCAT、TODAY 和 DATE_DIFF。例如 `DATE_DIFF({截止日期}, TODAY())`。引用以字段 ID 保存。查找列通过关联记录读取对应目标列的值。附件单个最大 20 MB。
+- 公式支持四则运算、比较、SUM、IF、CONCAT、TODAY 和 DATE_DIFF。例如 `DATE_DIFF({截止日期}, TODAY())`。引用以字段 ID 保存。查找列通过关联记录读取对应目标列的值。笔记与表格附件单个最大 200 MiB。
 - Markdown 交换保留单独成行的 Luma 资源链接。目标和附件需要已存在于工作区。跨实例完整迁移使用 .luma 或 ZIP。
 - 内置扩展经 apps/web/src/contributions.ts 注册，支持命令、菜单位置、编辑器扩展、字段格式化和主题。只在构建时装入可信模块。注册表不提供第三方代码沙箱。
 - 桌面回归使用 Google Chrome for Testing。将 CHROMIUM_PATH 指向本机 Chrome 可执行文件，依次运行 `pnpm test` 和 `pnpm test:cloud`。输入法用例通过 Chrome DevTools Protocol 发送组合输入。
@@ -172,3 +174,90 @@ Luma 使用 [GNU Affero General Public License v3.0](./LICENSE)（AGPL-3.0-only�
 | change_reminder | edit | patch.action 可选 create、read、unread、archive、snooze、cancel。创建用 title、due 和可选 row，后续用 patch.id 指定提醒，稍后提醒传新 due。时间为毫秒时间戳 |
 
 批量已读使用 batch_resources 的 readThrough，撤销导入用 undoImport 指定批次并提交未改动目标及版本，撤销需要 manage。工作流 daily 支持 dateField、offsetDays、weekday（周日为 0）或 monthday。动作 notify、remind 和 cancel 分别发送通知、延迟 delay 分钟提醒和按同来源同标题取消。发布工作流仍需 publish。匿名提交及设备订阅独立于业务令牌。
+
+## 表格字段、视图规则与附件
+
+在字段编辑器中选择「数字 → 数字格式」设置进度条、进度环、星级、爱心、百分比或货币。进度按 0–100 输入，评分为整数，满分可设 1–10。百分比按比率存储，0.25 显示为 25%。「文本 → 字段用途」可选只读的创建人和修改人。「高级」中的地理位置复用地图选点，按钮绑定本表已发布并启用的手动工作流。按钮限定触发行，工作流内配置的跨资源动作仍会执行。
+
+「视图样式」可创建命名列组，折叠后保留数据。条件格式支持整行或单列、多条件且或关系，按列表顺序取首个匹配项。锁定保护视图配置，仍可写记录。只读同时阻止从该视图编辑记录。两者都可在原处解除，作用范围仅限当前视图。记录详情支持新增、修改、删除单人备注。
+
+公式沿用字段 ID 和受限表达式。示例使用 API 中的字段 ID，界面中可插入字段名称。
+
+- `REGEX_EXTRACT({code}, "[0-9]+")` 提取数字，正则遵循 RE2 语法。同组还有 REGEX_MATCH 和 REGEX_REPLACE。
+- `SPLIT({labels}, ",").filter(current != "").map(UPPER(current)).join(" / ")` 串联列表操作。index 从 0 开始。SLICE 的结束位置不包含在结果内。MID、FIND 从 1 开始。
+- `DATE_PARSE("2026/12/22", "yyyy/MM/dd")` 按 date-fns 格式解析。TIMEZONE 和 DATE_FORMAT 接受 IANA 时区，无偏移的 ISO 时间按 UTC 解读。
+- `ROLLUP({orders}, "amount", "sum")` 按关联记录聚合。目标字段支持 ID 或当前名称，优先用 ID 避免改名失效。支持 sum、avg、min、max、count、values、unique。工作流可引用该公式字段。逻辑函数含 SWITCH、COALESCE、XOR 和 ISEMPTY。
+
+设置中的「附件管理」支持搜索、未引用筛选和跳转到引用页面。删除引用保留附件以便历史恢复。笔记与表格附件格支持拖放、粘贴及多选。图片可放大，PDF 支持搜索文本层、翻页与缩放，视频格式受浏览器解码支持限制。大附件同步自动重试并复用已上传分片。公开表单仍为每个附件字段 2 MiB，迁移 ZIP 仍受 64 MiB 总量限制。
+
+### MCP 工具与 POST /api/v1/{operation}
+
+两个入口共用参数与审计。写操作携带资源 id、expectedRevision、UUID mutationId。每次新写入使用新 UUID，重试复用同一请求。
+
+| 操作 | 权限 | 参数与结果 |
+| --- | --- | --- |
+| create_field、update_field | manage | field 的 display 可取 progress、ring、stars、hearts，另有 ratingMax、currency、system、flowId、buttonLabel、buttonColor、buttonIcon。位置使用 location 类型与序列化的 Place |
+| create_view、update_view | manage | view 中保存 locked、readOnly、columnGroups 和 highlights。每条规则含 conditions、color，可选 any 和目标列 target |
+| comment_record | edit | recordId 和 text 新增备注，带 commentId 修改，带 commentId 和 remove=true 删除。read_record 返回 row.comments |
+| run_workflow | publish | flowId 和可选 recordId。省略记录 ID 仍按整表运行 |
+| attachment_inventory | read | offset、limit、unused，返回文件元数据和引用资源 refs |
+| upload_attachment_part | edit | data 是纯 Base64，单片至多 4194304 字符，非末片不能有填充。partId 使用 digest(data)，即对 JSON 字符串的 UTF-8 字节求 SHA-256，结果为小写十六进制。暂存不增加资源版本 |
+| complete_attachment | edit | parts 按顺序列出 partId。assetId 为拼接后整个 Base64 字符串的 digest。传 name、type，表格同时传 recordId 和 fieldId。校验后一次写入引用和历史 |
+| download_attachment | read | id 与 assetId 必须对应有效引用。小文件返回原数据，大文件先返回 parts，再以从零开始的 part 序号读取 data |
+
+## Luma AI 与外部数据
+
+登录后在「个人设置 → AI → 模型与权限」选择默认服务并测试连接。模型调用按 UTC 日计数，默认每天 50 次，连接测试和工作流摘要也计入。工作区的 Worker 生产配置需要添加 `"ai": {"binding":"AI"}`。开发配置默认不请求真实 Workers AI。可用 `LUMA_AI_MODELS` 指定逗号分隔的 Workers AI 模型 ID，默认 `@cf/meta/llama-3.3-70b-instruct-fp8-fast`。OpenAI 兼容服务的 Base URL 必须与 `LUMA_AI_BASES` 中某个 HTTPS 地址精确匹配，默认包含 OpenAI、DeepSeek 和 OpenRouter。凭据只通过登录后的账号接口设置，保存在工作区 Durable Object 的 SQLite 中。请只授权你信任的服务。
+
+用 ⌘J 或 Ctrl+J 打开面板。也可以选中文字后点 AI、输入 /ai、从搜索进入「问 AI」或使用表格的 AI 菜单。发送确认框可展开实际载荷。对话最多携带最近四轮的截取内容，每份笔记取前 18,000 字符，表格按视图顺序取前 50 行，单元格取前 300 字符。@ 可选页面、工作区目录的前 100 项和本地附件。附件最多 3 个，每个 8 MB，提取前 16,000 字符，PDF 最多读取前 25 页文本。请求总长上限 48,000 字符。
+
+对话和内置操作记录保存在当前浏览器按工作区隔离的 IndexedDB。清空本机历史不删除已写入的版本、MCP/API 审计和自动化执行记录。只读、先确认再应用、自动追加三种偏好只控制本机面板。自动追加仅用于明确选择追加且没有启用工作流的笔记。公式提案存为草稿，在自动化中确认建列。公式编辑器内生成的表达式直接进入编辑器预览，仍需应用并保存字段。工作流提案一律停用，模拟并确认后才能发布。
+
+### 行情与财报工作流
+
+先启用云同步，在 Worker Secret `LUMA_HTTP_CONNECTIONS` 中按连接名配置固定 HTTPS 服务。以下为占位示例，需换为自己的数据服务，凭据请勿放入工作流或提交到 Git。
+
+```json
+{
+  "quotes": {
+    "url": "https://data.example.org/quote",
+    "method": "GET",
+    "params": ["symbol"]
+  },
+  "reports": {
+    "url": "https://data.example.org/latest",
+    "method": "POST",
+    "params": ["symbol"],
+    "headers": {"Authorization": "Bearer REPLACE_ON_SERVER"},
+    "body": {"period": "latest"}
+  }
+}
+```
+
+1. 新建「代码」文本列、「价格」数字列和「关联笔记」列。工作流选手动或定时，使用条件公式缩小行范围。每批最多 20 行，超出会整批拒绝。每天定时可改成按分钟或小时，间隔范围 1 至 1440 分钟。遵循数据源授权与调用频率限制。
+2. 选 HTTP 请求，连接 quotes，参数 symbol 绑定代码列，响应路径如 `$.data[0].price` 映射到价格列。GET 使用查询参数，POST 使用 JSON 对象。输入仅限 params 列出的键，不能覆盖连接的固定参数。不跟随跳转，超时 10 秒，GET 网络错误和 5xx 最多重试一次，POST 发送 Idempotency-Key，接收端应据此去重。
+3. 另建 reports 工作流，启用「AI 总结并关联笔记」，选择关联列，填写报告正文路径，例如 `$.report`，也可以直接返回 application/pdf 并使用 `$`。JSON 最大 512,000 字节，PDF 最大 4,000,000 字节，PDF 转换需要 Workers AI。不会追踪返回值中的远程链接。摘要使用序列化内容的前 38,000 字符。按表、工作流、行及正文摘要去重。新报告创建笔记，关联列指向最新笔记，旧笔记保留。也可以用独立的 AI 动作总结指定列。
+4. 每条外部工作流仅支持一个动作，不能级联。模拟只列出计划，实际调用在发布后的手动或定时执行中发生。写入前复核来源版本，本地数据变更与笔记创建在同一云端事务提交。远端已收到的请求无法撤销。失败时查看自动化记录和提醒。
+
+### MCP 与 HTTP v1
+
+两个入口共用注册表。通过 tools/list 或 GET /api/v1 获取参数定义。list_http_connections 只返回连接名、方法及参数名。ai_suggest 需要 publish 授权，传入 prompt 和 UUID mutationId，只处理显式传入的文本，不自动读取或改写工作区。成功结果保留 24 小时供幂等重试。令牌无法管理模型服务和账号凭据。编辑使用已有笔记、记录、preview_formula、draft_formula 和 draft_workflow 等操作。写入携带 expectedRevision 和 mutationId。发布和执行工作流另需 publish。
+
+simulate_workflow、draft_workflow、update_workflow 共用定义。下面的 daily 定义按小时更新价格，字段引用使用实际字段 ID。发布后用 list_workflows 查询执行状态，target 为 external 的条目仍在排队。
+
+```json
+{
+  "name": "更新行情",
+  "trigger": "daily",
+  "interval": 60,
+  "actions": [{
+    "kind": "http",
+    "value": "",
+    "external": {
+      "connection": "quotes",
+      "inputs": [{"key": "symbol", "field": "symbol"}],
+      "outputs": [{"path": "$.data[0].price", "field": "price"}]
+    }
+  }]
+}
+```

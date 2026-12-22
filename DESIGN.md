@@ -8,6 +8,13 @@
 
 [Stitch 正文块设计稿](docs/design/Luma-blocks.png) 展示普通表格、提示块和块转换菜单。表格默认三行三列，首行为表头。光标在单元格中时显示行列操作，选中文字后保留文字格式工具栏。提示块用浅底、细描边和信息图标区分。折叠列表用三角按钮切换展开状态。
 
+## 公开分享页
+
+共享 48 px 吸顶栏，左侧仅显示 Luma 与当前标题。右侧提供复制链接、主题切换和打印。手机收起操作文字，保留可访问名称。
+
+- [桌面笔记](docs/design/Luma-share-note.png)和[手机笔记](docs/design/Luma-share-mnote.png)采用单栏阅读布局，正文最大宽度 760 px，字号 16 px，行高 1.65。大屏右侧提供悬浮目录。手机两侧各留 20 px，标题从 40 px 缩为 30 px。已完成任务显示紫色勾选和删除线。
+- [桌面表格](docs/design/Luma-share-grid.png)和[手机列表](docs/design/Luma-share-mgrid.png)使用相同的公开快照。默认桌面表格最大宽度 1440 px，点击行查看详情。680 px 及以下按行显示列表，可切回横向滚动的网格。标签沿用发布时的颜色。搜索、筛选和排序只在当前页面生效。
+
 ## 全局搜索
 
 [Stitch 深色分栏设计稿](docs/design/Luma-search.png) 采用居中弹窗。顶部为搜索输入、预览开关、类型筛选和关闭按钮。桌面左侧显示结果和排序，右侧只读预览。悬停或方向键选择结果，正文命中用琥珀色标记。Enter 打开，Ctrl / ⌘ + Enter 在新标签页打开，Ctrl / ⌘ + P 切换预览。窄屏点选结果进入预览，返回保留检索词。
@@ -64,7 +71,15 @@ Geist Sans 搭配系统中文字体。界面只用 400、500、600 三档字重�
 
 涉及新交互的复杂组件，先在 [Google Stitch 的 Luma 项目](https://stitch.withgoogle.com/projects/240401153725006838)中设计，检查设计稿后再实现。沿用仓内 shadcn/ui（Base UI）组件与主题，React 18 下触发器需要转发 ref。表格网格使用 VTable，表单、选择器和日期浮层统一使用 shadcn/ui。
 
-[字段和日期浮层设计稿](docs/design/Luma-table-editors.png)同时展示两个状态方便比对。应用内每次打开一个浮层。列头可改名、切换类型、调整单选选项。保存前标明整列将清空的值数。日期按本地日历日保存，支持手输、点选、今天和清空。
+### 字段编辑器
+
+桌面沿用列头浮层，宽 338 px，高度随内容变化。640 px 及以下使用[底部面板](https://stitch.withgoogle.com/projects/240401153725006838?node-id=175b5847ac0540c1a92169201f5b78a9)，取消与保存放到顶部。仅点击保存提交更改，字段说明默认收起，已有说明直接显示。
+
+- [单选与配色](https://stitch.withgoogle.com/projects/240401153725006838?node-id=c1cac8db421e49cea6672286627ffb8e)采用彩色标签。点击原位改名，悬停或聚焦显示拖拽手柄和更多菜单，触屏常驻。更多菜单支持改名、换色、恢复默认颜色与删除。只保留列表底部一个添加入口。
+- [字段类型与多选](https://stitch.withgoogle.com/projects/240401153725006838?node-id=561ad849f50546f193d8b5e92f5109ec)按基础、选择、高级分组。单选和多选默认值从选项中挑选，改名与拖拽不改变选中项。
+- [基础字段](https://stitch.withgoogle.com/projects/240401153725006838?node-id=82e4bba61af14939899dec2a896ba7c5)按类型显示格式、预览或默认值。日期支持固定日期和动态「今天」，沿用[日期浮层](docs/design/Luma-table-editors.png)的日历。[系统字段](https://stitch.withgoogle.com/projects/240401153725006838?node-id=db06fa2fa9e9456190b7c1a88ba86ef3)隐藏默认值并解释自动填充时机。
+- [关联与查找](https://stitch.withgoogle.com/projects/240401153725006838?node-id=fec0289cfd32453db309f7d70fc42102)按依赖顺序配置。缺少可用关联时说明原因并禁用保存。
+- [公式与类型转换](https://stitch.withgoogle.com/projects/240401153725006838?node-id=93b9b86c917c444b95df24d2e0ebf722)保留浮层单行表达式和首行预览，复杂编辑使用 CodeMirror 对话框。整列转换前统计包括隐藏记录在内将清空的值数，提示后确认保存。
 
 ## 已采用的补充设计
 
@@ -116,3 +131,17 @@ Geist Sans 搭配系统中文字体。界面只用 400、500、600 三档字重�
 - [Stitch 移动首页](https://stitch.withgoogle.com/projects/240401153725006838?node-id=373e48934c9e451b9b9c43dd23b1cba7) · [设计稿](docs/design/Luma-pwa.png)。底栏提供首页、搜索、收件箱和快速记录。编辑时让出键盘空间，窄屏触控设备默认显示记录列表。
 - [Stitch 表单](https://stitch.withgoogle.com/projects/240401153725006838?node-id=d9efaa0f403b4fa2852a14a23a950aa8) · [设计稿](docs/design/Luma-forms.png)。字段与发布配置并排，预览复用匿名答题组件。
 - [Stitch 收件箱](https://stitch.withgoogle.com/projects/240401153725006838?node-id=3d3586dbb5fa41dfa6adfb1c40d974e8) · [设计稿](docs/design/Luma-notify.png)。按日期分组，提供未读、全部、待提醒和已归档四种查看方式。点击消息回到来源。
+
+## 表格扩展与工作区附件
+
+- [字段编辑器](docs/design/Luma-rich-fields.png) 沿用列头弹出面板。数字展示样式集中在格式选项，地理位置打开已有地图，执行按钮通过文字、图标和颜色区分动作。
+- [视图和记录详情](docs/design/Luma-view-style.png) 把视图保护、着色顺序和列组放入调色板入口。列组在工具栏下方可直接展开，记录备注与独立详情正文分开保存。
+- [附件管理](docs/design/Luma-attachments.png) 从个人设置进入。列表展示大小、时间、同步状态和引用页面。预览与下载分开。笔记和表格单文件实际限制为 200 MiB，设计图中的示例值仅作排版参考。
+
+## Luma AI
+
+Stitch 参考图见 [对话与提案](docs/design/Luma-ai-panel.png)、[模型与权限](docs/design/Luma-ai-settings.png)、[外部数据工作流](docs/design/Luma-ai-flow.png) 和 [操作记录](docs/design/Luma-ai-activity.png)。
+
+- 桌面默认 400px 右侧面板，可拖动调整宽度或全屏。窄屏覆盖工作区。灵感紫用于星光图标，组件沿用现有 shadcn/ui、明暗主题和键盘操作。
+- 发送前展开展示请求内容。处理过程只展示上下文、模型请求、校验和应用状态。对话保留可跳转来源，历史版本和提案共享文字差异组件。
+- 设置分组与个人偏好并列。操作记录按 MCP / API、内置 AI、自动化切换，左侧展示详情，右侧选择记录。工作流预览和实际执行状态分别展示。

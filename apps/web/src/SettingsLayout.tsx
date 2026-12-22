@@ -1,6 +1,7 @@
 import { BrandMark } from "./Brand";
 import { useRef, useState, type ReactNode } from "react";
 import {
+  Sparkles,
   Palette,
   User,
   Monitor,
@@ -25,6 +26,10 @@ const groups = [
       { id: "appearance", label: tr("外观"), icon: Palette },
       { id: "language", label: tr("语言"), icon: Languages },
     ],
+  },
+  {
+    title: "AI",
+    entries: [{ id: "ai", label: tr("模型与权限"), icon: Sparkles }],
   },
   {
     title: tr("数据与连接"),

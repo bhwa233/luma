@@ -1,3 +1,4 @@
+import { askAI } from "./ai-client";
 import { prefix } from "./spaces";
 import { primaryField } from "@luma/contracts";
 import { NoteTable } from "./NoteTable";
@@ -371,6 +372,7 @@ export function Note({ item, save, compact = false }: Props) {
     },
   ];
   const commands: Command[] = [
+    { title: "AI", aliases: "ai", run: () => askAI({ id: item.id }) },
     ...formats,
     ...(!editor.isActive("table")
       ? [
@@ -643,6 +645,26 @@ export function Note({ item, save, compact = false }: Props) {
         editor={editor}
         className="flex rounded-lg p-1 shadow-md bg-primary text-primary-foreground"
       >
+        <Button
+          size="xs"
+          variant="plain"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            const { from, to } = editor.state.selection;
+            askAI({
+              id: item.id,
+              mode: "replace",
+              selection: {
+                from,
+                to,
+                text: editor.state.doc.textBetween(from, to, "\n"),
+                revision: latest.current.revision,
+              },
+            });
+          }}
+        >
+          AI
+        </Button>
         {[
           [Bold, tr("粗体"), () => chain().toggleBold().run()],
           [Italic, tr("斜体"), () => chain().toggleItalic().run()],

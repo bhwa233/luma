@@ -29,7 +29,9 @@ function Cover({ id, label }: { id?: string; label: string }) {
     if (id)
       db.asset(id).then((a) => {
         if (live && a && /^image\/(png|jpeg|gif|webp|avif)$/.test(a.type))
-          set("data:" + a.type + ";base64," + a.data);
+          set(
+            "data:" + a.type + ";base64," + a.data.replace(/^data:[^,]+,/, ""),
+          );
       });
     return () => {
       live = false;
@@ -71,7 +73,9 @@ function Form({
       {columns
         .filter(
           (f) =>
-            !f.inverse && !f.system && !["formula", "lookup"].includes(f.type),
+            !f.inverse &&
+            !f.system &&
+            !["formula", "lookup", "button"].includes(f.type),
         )
         .map((f) => (
           <div key={f.id} className="grid gap-2">
@@ -166,7 +170,7 @@ export function Layouts({
       <Button
         key={r.id}
         variant="outline"
-        draggable={!gallery}
+        draggable={!gallery && !view.readOnly}
         onDragStart={(e) =>
           e.dataTransfer.setData("application/x-luma-row", r.id)
         }
@@ -199,6 +203,7 @@ export function Layouts({
       </Button>
     );
   }
+  if (view.readOnly && view.layout === "form") return <p>{tr("只读视图")}</p>;
   if (view.layout === "form") {
     if (!view.form) return <Form columns={columns} add={add} />;
     try {
@@ -221,7 +226,7 @@ export function Layouts({
     return (
       <div className="grid p-2 gap-1">
         {rows.map(card)}
-        <Button variant="ghost" onClick={() => add()}>
+        <Button variant="ghost" disabled={view.readOnly} onClick={() => add()}>
           {tr("新增行")}
         </Button>
       </div>
@@ -233,7 +238,11 @@ export function Layouts({
         style={{ gridTemplateColumns: "repeat(auto-fill,minmax(210px,1fr))" }}
       >
         {rows.map(card)}
-        <Button variant="outline" onClick={() => add()}>
+        <Button
+          variant="outline"
+          disabled={view.readOnly}
+          onClick={() => add()}
+        >
           <Plus />
           {tr("新增行")}
         </Button>
@@ -301,6 +310,7 @@ export function Layouts({
             variant="ghost"
             size="icon-xs"
             className="ml-auto"
+            disabled={view.readOnly}
             aria-label={tr("新增记录 ") + key}
             onClick={() => add({ [field!.id]: key })}
           >

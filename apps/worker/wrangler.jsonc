@@ -1,6 +1,7 @@
 {
   "name": "luma",
   "main": "src/index.ts",
+
   "compatibility_date": "2026-06-01",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
@@ -20,4 +21,17 @@
     },
   ],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "luma-files" }],
+  "env": {
+    "ai": {
+      "name": "luma-ai-dev",
+      "ai": { "binding": "AI", "remote": true },
+      "durable_objects": {
+        "bindings": [{ "name": "WORKSPACE", "class_name": "WorkspaceDO" }]
+      },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "luma", "database_id": "00000000-0000-0000-0000-000000000000" }
+      ],
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "luma-files" }]
+    }
+  }
 }

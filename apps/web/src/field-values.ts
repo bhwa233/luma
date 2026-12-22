@@ -1,3 +1,5 @@
+import { scalar } from "@luma/contracts";
+import { richValue } from "./RichFields";
 import { tr } from "./i18n";
 import type { Field, Resource, Row } from "@luma/contracts";
 import { formatISO, parseISO, isValid } from "date-fns";
@@ -11,6 +13,8 @@ export function localDay(day: Date) {
   return formatISO(day, { representation: "date" });
 }
 export function displayValue(field: Field, value: string, notes: Resource[]) {
+  if (field.system || field.type === "location" || field.type === "button")
+    return richValue(field, value);
   if (field.type === "check")
     return value === "1" ? tr("已勾选") : tr("未勾选");
   return field.type === "note"
@@ -34,6 +38,8 @@ export function convertColumn(
     !before ||
     (before.type === after.type &&
       before.targetTable === after.targetTable &&
+      before.display === after.display &&
+      before.ratingMax === after.ratingMax &&
       !["multi", "choice"].includes(after.type))
   )
     return edits;
@@ -70,9 +76,14 @@ export function convertColumn(
         break;
     }
     if (
-      ["lookup", "formula", "attachment", "relation"].some(
-        (t) => t === after.type || t === before.type,
-      )
+      [
+        "button",
+        "location",
+        "lookup",
+        "formula",
+        "attachment",
+        "relation",
+      ].some((t) => t === after.type || t === before.type)
     )
       value = "";
     if (value !== raw)
@@ -91,11 +102,16 @@ export function parseValue(
   s: string,
   notes: Resource[],
 ): string | undefined {
+  if (f.type === "button" || f.type === "location" || f.system) return;
   if (!s.trim()) return "";
   const v = s.trim();
   switch (f.type) {
     case "number":
-      return Number.isFinite(Number(v)) ? String(Number(v)) : undefined;
+      try {
+        return scalar(f, v);
+      } catch {
+        return;
+      }
     case "url":
       try {
         const u = new URL(v);

@@ -24,6 +24,8 @@ import { tr } from "./i18n";
 import { fieldTypeLabels } from "./TableControls";
 
 const icons = {
+  button: CircleDot,
+  location: Waypoints,
   text: Type,
   number: Hash,
   choice: CircleDot,
