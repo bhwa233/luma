@@ -349,12 +349,12 @@ test("AI 按当前视图填充列，可逐行拒绝或应用", async ({ page: p 
       body: "data: " + JSON.stringify({ text }) + '\n\ndata: {"done":true}\n\n',
     });
   });
-  await p
-    .locator(".view-tools")
-    .getByRole("button", { name: "AI", exact: true })
-    .click();
-  await p.getByRole("menuitem", { name: "填充列" }).click();
+  await p.locator(".vgrid canvas").waitFor();
+  await p.getByLabel("打开 AI", { exact: true }).click();
   const ai = p.locator(".ai-panel");
+  await ai.getByRole("combobox", { name: "AI 动作" }).click();
+  await p.getByRole("option", { name: "填充列", exact: true }).click();
+  await ai.locator("textarea").fill("填写任务");
   await ai.getByLabel("发送给 AI").click();
   await p.getByRole("button", { name: "确认发送" }).click();
   await expect(ai.getByRole("button", { name: "全部应用" })).toBeVisible();
@@ -663,4 +663,53 @@ test("行情请求确认、响应映射、多步骤与管理页筛选", async ({
     p.getByRole("button", { name: "启用", exact: true }),
   ).toBeVisible();
   expect(calls).toBe(1);
+});
+
+test("右上角 AI 与快捷键引用筛选后的当前视图和实时选区，切换视图不丢输入", async ({
+  page: p,
+}) => {
+  await mock(p);
+  await p.goto("/#plan");
+  await p.getByRole("button", { name: "新建视图", exact: true }).click();
+  await p.getByLabel("视图名称").fill("已完成任务");
+  await p.getByText("创建视图").click();
+  await p.getByText("筛选", { exact: true }).click();
+  await p.getByLabel("按状态筛选").click();
+  await p.getByRole("option", { name: "已完成" }).click();
+  await expect(p.getByText("共 3 条记录")).toBeVisible();
+  const grid = p.locator(".vgrid canvas");
+  await grid.click({ position: { x: 65, y: 95 } });
+  await p.getByLabel("打开 AI", { exact: true }).click();
+  const ai = p.locator(".ai-panel");
+  await expect(ai.getByText(/迭代计划 · 已完成任务/)).toBeVisible();
+  await expect(ai.getByText(/选区 · 1 · 任务/)).toBeVisible();
+  await ai.locator("textarea").fill("分析当前选区");
+  const request = p.waitForRequest("**/api/ai/chat");
+  await ai.getByLabel("发送给 AI").click();
+  await p.getByRole("button", { name: "确认发送" }).click();
+  const payload = JSON.parse((await request).postDataJSON().prompt).sources[0];
+  expect(payload.view.title).toBe("已完成任务");
+  expect(payload.rows).toHaveLength(3);
+  expect(payload.selectedCells).toEqual([
+    { row: payload.rows[1].id, columns: ["task"] },
+  ]);
+  expect(payload.rows[1].values[0]).toContain("Markdown");
+  await ai.locator("textarea").fill("继续分析");
+  const box = (await grid.boundingBox())!;
+  await p.mouse.move(box.x + 50, box.y + 55);
+  await p.mouse.down();
+  await p.mouse.move(box.x + 75, box.y + 99, { steps: 8 });
+  await p.mouse.up();
+  await expect(ai.getByText(/选区 · 2 · 任务/)).toBeVisible();
+  await p.getByRole("button", { name: "默认视图", exact: true }).click();
+  await expect(ai.getByText(/迭代计划 · 默认视图/)).toBeVisible();
+  await expect(ai.getByText(/选区 ·/)).toHaveCount(0);
+  await expect(ai.locator("textarea")).toHaveValue("继续分析");
+  await p.getByLabel("打开 AI", { exact: true }).click();
+  await grid.click({ position: { x: 65, y: 54 } });
+  await p.keyboard.press("Control+j");
+  await expect(ai.getByText(/选区 · 1 · 任务/)).toBeVisible();
+  await p.goto("/#interview");
+  await expect(ai.getByText(/迭代计划 ·/)).toHaveCount(0);
+  await expect(ai.getByText(/选区 ·/)).toHaveCount(0);
 });

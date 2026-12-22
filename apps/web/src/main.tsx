@@ -161,6 +161,7 @@ function App({
   );
   const authRequested = useRef(false);
   const [panel, show] = useState("");
+  const [tableContext, setTableContext] = useState<Intent>();
   const [ai, ask] = useState<Intent>(),
     [aiVisible, reveal] = useState(false);
   useEffect(() => {
@@ -172,7 +173,7 @@ function App({
     function shortcut(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "j") {
         e.preventDefault();
-        askAI({ id });
+        askAI({ id, follow: true });
       }
     }
     window.addEventListener("luma-ai", handle);
@@ -1201,7 +1202,9 @@ function App({
               aria-label={tr("打开 AI")}
               title="Luma AI · ⌘J"
               onClick={() =>
-                aiVisible ? reveal(false) : askAI({ id: page?.id })
+                aiVisible
+                  ? reveal(false)
+                  : askAI({ id: page?.id, follow: true })
               }
             >
               <Sparkles className="text-violet-500" />
@@ -1432,7 +1435,15 @@ function App({
               {page.kind === "note" && <Note item={page} save={save} />}
               {page.kind === "table" && (
                 <Suspense fallback={<p>{tr("正在加载表格…")}</p>}>
-                  <Grid table={page} notes={notes} save={save} open={open} />
+                  <Grid
+                    table={page}
+                    notes={notes}
+                    save={save}
+                    open={open}
+                    onContext={
+                      aiVisible && ai?.follow ? setTableContext : undefined
+                    }
+                  />
                 </Suspense>
               )}
             </section>
@@ -1447,6 +1458,13 @@ function App({
             <Suspense fallback={null}>
               <AIPanel
                 request={ai}
+                current={
+                  page?.kind === "table"
+                    ? tableContext?.id === page.id
+                      ? tableContext
+                      : { id: page.id, rows: [], columns: [], readonly: true }
+                    : { id: page?.id }
+                }
                 close={() => reveal(false)}
                 configure={() => show(tr("个人设置"))}
                 write={async (r) => {

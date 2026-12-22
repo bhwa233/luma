@@ -1,12 +1,4 @@
-import { writable } from "@luma/automation";
-import { Sparkles } from "lucide-react";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from "./ui/dropdown-menu";
-import { askAI } from "./ai-client";
+import type { Intent } from "./ai-client";
 import { ViewStyle } from "./ViewStyle";
 import { RichCell } from "./RichFields";
 import { FormStudio } from "./FormStudio";
@@ -76,6 +68,7 @@ type Target = {
 };
 type TableData = Extract<Resource, { kind: "table" }>;
 type Props = {
+  onContext?: (value: Intent) => void;
   embedded?: { view: TableView; save: (view: TableView) => void };
   table: TableData;
   notes: Resource[];
@@ -176,7 +169,7 @@ function SheetGrid(props: Props) {
   const [warning, warn] = useState("");
   const [menu, setMenu] = useState<
     { left: number; top: number } & (
-      { field: Field; anchor: Target["anchor"] } | { id: string; cell?: string }
+      { field: Field; anchor: Target["anchor"] } | { id: string }
     )
   >();
   function closeMenu() {
@@ -556,6 +549,7 @@ function SheetGrid(props: Props) {
         view,
         fields,
       ),
+      select: { outsideClickDeselect: false },
       groupBy: view.group
         ? view.subgroup
           ? ["__group", "__subgroup"]
@@ -713,7 +707,7 @@ function SheetGrid(props: Props) {
           setMenu({ ...point, field, anchor: { left, top, width, height } });
         else {
           const id = instance.getCellOriginRecord(col, row)?.id;
-          if (id) setMenu({ ...point, id, cell: field.id });
+          if (id) setMenu({ ...point, id });
         }
       }
       instance.on(TABLE_EVENT_TYPE.CONTEXTMENU_CELL, ({ col, row, event }) => {
@@ -1002,6 +996,7 @@ function SheetGrid(props: Props) {
     },
     [
       columns,
+      view.id,
       view.readOnly,
       view.locked,
       view.highlights,
@@ -1016,6 +1011,77 @@ function SheetGrid(props: Props) {
     rows,
     !columns.some((field) => view.widths?.[field.id]),
   );
+  // Only the active, top-level table contributes to the workspace assistant.
+  useLayoutEffect(() => {
+    const publish = props.onContext;
+    if (!publish || props.embedded) return;
+    const instance = grid.current;
+    const ids = rows.map((r) => r.id),
+      visible = new Set(ids);
+    function refresh() {
+      const selected = new Map<string, Set<string>>();
+      if (instance) {
+        for (const { start, end } of instance.getSelectedCellRanges()) {
+          const top = Math.min(start.row, end.row),
+            bottom = Math.max(start.row, end.row);
+          if (top < 1) continue;
+          for (let y = top; y <= bottom && selected.size < 50; y++) {
+            const id = instance.getCellOriginRecord(0, y)?.id;
+            if (!id || !visible.has(id)) continue;
+            const fields = selected.get(id) ?? new Set<string>();
+            for (
+              let x = Math.min(start.col, end.col);
+              x <= Math.max(start.col, end.col);
+              x++
+            )
+              if (columns[x]) fields.add(columns[x].id);
+            if (fields.size) selected.set(id, fields);
+          }
+        }
+      }
+      const cells = Array.from(selected, ([row, fields]) => ({
+        row,
+        columns: [...fields],
+      }));
+      // Preserve view order and include focused rows even beyond the normal sample.
+      const sample = new Set(selected.keys());
+      for (const id of ids) {
+        if (sample.size >= 50) break;
+        sample.add(id);
+      }
+      publish!({
+        id: table.id,
+        readonly: !!view.readOnly,
+        view: {
+          id: view.id,
+          title: view.title,
+          layout: asList ? "list" : (view.layout ?? "grid"),
+          total: ids.length,
+        },
+        rows: ids.filter((id) => sample.has(id)),
+        columns: columns.map((f) => f.id),
+        cells,
+      });
+    }
+    refresh();
+    if (!instance) return;
+    const events = [
+      instance.on(TABLE_EVENT_TYPE.SELECTED_CELL, refresh),
+      instance.on(TABLE_EVENT_TYPE.SELECTED_CLEAR, refresh),
+    ];
+    return () => {
+      for (const event of events) instance.off(event);
+    };
+  }, [
+    props.onContext,
+    props.embedded,
+    table.id,
+    rows,
+    columns,
+    view,
+    asList,
+    grid,
+  ]);
   useLayoutEffect(() => {
     if (reveal.current) {
       grid.current?.scrollToCell({ col: columns.length - 1 });
@@ -1170,37 +1236,6 @@ function SheetGrid(props: Props) {
         </div>
       )}
       <div className="tools view-tools">
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>
-            <Sparkles className="text-violet-500" /> AI
-          </DropdownMenuTrigger>
-          <DropdownMenuContent>
-            {(["生成公式", "解释公式", "填充列", "总结当前视图"] as const).map(
-              (p, j) =>
-                view.readOnly && (j === 0 || j === 2) ? null : (
-                  <DropdownMenuItem
-                    key={p}
-                    onClick={() =>
-                      askAI({
-                        id: table.id,
-                        mode: j === 0 ? "formula" : j === 2 ? "fill" : "chat",
-                        field:
-                          j === 2
-                            ? columns.find((f) => f.type === "text")?.id
-                            : undefined,
-                        prompt: tr(p),
-                        columns: columns.map((f) => f.id),
-                        rows: rows.map((r) => r.id),
-                        readonly: view.readOnly,
-                      })
-                    }
-                  >
-                    {tr(p)}
-                  </DropdownMenuItem>
-                ),
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
         {!locked && !props.embedded && view.layout === "form" && (
           <FormStudio table={table} view={view} save={saveView} />
         )}
@@ -1619,18 +1654,6 @@ function SheetGrid(props: Props) {
                               setMenu(undefined);
                             },
                           },
-                          {
-                            icon: Sparkles,
-                            label: tr("AI 解释字段"),
-                            run: () =>
-                              askAI({
-                                id: table.id,
-                                field: menu.field.id,
-                                columns: [menu.field.id],
-                                rows: rows.map((r) => r.id),
-                                prompt: tr("解释这个字段"),
-                              }),
-                          },
                         ],
                       ]}
                     />
@@ -1641,52 +1664,6 @@ function SheetGrid(props: Props) {
                         key={menu.left + ":" + menu.top}
                         close={closeMenu}
                         restoreFocus={() => grid.current?.getElement().focus()}
-                        ai={[
-                          {
-                            label: tr("解释这条记录"),
-                            run: () =>
-                              askAI({
-                                id: table.id,
-                                rows: [menu.id],
-                                columns: columns.map((f) => f.id),
-                                prompt: tr("解释这条记录"),
-                                readonly: view.readOnly,
-                              }),
-                          },
-                          ...(menu.cell
-                            ? [
-                                {
-                                  label: tr("解释单元格"),
-                                  run: () =>
-                                    askAI({
-                                      id: table.id,
-                                      rows: [menu.id],
-                                      columns: [menu.cell!],
-                                      prompt: tr("解释单元格"),
-                                      readonly: view.readOnly,
-                                    }),
-                                },
-                              ]
-                            : []),
-                          ...(!view.readOnly &&
-                          menu.cell &&
-                          writable(table).some((f) => f.id === menu.cell)
-                            ? [
-                                {
-                                  label: tr("补全单元格"),
-                                  run: () =>
-                                    askAI({
-                                      id: table.id,
-                                      rows: [menu.id],
-                                      columns: columns.map((f) => f.id),
-                                      field: menu.cell,
-                                      mode: "fill",
-                                      prompt: tr("补全单元格"),
-                                    }),
-                                },
-                              ]
-                            : []),
-                        ]}
                         groups={[
                           [
                             ...(table.detailMode === "off"

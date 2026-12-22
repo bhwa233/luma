@@ -257,7 +257,6 @@ test("字段右键按鼠标定位，支持键盘切换和打开编辑器", async
     "左侧插入字段",
     "右侧插入字段",
     "按此字段分组",
-    "AI 解释字段",
   ]);
   await expect
     .poll(async () => Math.abs((await menu.boundingBox())!.x - bounds.x - 112))
