@@ -1,13 +1,95 @@
 import { defineConfig } from "vite";
+import { build } from "esbuild";
+import { fileURLToPath } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  FileText,
+  Folder,
+  Table2,
+  ArrowUpRight,
+  ChevronDown,
+  ChevronRight,
+  Plus,
+  Search,
+  Star,
+  History,
+  Trash2,
+  Settings,
+} from "lucide-react";
+import { VitePWA } from "vite-plugin-pwa";
 import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
+const proxy = {
+  "/api": { target: "http://localhost:8788", ws: true },
+  "/mcp": "http://localhost:8788",
+  "/s/": "http://localhost:8788",
+};
 export default defineConfig({
-  plugins: [react(), tailwind()],
-  server: {
-    proxy: {
-      "/api": { target: "http://localhost:8788", ws: true },
-      "/mcp": "http://localhost:8788",
-      "/s/": "http://localhost:8788",
+  plugins: [
+    react(),
+    tailwind(),
+    {
+      name: "luma-first-paint",
+      async transformIndexHtml(html) {
+        const icons = {
+          note: FileText,
+          folder: Folder,
+          table: Table2,
+          shortcut: ArrowUpRight,
+          ChevronDown,
+          ChevronRight,
+          Plus,
+          Search,
+          Star,
+          History,
+          Trash2,
+          Settings,
+        };
+        const { outputFiles } = await build({
+          entryPoints: [
+            fileURLToPath(new URL("./src/startup.ts", import.meta.url)),
+          ],
+          bundle: true,
+          write: false,
+          format: "iife",
+          minify: true,
+          define: {
+            BOOT_ICONS: JSON.stringify(
+              Object.fromEntries(
+                Object.entries(icons).map(([key, Icon]) => [
+                  key,
+                  renderToStaticMarkup(createElement(Icon)),
+                ]),
+              ),
+            ),
+          },
+        });
+        const code = outputFiles[0].text;
+        return html.replace(
+          "<!-- luma-startup -->",
+          () => "<script>" + code + "</script>",
+        );
+      },
     },
-  },
+    VitePWA({
+      manifest: false,
+      injectRegister: "inline",
+      workbox: {
+        globPatterns: [
+          "index.html",
+          "assets/**/*.{js,css,woff2}",
+          "*.{svg,png,webmanifest}",
+        ],
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        navigateFallback: "/index.html",
+        navigateFallbackAllowlist: [/^\/(?:index\.html)?(?:\?.*)?$/],
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: false,
+      },
+    }),
+  ],
+  preview: { proxy },
+  server: { proxy },
 });

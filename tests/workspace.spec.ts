@@ -76,7 +76,7 @@ test("目录、新建、搜索、收藏和回收站", async ({ page: p }) => {
   await p.getByLabel("收藏当前页面").click();
   await p.keyboard.press("Control+k");
   await p.getByPlaceholder("搜索标题和正文…").fill("测试表");
-  await p.getByRole("dialog").getByText("测试表").click();
+  await p.getByRole("option", { name: /测试表/ }).click();
   await p.getByLabel("更多").click();
   await p.getByText("移到回收站").click();
   await p.getByText("回收站", { exact: true }).click();

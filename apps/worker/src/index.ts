@@ -1,8 +1,8 @@
 /// <reference types="@cloudflare/workers-types" />
 import { readSheet, initialFields } from "@luma/contracts";
-import { audit, activity, type Trace } from "./activity";
+import { audit, activity } from "./activity";
 import { Hono } from "hono";
-import { getCookie, setCookie, deleteCookie } from "hono/cookie";
+import { accounts, type AppEnv } from "./auth";
 import { html } from "hono/html";
 import { publicNote } from "./public-note";
 import { digest, type Resource } from "@luma/contracts";
@@ -11,10 +11,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 export { WorkspaceDO } from "./workspace";
-const app = new Hono<{
-  Bindings: Env;
-  Variables: { trace: Trace; session: { id: string; expires: number } };
-}>();
+const app = new Hono<AppEnv>();
 const token = () => crypto.randomUUID() + crypto.randomUUID();
 const owner = (env: Env) => env.WORKSPACE.getByName("personal");
 function workspace(env: Env, path: string, body?: unknown) {
@@ -39,44 +36,6 @@ app.use("*", async (c, next) => {
   await next();
 });
 app.get("/api/health", (c) => c.json({ name: "Luma", storage: "workspace" }));
-app.post("/api/login", async (c) => {
-  if (!c.env.OWNER_KEY || c.env.OWNER_KEY.length < 32)
-    return c.json({ error: "未设置工作区密钥" }, 503);
-  const now = Date.now(),
-    ip = digest(c.req.header("CF-Connecting-IP") ?? "local");
-  const attempt = await c.env.DB.prepare(
-    "SELECT counter,until FROM attempts WHERE ip=?",
-  )
-    .bind(ip)
-    .first<{ counter: number; until: number }>();
-  if (attempt && attempt.until > now && attempt.counter >= 10)
-    return c.json({ error: "请稍后重试" }, 429);
-  const key = (await c.req.json()).key;
-  if (typeof key !== "string" || digest(key) !== digest(c.env.OWNER_KEY)) {
-    await c.env.DB.prepare(
-      "INSERT INTO attempts VALUES(?,1,?) ON CONFLICT(ip) DO UPDATE SET counter=CASE WHEN until<? THEN 1 ELSE counter+1 END,until=CASE WHEN until<? THEN excluded.until ELSE until END",
-    )
-      .bind(ip, now + 60000, now, now)
-      .run();
-    return c.json({ error: "密钥无效" }, 401);
-  }
-  const id = token();
-  await c.env.DB.batch([
-    c.env.DB.prepare("DELETE FROM sessions WHERE expires<?").bind(now),
-    c.env.DB.prepare("INSERT INTO sessions VALUES(?,?)").bind(
-      digest(id),
-      now + 604800000,
-    ),
-  ]);
-  setCookie(c, "luma_session", id, {
-    httpOnly: true,
-    sameSite: "Strict",
-    secure: c.req.url.startsWith("https:"),
-    path: "/",
-    maxAge: 604800,
-  });
-  return c.json({ ok: true });
-});
 app.get("/s/:slug", async (c) => {
   const row = await c.env.DB.prepare(
     "SELECT resource,snapshot FROM shares WHERE slug=?",
@@ -358,28 +317,7 @@ app.post("/mcp", async (c) => {
   await server.connect(transport);
   return transport.handleRequest(c.req.raw);
 });
-app.use("/api/*", async (c, next) => {
-  const session = getCookie(c, "luma_session");
-  const id = session ? digest(session) : "";
-  const row =
-    id &&
-    (await c.env.DB.prepare(
-      "SELECT expires FROM sessions WHERE hash=? AND expires>?",
-    )
-      .bind(id, Date.now())
-      .first<{ expires: number }>());
-  if (!row) return c.json({ error: "请登录工作区" }, 401);
-  c.set("session", { id, expires: row.expires });
-  await next();
-});
-app.post("/api/logout", async (c) => {
-  await c.env.DB.prepare("DELETE FROM sessions WHERE hash=?")
-    .bind(digest(getCookie(c, "luma_session")))
-    .run();
-  await workspace(c.env, "/disconnect?session=" + c.get("session").id, {});
-  deleteCookie(c, "luma_session", { path: "/" });
-  return c.json({ ok: true });
-});
+app.route("/api", accounts);
 app.get("/api/socket", (c) => {
   if (
     c.req.header("origin") !== new URL(c.req.url).origin ||
@@ -515,9 +453,9 @@ app.post("/api/tokens", async (c) => {
   const edit = (await c.req.json().catch(() => null))?.edit === true;
   const key = "luma_" + token();
   await c.env.DB.prepare(
-    "INSERT INTO api_tokens(hash,created,edit) VALUES (?,?,?)",
+    "INSERT INTO api_tokens(hash,created,edit,user_id) VALUES (?,?,?,?)",
   )
-    .bind(digest(key), Date.now(), edit ? 1 : 0)
+    .bind(digest(key), Date.now(), edit ? 1 : 0, c.get("session").userId)
     .run();
   return c.json({ key });
 });

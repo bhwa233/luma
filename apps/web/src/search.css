@@ -1,0 +1,311 @@
+[data-slot="dialog-content"].finder-shell {
+  width: min(1030px, 94vw);
+  max-width: none;
+  height: min(674px, 86dvh);
+  padding: 0;
+  display: block;
+  overflow: hidden;
+  color: var(--ink);
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow:
+    0 18px 70px #0003,
+    0 0 0 1px var(--line);
+}
+[data-theme="dark"] .finder-shell {
+  --paper: #1c1c1d;
+  --selected: #303031;
+  --hover: #29292a;
+}
+.finder {
+  height: 100%;
+  display: grid;
+  grid-template-rows: 58px minmax(0, 1fr) 42px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.finder-top,
+.finder-summary,
+.preview-bar,
+.finder-foot,
+.finder-foot span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+}
+.finder-top {
+  padding: 0 15px 0 21px;
+  border-bottom: 1px solid var(--line);
+}
+.finder-top > svg {
+  width: 19px;
+  height: 19px;
+}
+.finder-shell .finder-top input {
+  flex: 1;
+  min-width: 0;
+  font-size: 17px;
+  padding: 0 8px;
+  box-shadow: none;
+  color: var(--ink);
+  outline: none;
+  background: none;
+}
+.finder-top .preview-toggle[aria-pressed="true"],
+.finder-top .is-on {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 11%, transparent);
+}
+.finder-top button svg {
+  width: 17px;
+  height: 17px;
+}
+.finder-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+.finder[data-preview="true"] .finder-body {
+  grid-template-columns: 58% 42%;
+}
+.finder-left {
+  display: grid;
+  grid-template-rows: 44px minmax(0, 1fr);
+  min-width: 0;
+}
+.finder-summary {
+  padding: 3px 17px 0 22px;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 500;
+}
+.finder-summary button {
+  font-size: 12px;
+}
+.finder-summary button svg {
+  width: 13px;
+}
+.finder-list,
+.preview-page,
+.search-grid {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 36%, transparent) transparent;
+}
+.finder-list {
+  padding: 0 10px 12px;
+  scrollbar-gutter: stable;
+}
+.finder-list .finder-hit {
+  display: flex;
+  align-items: flex-start;
+  text-align: left;
+  justify-content: flex-start;
+  width: 100%;
+  height: auto;
+  min-height: 58px;
+  gap: 10px;
+  padding: 9px 12px;
+  margin-bottom: 2px;
+  transition: none;
+  color: var(--ink);
+}
+.finder-hit[aria-selected="true"] {
+  background: var(--selected);
+}
+.finder-hit > svg {
+  color: var(--muted);
+  margin-top: 2px;
+}
+.hit-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.hit-copy > *,
+.preview-bar span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hit-copy b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.hit-copy small,
+.hit-copy > span {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 18px;
+}
+.hit-copy > span {
+  font-size: 13px;
+  margin-top: 2px;
+}
+.finder mark {
+  background: color-mix(in srgb, #ffbe22 28%, transparent);
+  color: inherit;
+  border-radius: 2px;
+}
+.finder-empty {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  height: 90%;
+  gap: 12px;
+  color: var(--muted);
+}
+.finder-empty svg {
+  width: 28px;
+  height: 28px;
+}
+.finder-preview {
+  display: grid;
+  grid-template-rows: 44px minmax(0, 1fr);
+  margin: 14px 16px 16px 7px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  min-width: 0;
+  overflow: hidden;
+}
+.preview-bar {
+  padding: 0 10px 0 21px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.preview-bar span {
+  margin-right: auto;
+}
+.preview-page {
+  padding: 21px 22px 36px;
+  font-size: 14px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.preview-page h2 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+  line-height: 1.4;
+  margin: 0 0 16px;
+}
+.preview-page h3 {
+  font-weight: 600;
+  font-size: 16px;
+  margin: 18px 0 6px;
+}
+.preview-page h3[data-level="1"] {
+  font-size: 19px;
+}
+.preview-page p {
+  margin: 6px 0;
+}
+.preview-page ol,
+.preview-page ul {
+  list-style: decimal;
+  padding-left: 20px;
+}
+.preview-page ul {
+  list-style: disc;
+}
+.preview-page li.task {
+  list-style: none;
+  margin-left: -18px;
+}
+.preview-page li.task p {
+  display: inline;
+}
+.preview-page blockquote,
+.preview-page pre {
+  padding: 8px 12px;
+  background: var(--panel);
+  border-left: 2px solid var(--muted);
+  white-space: pre-wrap;
+}
+.search-grid {
+  margin: 12px 0;
+}
+.search-grid table {
+  width: 100%;
+  font-size: 13px;
+  text-align: left;
+}
+.search-grid th,
+.search-grid td {
+  min-width: 90px;
+  border: 1px solid var(--line);
+  padding: 6px 9px;
+  vertical-align: top;
+}
+.search-grid th {
+  background: var(--hover);
+}
+.finder-foot {
+  border-top: 1px solid var(--line);
+  gap: 18px;
+  font-size: 12px;
+  padding: 0 20px;
+}
+.finder-foot kbd {
+  font: inherit;
+  min-width: 18px;
+  text-align: center;
+  line-height: 18px;
+  padding: 0 4px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.finder-preview .mobile-open {
+  display: none;
+}
+@media (max-width: 720px) {
+  [data-slot="dialog-content"].finder-shell {
+    width: calc(100vw - 16px);
+    height: 92dvh;
+  }
+  .finder {
+    grid-template-rows: 52px minmax(0, 1fr);
+  }
+  .finder-top {
+    padding: 0 9px 0 14px;
+  }
+  .finder-top .preview-toggle,
+  .finder .finder-foot,
+  .finder[data-mobile="false"] .finder-preview,
+  .finder[data-mobile="true"] .finder-left {
+    display: none;
+  }
+  .finder[data-preview="true"] .finder-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .finder-preview {
+    grid-template-rows: 42px minmax(0, 1fr) auto;
+    margin: 10px;
+  }
+  .finder-preview .mobile-open {
+    display: flex;
+    margin: 10px;
+  }
+  .preview-page {
+    padding: 16px;
+  }
+}
+.finder-list .finder-hit {
+  border-radius: 9px;
+}
+.search-grid.sheet td,
+.search-grid.sheet th {
+  white-space: nowrap;
+  min-width: 76px;
+}
+.search-grid.sheet td:first-child,
+.search-grid.sheet th:first-child {
+  white-space: normal;
+  min-width: 168px;
+}
+.finder-hit .hit-copy small {
+  white-space: pre;
+}

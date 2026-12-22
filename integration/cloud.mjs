@@ -1,3 +1,4 @@
+import { offline } from "./offline.mjs";
 import { chromium, expect } from "@playwright/test";
 
 import { randomUUID } from "node:crypto";
@@ -9,6 +10,7 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
 });
 try {
+  await offline(browser, base);
   const contexts = [];
   async function login(replace) {
     const ctx = await browser.newContext();
@@ -25,11 +27,35 @@ try {
         );
     });
     await p.goto(base);
+    if (replace) {
+      await p.getByLabel("标题", { exact: true }).fill("第二台设备的本地内容");
+      await expect(p.getByRole("status")).toHaveText("已保存到本地");
+    }
     await p.getByText("个人设置").click();
-    await p.getByRole("button", { name: "云同步", exact: true }).click();
-    await p.getByLabel("工作区密钥").fill(key);
-    await p.getByText("登录并连接").click();
-    if (replace) await p.getByText("确认使用云端工作区").click();
+    await p
+      .getByRole("button", {
+        name: replace ? "登录同步" : "创建管理员账号",
+        exact: true,
+      })
+      .click();
+    if (!replace) {
+      await p.getByLabel("昵称").fill("Luma");
+      await p.getByLabel("确认密码", { exact: true }).fill(key);
+    }
+    await p.getByLabel("邮箱", { exact: true }).fill("admin@example.org");
+    await p.getByLabel("密码", { exact: true }).fill(key);
+    await p
+      .getByRole("button", { name: replace ? "登录并连接" : "创建账号并同步" })
+      .click();
+    if (replace === "merge") {
+      await p.getByText("合并，冲突时保留副本").click();
+      await p.getByText("确认合并").click();
+    } else if (replace === "separate") {
+      await p.getByText("打开云端，保留本地").click();
+    } else if (replace) {
+      await p.getByText("使用云端工作区", { exact: true }).click();
+      await p.getByText("确认使用云端工作区").click();
+    }
     await expect(p.getByRole("status")).toHaveText("已同步", {
       timeout: 12000,
     });
@@ -221,6 +247,9 @@ try {
   await contexts[1].setOffline(true);
   await title(two).fill("离线编辑");
   await expect(two.getByRole("status")).toHaveText(/重试/, { timeout: 5000 });
+  await two.reload();
+  await expect(title(two)).toHaveValue("离线编辑");
+  await expect(two.getByRole("status")).toHaveText(/重试/, { timeout: 5000 });
   await contexts[1].setOffline(false);
   await expect(title(one)).toHaveValue("离线编辑", { timeout: 8000 });
   console.log("offline retry confirmed");
@@ -314,7 +343,9 @@ try {
   const recovery = await browser.newPage();
   await recovery.goto(base);
   await recovery.getByText("个人设置").click();
-  await recovery.getByText("存储与备份").click();
+  await recovery
+    .getByRole("button", { name: "存储与备份", exact: true })
+    .click();
   await recovery.getByLabel("导入备份文件").setInputFiles(path);
   await expect(recovery.getByText(/校验通过/)).toBeVisible();
   await recovery.getByText("确认导入").click();
@@ -395,6 +426,76 @@ try {
 
   expect((await api("archive")).status()).toBe(401);
   console.log("archive and logout confirmed");
+  const merged = await login("merge");
+  const entries = (await (await merged.request.get(base + "/api/pull")).json())
+    .events;
+  const copiedNote = entries.find(
+    (e) =>
+      e.resourceId.startsWith("copy-") &&
+      e.snapshot?.kind === "note" &&
+      e.snapshot.title === "产品设计原则",
+  );
+  const table = entries.find(
+    (e) => e.resourceId.startsWith("copy-") && e.snapshot?.kind === "table",
+  );
+  expect(table.snapshot.rows[0].cells.note).toBe(copiedNote.resourceId);
+  expect(
+    entries.filter((e) => e.resourceId === copiedNote.resourceId).length,
+  ).toBeGreaterThan(1);
+  const independent = await login("separate");
+  await independent.getByLabel("切换工作区").click();
+  await independent.getByText("退出并切换到本地工作区").click();
+  await independent
+    .getByRole("dialog")
+    .last()
+    .getByText("退出并切换到本地工作区")
+    .click();
+  await expect(title(independent)).toHaveValue("第二台设备的本地内容");
+  await merged.getByText("个人设置").click();
+  await merged.getByText("退出其他设备").click();
+  await expect(two.getByRole("status")).toHaveText("请重新登录");
+  await merged.getByText("修改密码").click();
+  await merged.getByLabel("当前密码", { exact: true }).fill(key);
+  await merged.getByLabel("新密码", { exact: true }).fill(key + "new");
+  await merged.getByLabel("确认密码", { exact: true }).fill(key + "new");
+  await merged.getByText("确认修改").click();
+  await expect(merged.getByRole("dialog")).toHaveCount(0);
+  await expect(merged.getByRole("status")).toHaveText("已同步");
+  await merged.getByText("个人设置").click();
+  await merged.getByText("退出登录").click();
+  await merged.getByText("确认退出").click();
+  await expect(merged.getByRole("status")).toHaveText("已保存到本地");
+  await title(merged).fill("退出后编辑");
+  await expect(merged.getByRole("status")).toHaveText("已保存到本地");
+  await merged.getByLabel("切换工作区").click();
+  await merged.getByText("登录同步").click();
+  await merged.getByLabel("密码", { exact: true }).fill(key + "new");
+  await merged.getByText("记住登录状态").click();
+  await merged.getByText("登录并连接").click();
+  await expect(merged.getByRole("status")).toHaveText("已同步", {
+    timeout: 9000,
+  });
+  await expect(title(merged)).toHaveValue("退出后编辑");
+  const session = (await merged.context().cookies()).find((c) =>
+    c.name.includes("session_token"),
+  );
+  expect(session.httpOnly).toBe(true);
+  expect(session.expires).toBe(-1);
+  await merged.getByText("个人设置").click();
+  await merged.getByText("退出登录").click();
+  await merged.getByText("清除本机账号数据，保留云端内容").click();
+  await merged.getByText("确认清除本机数据").click();
+  await expect(title(merged)).toHaveValue("第二台设备的本地内容");
+  expect(
+    await merged.evaluate(async () =>
+      (await indexedDB.databases()).some((d) =>
+        d.name.startsWith("luma:personal:"),
+      ),
+    ),
+  ).toBe(false);
+  console.log(
+    "Merge history, references, independent local space, revoke, change password and clear confirmed",
+  );
 } finally {
   await browser.close();
 }

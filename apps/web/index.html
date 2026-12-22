@@ -1,1 +1,358 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/icon.svg"><title>Luma</title></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- Paint the workspace before the module graph and IndexedDB are ready. -->
+    <script>
+      {
+        const root = document.documentElement;
+        let theme = "system";
+        try {
+          theme = localStorage.theme || theme;
+          const width = Number(localStorage.width);
+          if (width >= 208 && width <= 360)
+            root.style.setProperty("--boot-width", width + "px");
+        } catch {}
+        root.dataset.theme =
+          theme === "dark" ||
+          (theme === "system" &&
+            matchMedia("(prefers-color-scheme: dark)").matches)
+            ? "dark"
+            : "light";
+      }
+    </script>
+    <style>
+      :root {
+        background: var(--paper, white);
+        color-scheme: light;
+      }
+      :root[data-theme="dark"] {
+        background: var(--paper, #111);
+        color-scheme: dark;
+      }
+      body {
+        margin: 0;
+      }
+      .boot {
+        --rail: #f4f4f4;
+        --top: #fafafa;
+        display: grid;
+        grid-template-columns: var(--boot-width, 240px) minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+        height: 100dvh;
+        color: #171717;
+        font:
+          600 20px/1 "Geist Variable",
+          "PingFang SC",
+          "Microsoft Yahei",
+          sans-serif;
+        letter-spacing: -0.7px;
+      }
+      [data-theme="dark"] .boot {
+        --muted: #b4b4b4;
+        --ink: #ededed;
+        --paper: #111;
+        --selected: #292929;
+        --hover: #242424;
+        --blue: #5ca8ff;
+        --rail: #0a0a0a;
+        --top: #141414;
+        color: #ededed;
+      }
+      .boot > div:first-child {
+        background: var(--rail);
+        padding: 0 14px;
+      }
+      .boot b {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 64px;
+        font-weight: 600;
+      }
+      .boot b svg {
+        color: #111;
+        width: 23px;
+        height: 23px;
+      }
+      [data-theme="dark"] .boot b svg {
+        color: white;
+      }
+      .boot-page {
+        grid-area: 1/2;
+        width: 100%;
+        box-sizing: border-box;
+        max-width: 808px;
+        margin: 0 auto;
+        padding: 108px 24px 88px;
+        overflow: hidden;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        letter-spacing: normal;
+        font:
+          400 16px/28px "Geist Variable",
+          "PingFang SC",
+          "Microsoft Yahei",
+          sans-serif;
+      }
+      .boot-page > div:first-child {
+        font:
+          600 32px/40px "Geist Variable",
+          "PingFang SC",
+          "Microsoft Yahei",
+          sans-serif;
+        letter-spacing: -0.6px;
+        margin-bottom: 64px;
+      }
+      .boot::after {
+        grid-area: 1/2;
+        content: "";
+        height: 64px;
+        z-index: 1;
+        background: var(--top);
+      }
+      .boot > div:first-child {
+        display: flex;
+        flex-direction: column;
+        padding-bottom: 16px;
+        min-height: 0;
+        min-width: 0;
+      }
+      .boot b {
+        flex: none;
+      }
+      .boot-menu,
+      .boot-tree {
+        font:
+          400 14px/1.5 "Geist Variable",
+          "PingFang SC",
+          "Microsoft Yahei",
+          sans-serif;
+        letter-spacing: normal;
+        color: var(--muted, #4d4d4d);
+      }
+      .boot-menu {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+      }
+      .boot-menu > div:not(.boot-tree),
+      .boot-tree > div {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 8px;
+        height: 34px;
+        border-radius: 6px;
+        box-sizing: border-box;
+      }
+      .boot-menu > div:first-child {
+        height: 36px;
+        background: var(--ink, #171717);
+        color: var(--paper, white);
+        margin-bottom: 16px;
+        justify-content: center;
+        gap: 5px;
+        position: relative;
+        padding-right: 40px;
+      }
+      .boot-menu > div:first-child svg:last-child {
+        position: absolute;
+        right: 8px;
+      }
+      .boot-menu > div:nth-child(2) {
+        background: var(--hover, #ebebeb);
+        margin-bottom: 14px;
+      }
+      .boot-menu kbd {
+        margin-left: auto;
+        background: var(--paper, white);
+        border-radius: 4px;
+        font: 11px monospace;
+        padding: 1px 5px;
+      }
+      .boot-menu .boot-tree {
+        flex: 1;
+        overflow: hidden;
+        margin: 20px 0;
+      }
+      .boot-tree > div {
+        height: 33px;
+        gap: 8px;
+      }
+      .boot-tree span {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .boot-tree small {
+        margin-left: auto;
+        font-size: 11px;
+      }
+      .boot-tree .selected {
+        background: var(--selected, #e5e5e5);
+        font-weight: 500;
+        color: var(--ink, #171717);
+      }
+      .boot-menu svg,
+      .boot-tree svg {
+        width: 16px;
+        height: 16px;
+        stroke-width: 1.65;
+        flex: none;
+      }
+      .boot-tree svg:first-child:not(:last-of-type) {
+        width: 12px;
+      }
+      .boot-viewport {
+        grid-area: 1/2;
+        overflow: hidden;
+        min-width: 0;
+      }
+      .boot-body {
+        white-space: pre-wrap;
+        min-height: 55vh;
+        display: flow-root;
+      }
+      .boot-body * {
+        margin: 0;
+        padding: 0;
+        font: inherit;
+      }
+      .boot-body strong,
+      .boot-body :is(h1, h2, h3, h4, h5, h6) {
+        font-weight: 600;
+      }
+      .boot-body :is(h1, h2, h3) {
+        font-size: 20px;
+        margin: 32px 0 14px;
+      }
+      .boot-body h1 {
+        font-size: 26px;
+      }
+      .boot-body h3 {
+        font-size: 18px;
+      }
+      .boot-body :is(h4, h5, h6) {
+        line-height: 1.55;
+        margin: 18px 0 6px;
+      }
+      .boot-body em {
+        font-style: italic;
+      }
+      .boot-body ol,
+      .boot-body ul {
+        padding-left: 24px;
+      }
+      .boot-body ol {
+        list-style: decimal;
+      }
+      .boot-body ul {
+        list-style: disc;
+      }
+      .boot-body li {
+        margin: 8px 0;
+        padding-left: 4px;
+      }
+      .boot-body ul:has(> [data-type="taskItem"]) {
+        padding: 0;
+      }
+      .boot-body li[data-type="taskItem"] {
+        display: flex;
+        gap: 12px;
+        padding: 0;
+      }
+      .boot-body input {
+        width: 16px;
+        height: 16px;
+        margin-top: 6px;
+        accent-color: var(--blue, #0072f5);
+      }
+      .boot-body blockquote {
+        margin: 12px 0;
+        border-left: 3px solid var(--muted, #888);
+        padding-left: 12px;
+      }
+      .boot-body a {
+        color: var(--blue, #0072f5);
+        text-decoration: underline;
+      }
+      .boot-body :is(code, pre) {
+        font: 13px monospace;
+        background: var(--hover, #eee);
+        padding: 3px;
+        border-radius: 4px;
+      }
+      .boot-body pre,
+      .boot-body [data-type="callout"] {
+        padding: 16px;
+        background: var(--rail);
+        border-radius: 8px;
+      }
+      .boot-body table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      .boot-body :is(th, td) {
+        border: 1px solid #8886;
+        padding: 6px;
+      }
+      .boot-page > div:first-child {
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      @media (max-width: 760px) {
+        .boot .boot-menu {
+          display: none;
+        }
+        .boot .boot-viewport {
+          height: calc(100dvh - 52px);
+        }
+        .boot > div:first-child {
+          padding-bottom: 0;
+        }
+        .boot {
+          display: block;
+        }
+        .boot > div:first-child {
+          background: var(--top);
+          padding-left: 12px;
+        }
+        .boot-page {
+          padding: 24px 16px 88px;
+        }
+        .boot-page > div:first-child {
+          font-size: 26px;
+        }
+        .boot b {
+          width: 32px;
+          justify-content: center;
+          gap: 0;
+          font-size: 0;
+          height: 52px;
+        }
+      }
+    </style>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>Luma</title>
+  </head>
+  <body>
+    <div id="root">
+      <div class="boot" inert aria-hidden="true">
+        <div>
+          <b
+            ><svg viewBox="34 34 188 188"><use href="/icon.svg#mark"></use></svg
+            >Luma</b
+          >
+        </div>
+      </div>
+    </div>
+    <!-- luma-startup -->
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,3 +1,4 @@
+import { prefix } from "./spaces";
 import { primaryField } from "@luma/contracts";
 import { NoteTable } from "./NoteTable";
 import { FindText } from "./FindText";
@@ -131,7 +132,7 @@ export function Note({ item, save, compact = false }: Props) {
       },
     },
     onCreate({ editor }) {
-      const pos = Number(sessionStorage.getItem("cursor:" + item.id));
+      const pos = Number(sessionStorage.getItem(prefix + "cursor:" + item.id));
       if (pos > 0)
         editor.commands.setTextSelection(
           Math.min(pos, editor.state.doc.content.size),
@@ -142,7 +143,7 @@ export function Note({ item, save, compact = false }: Props) {
     },
     onSelectionUpdate({ editor }) {
       sessionStorage.setItem(
-        "cursor:" + item.id,
+        prefix + "cursor:" + item.id,
         String(editor.state.selection.from),
       );
       update(editor);

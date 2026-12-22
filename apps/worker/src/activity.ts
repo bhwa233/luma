@@ -66,20 +66,24 @@ export const audit: MiddlewareHandler<Context> = async (c, next) => {
   if (!row) return c.json({ error: "Audit unavailable" }, 503);
   const trace: Trace = { edit: false };
   c.set("trace", trace);
+  let user: string | null = null;
   let status = 500,
     outcome = "failed";
   try {
     const token = hash
       ? await db
-          .prepare("SELECT edit FROM api_tokens WHERE hash=?")
+          .prepare(
+            "SELECT edit,user_id FROM api_tokens JOIN workspace_members USING(user_id) WHERE hash=? AND workspace_id='personal'",
+          )
           .bind(hash)
-          .first<{ edit: number }>()
+          .first<{ edit: number; user_id: string }>()
       : null;
     if (!token) {
       status = 401;
       outcome = "denied";
       return c.json({ error: "Unauthorized" }, 401);
     }
+    user = token.user_id;
     trace.edit = !!token.edit;
     if (Array.isArray(body)) {
       status = 400;
@@ -107,9 +111,11 @@ export const audit: MiddlewareHandler<Context> = async (c, next) => {
   } finally {
     await db
       .prepare(
-        "UPDATE ai_activity SET outcome=?,code=?,elapsed=?,resource=?,record_id=?,field_id=?,mutation_id=?,revision=? WHERE seq=?",
+        "UPDATE ai_activity SET user_id=?,workspace_id=?,outcome=?,code=?,elapsed=?,resource=?,record_id=?,field_id=?,mutation_id=?,revision=? WHERE seq=?",
       )
       .bind(
+        user,
+        user ? "personal" : null,
         outcome,
         status,
         Date.now() - started,

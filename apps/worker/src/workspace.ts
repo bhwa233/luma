@@ -39,6 +39,7 @@ const packet = z.object({
   ),
   marks: z.array(mark).default([]),
   assets: z.array(z.string().regex(/^[a-f0-9]{64}$/)).default([]),
+  expectedSeq: z.number().int().optional(),
   initialize: z.boolean().default(false),
 });
 type SqlEvent = { seq: number; data: string };
@@ -252,11 +253,23 @@ export class WorkspaceDO extends DurableObject<Env> {
   async fetch(req: Request) {
     const url = new URL(req.url);
     const path = url.pathname;
+    if (path === "/initialized")
+      return Response.json({
+        initialized:
+          this.last() > 0 ||
+          this.sql
+            .exec(
+              "SELECT 1 FROM resources UNION ALL SELECT 1 FROM attachments LIMIT 1",
+            )
+            .toArray().length > 0,
+      });
     if (path === "/disconnect" && req.method === "POST") {
       const tag = url.searchParams.get("session");
-      if (tag)
-        for (const ws of this.ctx.getWebSockets(tag))
-          ws.close(4001, "Signed out");
+      const except = url.searchParams.get("except");
+      for (const ws of this.ctx.getWebSockets(tag ?? undefined)) {
+        if (except && this.ctx.getTags(ws).includes(except)) continue;
+        ws.close(4001, "Signed out");
+      }
       return Response.json({ ok: true });
     }
     if (path === "/socket") {
@@ -467,6 +480,8 @@ export class WorkspaceDO extends DurableObject<Env> {
         if (!(await this.env.FILES.head("assets/" + id)))
           throw Error("附件尚未上传");
       this.ctx.storage.transactionSync(() => {
+        if (data.expectedSeq !== undefined && data.expectedSeq !== this.last())
+          throw new Conflict("workspace");
         if (data.initialize && this.last() > 0) throw new Conflict("workspace");
         for (const { entry: e, change } of data.events) this.accept(e, change);
         for (const m of data.marks)

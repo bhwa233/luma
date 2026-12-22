@@ -1,0 +1,23 @@
+export type Profile = { userId: string; name: string; email: string };
+export const profile: Profile | null = JSON.parse(
+  localStorage.getItem("luma-profile") || "null",
+);
+export const online = !!profile && localStorage.cloud === profile.userId;
+export const databaseName = (id: string) => "luma:personal:" + id;
+export const space = profile ? databaseName(profile.userId) : "luma";
+export const prefix = profile ? space + ":" : "";
+export function switchSpace(user: Profile | null, sync = false) {
+  localStorage.removeItem("cloud");
+  if (user) {
+    const { name, userId, email } = user;
+    const value = JSON.stringify({ name, userId, email });
+    localStorage.setItem("luma-profile", value);
+    localStorage.setItem("luma-last", value);
+    if (sync) localStorage.cloud = userId;
+  } else localStorage.removeItem("luma-profile");
+  location.reload();
+}
+window.addEventListener("storage", (event) => {
+  if (!event.key || ["cloud", "luma-profile"].includes(event.key))
+    location.reload();
+});

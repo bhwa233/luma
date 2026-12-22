@@ -9,9 +9,30 @@ import {
 } from "@luma/contracts";
 import { readBackup, type Backup, type Asset } from "./backup";
 export * from "./backup";
+import { databaseVersion } from "./schema";
 import { openDB, type DBSchema } from "idb";
 import type { Resource, Repository, Mutation, Change } from "@luma/contracts";
+export type DirectoryItem = Pick<
+  Resource,
+  "id" | "kind" | "title" | "parent" | "order" | "favorite"
+>;
+
+// A rebuildable projection. Keep document bodies, rows and record details out.
+function project(
+  store: {
+    put(item: DirectoryItem): Promise<unknown>;
+    delete(key: string): Promise<unknown>;
+  },
+  resource: Resource,
+) {
+  const { id, kind, title, parent, order, favorite } = resource;
+  if (resource.deleted || resource.detailOf) return store.delete(id);
+  return store.put({ id, kind, title, parent, order, favorite });
+}
+export type TemplatePage = Extract<Resource, { kind: "note" | "table" }>;
 interface Schema extends DBSchema {
+  templates: { key: string; value: TemplatePage; indexes: { title: string } };
+  directory: { key: string; value: DirectoryItem };
   assets: { key: string; value: Asset };
   history: { key: [string, number]; value: Entry };
   annotations: { key: string; value: Annotation };
@@ -23,39 +44,126 @@ interface Schema extends DBSchema {
 export class RevisionConflict extends Error {}
 export class LocalRepository implements Repository {
   private clientId = crypto.randomUUID();
-  private epoch = "";
-  private db = openDB<Schema>("luma", 3, {
-    upgrade(db, old, _next, transaction) {
-      db.createObjectStore("assets", { keyPath: "id" });
-      if (old >= 2) return;
-      db.createObjectStore("history", { keyPath: ["resourceId", "revision"] });
-      db.createObjectStore("annotations", { keyPath: "id" });
-      db.createObjectStore("control");
-      if (old === 1) {
-        // v1 saved edits into resources but its local audit entries have no
-        // replayable hash chain. Keep them intact, outside the sync queue.
-        transaction.objectStore("outbox").name = "legacyOperations";
+
+  private db: ReturnType<typeof openDB<Schema>>;
+  constructor(
+    readonly name = "luma",
+    private epoch = "",
+  ) {
+    this.db = openDB<Schema>(name, databaseVersion, {
+      blocking: () => {
+        void this.close();
+      },
+      upgrade(db, old, _next, transaction) {
+        if (old < 5)
+          db.createObjectStore("templates", { keyPath: "id" }).createIndex(
+            "title",
+            "title",
+            { unique: true },
+          );
+        if (old >= 4) return;
+        const directory = db.createObjectStore("directory", { keyPath: "id" });
+        if (old > 0) {
+          // Keep the upgrade transaction alive while backfilling one resource at a time.
+          const backfill = async () => {
+            let cursor = await transaction
+              .objectStore("resources")
+              .openCursor();
+            while (cursor) {
+              await project(directory, cursor.value);
+              cursor = await cursor.continue();
+            }
+          };
+          void backfill().catch(() => {
+            try {
+              transaction.abort();
+            } catch {}
+          });
+        }
+        if (old < 3) db.createObjectStore("assets", { keyPath: "id" });
+        if (old >= 2) return;
+        db.createObjectStore("history", {
+          keyPath: ["resourceId", "revision"],
+        });
+        db.createObjectStore("annotations", { keyPath: "id" });
+        db.createObjectStore("control");
+        if (old === 1) {
+          // v1 saved edits into resources but its local audit entries have no
+          // replayable hash chain. Keep them intact, outside the sync queue.
+          transaction.objectStore("outbox").name = "legacyOperations";
+          db.createObjectStore("outbox", { autoIncrement: true });
+          return;
+        }
+        db.createObjectStore("resources", { keyPath: "id" });
         db.createObjectStore("outbox", { autoIncrement: true });
-        return;
-      }
-      db.createObjectStore("resources", { keyPath: "id" });
-      db.createObjectStore("outbox", { autoIncrement: true });
-      db.createObjectStore("cellHeads");
-    },
-  });
-  async load(seed: Resource[]) {
+        db.createObjectStore("cellHeads");
+      },
+    });
+  }
+  // Templates belong to this device and workspace. Instantiated pages use normal commits.
+  async templates() {
+    return (await this.db).getAllFromIndex("templates", "title");
+  }
+  async addTemplate(page: TemplatePage) {
+    await (await this.db).add("templates", page);
+  }
+  async renameTemplate(id: string, title: string) {
+    const tx = (await this.db).transaction("templates", "readwrite");
+    const page = await tx.store.get(id);
+    if (!page) throw Error("模板已删除");
+    await Promise.all([tx.store.put({ ...page, title }), tx.done]);
+  }
+  async deleteTemplate(id: string) {
+    await (await this.db).delete("templates", id);
+  }
+  async close() {
+    (await this.db).close();
+  }
+  // A fast-start editor can write while this read is pending. Do not change
+  // its epoch or seed a workspace that was replaced by another tab.
+  async loadRemaining() {
+    const tx = (await this.db).transaction(["resources", "control"]);
+    const [items, epoch] = await Promise.all([
+      tx.objectStore("resources").getAll(),
+      tx.objectStore("control").get("epoch"),
+    ]);
+    if ((epoch ?? "") !== this.epoch)
+      throw new RevisionConflict("工作区已变化，请先刷新后再恢复");
+    return items.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  }
+  async load(initial: Resource[] | (() => Resource[])) {
     const tx = (await this.db).transaction(
-      ["resources", "history", "control"],
+      ["resources", "directory", "history", "control"],
       "readwrite",
     );
     this.epoch = (await tx.objectStore("control").get("epoch")) ?? "";
     const store = tx.objectStore("resources");
     const items = await store.getAll();
-    if (!items.length) for (const item of seed) await store.add(item);
+    const seed = items.length
+      ? []
+      : typeof initial === "function"
+        ? initial()
+        : initial;
+    if (seed.length) {
+      for (const item of seed) {
+        await store.add(item);
+        await project(tx.objectStore("directory"), item);
+      }
+      await tx
+        .objectStore("control")
+        .put(
+          digest([...seed].sort((a, b) => (a.id < b.id ? -1 : 1))),
+          "sample",
+        );
+    }
     const log = tx.objectStore("history");
-    for (const item of items.length ? items : seed)
-      if (!(await log.count([item.id, item.revision])))
-        await log.add(entry(item));
+    // Enqueue independent lookups together instead of waiting a round trip per resource.
+    await Promise.all(
+      (items.length ? items : seed).map(async (item) => {
+        if (!(await log.count([item.id, item.revision])))
+          await log.add(entry(item));
+      }),
+    );
     await tx.done;
     return items.length
       ? items.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
@@ -69,7 +177,7 @@ export class LocalRepository implements Repository {
   ) {
     next = clean(next);
     const tx = (await this.db).transaction(
-      ["resources", "outbox", "cellHeads", "history", "control"],
+      ["resources", "directory", "outbox", "cellHeads", "history", "control"],
       "readwrite",
     );
     const store = tx.objectStore("resources");
@@ -138,6 +246,17 @@ export class LocalRepository implements Repository {
       await logs.add(event);
       await tx.objectStore("outbox").add(mutation);
       await store.put(next);
+      if (
+        !current ||
+        current.title !== next.title ||
+        current.order !== next.order ||
+        current.kind !== next.kind ||
+        current.parent !== next.parent ||
+        current.favorite !== next.favorite ||
+        current.deleted !== next.deleted ||
+        !!current.detailOf !== !!next.detailOf
+      )
+        await project(tx.objectStore("directory"), next);
       for (const child of related) {
         const op: Mutation = {
           ...mutation,
@@ -147,6 +266,7 @@ export class LocalRepository implements Repository {
           change: { op: "create", initial: child },
         };
         await store.add(child);
+        await project(tx.objectStore("directory"), child);
         await logs.add(entry(child, undefined, undefined, op));
         await tx.objectStore("outbox").add(op);
       }
@@ -161,6 +281,16 @@ export class LocalRepository implements Repository {
   }
   async current(id: string) {
     return (await this.db).get("resources", id);
+  }
+  async editTimes(items: Resource[]) {
+    const log = (await this.db).transaction("history").store;
+    const times = await Promise.all(
+      items.map(async ({ id, revision }) => {
+        const latest = await log.get([id, revision]);
+        return [id, latest?.createdAt ?? 0] as const;
+      }),
+    );
+    return new Map(times);
   }
   async history(id: string) {
     const tx = (await this.db).transaction(["history", "annotations"]);
@@ -198,6 +328,16 @@ export class LocalRepository implements Repository {
   }
   async asset(id: string) {
     return (await this.db).get("assets", id);
+  }
+  async hasLocalContent() {
+    const db = await this.db;
+    return (
+      (await db.get("control", "sample")) !==
+        digest(await db.getAll("resources")) ||
+      !!(await db.count("assets")) ||
+      !!(await db.count("annotations")) ||
+      !!(await db.count("outbox"))
+    );
   }
   async queue() {
     const tx = (await this.db).transaction([
@@ -245,6 +385,7 @@ export class LocalRepository implements Repository {
     const tx = (await this.db).transaction(
       [
         "resources",
+        "directory",
         "history",
         "control",
         "outbox",
@@ -281,6 +422,7 @@ export class LocalRepository implements Repository {
           );
         await log.put(e);
         await store.put(item);
+        await project(tx.objectStore("directory"), item);
         changed.set(id, item);
       }
       if (changed.size) validateResources(await store.getAll());
@@ -330,6 +472,7 @@ export class LocalRepository implements Repository {
     const tx = db.transaction(
       [
         "resources",
+        "directory",
         "history",
         "annotations",
         "cellHeads",
@@ -352,6 +495,7 @@ export class LocalRepository implements Repository {
     try {
       for (const name of [
         "resources",
+        "directory",
         "history",
         "annotations",
         "assets",
@@ -361,7 +505,10 @@ export class LocalRepository implements Repository {
         await tx.objectStore(name).clear();
       for (const asset of backup.assets)
         await tx.objectStore("assets").add(asset);
-      for (const r of backup.resources) await store.add(r);
+      for (const r of backup.resources) {
+        await store.add(r);
+        await project(tx.objectStore("directory"), r);
+      }
       for (const e of backup.history) await tx.objectStore("history").add(e);
       for (const a of backup.annotations)
         await tx.objectStore("annotations").add(a);
@@ -370,6 +517,7 @@ export class LocalRepository implements Repository {
       await tx.objectStore("control").put(crypto.randomUUID(), "epoch");
       await tx.objectStore("control").put(String(seq), "since");
       await tx.objectStore("control").delete("marks");
+      await tx.objectStore("control").delete("sample");
       await tx.done;
     } catch (e) {
       try {

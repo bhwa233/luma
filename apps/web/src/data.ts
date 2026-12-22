@@ -112,7 +112,6 @@ export function create(
   parent: string | null,
   title: string,
   id: string = crypto.randomUUID(),
-  taskTemplate = false,
 ): Resource {
   const meta = { id, parent, title, revision: 0 };
   if (kind === "note") return { ...meta, kind, doc: doc([p("")]) };
@@ -120,18 +119,19 @@ export function create(
     return {
       ...meta,
       kind,
-      fields: !taskTemplate
-        ? [{ id: "name", title: tr("名称"), type: "text" }]
-        : initialFields.map((f) => ({
-            ...f,
-            title: tr(f.title),
-            ...(f.options ? { options: f.options.map(tr) } : {}),
-          })),
+      fields: [{ id: "name", title: tr("名称"), type: "text" }],
       rows: [],
     };
   return { ...meta, kind };
 }
 
+export function taskFields() {
+  return initialFields.map((f) => ({
+    ...f,
+    title: tr(f.title),
+    ...(f.options ? { options: f.options.map(tr) } : {}),
+  }));
+}
 export function seed(): Resource[] {
   const note = create("note", "luma", tr("产品设计原则"), "intro");
   if (note.kind === "note")
@@ -172,8 +172,9 @@ export function seed(): Resource[] {
         })),
       },
     ]);
-  const table = create("table", "luma", tr("迭代计划"), "plan", true);
-  if (table.kind === "table")
+  const table = create("table", "luma", tr("迭代计划"), "plan");
+  if (table.kind === "table") {
+    table.fields = taskFields();
     table.rows = [
       tr("完成多维表视图切换交互"),
       tr("优化编辑器大纲快捷键响应"),
@@ -213,6 +214,7 @@ export function seed(): Resource[] {
         ][i],
       },
     }));
+  }
   return [
     create("folder", null, tr("工作项目"), "work"),
     create("folder", "work", "Luma", "luma"),

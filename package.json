@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test": "playwright test",
     "preview:worker": "pnpm --filter @luma/worker dev",
-    "test:cloud": "pnpm build && node integration/run.mjs"
+    "test:cloud": "pnpm build && node integration/run.mjs && pnpm test:accounts",
+    "test:accounts": "LUMA_CASE=race node integration/run.mjs && LUMA_CASE=legacy node integration/run.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.57.0",

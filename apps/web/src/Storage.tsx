@@ -1,8 +1,17 @@
-import { tr } from "./i18n";
+import { profile } from "./spaces";
+import { AccountSettings } from "./Account";
+import { tr, locale, language } from "./i18n";
 import { CloudSettings } from "./Cloud";
-import { Cloud, FileArchive, ChevronLeft, ChevronRight } from "lucide-react";
-import { useState, useRef } from "react";
-import { Download, Upload, HardDrive, Palette } from "lucide-react";
+import { SettingsLayout } from "./SettingsLayout";
+import { useState } from "react";
+import { Download, Upload, FileArchive } from "lucide-react";
+import {
+  Select,
+  SelectTrigger,
+  SelectContent,
+  SelectItem,
+  SelectValue,
+} from "./ui/select";
 import {
   type LocalRepository,
   readBackup,
@@ -13,18 +22,10 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { getSchema } from "@tiptap/react";
 import { extensions } from "./data";
-export function download(
-  name: string,
-  content: BlobPart,
-  type = "application/json",
-) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([content], { type }));
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-}
+import { download } from "./download";
+export { download } from "./download";
 export function Settings({
+  startAuth,
   db,
   items,
   disabled,
@@ -36,26 +37,13 @@ export function Settings({
   disabled: boolean;
   children: React.ReactNode;
   cloud: string;
+  startAuth: boolean;
 }) {
-  const groups = [
-    {
-      title: tr("个人偏好"),
-      entries: [{ id: "appearance", label: tr("外观"), icon: Palette }],
-    },
-    {
-      title: tr("数据管理"),
-      entries: [
-        { id: "storage", label: tr("存储与备份"), icon: HardDrive },
-        { id: "cloud", label: tr("云同步"), icon: Cloud },
-      ],
-    },
-  ] as const;
-  type Page = (typeof groups)[number]["entries"][number];
-  const [current, select] = useState<Page>(groups[0].entries[0]);
-  const last = useRef<HTMLButtonElement | null>(null),
-    back = useRef<HTMLButtonElement | null>(null);
-  const [detail, showDetail] = useState(false),
-    [preview, inspect] = useState<Backup>(),
+  const languages = [
+    { value: "zh-CN", label: "简体中文" },
+    { value: "en", label: "English" },
+  ];
+  const [preview, inspect] = useState<Backup>(),
     [error, warn] = useState(""),
     [busy, wait] = useState(false);
   async function run(fn: () => Promise<void>) {
@@ -70,128 +58,116 @@ export function Settings({
     }
   }
   return (
-    <div className="preferences" data-detail={detail}>
-      <nav aria-label={tr("个人设置")}>
-        <h2>{tr("个人设置")}</h2>
-        {groups.map((group) => (
-          <div className="settings-group" key={group.title}>
-            <h3>{group.title}</h3>
-            {group.entries.map((entry) => {
-              const Icon = entry.icon;
-              return (
-                <Button
-                  variant="ghost"
-                  key={entry.id}
-                  aria-current={current.id === entry.id ? "page" : undefined}
-                  onClick={(e) => {
-                    last.current = e.currentTarget;
-                    select(entry);
-                    showDetail(true);
-                    if (window.matchMedia("(max-width:639px)").matches)
-                      requestAnimationFrame(() => back.current?.focus());
-                  }}
-                >
-                  <Icon />
-                  {entry.label}
-                  <ChevronRight className="ml-auto sm:hidden" />
-                </Button>
-              );
-            })}
-          </div>
-        ))}
-      </nav>
-      <section key={current.id}>
-        <div className="settings-heading">
-          <Button
-            ref={back}
-            size="icon"
-            variant="ghost"
-            className="sm:hidden"
-            aria-label={tr("返回设置目录")}
-            onClick={() => {
-              showDetail(false);
-              select(groups[0].entries[0]);
-              requestAnimationFrame(() => last.current?.focus());
-            }}
-          >
-            <ChevronLeft />
-          </Button>
-          <h2>{current.label}</h2>
-        </div>
-        {current.id === "cloud" ? (
-          <CloudSettings
-            items={items}
-            disabled={disabled}
-            db={db}
-            state={cloud}
-          />
-        ) : current.id === "appearance" ? (
+    <SettingsLayout>
+      <>
+        <AccountSettings
+          startAuth={startAuth}
+          db={db}
+          disabled={disabled || busy}
+          connected={!!cloud && cloud !== tr("请重新登录")}
+        />
+        <section
+          id="setting-appearance"
+          tabIndex={-1}
+          data-keywords={tr("主题")}
+        >
+          <h2>{tr("外观")}</h2>
+          <p className="settings-copy">{tr("选择 Luma 的界面主题")}</p>
+          {children}
+        </section>
+        <section id="setting-language" tabIndex={-1} className="settings-row">
           <div>
-            <p className="mb-3 font-medium">{tr("主题")}</p>
-            {children}
+            <h2>{tr("语言")}</h2>
+            <p className="settings-copy">{tr("设置界面显示语言")}</p>
           </div>
-        ) : (
-          <div className="grid gap-5">
+          <Select
+            items={languages}
+            value={locale}
+            onValueChange={(v) => {
+              if (v) language(v);
+            }}
+            disabled={disabled}
+          >
+            <SelectTrigger
+              className="min-w-32"
+              aria-label={tr("语言")}
+              data-search={tr("语言")}
+              data-keywords="简体中文 English language"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="end" alignItemWithTrigger={false}>
+              {languages.map((l) => (
+                <SelectItem key={l.value} value={l.value}>
+                  {l.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </section>
+        <section id="setting-storage" tabIndex={-1}>
+          <div className="settings-row">
             <div>
-              <h3 className="font-medium mb-1">{tr("备份工作区")}</h3>
+              <h2>{tr("存储与备份")}</h2>
               <p className="settings-copy">
                 {tr("备份此浏览器中的工作区、回收站与版本历史。")}
               </p>
-              <div className="flex flex-wrap gap-2 mt-4">
-                <Button
-                  variant="outline"
-                  disabled={busy || disabled}
-                  onClick={() =>
-                    run(async () =>
-                      download(
-                        "Luma-" +
-                          new Date().toISOString().slice(0, 10) +
-                          ".luma",
-                        await db.backup(),
-                      ),
-                    )
-                  }
-                >
-                  <Download />
-                  {tr("导出本地备份")}
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={busy || disabled}
-                  onClick={() =>
-                    run(async () => {
-                      const { zipSync, strToU8 } = await import("fflate");
-                      const archive = zipSync({
-                        "workspace.luma": strToU8(await db.backup()),
-                      });
-                      download(
-                        "Luma-workspace.zip",
-                        new Uint8Array(archive),
-                        "application/zip",
-                      );
-                    })
-                  }
-                >
-                  <FileArchive />
-                  {tr("导出工作区 ZIP")}
-                </Button>
-              </div>
             </div>
-            <div className="border-t border-border pt-5">
-              <h3 className="font-medium mb-1">{tr("恢复备份")}</h3>
-              <p className="settings-copy">
-                {tr("先校验备份文件，待你确认后再替换当前工作区。")}
-              </p>
-              <label className="backup-picker">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                data-search={tr("导出备份")}
+                data-keywords={tr("导出本地备份")}
+                variant="outline"
+                disabled={busy || disabled}
+                onClick={() =>
+                  run(async () =>
+                    download(
+                      "Luma-" + new Date().toISOString().slice(0, 10) + ".luma",
+                      await db.backup(),
+                    ),
+                  )
+                }
+              >
+                <Download />
+                {tr("导出备份")}
+              </Button>
+              <Button
+                title={tr("导出工作区 ZIP")}
+                aria-label={tr("导出工作区 ZIP")}
+                data-search={tr("导出工作区 ZIP")}
+                variant="outline"
+                size="icon"
+                disabled={busy || disabled}
+                onClick={() =>
+                  run(async () => {
+                    const { zipSync, strToU8 } = await import("fflate");
+                    const archive = zipSync({
+                      "workspace.luma": strToU8(await db.backup()),
+                    });
+                    download(
+                      "Luma-workspace.zip",
+                      new Uint8Array(archive),
+                      "application/zip",
+                    );
+                  })
+                }
+              >
+                <FileArchive />
+              </Button>
+              <label
+                title={
+                  profile ? tr("请先切换到本地工作区再导入备份。") : undefined
+                }
+                className="backup-picker"
+                data-search={tr("导入备份")}
+                data-keywords={tr("恢复备份") + " .zip .json .luma"}
+              >
                 <Upload />
-                {tr("导入备份文件")}
-                <span className="text-xs text-muted-foreground">
-                  .luma · .zip · .json
-                </span>
+                {tr("导入备份")}
                 <Input
                   className="sr-only"
                   aria-label={tr("导入备份文件")}
-                  disabled={disabled || busy}
+                  disabled={!!profile || disabled || busy}
                   type="file"
                   accept=".json,.luma,.zip"
                   onChange={(e) => {
@@ -229,6 +205,13 @@ export function Settings({
                 />
               </label>
             </div>
+          </div>
+          {profile && (
+            <p className="settings-copy">
+              {tr("请先切换到本地工作区再导入备份。")}
+            </p>
+          )}
+          <div className="storage-feedback">
             {preview && (
               <>
                 <div className="rounded-md border border-border p-3 text-sm">
@@ -273,8 +256,9 @@ export function Settings({
             )}
             {error && <p role="alert">{error}</p>}
           </div>
-        )}
-      </section>
-    </div>
+        </section>
+        <CloudSettings db={db} disabled={disabled} state={cloud} />
+      </>
+    </SettingsLayout>
   );
 }

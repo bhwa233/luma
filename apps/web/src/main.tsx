@@ -1,11 +1,16 @@
+import { space, profile, switchSpace, online } from "./spaces";
+import { prefix } from "./spaces";
+import { BrandMark, Wordmark } from "./Brand";
 import { applyRules } from "@luma/contracts";
 import { Activity } from "./Activity";
 import { copyNote, type NoteResource } from "@luma/contracts";
 import { RevisionConflict } from "@luma/repository";
 import { contributions } from "./contributions";
-import { fullText } from "./search";
-import { language } from "./i18n";
-import { tr, locale } from "./i18n";
+import { Templates } from "./Templates";
+import { fromTemplate } from "./pageTemplates";
+import { SearchDialog } from "./SearchDialog";
+
+import { tr } from "./i18n";
 import { useCloud, Share, requestSync } from "./Cloud";
 import { detailId } from "@luma/contracts";
 import { detail } from "./data";
@@ -33,6 +38,7 @@ import {
   Settings,
   Trash2,
   Table2,
+  LayoutTemplate,
   Ellipsis,
   Sun,
   Moon,
@@ -67,10 +73,11 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
 } from "./ui/dropdown-menu";
 import "@fontsource-variable/geist";
 import "./style.css";
-const db = new LocalRepository();
+
 const kinds = {
   shortcut: tr("快捷方式"),
   folder: tr("文件夹"),
@@ -85,10 +92,26 @@ const icons = {
 };
 const nameOf = (r: Resource) => r.title || tr("未命名") + kinds[r.kind];
 type Save = (next: Resource, change: Change) => void;
-function App({ initial }: { initial: Resource[] }) {
+function App({
+  initial,
+  db,
+  partial,
+  previewTree,
+}: {
+  initial: Resource[];
+  db: LocalRepository;
+  partial: boolean;
+  previewTree?: HTMLElement;
+}) {
+  const [ready, loaded] = useState(!partial);
   const [items, setItems] = useState(initial);
   const current = useRef(new Map(initial.map((r) => [r.id, r])));
-  const [id, setId] = useState(location.hash.slice(1) || "intro");
+  const [id, setId] = useState(
+    location.hash.slice(1) ||
+      sessionStorage.getItem(prefix + "last-page") ||
+      "intro",
+  );
+  const authRequested = useRef(false);
   const [panel, show] = useState("");
   const [query, search] = useState("");
   const [parent, setParent] = useState<string | null>(null);
@@ -96,7 +119,7 @@ function App({ initial }: { initial: Resource[] }) {
   const [width, setWidth] = useState(Number(localStorage.width) || 240);
   const [hidden, hide] = useState(matchMedia("(max-width: 760px)").matches);
   const [expanded, expand] = useState<string[]>(
-    JSON.parse(localStorage.expanded || '["work","luma"]'),
+    JSON.parse(localStorage[prefix + "expanded"] || '["work","luma"]'),
   );
   const [pending, setPending] = useState(0);
   const [conflicts, flag] = useState<string[]>([]);
@@ -123,10 +146,6 @@ function App({ initial }: { initial: Resource[] }) {
   const sorted = useMemo(
     () => [...active].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     [active],
-  );
-  const index = useMemo(
-    () => (panel === tr("搜索") ? fullText(active) : null),
-    [active, panel],
   );
   function legal(r: Resource, target: string | null) {
     if (!target) return true;
@@ -184,6 +203,17 @@ function App({ initial }: { initial: Resource[] }) {
   const page = auditing
     ? undefined
     : (pages.find((x) => x.id === id) ?? pages[0]);
+  useEffect(() => {
+    if (ready && page) sessionStorage.setItem(prefix + "last-page", page.id);
+  }, [ready, page?.id]);
+  const directoryView = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const nav = directoryView.current;
+    if (nav)
+      nav.scrollTop = Number(sessionStorage.getItem(prefix + "tree-scroll"));
+    // The editor now owns the tree. Release the detached read-only rows.
+    if (ready) previewTree?.replaceChildren();
+  }, [ready, hidden, previewTree]);
   const viewport = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const el = viewport.current;
@@ -192,14 +222,14 @@ function App({ initial }: { initial: Resource[] }) {
       el.scrollTop = 0;
       return;
     }
-    const key = "reading:" + page.id;
+    const key = prefix + "reading:" + page.id;
     const remember = () => sessionStorage.setItem(key, String(el.scrollTop));
     el.scrollTop = Number(sessionStorage.getItem(key));
     el.addEventListener("scroll", remember);
     return () => el.removeEventListener("scroll", remember);
   }, [page?.id, page?.kind]);
   useEffect(() => {
-    localStorage.expanded = JSON.stringify(expanded);
+    localStorage[prefix + "expanded"] = JSON.stringify(expanded);
   }, [expanded]);
   useEffect(() => {
     const media = matchMedia("(prefers-color-scheme:dark)");
@@ -232,7 +262,7 @@ function App({ initial }: { initial: Resource[] }) {
         show(tr("搜索"));
       }
     };
-    const hash = () => setId(location.hash.slice(1));
+    const hash = () => setId(location.hash.slice(1) || "intro");
     const media = matchMedia("(max-width: 760px)");
     const resize = () => hide(media.matches);
     media.addEventListener("change", resize);
@@ -256,17 +286,51 @@ function App({ initial }: { initial: Resource[] }) {
     redo: [] as Action[],
   }));
   const [epoch, reset] = useState(0);
-  const cloud = useCloud(db, (changes) => {
-    changes = changes.filter((item) => !conflicts.includes(item.id));
-    for (const item of changes) current.current.set(item.id, item);
-    if (
-      changes.some((i) => i.id === page?.id || i.detailOf?.table === page?.id)
-    )
-      reset((n) => n + 1);
-    setItems([...current.current.values()]);
-    undo.length = 0;
-    redo.length = 0;
-  });
+  const cloud = useCloud(
+    db,
+    (changes) => {
+      changes = changes.filter((item) => !conflicts.includes(item.id));
+      for (const item of changes) current.current.set(item.id, item);
+      if (
+        changes.some((i) => i.id === page?.id || i.detailOf?.table === page?.id)
+      )
+        reset((n) => n + 1);
+      setItems([...current.current.values()]);
+      undo.length = 0;
+      redo.length = 0;
+    },
+    ready,
+  );
+  useEffect(() => {
+    if (!partial) return;
+    let alive = true;
+    db.loadRemaining()
+      .then((all) => {
+        if (!alive) return;
+        const complete = new Map(all.map((r) => [r.id, r]));
+        const original = new Map(initial.map((r) => [r.id, r]));
+        // Never replace an optimistic edit (or newly embedded resource) with
+        // an earlier IndexedDB read. Commits still check their revision and epoch.
+        for (const [id, value] of current.current) {
+          if (original.get(id) !== value) complete.set(id, value);
+        }
+        const first = initial.at(-1)!;
+        if (
+          current.current.get(first.id) === first &&
+          complete.get(first.id)?.revision !== first.revision
+        )
+          reset((n) => n + 1);
+        current.current = complete;
+        setItems([...complete.values()]);
+        loaded(true);
+      })
+      .catch((e) => {
+        if (alive) fail(tr(e.message));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [db, initial, partial]);
   function travel(back: boolean) {
     const stack = back ? undo : redo;
     const action = stack.pop();
@@ -451,14 +515,16 @@ function App({ initial }: { initial: Resource[] }) {
     kind: Exclude<Resource["kind"], "shortcut">,
     folder = page?.parent ?? null,
     label = "",
-    taskTemplate = false,
   ) {
+    insert(create(kind, folder, label));
+  }
+  function insert(resource: Resource) {
     const r = {
-      ...create(kind, folder, label, undefined, taskTemplate),
+      ...resource,
       order: current.current.size,
     };
     save(r, { op: "create", initial: r });
-    if (kind === "folder") {
+    if (r.kind === "folder") {
       expand([...new Set([...expanded, ...path(r).map((x) => x.id)])]);
       show("");
     } else {
@@ -475,15 +541,7 @@ function App({ initial }: { initial: Resource[] }) {
         >
           {target ? <Plus /> : <ChevronDown />}
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem
-            onClick={() =>
-              add("table", target ?? page?.parent ?? null, "", true)
-            }
-          >
-            <Table2 />
-            {tr("从任务模板创建")}
-          </DropdownMenuItem>
+        <DropdownMenuContent align="end" className="w-max min-w-44">
           {(["note", "table", "folder"] as const).map((k) => {
             const Icon = icons[k];
             return (
@@ -502,6 +560,16 @@ function App({ initial }: { initial: Resource[] }) {
               </DropdownMenuItem>
             );
           })}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onClick={() => {
+              setParent(target ?? page?.parent ?? null);
+              show(tr("从模板创建"));
+            }}
+          >
+            <LayoutTemplate />
+            {tr("从模板创建")}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     );
@@ -639,23 +707,89 @@ function App({ initial }: { initial: Resource[] }) {
   const list =
     panel === tr("回收站")
       ? items.filter((r) => r.deleted)
-      : panel === tr("搜索")
-        ? index!.find(query)
-        : panel === tr("收藏")
-          ? pages.filter((r) => r.favorite)
-          : pages;
+      : panel === tr("收藏")
+        ? pages.filter((r) => r.favorite)
+        : pages;
   return (
-    <Workspace.Provider value={{ db, items: pages, open, all: items, save }}>
-      <div className="workspace">
+    <Workspace.Provider
+      value={{ db, items: pages, open, all: items, save, ready }}
+    >
+      <div className="workspace" aria-busy={!ready}>
         {!hidden && (
           <>
             <div className="veil" onClick={() => hide(true)} />
-            <aside style={{ width }}>
+            <aside
+              ref={(el) => {
+                if (el) el.inert = !ready;
+              }}
+              style={{ width }}
+            >
               <div className="brand">
-                <b>
-                  <i />
-                  Luma
-                </b>
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        variant="plain"
+                        className="flex min-w-0 items-center gap-2"
+                        aria-label={tr("切换工作区")}
+                      />
+                    }
+                  >
+                    <Wordmark />
+                    <ChevronDown className="size-3" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    <div className="p-2 text-xs text-muted-foreground">
+                      {profile
+                        ? profile.name + " · " + tr("个人工作区")
+                        : tr("本地工作区")}
+                    </div>
+                    {(!cloud || cloud === tr("请重新登录")) && (
+                      <DropdownMenuItem
+                        onClick={() => {
+                          authRequested.current = true;
+                          show(tr("个人设置"));
+                        }}
+                      >
+                        {tr("登录同步")}
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem onClick={() => show(tr("个人设置"))}>
+                      {tr("个人设置")}
+                    </DropdownMenuItem>
+                    {online && localStorage.getItem(prefix + "separate") && (
+                      <DropdownMenuItem
+                        disabled={!!pending || !!error}
+                        onClick={() => {
+                          show(tr("个人设置"));
+                          authRequested.current = true;
+                        }}
+                      >
+                        {tr("退出并切换到本地工作区")}
+                      </DropdownMenuItem>
+                    )}
+                    {profile && (!cloud || cloud === tr("请重新登录")) && (
+                      <DropdownMenuItem
+                        disabled={!!pending || !!error}
+                        onClick={() => switchSpace(null)}
+                      >
+                        {tr("切换到本地工作区")}
+                      </DropdownMenuItem>
+                    )}
+                    {!profile && localStorage.getItem("luma-last") && (
+                      <DropdownMenuItem
+                        disabled={!!pending || !!error}
+                        onClick={() =>
+                          switchSpace(
+                            JSON.parse(localStorage.getItem("luma-last")!),
+                          )
+                        }
+                      >
+                        {tr("打开保留的离线数据")}
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
                 <Button
                   variant="plain"
                   className="icon"
@@ -714,6 +848,13 @@ function App({ initial }: { initial: Resource[] }) {
                 {tr("AI 操作记录")}
               </Button>
               <nav
+                ref={directoryView}
+                onScroll={(e) =>
+                  sessionStorage.setItem(
+                    prefix + "tree-scroll",
+                    String(e.currentTarget.scrollTop),
+                  )
+                }
                 aria-label={tr("目录")}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
@@ -738,7 +879,16 @@ function App({ initial }: { initial: Resource[] }) {
                   ]?.focus();
                 }}
               >
-                {tree(null)}
+                {ready ? (
+                  tree(null)
+                ) : (
+                  <div
+                    aria-hidden="true"
+                    ref={(el) => {
+                      if (el && previewTree) el.replaceChildren(previewTree);
+                    }}
+                  />
+                )}
               </nav>
               <Button
                 variant="plain"
@@ -775,11 +925,11 @@ function App({ initial }: { initial: Resource[] }) {
             {hidden && (
               <Button
                 variant="plain"
-                className="icon"
+                className="icon flex items-center"
                 aria-label={tr("展开目录")}
                 onClick={() => hide(false)}
               >
-                <PanelLeft />
+                <BrandMark />
               </Button>
             )}
             {auditing ? (
@@ -823,6 +973,7 @@ function App({ initial }: { initial: Resource[] }) {
                     <Button
                       variant="plain"
                       className="icon"
+                      disabled={!ready}
                       aria-label={tr("收藏当前页面")}
                       aria-pressed={!!page.favorite}
                       onClick={() => patch(page, { favorite: !page.favorite })}
@@ -832,6 +983,8 @@ function App({ initial }: { initial: Resource[] }) {
                     <Button
                       variant="outline"
                       size="sm"
+                      className="disabled:opacity-100"
+                      disabled={!ready}
                       onClick={() => show(tr("分享"))}
                     >
                       {tr("分享")}
@@ -839,11 +992,21 @@ function App({ initial }: { initial: Resource[] }) {
                     <DropdownMenu>
                       <DropdownMenuTrigger
                         className="icon"
+                        disabled={!ready}
                         aria-label={tr("更多")}
                       >
                         <Ellipsis />
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
+                      <DropdownMenuContent
+                        align="end"
+                        className="w-max min-w-44"
+                      >
+                        <DropdownMenuItem
+                          onClick={() => show(tr("保存为模板"))}
+                        >
+                          <LayoutTemplate />
+                          {tr("保存为模板")}
+                        </DropdownMenuItem>
                         {page.kind === "note" && (
                           <DropdownMenuItem onClick={() => duplicate(page)}>
                             <Copy />
@@ -946,26 +1109,52 @@ function App({ initial }: { initial: Resource[] }) {
           )}
         </main>
         <Dialog
-          open={!!panel}
+          open={ready && !!panel}
           onOpenChange={(v) => {
-            if (!v) show("");
+            if (!v) {
+              authRequested.current = false;
+              show("");
+            }
           }}
         >
           <DialogContent
+            showCloseButton={panel !== tr("搜索")}
             className={
-              panel === tr("版本历史")
-                ? "sm:max-w-5xl"
-                : panel === tr("个人设置")
-                  ? "settings-shell sm:max-w-[800px] gap-0 p-0 overflow-hidden shadow-2xl"
-                  : ""
+              panel === tr("从模板创建") || panel === tr("保存为模板")
+                ? "sm:max-w-lg grid-cols-[minmax(0,1fr)]"
+                : panel === tr("搜索")
+                  ? "finder-shell"
+                  : panel === tr("版本历史")
+                    ? "sm:max-w-5xl"
+                    : panel === tr("个人设置")
+                      ? "settings-shell sm:max-w-[960px] gap-0 p-0 overflow-hidden shadow-2xl"
+                      : ""
             }
           >
             <DialogTitle
-              className={panel === tr("个人设置") ? "sr-only" : undefined}
+              className={
+                panel === tr("个人设置") || panel === tr("搜索")
+                  ? "sr-only"
+                  : undefined
+              }
             >
               {panel}
             </DialogTitle>
-            {panel === tr("重命名") && moving ? (
+            {panel === tr("从模板创建") || panel === tr("保存为模板") ? (
+              <Templates
+                db={db}
+                source={
+                  page?.kind === "note" || page?.kind === "table"
+                    ? page
+                    : undefined
+                }
+                saving={panel === tr("保存为模板")}
+                close={() => show("")}
+                create={(item) =>
+                  insert(fromTemplate(item, item.title, parent))
+                }
+              />
+            ) : panel === tr("重命名") && moving ? (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -1046,6 +1235,7 @@ function App({ initial }: { initial: Resource[] }) {
               </Suspense>
             ) : panel === tr("个人设置") ? (
               <Preferences
+                startAuth={authRequested.current}
                 cloud={cloud}
                 db={db}
                 items={items}
@@ -1062,6 +1252,7 @@ function App({ initial }: { initial: Resource[] }) {
                       variant="ghost"
                       aria-pressed={theme === key}
                       data-mode={key}
+                      data-search={String(label)}
                       onClick={() => setTheme(key)}
                     >
                       <span className="theme-sample" aria-hidden="true">
@@ -1072,26 +1263,6 @@ function App({ initial }: { initial: Resource[] }) {
                         <I />
                         {String(label)}
                       </span>
-                    </Button>
-                  ))}
-                </div>
-                <p className="mt-7 mb-3 border-t border-border pt-6 font-medium">
-                  {tr("语言")}
-                </p>
-                <div className="choices">
-                  {[
-                    ["zh-CN", "简体中文"],
-                    ["en", "English"],
-                  ].map(([value, label]) => (
-                    <Button
-                      key={value}
-                      variant="outline"
-                      className="language-option"
-                      aria-pressed={value === locale}
-                      disabled={!!pending || !!error || !!conflicts.length}
-                      onClick={() => language(value)}
-                    >
-                      {label}
                     </Button>
                   ))}
                 </div>
@@ -1139,17 +1310,18 @@ function App({ initial }: { initial: Resource[] }) {
                   {tr("复制本地地址")}
                 </Button>
               </>
+            ) : panel === tr("搜索") ? (
+              <SearchDialog
+                activeId={page?.id}
+                items={active}
+                db={db}
+                name={nameOf}
+                path={path}
+                open={open}
+                close={() => show("")}
+              />
             ) : (
               <>
-                {panel === tr("搜索") && (
-                  <Input
-                    plain
-                    autoFocus
-                    placeholder={tr("搜索标题和正文…")}
-                    value={query}
-                    onChange={(e) => search(e.target.value)}
-                  />
-                )}
                 <div className="results">
                   {list.length
                     ? list.map((r) => {
@@ -1167,12 +1339,6 @@ function App({ initial }: { initial: Resource[] }) {
                           >
                             <Icon />
                             <span className="text-left">{nameOf(r)}</span>
-                            {panel === tr("搜索") && (
-                              <small className="ml-auto text-muted-foreground truncate">
-                                {path(r).slice(0, -1).map(nameOf).join(" / ")} ·{" "}
-                                {index!.snippet(r, query)}
-                              </small>
-                            )}
                             {panel === tr("回收站") && <RotateCcw />}
                           </Button>
                         );
@@ -1188,13 +1354,37 @@ function App({ initial }: { initial: Resource[] }) {
   );
 }
 const root = createRoot(document.getElementById("root")!);
-db.load(seed().map((item, order) => ({ ...item, order })))
-  .then((initial) => root.render(<App initial={initial} />))
-  .catch((e) =>
-    root.render(
-      <p role="alert">
-        {tr("无法打开本地工作区：")}
-        {String(e)}
-      </p>,
-    ),
+async function mount() {
+  const cached = await window.lumaStartup;
+  delete window.lumaStartup;
+  const id =
+    location.hash.slice(1) ||
+    sessionStorage.getItem(prefix + "last-page") ||
+    "intro";
+  const note = cached?.path.at(-1);
+  const partial =
+    !!cached &&
+    cached.space === space &&
+    note?.id === id &&
+    note.kind === "note";
+  const db = new LocalRepository(space, partial ? cached.epoch : "");
+  const initial = partial
+    ? cached.path
+    : await db.load(() => seed().map((item, order) => ({ ...item, order })));
+  root.render(
+    <App
+      initial={initial}
+      db={db}
+      partial={partial}
+      previewTree={partial ? cached.tree : undefined}
+    />,
   );
+}
+mount().catch((e) =>
+  root.render(
+    <p role="alert">
+      {tr("无法打开本地工作区：")}
+      {String(e)}
+    </p>,
+  ),
+);

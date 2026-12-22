@@ -22,11 +22,11 @@ test("本地备份校验、拒绝损坏文件并原子恢复", async ({ page: p 
   await saved(p);
   const settings = async () => {
     await p.getByText("个人设置").click();
-    await p.getByText("存储与备份").click();
+    await p.getByRole("button", { name: "存储与备份", exact: true }).click();
   };
   await settings();
   const d = p.waitForEvent("download");
-  await p.getByText("导出本地备份").click();
+  await p.getByRole("button", { name: "导出备份", exact: true }).click();
   const bytes = await readFile(await (await d).path());
   const data = JSON.parse(bytes.toString());
   expect(data.history.at(-1)).toBeDefined();

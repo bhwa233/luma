@@ -2,18 +2,56 @@
 
 单人笔记和多维表。使用 Node 22 和 pnpm 12。在仓库根目录运行 `pnpm install --frozen-lockfile` 和 `pnpm dev` 即可本地使用。数据存在当前浏览器的 IndexedDB，清理站点数据前请在设置中导出备份。导入时先核对预览，确认后替换本地工作区。
 
+## 启动与离线使用
+
+在生产构建首次联网完成 Service Worker 安装后，可以断网刷新、编辑本地笔记和打开表格。静态缓存只包含应用文件。账号登录、云归档、分享和 MCP 仍需联网。关闭所有旧标签页再打开可启用已安装的新版本。清理站点数据可能同时删除离线缓存和本地工作区，操作前请导出备份。
+
+使用 `pnpm build` 后运行 `pnpm --filter @luma/web exec vite preview --port 5199 --strictPort`，访问 http://localhost:5199/#interview 验证离线刷新。Vite 开发服务器保留热更新，不注册 Service Worker。不同端口的 IndexedDB 相互独立。登录同一账号可同步云端工作区，本地访客数据需要导出再导入。
+
+刷新优先使用地址中的资源 ID，没有指定时使用当前标签页上次访问的页面。首屏通过独立目录表恢复侧栏，使用 Tiptap Static Renderer 从已提交的笔记生成只读富文本，按标签页恢复阅读位置。编辑器接管后即可输入，后台读取其余资源不会覆盖新输入。表格先显示标题和字段，等关联资源就绪后再挂载网格。
+
+首次打开旧工作区时会自动升级 IndexedDB 到 v5，保留已有资源和目录，新增本机模板表。业务备份格式不变。旧版本不能直接打开升级后的数据库。
+
+## 从模板创建
+
+点击侧栏「新建」旁的箭头或文件夹旁的加号，选择「从模板创建」。任务管理、项目管理、读书清单都预设了表格、看板和月历视图。
+
+打开笔记或表格，通过右上角「更多 → 保存为模板」保存当前内容，也可以在模板列表中保存当前页。笔记保留正文，嵌入内容和附件仍引用原资源。表格保留字段和视图，不复制业务记录和自动化。在「我的模板」中可以重命名或删除模板，已创建的页面不受影响。
+
+自定义模板仅保存在本机当前工作区，不参与云同步或备份。清除站点数据前，请将需要保留的模板创建为普通页面并备份。
+
 ## 本地同步
 
-1. 在 apps/worker/.dev.vars 中设置 OWNER_KEY，使用密码管理器生成独立随机长密钥。文件已忽略。
+1. 在已忽略的 `apps/worker/.dev.vars` 中设置 `BETTER_AUTH_SECRET`，使用密码管理器生成独立的高熵随机值，至少 32 个字符。仅服务端使用。
 2. 运行 `pnpm build` 和 `pnpm --filter @luma/worker exec wrangler d1 migrations apply luma --local`。
-3. 运行 `pnpm preview:worker --port 8788`，打开 http://localhost:8788 ，用同一密钥在各浏览器的同步设置中登录。开发服务器也可代理至 8788。
+3. 运行 `pnpm preview:worker --port 8788`，打开 http://localhost:8788 ，从左上角 Luma 菜单或个人设置进入账号。新实例首位注册者成为管理员，随后关闭注册。首次注册应在受控网络完成。其他设备用同一邮箱和密码登录。开发服务器也可代理至 8788。
 
 一个实例对应一个所有者。分享链接可匿名访问，撤销前持有者均能读取分享内容。在设置中创建独立令牌，通过同源 /mcp 的 Streamable HTTP 连接，使用 Authorization Bearer 请求头。客户端可列出、读取资源和新建笔记。写入重试需复用 mutationId。用完可在设置撤销。
 
+### 本地与云端数据
+
+访客空间继续使用原 IndexedDB。登录后使用按来源、账号 ID 和 personal 工作区隔离的数据库。示例内容未改动时，新设备会直接下载已有云端内容。首次连接空云端会上传笔记、表格、附件和历史。有两份数据时可合并、使用云端或保留独立本地入口。历史分叉时保留整组本地副本并重写内部引用，可能出现重复目录。三种模式均保留原访客库。选择独立入口后可直接从左上菜单退出并切回本地。
+
+退出默认保留本机账号数据，仍可离线编辑。重新登录原账号可继续同步。共用设备请选择清除本机账号数据，并单独检查访客空间和下载的备份。导入备份前先切换到本地工作区，以免替换已绑定的同步队列。
+
+### 旧实例迁移与密码重置
+
+1. 在受控维护窗口暂停旧服务，导出并验证内容备份、D1 及关联的 WorkspaceDO 和 R2 数据，保留旧代码和回滚点。先在副本演练。旧会话表在 0003 迁移中删除，回滚要恢复旧 D1 与对应的应用版本。
+2. 配置服务端密钥，应用 D1 迁移，保留原有 personal 对象和私有桶。旧登录密钥停用。检测到旧数据时，远程注册关闭。
+3. 在 `apps/worker` 目录，用具有目标 D1 管理权限的终端核对原所有者邮箱。用下列 Bash 命令绑定，密码仅经标准输入传入。远端操作需明确将 `--local` 改成 `--remote`。仅在确认所有旧 MCP 令牌仍可信时追加 `--bind-tokens`，默认旧令牌无法使用，可登录后重新创建。
+
+```bash
+read -rsp 'New password: ' owner_password
+printf '%s' "$owner_password" | node owner.mjs bind --local owner@example.org
+unset owner_password
+```
+
+4. 忘记密码时，在维护窗口关闭现有连接，将上面的 `bind` 换为 `reset` 并使用已绑定邮箱。重置将删除该账号的全部 D1 会话。登录后复核资源、历史、附件、分享和 MCP 授权，再恢复对外服务。没有邮件找回入口。
+
 ## 验证和部署准备
 
-- `pnpm test` 运行 UI 回归，`pnpm test:cloud` 构建并在隔离的本地 Cloudflare 模拟器验证同步、R2、分享及 MCP。可用 CHROMIUM_PATH 指定系统 Chromium。
-- 发布前为每个环境单独创建 D1 和私有 R2，替换 apps/worker/wrangler.jsonc 中的占位数据库 ID 和桶名，确认 WorkspaceDO 迁移。通过 Wrangler secret put OWNER_KEY 交互设置密钥，应用远程 D1 迁移。仅使用 HTTPS。
+- `pnpm test` 运行 UI 回归，`pnpm test:cloud` 构建并在隔离的本地 Cloudflare 模拟器验证同步、R2、分享及 MCP。可用 CHROMIUM_PATH 指定 Chrome。单独执行 `pnpm test:accounts` 可验证并发首位注册、旧库迁移和重置。
+- 发布前为每个环境单独创建 D1 和私有 R2，替换 apps/worker/wrangler.jsonc 中的占位数据库 ID 和桶名，确认 WorkspaceDO 迁移。通过 `wrangler secret put BETTER_AUTH_SECRET` 交互设置密钥，应用远程 D1 迁移。仅使用 HTTPS。
 - 本地检查可运行 `pnpm --filter @luma/worker exec wrangler deploy --dry-run`。本地数据、密钥及绑定不会自动迁移到正式环境。
 
 ## 恢复演练

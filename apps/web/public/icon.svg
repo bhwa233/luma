@@ -1,1 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#171717"/><path fill="white" d="M16 7 24 24H8Z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>Luma</title>
+  <style>
+    svg { color: white; background: transparent }
+    rect { fill: #111 }
+    @media (prefers-color-scheme: dark) {
+      svg { color: #111 }
+      rect { fill: white }
+    }
+  </style>
+  <rect width="256" height="256" rx="60"/>
+  <g id="mark">
+    <path fill="currentColor" d="M48 56a22 22 0 0 1 44 0v122h94a22 22 0 0 1 0 44H70a22 22 0 0 1-22-22Z"/>
+    <circle cx="166" cy="116" r="28" fill="#9061FF"/>
+  </g>
+</svg>

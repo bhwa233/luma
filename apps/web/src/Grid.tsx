@@ -1,3 +1,4 @@
+import { prefix } from "./spaces";
 import { Exchange } from "./Exchange";
 import { Automation } from "./Automation";
 import { tr, phrase } from "./i18n";
@@ -74,7 +75,7 @@ function SheetGrid(props: Props) {
   const inserted = useRef<string>();
   const fields = table.fields ?? initialFields;
   const views = table.views ?? defaults;
-  const viewKey = "table-view:" + table.id;
+  const viewKey = prefix + "table-view:" + table.id;
   const [active, setActive] = useState(() => localStorage.getItem(viewKey));
   const view =
     props.embedded?.view ?? views.find((v) => v.id === active) ?? views[0];

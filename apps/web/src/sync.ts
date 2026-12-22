@@ -1,9 +1,8 @@
+import { databaseName, profile, switchSpace, type Profile } from "./spaces";
+import { mergeHistory } from "./merge";
+import { readBackup } from "@luma/repository";
 import { tr } from "./i18n";
-import {
-  type LocalRepository,
-  type Backup,
-  type Asset,
-} from "@luma/repository";
+import { LocalRepository, type Asset } from "@luma/repository";
 import {
   type Entry,
   type Annotation,
@@ -28,10 +27,16 @@ export async function api<T>(
 ): Promise<T> {
   const res = await fetch("/api/" + path, {
     method,
-    headers: { "Content-Type": "application/json", "X-Luma": "1" },
+    headers: {
+      "Content-Type": "application/json",
+      "X-Luma": "1",
+      ...(profile ? { "X-Luma-User": profile.userId } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(30000),
   });
+  if (!res.headers.get("content-type")?.includes("application/json"))
+    throw new CloudError(tr("云端连接失败"), res.status);
   const json = (await res.json().catch(() => ({}))) as T & {
     error?: string;
     conflict?: string;
@@ -74,31 +79,60 @@ async function files(ids: string[]) {
 async function upload(db: LocalRepository, ids: string[]) {
   for (const id of ids) await api("assets/" + id, "PUT", await db.asset(id));
 }
+export type Choice = "merge" | "cloud" | "separate";
+export type Summary = { local: number; remote: number };
 export async function connect(
   db: LocalRepository,
-  items: Resource[],
-  replace = false,
-) {
-  const b = await pull(0);
-  if (!b.latest) {
-    const local = JSON.parse(await db.backup()) as Backup;
-    const q = await db.queue();
-    const assets = local.assets.map((a) => a.id);
-    await upload(db, assets);
-    const { seq } = await api<{ seq: number }>("push", "POST", {
-      initialize: true,
-      events: local.history.map((entry) => ({ entry })),
-      marks: local.annotations,
-      assets,
-    });
-    await db.receive(local.history, local.annotations, [], seq, q);
-  } else if (!replace) return false;
-  else {
-    const data = await backupFromBatch(b);
-    await db.restore(data, items, b.seq);
-  }
-  localStorage.setItem("cloud", "1");
-  return true;
+  user: Profile,
+  choice?: Choice,
+): Promise<Summary | undefined> {
+  return navigator.locks.request(databaseName(user.userId), async () => {
+    const target = new LocalRepository(databaseName(user.userId));
+    try {
+      const existing = await target.load([]);
+      const queue = await target.queue();
+      if (queue.since && existing.length) {
+        switchSpace(user, true);
+        return;
+      }
+      const local = readBackup(await db.backup());
+      let batch = await pull(0);
+      if (batch.latest) {
+        const count = new Set(batch.events.map((e) => e.resourceId)).size;
+        const modified = await db.hasLocalContent();
+        if (modified && !choice)
+          return { local: local.resources.length, remote: count };
+      }
+      if (choice && !batch.latest)
+        throw Error(tr("云端工作区已变化，请重新连接"));
+      if (!batch.latest || choice === "merge") {
+        const { events, marks } = mergeHistory(local, batch.events);
+        const assets = local.assets.map((a) => a.id);
+        await upload(
+          db,
+          assets.filter((id) => !batch.assets.includes(id)),
+        );
+        await api("push", "POST", {
+          initialize: !batch.latest,
+          expectedSeq: batch.latest,
+          events: events.map((entry) => ({ entry })),
+          marks: marks.filter((m) => !batch.marks.some((x) => x.id === m.id)),
+          assets,
+        });
+        batch = await pull(0);
+        const hashes = new Set(batch.events.map((e) => e.hash));
+        if (events.some((e) => !hashes.has(e.hash)))
+          throw Error(tr("云端写入校验失败"));
+      }
+      const data = await backupFromBatch(batch);
+      await target.restore(data, existing, batch.seq);
+      if (choice === "separate")
+        localStorage.setItem(target.name + ":separate", "1");
+      switchSpace(user, true);
+    } finally {
+      await target.close();
+    }
+  });
 }
 async function backupFromBatch(b: Batch, createdAt = new Date().toISOString()) {
   const logs = new Map<string, Entry[]>();

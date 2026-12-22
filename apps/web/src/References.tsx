@@ -20,25 +20,11 @@ export const Workspace = createContext<{
   db: LocalRepository;
   items: Resource[];
   all: Resource[];
+  ready: boolean;
   save: (item: Resource, c: import("@luma/contracts").Change) => void;
   open: (r: Resource) => void;
 }>(null!);
 export { plain };
-export function searchText(r: Resource) {
-  return [
-    r.title,
-    ...(r.kind === "table"
-      ? [
-          ...(r.fields ?? []).map((f) => f.title),
-          ...readSheet(r).rows.flatMap((row) => Object.values(row.cells)),
-        ]
-      : r.kind === "note"
-        ? [plain(r.doc)]
-        : []),
-  ]
-    .join(" ")
-    .toLowerCase();
-}
 export function references(b: Block, id: string): boolean {
   return (
     (b.type === "resourceEmbed" && b.attrs?.target === id) ||
@@ -90,7 +76,7 @@ export function AssetLink({ id, title }: { id: string; title: string }) {
 const EmbeddedGrid = lazy(() => import("./Grid"));
 function Embed({ node, updateAttributes }: NodeViewProps) {
   const [editing, edit] = useState(false);
-  const { items, open, save } = useContext(Workspace);
+  const { items, open, save, ready } = useContext(Workspace);
   const { target, title, asset, record } = node.attrs;
   const r = items.find((v) => v.id === target);
   const table = r?.kind === "table" ? readSheet(r) : undefined;
@@ -122,6 +108,8 @@ function Embed({ node, updateAttributes }: NodeViewProps) {
     >
       {asset ? (
         <AssetLink id={asset} title={title} />
+      ) : !ready ? (
+        <span>{title}</span>
       ) : !r || missing ? (
         <span>
           {tr("引用不可用 ·")}

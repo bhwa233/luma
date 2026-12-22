@@ -2,7 +2,10 @@
   "name": "@luma/repository",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema.ts"
+  },
   "dependencies": {
     "@luma/contracts": "workspace:*",
     "idb": "^8.0.3"
