@@ -264,3 +264,77 @@ test("键盘打开单选，取消不写入", async ({ page: p }) => {
     (await operations(p)).filter((x) => x.resourceId === "plan"),
   ).toHaveLength(0);
 });
+test("shadcn 日历校验日期、点选、清空和重载", async ({ page: p }) => {
+  await p.getByText("迭代计划", { exact: true }).click();
+  const grid = p.locator(".vgrid canvas");
+  await expect(grid).toBeVisible();
+  const position = { x: (await grid.boundingBox())!.width * 0.72, y: 56 };
+  await grid.click({ position });
+  const input = p.getByRole("textbox", { name: "截止日期" });
+  await input.fill("2025-02-29");
+  await input.press("Enter");
+  await expect(p.getByRole("alert")).toContainText("有效日期");
+  await p.keyboard.press("Escape");
+  await grid.click({ position });
+  await expect(input).toHaveValue("2025-05-12");
+  await p.locator('[data-day="2025/5/18"]').click();
+  await saved(p);
+  await p.reload();
+  await grid.click({ position });
+  await expect(input).toHaveValue("2025-05-18");
+  await p.getByRole("button", { name: "清空" }).click();
+  await saved(p);
+  await grid.click({ position });
+  await expect(input).toHaveValue("");
+  await p.getByRole("button", { name: "今天" }).click();
+  await saved(p);
+  await grid.click({ position });
+  await expect(input).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+});
+test("整列类型转换先预警，取消保留原值，确认包含隐藏行", async ({
+  page: p,
+}) => {
+  await p.getByText("迭代计划", { exact: true }).click();
+  const grid = p.locator(".vgrid canvas");
+  await p.getByText("筛选", { exact: true }).click();
+  await p.getByLabel("按状态筛选").click();
+  await p.getByRole("option", { name: "已完成" }).click();
+  const x = (await grid.boundingBox())!.width * 0.43;
+  const edit = async () => {
+    await grid.click({ position: { x, y: 15 } });
+    await p.getByLabel("字段类型").click();
+    await p.getByRole("option", { name: "日期", exact: true }).click();
+    await expect(p.getByRole("alert")).toContainText("8 条");
+  };
+  await edit();
+  await p.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(p.getByLabel("按状态筛选")).toContainText("已完成");
+  await edit();
+  await p.getByRole("button", { name: "确认保存" }).click();
+  await saved(p);
+  const op = (await operations(p)).find((x) => x.change.op === "field");
+  expect(op.change.edits).toHaveLength(8);
+  expect(op.change.viewChanges[0].after.filter).toBe("");
+  await p.reload();
+  await grid.click({ position: { x, y: 55 } });
+  await expect(p.getByRole("textbox", { name: "状态" })).toHaveValue("");
+});
+test("单选重命名同步记录和已保存的视图筛选", async ({ page: p }) => {
+  await p.getByText("迭代计划", { exact: true }).click();
+  const grid = p.locator(".vgrid canvas");
+  await p.getByText("筛选", { exact: true }).click();
+  await p.getByLabel("按状态筛选").click();
+  await p.getByRole("option", { name: "已完成" }).click();
+  const x = (await grid.boundingBox())!.width * 0.43;
+  await grid.click({ position: { x, y: 16 } });
+  await p.getByLabel("单选选项 3").fill("已交付");
+  await p.getByRole("button", { name: "保存", exact: true }).click();
+  await saved(p);
+  await p.reload();
+  await expect(p.getByLabel("按状态筛选")).toContainText("已交付");
+  await grid.click({ position: { x, y: 55 } });
+  await expect(p.getByRole("option", { name: "已交付" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+});

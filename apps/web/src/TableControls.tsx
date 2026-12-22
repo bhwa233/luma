@@ -1,6 +1,18 @@
+import { convertColumn, displayValue } from "./field-values";
+import { statusColors } from "./table-adapter";
 import { useState, type CSSProperties } from "react";
-import { Check, ChevronDown, Plus, Table2, Pencil, Trash2 } from "lucide-react";
-import type { Field, TableView } from "@luma/contracts";
+import {
+  Check,
+  X,
+  GripVertical,
+  TriangleAlert,
+  ChevronDown,
+  Plus,
+  Table2,
+  Pencil,
+  Trash2,
+} from "lucide-react";
+import type { Field, TableView, Row, Resource } from "@luma/contracts";
 import {
   Select,
   SelectContent,
@@ -76,34 +88,75 @@ export function FieldEditor({
   anchor,
   close,
   save,
+  rows,
+  notes,
 }: {
   fields: Field[];
   field?: Field;
   anchor?: CSSProperties;
   close: () => void;
-  save: (f: Field) => void;
+  rows: Row[];
+  notes: Resource[];
+  save: (
+    f: Field,
+    edits: ReturnType<typeof convertColumn>,
+    renames: Map<string, string>,
+  ) => void;
 }) {
   const [open, setOpen] = useState(!!field);
   const [name, setName] = useState(field?.title ?? "");
   const [type, setType] = useState<Field["type"]>(field?.type ?? "text");
-  const [values, setValues] = useState(field?.options?.join("，") ?? "");
-  const options = Array.from(
-    new Set(
-      values
-        .split(/[,，]/)
-        .map((v) => v.trim())
-        .filter(Boolean),
-    ),
+  const [items, setItems] = useState(
+    () => field?.options?.map((v) => ({ id: v, original: v, value: v })) ?? [],
   );
+  const options = items.map((o) => o.value.trim()).filter(Boolean);
   const title = name.trim();
   const duplicate = fields.some((f) => f.id !== field?.id && f.title === title);
-  const invalid = !title || duplicate || (type === "choice" && !options.length);
+  const repeated =
+    type === "choice" && new Set(options).size !== options.length;
+  const invalid =
+    !title || duplicate || repeated || (type === "choice" && !options.length);
+  const draft: Field = {
+    id: field?.id ?? "",
+    title,
+    type,
+    ...(type === "choice" ? { options } : {}),
+  };
+  const renames = new Map(
+    items.filter((i) => i.original).map((i) => [i.original, i.value.trim()]),
+  );
+  const edits = convertColumn(rows, notes, field, draft, renames);
+  const lost = edits.filter((e) => !e.after).length;
+  function newOption(value = "") {
+    return { id: crypto.randomUUID(), original: "", value };
+  }
+  function changeType(next: Field["type"]) {
+    setType(next);
+    if (next === "choice" && !items.length) {
+      const unique = field
+        ? [
+            ...new Set(
+              rows
+                .map((r) => displayValue(field, r.cells[field.id] ?? "", notes))
+                .filter(Boolean),
+            ),
+          ]
+        : [];
+      setItems(unique.length ? unique.map(newOption) : [newOption()]);
+    }
+  }
   function dismiss() {
     setOpen(false);
     setName("");
     setType("text");
-    setValues("");
+    setItems([]);
     close();
+  }
+  function move(from: number, to: number) {
+    if (from < 0 || to < 0 || to >= items.length) return;
+    const list = [...items];
+    list.splice(to, 0, ...list.splice(from, 1));
+    setItems(list);
   }
   return (
     <Popover
@@ -125,33 +178,37 @@ export function FieldEditor({
           </>
         )}
       </PopoverTrigger>
-      <PopoverContent align={field ? "start" : "end"} aria-label="字段设置">
+      <PopoverContent
+        align={field ? "start" : "end"}
+        aria-label="字段设置"
+        className="w-80 max-h-[var(--available-height)] overflow-auto p-3"
+      >
         <form
           className="table-form"
           onSubmit={(e) => {
             e.preventDefault();
             if (invalid) return;
-            save({
-              id: field?.id ?? crypto.randomUUID(),
-              title,
-              type,
-              ...(type === "choice" ? { options } : {}),
-            });
+            save(
+              { ...draft, id: field?.id ?? crypto.randomUUID() },
+              edits,
+              renames,
+            );
             dismiss();
           }}
         >
-          <strong>{field ? "编辑字段" : "新增字段"}</strong>
-          <Input
-            autoFocus
-            aria-label="字段名称"
-            placeholder="字段名称"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
+          <label className="grid gap-1.5">
+            <small>字段名称</small>
+            <Input
+              autoFocus
+              aria-label="字段名称"
+              placeholder="字段名称"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
           {duplicate && <small role="alert">字段名称已存在</small>}
-          {field ? (
-            <small>字段类型 · {labels[type]}</small>
-          ) : (
+          <div className="grid gap-1.5">
+            <small>字段类型</small>
             <Picker
               label="字段类型"
               value={type}
@@ -159,23 +216,113 @@ export function FieldEditor({
                 value,
                 label,
               }))}
-              change={(v) => setType(v as Field["type"])}
+              change={(v) => changeType(v as Field["type"])}
             />
+          </div>
+          {type === "choice" && (
+            <div>
+              <small>选项</small>
+              <div className="max-h-48 overflow-auto">
+                {items.map((item, i) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center gap-1"
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      move(
+                        items.findIndex(
+                          (x) =>
+                            x.id ===
+                            e.dataTransfer.getData("application/x-luma-option"),
+                        ),
+                        i,
+                      );
+                    }}
+                  >
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      draggable
+                      aria-label={"移动选项 " + (i + 1)}
+                      onDragStart={(e) =>
+                        e.dataTransfer.setData(
+                          "application/x-luma-option",
+                          item.id,
+                        )
+                      }
+                      onKeyDown={(e) => {
+                        if (["ArrowUp", "ArrowDown"].includes(e.key)) {
+                          e.preventDefault();
+                          move(i, i + (e.key === "ArrowUp" ? -1 : 1));
+                        }
+                      }}
+                    >
+                      <GripVertical />
+                    </Button>
+                    <span
+                      className="size-2 shrink-0 rounded-full"
+                      style={{
+                        background: statusColors[i % statusColors.length],
+                      }}
+                    />
+                    <Input
+                      className="min-w-0 flex-1! border-transparent shadow-none"
+                      aria-label={i ? "单选选项 " + (i + 1) : "单选选项"}
+                      value={item.value}
+                      placeholder="选项名称"
+                      onChange={(e) => {
+                        const [value, ...rest] = e.target.value.split(/[,，]/);
+                        setItems([
+                          ...items.slice(0, i),
+                          { ...item, value },
+                          ...rest.map(newOption),
+                          ...items.slice(i + 1),
+                        ]);
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={"删除选项 " + (i + 1)}
+                      onClick={() => setItems(items.filter((x) => x !== item))}
+                    >
+                      <X />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setItems([...items, newOption()])}
+              >
+                <Plus />
+                添加选项
+              </Button>
+              {repeated && <small role="alert">选项名称不能重复</small>}
+            </div>
           )}
-          {type === "choice" &&
-            (field ? (
-              <small>选项 · {values}</small>
-            ) : (
-              <Input
-                aria-label="单选选项"
-                placeholder="选项，用逗号分隔"
-                value={values}
-                onChange={(e) => setValues(e.target.value)}
-              />
-            ))}
-          <Button type="submit" disabled={invalid}>
-            {field ? "保存" : "创建字段"}
-          </Button>
+          {lost > 0 && (
+            <div
+              role="alert"
+              className="flex gap-2 rounded-md bg-muted p-2 text-xs"
+            >
+              <TriangleAlert className="size-4 shrink-0 text-amber-500" />
+              保存后，{lost} 条无法转换的值将被清空。
+            </div>
+          )}
+          <div className="flex justify-end gap-2 border-t border-border pt-3">
+            <Button type="button" variant="outline" size="sm" onClick={dismiss}>
+              取消
+            </Button>
+            <Button type="submit" size="sm" disabled={invalid}>
+              {field ? (lost ? "确认保存" : "保存") : "创建字段"}
+            </Button>
+          </div>
         </form>
       </PopoverContent>
     </Popover>

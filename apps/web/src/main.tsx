@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type ReactNode } from "react";
+import { useMemo, useState, useEffect, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { EditorContent, useEditor } from "@tiptap/react";
 import {
@@ -104,7 +104,14 @@ function App({ initial }: { initial: Resource[] }) {
   const title = useRef<HTMLInputElement>(null);
   const path = (r: Resource): Resource[] =>
     r.parent ? [...path(current.current.get(r.parent)!), r] : [r];
-  const active = items.filter((r) => !path(r).some((x) => x.deleted));
+  const active = useMemo(
+    () => items.filter((r) => !path(r).some((x) => x.deleted)),
+    [items],
+  );
+  const notes = useMemo(
+    () => active.filter((r) => r.kind === "note"),
+    [active],
+  );
   const pages = active.filter((r) => r.kind !== "folder");
   const page = pages.find((x) => x.id === id) ?? pages[0];
   useEffect(() => {
@@ -437,12 +444,7 @@ function App({ initial }: { initial: Resource[] }) {
             {page.kind === "note" && <Note item={page} save={save} />}
             {page.kind === "table" && (
               <Suspense fallback={<p>正在加载表格…</p>}>
-                <Grid
-                  table={page}
-                  notes={pages.filter((r) => r.kind === "note")}
-                  save={save}
-                  open={open}
-                />
+                <Grid table={page} notes={notes} save={save} open={open} />
               </Suspense>
             )}
           </section>

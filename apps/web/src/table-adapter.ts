@@ -1,5 +1,5 @@
 import { TYPES, themes, type ColumnsDefine } from "@visactor/vtable";
-import { InputEditor, DateInputEditor } from "@visactor/vtable-editors";
+import { InputEditor } from "@visactor/vtable-editors";
 import type { Resource, Field } from "@luma/contracts";
 import { states } from "./data";
 
@@ -55,35 +55,49 @@ export const initialFields: Field[] = [
   { id: "due", title: "截止日期", type: "date" },
   { id: "note", title: "关联笔记", type: "note" },
 ];
-function editor(field: Field) {
-  if (field.type === "choice" || field.type === "note") return undefined;
-  const Base = field.type === "date" ? DateInputEditor : InputEditor;
-  return new (class extends Base {
+// VTable owns focus, IME preparation and placement. React owns the shadcn input.
+function editor(field: Field, mount: HTMLDivElement) {
+  if (field.type !== "text") return;
+  return new (class extends InputEditor {
     override createElement() {
-      super.createElement();
-      this.element!.setAttribute("aria-label", field.title);
+      this.container.appendChild(mount);
+      this.element = mount.querySelector("input")!;
+      this.element.setAttribute("aria-label", field.title);
+    }
+    protected override ensureElementMounted(container: HTMLElement) {
+      this.container = container;
+      this.createElement();
+    }
+    override onEnd() {
+      if (this.element?.getAttribute("aria-label") === field.title)
+        mount.remove();
+      this.element = undefined;
     }
   })();
 }
-export function gridColumns(fields: Field[], notes: Resource[]): ColumnsDefine {
+export function gridColumns(
+  fields: Field[],
+  notes: Resource[],
+  mount: HTMLDivElement,
+): ColumnsDefine {
   const titles = new Map(notes.map((n) => [n.id, n.title || "未命名笔记"]));
   return fields.map((f, i) => ({
     field: f.id,
     title: f.title,
     width: ["36%", "15%", "12%", "17%", "20%"][i] ?? 180,
     minWidth: 85,
-    editor: editor(f),
+    editor: editor(f, mount),
     fieldFormat:
       f.type === "note"
         ? (record: Record<string, string>) => titles.get(record[f.id]) ?? "—"
         : undefined,
     icon: ({ dataValue }) => {
       const value = String(dataValue);
-      if (f.id !== "status" || !states.includes(value)) return;
-      const fill = statusColors[states.indexOf(value)];
+      if (f.id !== "status" || !f.options?.includes(value)) return;
+      const fill = statusColors[f.options.indexOf(value) % statusColors.length];
       return {
         type: "svg",
-        name: "state-" + value,
+        name: "state-" + fill,
         positionType: TYPES.IconPosition.contentLeft,
         width: 8,
         height: 8,

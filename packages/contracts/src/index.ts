@@ -38,7 +38,18 @@ export type DocumentChangeSet = {
 };
 export type Change =
   | DocumentChangeSet
-  | { op: "field"; before: Field | null; after: Field }
+  | {
+      op: "field";
+      before: Field | null;
+      after: Field;
+      edits: {
+        recordId: string;
+        before: string;
+        after: string;
+        causalParents: string[];
+      }[];
+      viewChanges: { before: TableView; after: TableView }[];
+    }
   | { op: "view"; before: TableView | null; after: TableView | null }
   | { op: "create"; initial: Resource }
   | {

@@ -35,27 +35,43 @@ export class LocalRepository implements Repository {
       throw new Error("此内容已在其他窗口修改，请复制未保存的内容后刷新");
     }
     const mutationId = crypto.randomUUID();
-    if (change.op === "cell") {
-      const key = [next.id, change.recordId, change.fieldId];
+    async function track(fieldId: string, recordId: string) {
+      const key = [next.id, recordId, fieldId];
       const heads = tx.objectStore("cellHeads");
       const parent = await heads.get(key);
-      change = { ...change, causalParents: parent ? [parent] : [] };
+
       await heads.put(mutationId, key);
+      return parent ? [parent] : [];
     }
-    await tx
-      .objectStore("outbox")
-      .add({
-        workspaceId: "personal",
-        actorId: "owner",
-        clientId: this.clientId,
-        mutationId,
-        source: "web",
-        resourceId: next.id,
-        baseRevision: next.revision - 1,
-        occurredAt: new Date().toISOString(),
-        schemaVersion: 1,
-        change,
-      });
+    if (change.op === "cell")
+      change = {
+        ...change,
+        causalParents: await track(change.fieldId, change.recordId),
+      };
+    if (change.op === "field") {
+      const fieldId = change.after.id;
+      change = {
+        ...change,
+        edits: await Promise.all(
+          change.edits.map(async (edit) => ({
+            ...edit,
+            causalParents: await track(fieldId, edit.recordId),
+          })),
+        ),
+      };
+    }
+    await tx.objectStore("outbox").add({
+      workspaceId: "personal",
+      actorId: "owner",
+      clientId: this.clientId,
+      mutationId,
+      source: "web",
+      resourceId: next.id,
+      baseRevision: next.revision - 1,
+      occurredAt: new Date().toISOString(),
+      schemaVersion: 1,
+      change,
+    });
     await store.put(next);
     await tx.done;
   }
