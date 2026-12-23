@@ -151,7 +151,8 @@ button .brand-mark {
   background: var(--ink);
   color: var(--paper);
   border-radius: 6px;
-  margin-bottom: 8px;
+  margin-bottom: 0;
+  width: 56px;
 }
 .new > button:first-child {
   flex: 1;
@@ -160,6 +161,7 @@ button .brand-mark {
   height: 100%;
 }
 .new .icon {
+  width: 24px;
   border-radius: 0;
   height: 18px;
   border-left: 1px solid #8886;
@@ -180,7 +182,7 @@ button .brand-mark {
 .nav.search {
   background: var(--hover);
   height: 30px;
-  margin-bottom: 6px;
+  margin-bottom: 0;
 }
 kbd {
   margin-left: auto;
@@ -1663,12 +1665,12 @@ button[role="checkbox"][aria-checked="true"] > span:first-child {
   overflow-anchor: none;
   overscroll-behavior: contain;
 }
-.rail-shortcuts .nav[aria-expanded="true"] {
+.rail-footer .nav[aria-expanded="true"] {
   background: var(--hover);
   color: var(--ink);
 }
 .rail-shortcuts .rail-unread,
-.rail-shortcuts .tool-alert {
+.rail-footer .tool-alert {
   position: absolute;
   top: 3px;
   left: calc(50% + 5px);
@@ -1826,4 +1828,157 @@ button[role="checkbox"][aria-checked="true"] > span:first-child {
 aside .row,
 aside .row.selected {
   border-radius: 5px;
+}
+
+.rail-actions .search {
+  gap: 6px;
+}
+.rail-actions .search kbd {
+  white-space: nowrap;
+}
+.rail-directory-head .nav {
+  width: auto;
+  gap: 5px;
+  font-size: 12px;
+}
+.rail-directory-head .nav svg {
+  width: 14px;
+  height: 14px;
+}
+.rail-footer .nav {
+  position: relative;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+.rail-footer .rail-history {
+  justify-content: start;
+  font-size: 12px;
+  gap: 6px;
+  padding-left: 6px;
+  white-space: nowrap;
+}
+.recent-link time {
+  flex: none;
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.workspace aside.mini-rail {
+  padding: 10px 9px;
+  align-items: center;
+  gap: 6px;
+}
+.mini-rail .brand {
+  display: contents;
+}
+.mini-rail .brand > .brand-mark {
+  margin: 5px auto;
+}
+.mini-rail .brand .icon {
+  color: var(--ink);
+  background: var(--hover);
+  width: 36px;
+  height: 36px;
+}
+.mini-rail .brand .icon:hover {
+  background: var(--selected);
+}
+.mini-rail .brand .account-trigger {
+  order: 5;
+  position: relative;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+}
+.mini-rail .account-trigger > svg {
+  width: 21px;
+  height: 21px;
+}
+.mini-rail .account-trigger i {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  bottom: 6px;
+  right: 6px;
+  border: 1px solid var(--panel);
+  border-radius: 50%;
+  background: var(--muted);
+}
+.mini-rail i[data-state="ok"] {
+  background: var(--green);
+}
+.mini-rail i[data-state="error"] {
+  background: var(--destructive);
+}
+.mini-rail i[data-state="warning"] {
+  background: #d97706;
+}
+.mini-rail .sidebar-scroll {
+  width: 47px;
+  margin: 0 -9px 0 0;
+}
+.mini-rail .sidebar-pages {
+  padding: 0 9px 0 0;
+}
+.mini-rail .rail-actions,
+.mini-rail .rail-shortcuts,
+.mini-rail .sidebar-directory,
+.mini-rail .rail-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+}
+.mini-rail .rail-actions {
+  flex-direction: column-reverse;
+  padding: 7px 0;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.mini-rail .rail-shortcuts .nav span,
+.mini-rail .rail-actions .search :is(span, kbd),
+.mini-rail .rail-directory-head span {
+  display: none;
+}
+.mini-rail .rail-directory-head {
+  height: auto;
+  padding: 0;
+}
+.mini-rail .new,
+.mini-rail .nav,
+.mini-rail .rail-shortcuts .nav {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  justify-content: center;
+  padding: 0;
+  position: relative;
+}
+.mini-rail .rail-actions .search:not(:hover) {
+  background: transparent;
+}
+.mini-rail .rail-footer {
+  height: auto;
+  padding-top: 6px;
+}
+.mini-rail .sidebar-directory {
+  margin-top: 4px;
+}
+@media (max-height: 440px) {
+  .workspace .mini-rail {
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .workspace .mini-rail .sidebar-scroll {
+    flex: none;
+    height: 320px;
+  }
 }

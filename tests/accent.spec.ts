@@ -48,7 +48,7 @@ test("侧栏选中项只强调图标和背景，悬停保持中性", async ({ pa
         return [row.borderRadius, row.height, row.fontWeight,
           getComputedStyle(node, "::before").content, row.boxShadow.includes("inset"),
           icon.color !== row.color, row.color === getComputedStyle(document.body).color];
-      })).toEqual([el === link ? "6px" : "5px", el === link ? "48px" : "28px", "500", "none", false, true, true]);
+      })).toEqual([el === link ? "6px" : "5px", "28px", "500", "none", false, true, true]);
     }
   }
 });

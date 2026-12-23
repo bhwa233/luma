@@ -161,13 +161,7 @@ test("公式编辑器预览并应用，字段正式保存后可重载", async ({
 });
 test("工作区草稿、模拟、发布、手动执行及历史", async ({ page: p }) => {
   await p.goto("/#plan");
-  if (
-    (await p
-      .getByRole("button", { name: "工作区工具" })
-      .getAttribute("aria-expanded")) === "false"
-  )
-    await p.getByRole("button", { name: "工作区工具" }).click();
-  await p.getByText("工作区自动化").click();
+  await p.getByRole("button", { name: "工作区自动化" }).click();
   await p.getByText("新建工作流").click();
   await p.getByLabel("工作流名称").fill("批量归档");
   await p
@@ -247,13 +241,7 @@ test("禁止隐式真值，级联须显式开启，删除父目录阻止动作",
 });
 test("手动追加到另一篇笔记，刷新后内容持久化", async ({ page: p }) => {
   await p.goto("/#plan");
-  if (
-    (await p
-      .getByRole("button", { name: "工作区工具" })
-      .getAttribute("aria-expanded")) === "false"
-  )
-    await p.getByRole("button", { name: "工作区工具" }).click();
-  await p.getByText("工作区自动化").click();
+  await p.getByRole("button", { name: "工作区自动化" }).click();
   await p.getByText("新建工作流").click();
   await p.getByLabel("工作流名称").fill("导出访谈");
   await p
@@ -282,8 +270,7 @@ test("英文窄屏可以打开工作区模板并模拟", async ({ page: p }) => 
   await p.addInitScript(() => localStorage.setItem("luma-language", "en"));
   await p.goto("/#plan");
   await p.getByLabel("Expand sidebar").click();
-  await p.getByRole("button", { name: "Workspace tools" }).click();
-  await p.getByText("Workspace automations").click();
+  await p.getByRole("button", { name: "Workspace automations" }).click();
   await p.getByRole("button", { name: "Fill date on completion" }).click();
   await p.getByRole("button", { name: "Simulate", exact: true }).click();
   await expect(
@@ -395,13 +382,7 @@ test("步骤切换保留草稿，移动和删除跟随选中动作，编辑使�
   page: p,
 }) => {
   await p.goto("/#plan");
-  if (
-    (await p
-      .getByRole("button", { name: "工作区工具" })
-      .getAttribute("aria-expanded")) === "false"
-  )
-    await p.getByRole("button", { name: "工作区工具" }).click();
-  await p.getByText("工作区自动化").click();
+  await p.getByRole("button", { name: "工作区自动化" }).click();
   await p.getByText("新建工作流").click();
   await p.getByLabel("工作流名称").fill("分步验证");
   const steps = p.getByRole("navigation", { name: "工作流步骤" });

@@ -4,6 +4,7 @@ import {
   useConnection,
   WorkspaceTools,
 } from "./SidebarStatus";
+import { Tooltip } from "@base-ui/react/tooltip";
 import { ScrollArea } from "./ui/scroll-area";
 import { convertMap as mapToTable } from "@luma/contracts";
 import { stageDraft, discardLocal, Drafts, useBackups } from "./Recovery";
@@ -64,7 +65,9 @@ import {
   HardDrive,
   ChevronDown,
   ChevronRight,
-  PanelLeft,
+  ChevronsLeft,
+  ChevronsRight,
+  CircleUserRound,
   Plus,
   Search,
   FileText,
@@ -223,6 +226,15 @@ function App({
     () => matchMedia("(max-width: 760px)").matches,
   );
   const [hidden, hide] = useState(mobile);
+  const [compact, setCompact] = useState(
+    () => localStorage.getItem("luma-compact-rail") === "1",
+  );
+  const mini = !mobile && compact;
+  function toggleRail() {
+    if (mobile) return hide(true);
+    localStorage.setItem("luma-compact-rail", compact ? "0" : "1");
+    setCompact(!compact);
+  }
   const [expanded, expand] = useState<string[]>(
     JSON.parse(localStorage[prefix + "expanded"] || '["work","luma"]'),
   );
@@ -375,11 +387,11 @@ function App({
   const directoryView = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const nav = directoryView.current;
-    if (nav)
+    if (nav && !mini)
       nav.scrollTop = Number(sessionStorage.getItem(prefix + "sidebar-scroll"));
     // The editor now owns the tree. Release the detached read-only rows.
     if (ready) previewTree?.replaceChildren();
-  }, [ready, hidden, previewTree]);
+  }, [ready, hidden, previewTree, mini]);
   const viewport = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const el = viewport.current;
@@ -1146,9 +1158,11 @@ function App({
               ref={(el) => {
                 if (el) el.inert = !ready;
               }}
-              style={{ width }}
+              style={{ width: mini ? 56 : width }}
+              className={mini ? "mini-rail" : undefined}
             >
               <div className="brand">
+                {mini && <BrandMark />}
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     render={
@@ -1174,12 +1188,21 @@ function App({
                       />
                     }
                   >
-                    <BrandMark />
-                    <AccountSummary info={statusInfo} />
+                    {mini ? (
+                      <>
+                        <CircleUserRound />
+                        <i data-state={statusInfo.tone} />
+                      </>
+                    ) : (
+                      <>
+                        <BrandMark />
+                        <AccountSummary info={statusInfo} />
+                      </>
+                    )}
                   </DropdownMenuTrigger>
                   <DropdownMenuContent
-                    side="bottom"
-                    align="start"
+                    side={mini ? "right" : "bottom"}
+                    align={mini ? "end" : "start"}
                     className="w-[max(244px,var(--anchor-width))] max-w-[calc(100vw-24px)]"
                   >
                     <ConnectionDetails
@@ -1254,47 +1277,79 @@ function App({
                     )}
                   </DropdownMenuContent>
                 </DropdownMenu>
-                <Button
-                  variant="plain"
-                  className="icon"
-                  aria-label={tr("收起目录")}
-                  onClick={() => hide(true)}
-                >
-                  <PanelLeft />
-                </Button>
+                <Tooltip.Root>
+                  <Tooltip.Trigger
+                    delay={200}
+                    render={
+                      <Button
+                        variant="plain"
+                        className="icon"
+                        aria-label={tr(mini ? "展开目录" : "收起目录")}
+                        aria-expanded={!mini}
+                        onClick={toggleRail}
+                      />
+                    }
+                  >
+                    {mini ? <ChevronsRight /> : <ChevronsLeft />}
+                  </Tooltip.Trigger>
+                  <Tooltip.Portal>
+                    <Tooltip.Positioner
+                      side="right"
+                      sideOffset={10}
+                      className="z-50"
+                    >
+                      <Tooltip.Popup className="rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md">
+                        {tr(mini ? "展开目录" : "收起目录")}
+                      </Tooltip.Popup>
+                    </Tooltip.Positioner>
+                  </Tooltip.Portal>
+                </Tooltip.Root>
               </div>
               <ScrollArea
+                key={mini ? "mini" : "full"}
                 rootClassName="sidebar-scroll"
                 className="sidebar-pages"
                 ref={directoryView}
-                onScroll={(e) =>
-                  sessionStorage.setItem(
-                    prefix + "sidebar-scroll",
-                    String(e.currentTarget.scrollTop),
-                  )
+                onScroll={
+                  mini
+                    ? undefined
+                    : (e) =>
+                        sessionStorage.setItem(
+                          prefix + "sidebar-scroll",
+                          String(e.currentTarget.scrollTop),
+                        )
                 }
               >
-                <div className="new">
-                  <Button variant="plain" onClick={() => add("note")}>
-                    <Plus />
-                    {tr("新建")}
+                <div className="rail-actions">
+                  {" "}
+                  <Button
+                    variant="plain"
+                    className="nav search"
+                    aria-label={tr("搜索")}
+                    title={tr("搜索")}
+                    onClick={() => {
+                      search("");
+                      show(tr("搜索"));
+                    }}
+                  >
+                    <Search />
+                    <span>{tr("搜索")}</span>
+                    <kbd>
+                      {navigator.platform.includes("Mac") ? "⌘" : "Ctrl "}K
+                    </kbd>
                   </Button>
-                  {actions(null)}
-                </div>
-                <Button
-                  variant="plain"
-                  className="nav search"
-                  onClick={() => {
-                    search("");
-                    show(tr("搜索"));
-                  }}
-                >
-                  <Search />
-                  {tr("搜索")}
-                  <kbd>
-                    {navigator.platform.includes("Mac") ? "⌘" : "Ctrl "}K
-                  </kbd>
-                </Button>
+                  <div className="new">
+                    <Button
+                      variant="plain"
+                      aria-label={tr("新建")}
+                      title={tr("新建")}
+                      onClick={() => add("note")}
+                    >
+                      <Plus />
+                    </Button>
+                    {!mini && actions(null)}
+                  </div>
+                </div>{" "}
                 <div
                   className="rail-shortcuts"
                   role="group"
@@ -1309,14 +1364,13 @@ function App({
                         locale === "en" ? "Desk" : tr("工作台"),
                       ],
                       ["/inbox", Bell, tr("收件箱"), tr("收件箱")],
-                      ["/all", FileText, tr("全部笔记"), tr("全部")],
+
                       [
                         "/favorites",
                         Star,
                         tr("收藏"),
                         locale === "en" ? "Stars" : tr("收藏"),
                       ],
-                      ["/trash", Trash2, tr("回收站"), tr("回收站")],
                     ] as const
                   ).map(([route, Icon, label, caption]) => (
                     <Button
@@ -1331,21 +1385,11 @@ function App({
                       {route === "/inbox" && <Unread pages={pages} />}
                     </Button>
                   ))}
-                  <WorkspaceTools
-                    mobile={mobile}
-                    pages={pages}
-                    active={auditing && !auditLog}
-                    activity={() => {
-                      location.hash = "/activity";
-                      setId("/activity");
-                      if (innerWidth <= 760) hide(true);
-                    }}
-                    automation={() => show(tr("工作区自动化"))}
-                  />
                 </div>
                 <div className="sidebar-directory">
                   {ready && showRecent && (
                     <RecentNotes
+                      mini={mini}
                       notes={notes}
                       db={db}
                       pending={pending > 0}
@@ -1354,56 +1398,108 @@ function App({
                       nameOf={nameOf}
                     />
                   )}
-                  <nav
-                    aria-label={tr("目录")}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      over("");
-                      const from = current.current.get(
-                        e.dataTransfer.getData("application/x-luma-resource"),
-                      );
-                      if (from) relocate(from, null);
-                    }}
-                    onKeyDown={(e) => {
-                      if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
-                      e.preventDefault();
-                      const rows = Array.from(
-                        e.currentTarget.querySelectorAll<HTMLButtonElement>(
-                          ".row>button:first-child",
-                        ),
-                      );
-                      rows[
-                        rows.indexOf(e.target as HTMLButtonElement) +
-                          (e.key === "ArrowUp" ? -1 : 1)
-                      ]?.focus();
-                    }}
-                  >
-                    {ready ? (
-                      tree(null)
-                    ) : (
-                      <div
-                        aria-hidden="true"
-                        ref={(el) => {
-                          if (el && previewTree)
-                            el.replaceChildren(previewTree);
-                        }}
-                      />
-                    )}
-                  </nav>
+                  {(ready || !previewTree) && (
+                    <div className="rail-directory-head">
+                      <span>{tr("目录")}</span>
+                      <Button
+                        variant="plain"
+                        {...libraryLink("/all")}
+                        title={tr("全部笔记")}
+                        aria-label={tr("全部笔记")}
+                      >
+                        <FileText />
+                        <span>{tr("全部笔记")}</span>
+                      </Button>
+                    </div>
+                  )}
+                  {!mini && (
+                    <nav
+                      aria-label={tr("目录")}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        over("");
+                        const from = current.current.get(
+                          e.dataTransfer.getData("application/x-luma-resource"),
+                        );
+                        if (from) relocate(from, null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
+                        e.preventDefault();
+                        const rows = Array.from(
+                          e.currentTarget.querySelectorAll<HTMLButtonElement>(
+                            ".row>button:first-child",
+                          ),
+                        );
+                        rows[
+                          rows.indexOf(e.target as HTMLButtonElement) +
+                            (e.key === "ArrowUp" ? -1 : 1)
+                        ]?.focus();
+                      }}
+                    >
+                      {ready ? (
+                        tree(null)
+                      ) : (
+                        <div
+                          aria-hidden="true"
+                          ref={(el) => {
+                            if (el && previewTree)
+                              el.replaceChildren(previewTree);
+                          }}
+                        />
+                      )}
+                    </nav>
+                  )}
                 </div>
               </ScrollArea>
-              <div
-                className="resize"
-                onDoubleClick={() => setWidth(240)}
-                onPointerDown={(e) =>
-                  e.currentTarget.setPointerCapture(e.pointerId)
-                }
-                onPointerMove={(e) => {
-                  if (e.currentTarget.hasPointerCapture(e.pointerId))
-                    setWidth(Math.max(208, Math.min(e.clientX, 360)));
-                }}
-              />
+              <div className="rail-footer">
+                <WorkspaceTools
+                  mini={mini}
+                  pages={pages}
+                  active={auditing && !auditLog}
+                  activity={() => {
+                    location.hash = "/activity";
+                    setId("/activity");
+                    if (innerWidth <= 760) hide(true);
+                  }}
+                  automation={() => show(tr("工作区自动化"))}
+                />
+
+                <Button
+                  variant="plain"
+                  {...libraryLink("/trash")}
+                  title={tr("回收站")}
+                  aria-label={tr("回收站")}
+                >
+                  <Trash2 />
+                  <span className="sr-only">{tr("回收站")}</span>
+                </Button>
+                {!mini && (
+                  <Button
+                    variant="plain"
+                    className="nav"
+                    title={tr("个人设置")}
+                    aria-label={tr("个人设置")}
+                    onClick={() => show(tr("个人设置"))}
+                  >
+                    <Settings />
+                  </Button>
+                )}
+              </div>
+              {!mini && (
+                <div
+                  className="resize"
+                  onDoubleClick={() => setWidth(240)}
+                  onPointerDown={(e) =>
+                    e.currentTarget.setPointerCapture(e.pointerId)
+                  }
+                  onPointerMove={(e) => {
+                    if (e.currentTarget.hasPointerCapture(e.pointerId))
+                      setWidth(Math.max(208, Math.min(e.clientX, 360)));
+                  }}
+                />
+              )}
             </aside>
           </>
         )}

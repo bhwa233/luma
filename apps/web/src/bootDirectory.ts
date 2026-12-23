@@ -40,22 +40,22 @@ export function paintDirectory(
     parent.appendChild(row);
     return row;
   }
-  action("Plus", "新建", "New").insertAdjacentHTML(
+  const actions = document.createElement("section");
+  actions.className = "rail-actions";
+  scroll.appendChild(actions);
+  const key = document.createElement("kbd");
+  key.textContent = navigator.platform.includes("Mac") ? "⌘K" : "Ctrl K";
+  action("Search", "搜索", "Search", actions).appendChild(key);
+  action("Plus", "", "", actions).insertAdjacentHTML(
     "beforeend",
     BOOT_ICONS.ChevronDown,
   );
-  const key = document.createElement("kbd");
-  key.textContent = navigator.platform.includes("Mac") ? "⌘K" : "Ctrl K";
-  action("Search", "搜索", "Search").appendChild(key);
   const shortcuts = document.createElement("section");
   shortcuts.className = "rail-shortcuts";
   scroll.appendChild(shortcuts);
   action("LayoutDashboard", "工作台", "Desk", shortcuts);
   action("Bell", "收件箱", "Inbox", shortcuts);
-  action("note", "全部", "All", shortcuts);
   action("Star", "收藏", "Stars", shortcuts);
-  action("Trash2", "回收站", "Trash", shortcuts);
-  action("Wrench", "工具", "Tools", shortcuts);
   scroll.appendChild(tree);
   const profile = JSON.parse(localStorage.getItem("luma-profile") || "null");
   const text = document.createElement("span"),
@@ -170,7 +170,19 @@ export function paintDirectory(
   }
   if (localStorage.getItem(prefix + "hide-recent") !== "1")
     tree.appendChild(recent);
+  const directory = document.createElement("section");
+  directory.className = "rail-directory-head";
+  directory.append(en ? "Navigation" : "目录");
+  action("note", "全部笔记", "All notes", directory);
+  tree.appendChild(directory);
   visit(null, 0, true);
+  const footer = document.createElement("section");
+  footer.className = "rail-footer";
+  action("History", "AI 记录", "AI log", footer);
+  action("Zap", "", "", footer);
+  action("Trash2", "", "", footer);
+  action("Settings", "", "", footer);
+  menu.appendChild(footer);
   rail.appendChild(menu);
   scroll.scrollTop = Number(sessionStorage.getItem(prefix + "sidebar-scroll"));
   return tree;

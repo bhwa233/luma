@@ -105,7 +105,7 @@ test("收起目录后新增字段按钮紧邻最后一列", async ({ page: p }) 
   await p.getByLabel("收起目录").click();
   await expect
     .poll(() => canvas.evaluate((el) => el.clientWidth))
-    .toBeGreaterThan(width + 200);
+    .toBe(width + 240 - 56);
   const add = await p.getByLabel("新增字段").boundingBox();
   await p.mouse.click(add!.x - 48, add!.y + 56);
   await expect(p.getByRole("option", { name: "用户访谈" })).toBeVisible();

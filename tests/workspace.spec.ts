@@ -79,7 +79,7 @@ test("目录、新建、搜索、收藏和回收站", async ({ page: p }) => {
   await p.getByRole("option", { name: /测试表/ }).click();
   await p.getByLabel("更多").click();
   await p.getByText("移到回收站").click();
-  await p.getByText("回收站", { exact: true }).click();
+  await p.getByRole("button", { name: "回收站", exact: true }).click();
   const trash = p.getByRole("region", { name: "回收站" });
   await trash.locator("canvas").click({ position: { x: 80, y: 58 } });
   const preview = p.getByRole("dialog");

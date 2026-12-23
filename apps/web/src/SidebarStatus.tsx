@@ -7,7 +7,7 @@ import {
   HardDrive,
   WifiOff,
   ChevronDown,
-  Wrench,
+  Ellipsis,
   History,
   Zap,
 } from "lucide-react";
@@ -180,13 +180,13 @@ export function ConnectionDetails({
   );
 }
 export function WorkspaceTools({
-  mobile,
+  mini,
   pages,
   active,
   activity,
   automation,
 }: {
-  mobile: boolean;
+  mini: boolean;
   pages: Resource[];
   active: boolean;
   activity: () => void;
@@ -213,6 +213,37 @@ export function WorkspaceTools({
       }, 0),
     [pages],
   );
+  const badge = count > 0 && (
+    <span className="tool-alert" title={tr("最近运行失败的自动化")}>
+      {count}
+    </span>
+  );
+  if (!mini)
+    return (
+      <>
+        <Button
+          variant="plain"
+          className="nav rail-history"
+          aria-pressed={active}
+          title={tr("AI 变更记录")}
+          aria-label={tr("AI 变更记录")}
+          onClick={activity}
+        >
+          <History />
+          {tr("AI 记录")}
+        </Button>
+        <Button
+          variant="plain"
+          className="nav"
+          aria-label={tr("工作区自动化")}
+          title={tr("工作区自动化")}
+          onClick={automation}
+        >
+          <Zap />
+          {badge}
+        </Button>
+      </>
+    );
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -226,18 +257,13 @@ export function WorkspaceTools({
           />
         }
       >
-        <Wrench />
-        <span>{tr("工具")}</span>
-        {count > 0 && (
-          <span className="tool-alert" title={tr("最近运行失败的自动化")}>
-            {count}
-          </span>
-        )}
+        <Ellipsis />
+        {badge}
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        side={mobile ? "bottom" : "right"}
-        align={mobile ? "end" : "start"}
-        sideOffset={mobile ? 6 : 18}
+        side="right"
+        align="end"
+        sideOffset={12}
         className="workspace-tools-menu w-48"
       >
         <DropdownMenuItem
@@ -250,14 +276,7 @@ export function WorkspaceTools({
         <DropdownMenuItem onClick={automation}>
           <Zap />
           {tr("工作区自动化")}
-          {count > 0 && (
-            <span
-              className="tool-alert ml-auto"
-              title={tr("最近运行失败的自动化")}
-            >
-              {count}
-            </span>
-          )}
+          {badge}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

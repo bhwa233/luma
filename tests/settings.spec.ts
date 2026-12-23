@@ -139,7 +139,5 @@ test("工作区与应用图标共用紫色光点，切换深浅主题保持清�
   await expect(mark).toHaveCSS("color", "rgb(255, 255, 255)");
   await page.keyboard.press("Escape");
   await page.getByLabel("收起目录").click();
-  await expect(
-    page.getByLabel("展开目录").locator(".brand-mark"),
-  ).toBeVisible();
+  await expect(page.locator(".mini-rail .brand-mark")).toBeVisible();
 });

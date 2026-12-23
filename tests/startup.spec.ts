@@ -225,7 +225,7 @@ test("富文本和展开的目录在主模块前显示，标题、列表、正�
             " h2," +
             root +
             " p," +
-            (boot ? ".boot-tree span" : "aside nav .row span"),
+            (boot ? ".boot-tree > div span" : "aside nav .row span"),
         ),
       ].map((el) => {
         const { x, y } = el.getBoundingClientRect();

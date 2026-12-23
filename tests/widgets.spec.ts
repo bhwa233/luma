@@ -81,13 +81,7 @@ test("日期块添加独立提醒", async ({ page: p }) => {
 });
 test("页面按钮执行已发布的手动工作流", async ({ page: p }) => {
   await p.goto("/#intro");
-  if (
-    (await p
-      .getByRole("button", { name: "工作区工具" })
-      .getAttribute("aria-expanded")) === "false"
-  )
-    await p.getByRole("button", { name: "工作区工具" }).click();
-  await p.getByText("工作区自动化").click();
+  await p.getByRole("button", { name: "工作区自动化" }).click();
   await p.getByText("新建工作流").click();
   await p.getByLabel("工作流名称").fill("添加复盘");
   await p

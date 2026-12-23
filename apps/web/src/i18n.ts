@@ -3,6 +3,7 @@ export const locale =
 document.documentElement.lang = locale;
 const messages: Record<string, string> = {
   "无法连接同步服务，正在重试": "Cannot reach the sync service. Retrying…",
+  "AI 记录": "AI log",
   "工具": "Tools",
   "收起": "Less",
   "工作区工具": "Workspace tools",

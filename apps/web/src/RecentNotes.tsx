@@ -1,13 +1,28 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, FileText } from "lucide-react";
+import { ChevronDown, ChevronRight, FileText, Clock3 } from "lucide-react";
 import type { NoteResource } from "@luma/contracts";
 import type { LocalRepository } from "@luma/repository";
 import { Button } from "./ui/button";
 import { prefix } from "./spaces";
-import { tr } from "./i18n";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
+import { tr, locale } from "./i18n";
 import { recentIds, recentLimit } from "./recentCache";
 
+function elapsed(time: number, now: number) {
+  const minutes = Math.floor((now - time) / 60000);
+  if (minutes < 1) return tr("刚刚");
+  if (minutes < 60) return minutes + (locale === "en" ? "m" : "分钟前");
+  if (minutes < 1440)
+    return Math.floor(minutes / 60) + (locale === "en" ? "h" : "小时前");
+  return Math.floor(minutes / 1440) + (locale === "en" ? "d" : "天前");
+}
 export function RecentNotes({
+  mini,
   notes,
   db,
   pending,
@@ -15,6 +30,7 @@ export function RecentNotes({
   open,
   nameOf,
 }: {
+  mini: boolean;
   notes: NoteResource[];
   db: LocalRepository;
   pending: boolean;
@@ -64,6 +80,45 @@ export function RecentNotes({
     };
   }, [db, notes, pending]);
   const rows = ids.flatMap((id) => notes.find((n) => n.id === id) ?? []);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  if (mini)
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="plain"
+              className="nav"
+              title={tr("最近编辑")}
+              aria-label={tr("最近编辑")}
+            />
+          }
+        >
+          <Clock3 />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          side="right"
+          align="start"
+          sideOffset={12}
+          className="w-56"
+        >
+          {rows.length ? (
+            rows.map((note) => (
+              <DropdownMenuItem key={note.id} onClick={() => open(note)}>
+                <FileText />
+                <span className="truncate">{nameOf(note)}</span>
+              </DropdownMenuItem>
+            ))
+          ) : (
+            <DropdownMenuItem disabled>{tr("暂无编辑记录")}</DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
   const Chevron = collapsed ? ChevronRight : ChevronDown;
   return (
     <section aria-label={tr("最近编辑")} className="recent-notes">
@@ -100,19 +155,31 @@ export function RecentNotes({
       </div>
       {!collapsed &&
         (rows.length ? (
-          rows.slice(0, more ? recentLimit : 3).map((note) => (
-            <Button
-              key={note.id}
-              variant="plain"
-              className="recent-link"
-              title={nameOf(note)}
-              aria-current={active === note.id ? "page" : undefined}
-              onClick={() => open(note)}
-            >
-              <FileText />
-              <span className="truncate">{nameOf(note)}</span>
-            </Button>
-          ))
+          rows.slice(0, more ? recentLimit : 3).map((note) => {
+            const time = cache.current.get(note.id)?.time;
+            return (
+              <Button
+                key={note.id}
+                variant="plain"
+                className="recent-link"
+                aria-label={nameOf(note)}
+                title={nameOf(note)}
+                aria-current={active === note.id ? "page" : undefined}
+                onClick={() => open(note)}
+              >
+                <FileText />
+                <span className="truncate">{nameOf(note)}</span>
+                {!!time && (
+                  <time
+                    dateTime={new Date(time).toISOString()}
+                    title={new Date(time).toLocaleString(locale)}
+                  >
+                    {elapsed(time, now)}
+                  </time>
+                )}
+              </Button>
+            );
+          })
         ) : (
           <small>{tr("暂无编辑记录")}</small>
         ))}

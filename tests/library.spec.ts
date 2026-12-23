@@ -30,7 +30,10 @@ test("全部笔记共用 Canvas，筛选后打开和返回，收藏批量操作�
   );
   await list.getByLabel("全选").click();
   await list.getByLabel("移到回收站").click();
-  await p.locator("aside").getByText("回收站", { exact: true }).click();
+  await p
+    .locator("aside")
+    .getByRole("button", { name: "回收站", exact: true })
+    .click();
   await expect(list.getByLabel(/^选择 /)).toHaveCount(3);
   await list.getByLabel("全选").click();
   await list.getByLabel("恢复", { exact: true }).click();
@@ -56,7 +59,10 @@ test("永久删除需确认，取消保留数据，确认后重载仍为空", as
   const list = p.locator(".library");
   await list.getByLabel("选择 用户访谈").click();
   await list.getByLabel("移到回收站").click();
-  await p.locator("aside").getByText("回收站", { exact: true }).click();
+  await p
+    .locator("aside")
+    .getByRole("button", { name: "回收站", exact: true })
+    .click();
   await list.getByText("清空回收站").click();
   await expect(p.getByRole("dialog")).toContainText("用户访谈");
   await p.keyboard.press("Escape");

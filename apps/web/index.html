@@ -30,6 +30,8 @@
           root.style.setProperty("--brand", brand);
           root.style.setProperty("--blue", brand);
           const width = Number(localStorage.width);
+          if (localStorage.getItem("luma-compact-rail") === "1")
+            root.dataset.compact = "true";
           if (width >= 208 && width <= 360)
             root.style.setProperty("--boot-width", width + "px");
         } catch {}
@@ -157,35 +159,72 @@
         flex: 1;
         min-height: 0;
       }
-      .boot-menu > div:not(.boot-scroll),
-      .boot-scroll > div:not(.boot-tree),
-      .boot-tree > div {
+      .boot-tree > div,
+      .boot-menu :is(.rail-actions, .rail-footer, .rail-directory-head) > div {
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: 8px;
         padding: 0 8px;
         height: 28px;
         border-radius: 6px;
         box-sizing: border-box;
       }
-      .boot-scroll > div:first-child {
-        height: 30px;
-        background: var(--ink, #171717);
-        color: var(--paper, white);
+      .rail-actions {
+        display: flex;
+        gap: 6px;
         margin-bottom: 8px;
-        justify-content: center;
-        gap: 5px;
-        position: relative;
-        padding-right: 40px;
       }
-      .boot-scroll > div:first-child svg:last-child {
-        position: absolute;
-        right: 8px;
+      .rail-actions > :first-child {
+        flex: 1;
+        min-width: 0;
       }
-      .boot-scroll > div:nth-child(2) {
-        background: var(--hover, #ebebeb);
+      .boot-menu .boot-scroll .rail-actions > div {
         height: 30px;
-        margin-bottom: 6px;
+        background: var(--hover, #8882);
+      }
+      .boot-menu .boot-scroll .rail-actions > div:last-child {
+        width: 56px;
+        background: var(--ink);
+        color: var(--paper);
+        justify-content: center;
+        gap: 4px;
+        padding: 0;
+      }
+      .rail-directory-head,
+      .rail-footer {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .rail-directory-head {
+        height: 32px;
+        padding-left: 8px;
+        justify-content: space-between;
+      }
+      .rail-footer {
+        flex: none;
+        border-top: 1px solid var(--line, #8883);
+        padding-top: 6px;
+        height: 39px;
+        box-sizing: border-box;
+      }
+      .rail-footer > :first-child {
+        flex: 1;
+      }
+      @media (min-width: 761px) {
+        [data-compact] .boot {
+          grid-template-columns: 56px minmax(0, 1fr);
+        }
+        [data-compact] .boot b {
+          justify-content: center;
+        }
+        [data-compact] .boot b span,
+        [data-compact] .boot b svg:last-child,
+        [data-compact] .boot-menu {
+          display: none;
+        }
       }
       .boot-account {
         flex: 1;
@@ -224,7 +263,7 @@
       .rail-shortcuts {
         margin-inline: -5px;
         display: grid;
-        grid-template-columns: repeat(6, minmax(0, 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
       }
       .rail-shortcuts > div,
       .rail-shortcuts > button.nav {
@@ -239,22 +278,6 @@
         padding: 0;
         font-size: 12px;
         line-height: 16px;
-      }
-      @container rail (max-width: 235px) {
-        .rail-shortcuts > div,
-        .rail-shortcuts > button.nav {
-          font-size: 11px;
-        }
-      }
-      @container rail (max-width: 215px) {
-        .rail-shortcuts > div,
-        .rail-shortcuts > button.nav {
-          height: 32px;
-        }
-        .rail-shortcuts > div span,
-        .rail-shortcuts > button.nav span:not(.tool-alert) {
-          display: none;
-        }
       }
       .boot-menu .boot-tree {
         padding-top: 12px;

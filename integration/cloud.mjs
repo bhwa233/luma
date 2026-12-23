@@ -287,8 +287,7 @@ async function runCloud() {
   expect(JSON.stringify(activity)).not.toContain(token);
   expect(JSON.stringify(activity)).not.toContain(append.text);
   expect((await fetch(base + "/api/activity")).status).toBe(401);
-  await one.getByRole("button", { name: "工作区工具" }).click();
-  await one.getByRole("menuitem", { name: "AI 变更记录" }).click();
+  await one.getByRole("button", { name: "AI 变更记录" }).click();
   const feed = one.getByLabel("变更时间线");
   await expect(feed.getByRole("button", { name: /追加笔记/ })).toHaveCount(1);
   await expect(feed.getByRole("button", { name: /读取资源/ })).toHaveCount(0);

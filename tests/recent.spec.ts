@@ -5,7 +5,7 @@ test("最近编辑只列笔记，按正文和标题变更排序，折叠状态�
   await p.goto("/#intro");
   const recent = p.getByRole("region", { name: "最近编辑" });
   const heading = recent.getByRole("button", { name: "最近编辑" });
-  const titles = recent.locator(".recent-link");
+  const titles = recent.locator(".recent-link > span");
   const nav = p.getByRole("navigation", { name: "目录" });
   await expect(recent).toContainText("暂无编辑记录");
   await p.getByLabel("标题", { exact: true }).fill("产品规范");
@@ -32,7 +32,7 @@ test("最近编辑只列笔记，按正文和标题变更排序，折叠状态�
 
 test("最近编辑只保留五篇，启动预览与加载后的目录一致", async ({ page: p }) => {
   await p.goto("/#intro");
-  const titles = p.locator("aside .recent-link");
+  const titles = p.locator("aside .recent-link > span");
   for (let i = 1; i <= 6; i++) {
     await p.getByRole("button", { name: "新建", exact: true }).click();
     await p.getByLabel("标题", { exact: true }).fill("会议 " + i);
