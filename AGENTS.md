@@ -1,5 +1,9 @@
 # Luma 协作约定
 
+## 生产发布
+
+收到发布请求后，将待发布改动提交并推送到 `origin/main`，由 Cloudflare Workers Builds 自动构建和部署。禁止在本地自行构建发布包、执行生产迁移或使用 Wrangler、`pnpm deploy:production` 等 CLI 命令直接发布。自动部署失败时，查看对应提交的构建记录，修复后仍通过推送到 main 触发部署。发布后核对该提交的 `Workers Builds: luma` 状态，并在正式域名验证改动。
+
 ## 架构变更
 
 [技术架构文档](https://note.bhwa233.com/notes/memo_8182ec50e5c849809ca831232c95761b) 是长期维护的设计依据。涉及框架选型、核心依赖、模块职责、领域契约、存储、同步、扩展边界或部署拓扑的改动，必须在同一轮同步到这份文档。
