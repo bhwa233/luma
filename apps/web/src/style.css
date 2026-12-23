@@ -195,7 +195,6 @@ kbd {
 .row {
   position: relative;
   width: auto;
-  height: 33px;
   display: flex;
   padding: 0;
 }
@@ -236,11 +235,6 @@ kbd {
 .icon:hover,
 .tools button:hover {
   background: var(--hover);
-  color: var(--ink);
-}
-.row.selected {
-  background: var(--selected);
-  font-weight: 500;
   color: var(--ink);
 }
 main {
@@ -877,11 +871,6 @@ form.table-form input {
 .backup-picker:hover {
   background: var(--hover);
 }
-.settings-group button[aria-current] {
-  background: var(--selected);
-  color: var(--ink);
-  font-weight: 500;
-}
 .settings-group small {
   display: block;
   color: var(--muted);
@@ -1443,16 +1432,30 @@ main:has(> .page-table) > header {
   outline-offset: 3px;
   color: var(--on-brand);
 }
-.row.selected,
-.settings-group button[aria-current],
 .view-tools button[aria-pressed="true"],
 .preferences .theme-picker button[aria-pressed="true"] {
   background: var(--accent-soft);
   color: var(--blue);
 }
-.settings-group button[aria-current],
-.row.selected {
-  box-shadow: inset 2px 0 var(--blue);
+.folder-choice {
+  height: 34px;
+}
+.row.selected,
+.nav[aria-pressed="true"],
+.recent-notes .recent-link[aria-current],
+.folder-choice[aria-pressed="true"],
+.settings-group button[aria-current] {
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--blue) 10%, var(--paper));
+  color: var(--ink);
+  font-weight: 500;
+}
+.row.selected > button:first-child > svg,
+.nav[aria-pressed="true"] > svg,
+.recent-notes .recent-link[aria-current] > svg,
+.folder-choice[aria-pressed="true"] > svg,
+.settings-group button[aria-current] > svg:first-child {
+  color: var(--blue);
 }
 .preferences .theme-picker button[aria-pressed="true"] .theme-sample {
   border-color: var(--blue);

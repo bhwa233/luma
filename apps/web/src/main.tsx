@@ -308,7 +308,7 @@ function App({
           : tr("全部笔记");
   function libraryLink(route: string) {
     return {
-      className: "nav aria-pressed:bg-muted",
+      className: "nav",
       "aria-pressed": id === route,
       onClick: () => {
         location.hash = route;
@@ -975,7 +975,7 @@ function App({
               </Button>
               <Button
                 variant="plain"
-                className="nav aria-pressed:bg-muted"
+                className="nav"
                 aria-pressed={auditing && !auditLog}
                 onClick={() => {
                   location.hash = "/activity";
@@ -1647,7 +1647,7 @@ function App({
                   <Button
                     variant="ghost"
                     aria-pressed={!directory}
-                    className="justify-start aria-pressed:bg-muted"
+                    className="folder-choice justify-start"
                     onClick={() => choose(null)}
                   >
                     {tr("根目录")}
@@ -1663,7 +1663,7 @@ function App({
                       <Button
                         key={f.id}
                         variant="ghost"
-                        className="justify-start aria-pressed:bg-muted"
+                        className="folder-choice justify-start"
                         aria-pressed={directory === f.id}
                         onClick={() => choose(f.id)}
                       >

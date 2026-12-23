@@ -28,3 +28,27 @@ test("全局强调色随设置切换、按模式适配，重载后保留",async(
  await p.getByText("恢复默认色").click()
  await expect.poll(brand).toBe("#8B5CF6")
 })
+
+test("侧栏选中项只强调图标和背景，悬停保持中性", async ({ page }) => {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto("/#plan");
+    const current = page.locator("aside .row.selected");
+    const link = page.locator("aside .nav").filter({ hasText: "全部笔记" });
+    await expect(current).toBeVisible();
+    await link.hover();
+    await expect.poll(() => link.evaluate(node =>
+      getComputedStyle(node).backgroundColor === getComputedStyle(node.querySelector("svg")!).color
+    )).toBe(false);
+    for (const el of [current, link]) {
+      if (el === link) await link.click();
+      await expect.poll(() => el.evaluate(node => {
+        const row = getComputedStyle(node);
+        const icon = getComputedStyle(node.querySelector("svg")!);
+        return [row.borderRadius, row.height, row.fontWeight,
+          getComputedStyle(node, "::before").content, row.boxShadow.includes("inset"),
+          icon.color !== row.color, row.color === getComputedStyle(document.body).color];
+      })).toEqual(["6px", "34px", "500", "none", false, true, true]);
+    }
+  }
+});
