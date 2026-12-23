@@ -1,3 +1,4 @@
+import type { PublicGrid } from "./shared-note";
 import { recordCount, shareLanguage } from "@luma/contracts/share-language";
 import {
   initialFields,
@@ -132,7 +133,16 @@ export function publicPage(
   r: Extract<Resource, { kind: "note" | "table" }>,
   en: boolean,
   maps?: Map<string, import("@luma/contracts").PublicMap>,
+  grids?: Map<string, PublicGrid>,
 ) {
+  const points = Array.from(maps?.values() ?? []).reduce(
+    (sum, m) => sum + m.places.length,
+    0,
+  );
+  const records = Array.from(grids?.values() ?? []).reduce(
+    (sum, t) => sum + t.rows.length,
+    0,
+  );
   const title = r.title.trim() || shareLanguage(en)("未命名");
   return html`<!doctype html>
     <html lang="${en ? "en" : "zh-CN"}">
@@ -163,9 +173,10 @@ export function publicPage(
           <div title="${shareLanguage(en)("只读分享")}">${title}</div>
           <div id="actions"></div>
         </header>
-        <main class="${r.kind}">
+        <main class="${r.kind}${grids?.size ? " with-grids" : ""}">
           <h1>${title}</h1>
-          ${r.kind === "note" ? html`<article>${publicNote(r.doc, en, maps)}</article>` : grid(r, en)}
+          ${grids?.size ? html`<div class="share-summary">${en ? "Public · Read-only" : "公开只读"}${maps?.size ? " · " + points + (en ? " places" : " 个地点") : ""} · ${recordCount(en, records)}</div>` : ""}
+          ${r.kind === "note" ? html`<article>${publicNote(r.doc, en, maps, grids)}</article>` : grid(r, en)}
         </main>
         <footer>Published with Luma</footer>
       </body>

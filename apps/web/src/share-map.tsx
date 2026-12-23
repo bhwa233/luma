@@ -19,7 +19,9 @@ export function SharedMap({
   focus,
   onPick,
   categoryPicker,
+  compact = false,
 }: {
+  compact?: boolean;
   categoryPicker?: (
     categories: string[],
     value: string,
@@ -29,6 +31,7 @@ export function SharedMap({
   focus?: string;
   onPick?: (p: MapPoint) => void;
 }) {
+  const [reveal, setReveal] = useState(false);
   const [list, listOnly] = useState(false);
   const { title, places, options, style } = data;
   const [text, query] = useState(""),
@@ -243,36 +246,54 @@ export function SharedMap({
           </div>
         </div>
       )}
-      <PlaceList
-        selected={selected?.id ?? ""}
-        places={visible}
-        empty={
-          <div className="place-row">{en ? "No places" : "暂无匹配地点"}</div>
-        }
-        render={(p, i) => (
-          <button
-            className="place-row"
-            key={p.id}
-            aria-pressed={p === selected}
-            onClick={() => jump(p)}
-          >
-            <span
-              className="place-number"
-              style={{ background: color(p.category) }}
+      {compact && !wide && !text && !category && (
+        <button
+          className="place-reveal"
+          aria-expanded={reveal}
+          onClick={() => setReveal(!reveal)}
+        >
+          {reveal
+            ? en
+              ? "Hide places"
+              : "收起地点列表"
+            : en
+              ? "Show places"
+              : "查看地点列表"}{" "}
+          · {visible.length}
+        </button>
+      )}
+      {(!compact || wide || reveal || text || category) && (
+        <PlaceList
+          selected={selected?.id ?? ""}
+          places={visible}
+          empty={
+            <div className="place-row">{en ? "No places" : "暂无匹配地点"}</div>
+          }
+          render={(p, i) => (
+            <button
+              className="place-row"
+              key={p.id}
+              aria-pressed={p === selected}
+              onClick={() => jump(p)}
             >
-              {i + 1}
-            </span>
-            <span>
-              {p.name}
-              <small>
-                {[p.category, p.address || p.note || position(p)]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </small>
-            </span>
-          </button>
-        )}
-      />
+              <span
+                className="place-number"
+                style={{ background: color(p.category) }}
+              >
+                {i + 1}
+              </span>
+              <span>
+                {p.name}
+                <small>
+                  {[p.category, p.address || p.note || position(p)]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </small>
+              </span>
+            </button>
+          )}
+        />
+      )}
     </div>
   );
 }
@@ -281,5 +302,7 @@ for (const el of document.querySelectorAll<HTMLElement>(
 )) {
   const data = JSON.parse(el.dataset.places!);
   el.removeAttribute("data-places");
-  createRoot(el).render(<SharedMap data={data} />);
+  createRoot(el).render(
+    <SharedMap data={data} compact={!!el.closest(".with-grids")} />,
+  );
 }

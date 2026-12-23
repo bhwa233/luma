@@ -1,3 +1,4 @@
+import type { PublicGrid } from "./shared-note";
 import { widgetText } from "@luma/contracts";
 import { shareLanguage } from "@luma/contracts/share-language";
 import type { Block } from "@luma/contracts";
@@ -8,6 +9,7 @@ export function publicNote(
   b: Block,
   english: boolean,
   maps?: Map<string, import("@luma/contracts").PublicMap>,
+  grids?: Map<string, PublicGrid>,
 ): ReturnType<typeof html> {
   if (b.type === "noteWidget")
     return html`<p>${widgetText(b.attrs?.widget)}</p>`;
@@ -17,8 +19,19 @@ export function publicNote(
       class="published-map"
       data-places="${JSON.stringify(data)}"
     ></div>`;
+  if (b.type === "resourceEmbed" && grids) {
+    const grid = grids.get(String(b.attrs?.block_id));
+    return grid
+      ? html`<section
+          class="shared-grid"
+          data-grid="${JSON.stringify(grid)}"
+        ></section>`
+      : html``;
+  }
   if (b.type === "placeMap")
-    return html`<small>${shareLanguage(english)("私有地图")}</small>`;
+    return grids
+      ? html``
+      : html`<small>${shareLanguage(english)("私有地图")}</small>`;
   if (b.type === "resourceEmbed")
     return html`<small>${shareLanguage(english)("私有引用")}</small>`;
   if (b.type === "text") {
@@ -55,7 +68,7 @@ export function publicNote(
     }
     return text;
   }
-  const body = html`${b.content?.map((n) => publicNote(n, english, maps)) ?? []}`;
+  const body = html`${b.content?.map((n) => publicNote(n, english, maps, grids)) ?? []}`;
   switch (b.type) {
     case "heading":
       switch (b.attrs?.level) {

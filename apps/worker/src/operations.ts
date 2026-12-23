@@ -579,13 +579,18 @@ export const extraTools = {
     mapId: id,
     cluster: z.boolean(),
   }),
-  create_share: op("share", "创建公开分享，表格需指定行和列", {
-    ...write,
-    mapViewId: id.optional(),
-    maps: mapChoices.optional(),
-    rows: z.array(id).optional(),
-    fields: z.array(id).min(1).optional(),
-  }),
+  create_share: op(
+    "share",
+    "分享整篇笔记及嵌入视图，独立表格快照需指定行和列",
+    {
+      ...write,
+      mapViewId: id.optional(),
+      maps: mapChoices.optional(),
+      download: z.boolean().optional(),
+      rows: z.array(id).optional(),
+      fields: z.array(id).min(1).optional(),
+    },
+  ),
   revoke_share: op("share", "撤销公开分享或单独撤销地图视图", {
     ...write,
     mapViewId: id.optional(),

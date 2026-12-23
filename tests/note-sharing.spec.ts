@@ -1,0 +1,268 @@
+import { test, expect } from "@playwright/test";
+import { publicPage } from "../apps/worker/src/public-page";
+import { noteEmbeds } from "../apps/worker/src/shared-note";
+import type {
+  Resource,
+  SheetResource,
+  TableView,
+} from "../packages/contracts/src/index";
+
+const view: TableView = {
+  id: "default",
+  title: "默认视图",
+  sort: false,
+  filter: "",
+  hidden: ["phone"],
+  columnGroups: [{ title: "内部", collapsed: true, fields: ["private"] }],
+  conditions: [{ field: "phone", op: "is", value: "secret" }],
+};
+const table: SheetResource = {
+  kind: "table",
+  id: "tab",
+  title: "群友推荐餐厅汇总",
+  revision: 1,
+  parent: null,
+  fields: [
+    { id: "name", title: "餐厅", type: "text" },
+    { id: "city", title: "城市", type: "text" },
+    { id: "address", title: "地址", type: "text" },
+    { id: "phone", title: "私人电话", type: "text" },
+    { id: "private", title: "内部备注", type: "text" },
+  ],
+  views: [view],
+  rows: Array.from({ length: 463 }, (_, i) => ({
+    id: "raw-id-" + i,
+    cells: {
+      name: i === 462 ? "隐藏餐厅" : "餐厅 " + (i + 1),
+      city: i % 2 ? "杭州" : "上海",
+      address: "示例街道 " + i + " 号",
+      phone: i === 462 ? "no" : "secret",
+      private: "hidden value",
+    },
+  })),
+};
+const note: Extract<Resource, { kind: "note" }> = {
+  kind: "note",
+  id: "note",
+  title: "全国美食交流群友推荐餐厅地图",
+  revision: 1,
+  parent: null,
+  doc: {
+    type: "doc",
+    content: [
+      {
+        type: "placeMap",
+        attrs: {
+          block_id: "m",
+          title: "餐厅地图",
+          places: Array.from({ length: 270 }, (_, i) => ({
+            id: "p" + i,
+            name: "示例餐厅",
+            lat: [31, 30, 39, 22, 31.8][i % 5] + i / 4000,
+            lng: [121, 120, 116, 113, 104][i % 5] + i / 3000,
+            address: "",
+            note: "",
+          })),
+        },
+      },
+      {
+        type: "resourceEmbed",
+        attrs: { block_id: "grid", target: "tab", view: "default" },
+      },
+      {
+        type: "resourceEmbed",
+        attrs: {
+          block_id: "private",
+          target: "tab",
+          record: "raw-id-3",
+          title: "私人记录",
+        },
+      },
+    ],
+  },
+};
+function pageBody(download = false) {
+  const embeds = noteEmbeds(
+    note.doc,
+    { download },
+    (id) => (id === "tab" ? table : undefined),
+    () => [table],
+  );
+  return String(
+    publicPage(note, false, new Map(embeds.maps), new Map(embeds.grids)),
+  );
+}
+
+test("只发送当前视图投影，失效引用不回退到全表", () => {
+  const html = pageBody();
+  expect(html).toContain("462 条记录");
+  expect(html).not.toMatch(
+    /secret|私人电话|内部备注|私人记录|隐藏餐厅|hidden value|raw-id|私有引用/,
+  );
+  const doc = structuredClone(note.doc);
+  const a = doc.content![1].attrs!;
+  a.view = "missing";
+  expect(
+    noteEmbeds(
+      doc,
+      {},
+      () => table,
+      () => [table],
+    ).grids,
+  ).toHaveLength(0);
+  a.view = "default";
+  a.localView = {
+    ...view,
+    hidden: ["phone", "city"],
+    conditions: [{ field: "city", op: "is", value: "杭州" }],
+  };
+  const result = noteEmbeds(
+    doc,
+    { grants: [{ key: "m", options: { show: false } }] },
+    () => table,
+    () => [table],
+  );
+  expect(result.maps).toHaveLength(0);
+  expect(result.grids[0][1].rows).toHaveLength(231);
+  expect(JSON.stringify(result)).not.toMatch(/城市|上海|杭州/);
+  expect(
+    noteEmbeds(
+      doc,
+      {},
+      () => ({ ...table, deleted: true }),
+      () => [],
+    ).grids,
+  ).toHaveLength(0);
+});
+test("分享笔记桌面分页、过滤、详情和手机列表，品牌不换行", async ({
+  page: p,
+}) => {
+  await p.route("**/share-fixture", (r) =>
+    r.fulfill({ contentType: "text/html", body: pageBody() }),
+  );
+  if (!process.env.LUMA_SHARE_DIR)
+    await p.route("https://tile.openstreetmap.org/**", (r) => r.abort());
+  await p.emulateMedia({ colorScheme: "dark" });
+  await p.goto("/share-fixture");
+  const grid = p.locator(".shared-grid");
+  await expect(grid.locator("tbody tr")).toHaveCount(10);
+  await expect(grid.getByLabel("下载 CSV")).toHaveCount(0);
+  if (process.env.LUMA_SHARE_DIR) {
+    await p.waitForLoadState("networkidle");
+    await p.screenshot({
+      path: process.env.LUMA_SHARE_DIR + "/Luma-share-desktop.png",
+      fullPage: true,
+    });
+  }
+  await grid.getByText("下一页").click();
+  await expect(grid.locator("tbody tr").first()).toContainText("餐厅 11");
+  await grid.getByLabel("筛选").click();
+  await p.getByRole("button", { name: "城市", exact: true }).click();
+  await p.getByRole("button", { name: "杭州", exact: true }).click();
+  await p.keyboard.press("Escape");
+  await expect(grid.getByRole("status")).toContainText("231");
+  await p.reload();
+  for (const width of [390, 360, 320]) {
+    await p.setViewportSize({ width, height: 840 });
+    await expect(grid.locator(".grid-mobile")).toBeVisible();
+    if (width === 390 && process.env.LUMA_SHARE_DIR) {
+      await p.waitForLoadState("networkidle");
+      await p.evaluate(() => scrollTo(0, 0));
+      await p.waitForTimeout(250);
+      await p.screenshot({
+        path: process.env.LUMA_SHARE_DIR + "/Luma-share-mobile.png",
+        fullPage: true,
+      });
+    }
+    expect(
+      await p.locator("header b").evaluate((el) => el.clientHeight),
+    ).toBeLessThan(30);
+    expect(
+      await p.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  }
+  await grid.getByText(/加载更多/).click();
+  await expect(grid.locator(".grid-mobile strong")).toHaveCount(30);
+  await grid.getByLabel("搜索记录").fill("餐厅 462");
+  await grid.getByText("餐厅 462", { exact: true }).last().click();
+  await expect(p.getByRole("dialog")).toContainText("示例街道 461 号");
+});
+test("分享设置沿用链接，下载默认关闭，单次切换即可撤销", async ({
+  page: p,
+}) => {
+  await p.emulateMedia({ colorScheme: "dark" });
+  await p.addInitScript(() => {
+    localStorage.setItem(
+      "luma-profile",
+      JSON.stringify({
+        userId: "fixture",
+        name: "Test",
+        email: "test@example.org",
+      }),
+    );
+    localStorage.cloud = "fixture";
+  });
+  await p.routeWebSocket("**/api/socket", () => {});
+  let slug = "",
+    download = false;
+  await p.route("**/api/**", (r) => {
+    const req = r.request();
+    if (req.url().includes("/shares/")) {
+      if (req.method() === "DELETE") slug = "";
+      if (req.method() === "POST") {
+        slug = "example";
+        download = req.postDataJSON().download;
+      }
+      return r.fulfill({
+        json: {
+          slug,
+          download,
+          summary: [
+            { title: "餐厅地图", map: true, count: 270 },
+            { title: "群友推荐餐厅汇总", map: false, count: 462 },
+          ],
+        },
+      });
+    }
+    return r.fulfill({
+      json: { seq: 1, latest: 1, events: [], assets: [], marks: [] },
+    });
+  });
+  await p.goto("/#intro");
+  await p.locator(".tiptap").waitFor();
+  await p.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open("luma:personal:fixture");
+        req.onsuccess = () => {
+          const tx = req.result.transaction("control", "readwrite");
+          tx.objectStore("control").put("1", "since");
+          tx.oncomplete = () => {
+            req.result.close();
+            resolve();
+          };
+          tx.onabort = () => reject(tx.error);
+        };
+      }),
+  );
+  await p.reload();
+  await p.getByRole("button", { name: "分享", exact: true }).click();
+  const toggle = p.getByRole("switch", { name: "公开分享整篇笔记" });
+  await toggle.click();
+  const link = p.getByLabel("只读链接");
+  await expect(link).toHaveValue(/\/s\/example/);
+  const allow = p.getByRole("switch", { name: "允许访客下载数据" });
+  await expect(allow).not.toBeChecked();
+  if (process.env.LUMA_SHARE_DIR)
+    await p
+      .getByRole("dialog")
+      .screenshot({
+        path: process.env.LUMA_SHARE_DIR + "/Luma-share-settings.png",
+      });
+  await allow.click();
+  await expect(allow).toBeChecked();
+  await expect(link).toHaveValue(/\/s\/example/);
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect(link).toHaveCount(0);
+});

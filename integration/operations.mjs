@@ -881,7 +881,11 @@ export async function operations(one, base, api) {
   table = await tool("update_view", style);
   expect(await rest("update_view", style)).toEqual(table);
   {
-    const page = await rest("create_note", { ...right(), title: "Embed", text: "before\nafter" });
+    const page = await rest("create_note", {
+      ...right(),
+      title: "Embed",
+      text: "before\nafter",
+    });
     const args = change(page, { tableId: t.id, viewId: "board", index: 1 });
     await rest("embed_table", { ...args, ...right(), viewId: "missing" }, 400);
     await tool("embed_table", { ...args, ...right(), tableId: page.id }, true);
@@ -894,7 +898,9 @@ export async function operations(one, base, api) {
       type: "resourceEmbed",
       attrs: { block_id: inserted.blockId, target: t.id, view: "board" },
     });
-    expect((await tool("read_resource", { id: t.id })).revision).toBe(table.revision);
+    expect((await tool("read_resource", { id: t.id })).revision).toBe(
+      table.revision,
+    );
   }
   const configured = await rest("list_views", { id: t.id });
   expect(await tool("list_views", { id: t.id })).toEqual(configured);
@@ -1571,6 +1577,80 @@ export async function operations(one, base, api) {
     expect(linked).toContain("Cake");
     expect(linked).not.toContain("hidden-note");
     await rest("revoke_share", change(converted));
+    expect((await fetch(url)).status).toBe(404);
+  }
+  {
+    const doc = await tool("create_note", {
+      ...right(),
+      title: "Restaurants",
+      text: "Visible",
+    });
+    const create = change(doc);
+    const link = await rest("create_share", create);
+    expect(await tool("create_share", create)).toEqual(link);
+    let source = await tool("create_table", {
+      ...right(),
+      title: "Restaurants 462",
+    });
+    source = await rest(
+      "batch_records",
+      change(source, {
+        changes: [
+          {
+            op: "insert",
+            recordId: "one",
+            cells: { task: "Blue Cafe", due: "2026-03-04" },
+          },
+          {
+            op: "insert",
+            recordId: "two",
+            cells: { task: "Filtered Cafe", due: "2026-04-05" },
+          },
+        ],
+      }),
+    );
+    source = await rest(
+      "create_view",
+      change(source, {
+        view: {
+          id: "guest",
+          title: "Shared",
+          layout: "grid",
+          hidden: ["due"],
+          conditions: [{ field: "task", op: "contains", value: "Blue" }],
+        },
+      }),
+    );
+    const embedded = await tool(
+      "embed_table",
+      change(doc, { tableId: source.id, viewId: "guest" }),
+    );
+    const url = base + "/s/" + link.slug;
+    const before = await (await fetch(url)).text();
+    expect(before).toContain("Blue Cafe");
+    expect(before).not.toMatch(
+      /Filtered Cafe|2026-03-04|私有引用|Private reference/,
+    );
+    expect(before).toContain("download&quot;:false");
+    await rest(
+      "update_record",
+      change(source, { recordId: "one", cells: { task: "Blue Bistro" } }),
+    );
+    const enable = change(embedded, { download: true });
+    expect(await tool("create_share", enable)).toEqual(link);
+    expect(await rest("create_share", enable)).toEqual(link);
+    const after = await (await fetch(url)).text();
+    expect(after).toContain("Blue Bistro");
+    expect(after).toContain("download&quot;:true");
+    const status = await (
+      await api("shares/" + doc.id + "?summary=1", "GET")
+    ).json();
+    expect(status).toMatchObject({
+      slug: link.slug,
+      download: true,
+      summary: [{ count: 1, map: false }],
+    });
+    await rest("revoke_share", change(embedded));
     expect((await fetch(url)).status).toBe(404);
   }
   const slug = (await tool("create_share", change(n))).slug;

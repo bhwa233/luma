@@ -132,16 +132,26 @@ async function shareDialog(p, base) {
       await capture("share-mobile");
       await p.setViewportSize(viewport);
     } else await capture("share-note");
-    await button("创建只读链接").click();
+    const toggle = dialog.getByRole("switch", { name: "公开分享整篇笔记" });
+    if (id === "intro") await toggle.click();
+    else await button("创建只读链接").click();
     const link = dialog.getByLabel("只读链接");
     await expect(link).toHaveValue(/\/s\//);
     const url = await link.inputValue();
     expect((await p.request.get(url)).ok()).toBe(true);
-    await button("撤销分享").click();
-    await button("取消").click();
-    await expect(link).toHaveValue(url);
-    await button("撤销分享").click();
-    await button("确认撤销").click();
+    if (id === "intro") {
+      await expect(toggle).toBeChecked();
+      await expect(
+        dialog.getByRole("switch", { name: "允许访客下载数据" }),
+      ).not.toBeChecked();
+      await toggle.click();
+    } else {
+      await button("撤销分享").click();
+      await button("取消").click();
+      await expect(link).toHaveValue(url);
+      await button("撤销分享").click();
+      await button("确认撤销").click();
+    }
     await expect(dialog.getByText("分享已撤销")).toBeVisible();
     expect((await p.request.get(url)).status()).toBe(404);
     await p.keyboard.press("Escape");

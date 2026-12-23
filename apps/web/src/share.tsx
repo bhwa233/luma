@@ -1,3 +1,7 @@
+import type { PublicGrid } from "../../worker/src/shared-note";
+import Papa from "papaparse";
+import { download } from "./download";
+import { ChevronRight, Download } from "lucide-react";
 import { recordCount, shareLanguage } from "@luma/contracts/share-language";
 import "./share.css";
 import { useState, useEffect, useMemo, type ReactNode } from "react";
@@ -191,6 +195,23 @@ function enhanceArticle() {
   if (location.hash) links.find((a) => a.hash === location.hash)?.click();
 }
 
+function recordDetails() {
+  const dialog = document.createElement("dialog");
+  dialog.ariaLabel = t("记录详情");
+  document.body.appendChild(dialog);
+  const dismiss = document.createElement("button");
+  dismiss.ariaLabel = close;
+  dismiss.textContent = "×";
+  dismiss.onclick = () => dialog.close();
+  dialog.onclick = (e) => {
+    if (e.target === dialog) dialog.close();
+  };
+  return (list: HTMLElement) => {
+    dialog.replaceChildren(dismiss, list);
+    dialog.showModal();
+  };
+}
+
 function enhanceTable(table: HTMLTableElement) {
   const heads = Array.from(table.tHead!.rows[0].cells);
   const names = heads.map((h) => h.textContent ?? "");
@@ -210,16 +231,7 @@ function enhanceTable(table: HTMLTableElement) {
   });
   const body = table.tBodies[0],
     rows = Array.from(body.rows);
-  const dialog = document.createElement("dialog");
-  dialog.ariaLabel = t("记录详情");
-  document.body.appendChild(dialog);
-  const dismiss = document.createElement("button");
-  dismiss.ariaLabel = close;
-  dismiss.textContent = "×";
-  dismiss.onclick = () => dialog.close();
-  dialog.onclick = (e) => {
-    if (e.target === dialog) dialog.close();
-  };
+  const details = recordDetails();
   for (const row of rows) {
     row.tabIndex = 0;
     row.setAttribute("aria-haspopup", "dialog");
@@ -233,8 +245,7 @@ function enhanceTable(table: HTMLTableElement) {
         list.appendChild(dt);
         list.appendChild(dd);
       });
-      dialog.replaceChildren(dismiss, list);
-      dialog.showModal();
+      details(list);
     }
     row.onclick = (e) => {
       if (!(e.target as Element).closest("a") && !getSelection()?.toString())
@@ -435,3 +446,248 @@ function enhanceTable(table: HTMLTableElement) {
 const table = main.querySelector<HTMLTableElement>(".scroll table");
 if (table) enhanceTable(table);
 else enhanceArticle();
+
+function EmbeddedTable({
+  data,
+  details,
+}: {
+  data: PublicGrid;
+  details: ReturnType<typeof recordDetails>;
+}) {
+  const { columns, rows, title } = data;
+  const [query, search] = useState("");
+  const [field, choose] = useState(
+    Math.max(
+      0,
+      columns.findIndex((c) => c.type === "choice" || c.type === "multi"),
+    ),
+  );
+  const [filters, filter] = useState<Record<number, string>>({});
+  const [page, go] = useState(0);
+  const [limit, show] = useState(10);
+  const values = (row: string[], i: number) =>
+    columns[i].type === "multi" ? row[i].split("，") : [row[i]];
+  const display = (v: string, i: number) =>
+    columns[i].type === "check" ? (v === "1" ? "☑" : "☐") : v || "—";
+  const choices = useMemo(
+    () => Array.from(new Set(rows.flatMap((r) => values(r, field)))),
+    [rows, field],
+  );
+  const matches = useMemo(() => {
+    const q = query.trim().toLocaleLowerCase();
+    const tests = Object.entries(filters);
+    return rows.filter(
+      (r) =>
+        (!q || r.some((v) => v.toLocaleLowerCase().includes(q))) &&
+        tests.every(([i, v]) => values(r, +i).includes(v)),
+    );
+  }, [rows, filters, query]);
+  const pages = Math.ceil(matches.length / 10);
+  function reset() {
+    go(0);
+    show(10);
+  }
+  function setFilter(value?: string) {
+    const next = { ...filters };
+    if (value === undefined) delete next[field];
+    else next[field] = value;
+    filter(next);
+    reset();
+  }
+  function open(row: string[]) {
+    const list = document.createElement("dl") as HTMLDListElement;
+    columns.forEach((c, i) => {
+      const name = document.createElement("dt"),
+        value = document.createElement("dd");
+      name.textContent = c.title;
+      value.textContent = display(row[i], i);
+      list.appendChild(name);
+      list.appendChild(value);
+    });
+    details(list);
+  }
+  const active = Object.keys(filters).length;
+  return (
+    <>
+      <div className="grid-title">
+        <Table2 />
+        <strong>{title || t("未命名")}</strong>
+        <small>{recordCount(en, rows.length)}</small>
+        {data.download && (
+          <Button
+            variant="plain"
+            aria-label={en ? "Download CSV" : "下载 CSV"}
+            onClick={() => {
+              const csv = Papa.unparse(
+                { fields: columns.map((c) => c.title), data: matches },
+                { escapeFormulae: true },
+              );
+              download(
+                title + ".csv",
+                "\uFEFF" + csv,
+                "text/csv;charset=utf-8",
+              );
+            }}
+          >
+            <Download />
+            CSV
+          </Button>
+        )}
+      </div>
+      <div className="grid-search">
+        <label>
+          <Search />
+          <Input
+            plain
+            type="search"
+            aria-label={t("搜索记录")}
+            placeholder={t("搜索记录")}
+            value={query}
+            onChange={(e) => {
+              search(e.target.value);
+              reset();
+            }}
+          />
+        </label>
+        <Menu
+          icon={<ListFilter />}
+          title={t("筛选") + (active ? " (" + active + ")" : "")}
+          active={!!active}
+        >
+          <div className="tabs">
+            {columns.map((c, i) => (
+              <Button
+                key={i}
+                variant="plain"
+                aria-pressed={field === i}
+                onClick={() => choose(i)}
+              >
+                {c.title}
+              </Button>
+            ))}
+          </div>
+          <Button variant="plain" onClick={() => setFilter()}>
+            {t("全部")}
+            {filters[field] === undefined && <Check />}
+          </Button>
+          <div className="choices">
+            {choices.map((v) => (
+              <Button key={v} variant="plain" onClick={() => setFilter(v)}>
+                {v ? display(v, field) : t("空值")}
+                {filters[field] === v && <Check />}
+              </Button>
+            ))}
+          </div>
+        </Menu>
+      </div>
+      {!!active && (
+        <div className="grid-tags">
+          {Object.entries(filters).map(([i, v]) => (
+            <Button
+              key={i}
+              variant="plain"
+              onClick={() => {
+                const next = { ...filters };
+                delete next[+i];
+                filter(next);
+                reset();
+              }}
+            >
+              {columns[+i].title} · {display(v, +i)}
+              <X />
+            </Button>
+          ))}
+        </div>
+      )}
+      {!matches.length ? (
+        <p role="status">{t("暂无记录")}</p>
+      ) : (
+        <>
+          <div className="grid-desktop">
+            <div className="grid-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    {columns.map((c, i) => (
+                      <th key={i}>{c.title}</th>
+                    ))}
+                    <th>{t("记录详情")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {matches.slice(page * 10, page * 10 + 10).map((row, i) => (
+                    <tr key={i} onClick={() => open(row)}>
+                      {row.map((v, j) => (
+                        <td key={j}>
+                          <span title={v} data-type={columns[j].type}>
+                            {display(v, j)}
+                          </span>
+                        </td>
+                      ))}
+                      <td>
+                        <Button
+                          variant="plain"
+                          aria-label={t("记录详情") + " " + row[0]}
+                        >
+                          <ChevronRight />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="grid-pages">
+              <small role="status">{recordCount(en, matches.length)}</small>
+              <Button
+                variant="plain"
+                disabled={!page}
+                onClick={() => go(page - 1)}
+              >
+                {en ? "Previous" : "上一页"}
+              </Button>
+              {page + 1} / {pages}
+              <Button
+                variant="plain"
+                disabled={page + 1 >= pages}
+                onClick={() => go(page + 1)}
+              >
+                {en ? "Next" : "下一页"}
+              </Button>
+            </div>
+          </div>
+          <div className="grid-mobile">
+            {matches.slice(0, limit).map((row, i) => (
+              <Button key={i} variant="plain" onClick={() => open(row)}>
+                <span>
+                  <strong>{display(row[0], 0)}</strong>
+                  <small>
+                    {row.slice(1).filter(Boolean).slice(0, 3).join(" · ")}
+                  </small>
+                </span>
+                <ChevronRight />
+              </Button>
+            ))}
+            {matches.length > limit && (
+              <Button
+                variant="plain"
+                className="grid-more"
+                onClick={() => show(limit + 20)}
+              >
+                {en ? "Load more" : "加载更多"} ·{" "}
+                {recordCount(en, matches.length)}
+              </Button>
+            )}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+for (const el of main.querySelectorAll<HTMLElement>(
+  ".shared-grid[data-grid]",
+)) {
+  const data = JSON.parse(el.dataset.grid!);
+  el.removeAttribute("data-grid");
+  mount(el, <EmbeddedTable data={data} details={recordDetails()} />);
+}

@@ -165,6 +165,7 @@ import {
   convertMap,
   queryMap,
 } from "../packages/contracts/src/index";
+import { noteEmbeds } from "../apps/worker/src/shared-note";
 import { grantMaps, sharedMaps } from "../apps/worker/src/shared-maps";
 test("1000 点上限与去重、转换、卡片授权和筛选", async () => {
   const places = Array.from({ length: 1000 }, (_, i) => ({
@@ -194,11 +195,25 @@ test("1000 点上限与去重、转换、卡片授权和筛选", async () => {
     doc: { type: "doc", content: [{ type: "placeMap", attrs }] },
   };
   const load = async () => undefined;
-  expect((await sharedMaps(note, undefined, load)).size).toBe(0);
+  expect(
+    noteEmbeds(
+      note.doc,
+      {},
+      () => undefined,
+      () => [],
+    ).maps,
+  ).toHaveLength(1);
   const policy = JSON.parse(
     await grantMaps(note, { m: { show: false } }, load),
   );
-  expect((await sharedMaps(note, policy, load)).size).toBe(0);
+  expect(
+    noteEmbeds(
+      note.doc,
+      policy,
+      () => undefined,
+      () => [],
+    ).maps,
+  ).toHaveLength(0);
   const { table } = convertMap(note, "m", "t");
   const view = table.views![0];
   view.conditions = [{ field: "category", op: "is", value: "饭店" }];
@@ -211,7 +226,7 @@ test("1000 点上限与去重、转换、卡片授权和筛选", async () => {
       "map",
     ),
   );
-  const data = (await sharedMaps(table, scope, load)).get("map")!;
+  const data = (await sharedMaps(table, scope)).get("map")!;
   expect(data.places[0]).toMatchObject({
     name: "#1",
     note: "",
@@ -221,7 +236,7 @@ test("1000 点上限与去重、转换、卡片授权和筛选", async () => {
   expect(JSON.stringify(data)).not.toContain("POI ");
   table.fields!.push({ id: "secret", type: "text", title: "Private" });
   view.map!.details = ["secret"];
-  expect((await sharedMaps(table, scope, load)).size).toBe(0);
+  expect((await sharedMaps(table, scope)).size).toBe(0);
 });
 test("千点 CSV 导入、聚合、虚拟列表与原位转换后双向编辑", async ({
   page: p,

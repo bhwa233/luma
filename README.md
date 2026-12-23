@@ -152,12 +152,13 @@ Cloudflare Workers Builds 的 Luma Production 监听 bhwa233/luma 的 main 分�
 
 - 每个地图块最多 1,000 个地点。支持标点聚合、分类筛选、列表搜索、全屏和复制坐标。导入 CSV 或 XLSX 首张表时，首行需要「名称」「纬度」「经度」，也可带「地址」「分类」「备注」。每次最多 1,000 行，同名且地址相同或相距约 20 米以内的地点会跳过，可在确认前查看数量。
 - 多维表格新建地图视图要先有地理位置字段。可选择名称和分类字段、图标、详情字段及默认范围。在地图中编辑会更新对应记录，移除地点会清空位置。视图按筛选结果展示前 1,000 个有效地点。笔记地图可原位转换为关联的表格地图，保留原有地点。
-- 新建笔记分享时默认公开已有地图，名称、地址、备注和导航默认开启，下载默认关闭。公开地图会提供坐标，关闭下载仍可复制。可按地图关闭展示。表格地图可独立分享和撤销，也可在笔记中嵌入明确选定的已保存视图。分享页刷新后读取最新数据和已保存的筛选条件，新增地图或扩大展示字段范围需重新保存分享设置。除指定兼容链接外，旧分享继续隐藏地图。
+- 普通笔记由一个开关公开或撤销，原链接继续有效。当前和以后直接嵌入的地图、表格随笔记只读分享，刷新后更新。已有链接也适用，包括原来只显示“私有引用”的表格。保留已有地图的显式隐藏设置。分享前请检查地图坐标、名称、地址、备注和表格可见内容。下载入口默认关闭，访客仍可复制或保存已收到的数据。
+- 表格遵循嵌入视图的筛选、排序、列顺序、隐藏列和折叠列组。只公开文本、数字、选项、日期、复选框和网址，排除创建人和修改人。附件、记录引用、其他笔记、失效引用以及表单、图表、仪表盘视图不显示。工作台和单独发布的表格快照、地图视图沿用原有规则。
 - 坐标、地址、备注随笔记保存和同步。Markdown 导出包含地点明文及坐标，重新导入不会还原交互地图。完整迁移使用 Luma 备份。
 - 无需地图 API 密钥。打开地图时浏览器向 OpenStreetMap 请求可视区域瓦片。地点搜索会将查询词发送给 Photon，禁止提交隐私内容。公共服务仅适合个人偶发使用，不保证可用性。网络不可用时仍可查看已保存的列表和按坐标增改地点，未提供离线底图包。
 - [Photon 公共实例说明](https://github.com/komoot/photon#demo-server)和 [OSM 瓦片政策](https://operations.osmfoundation.org/policies/tiles/)限制批量请求及瓦片预下载。面向较大规模使用，请换用自托管实例。在构建 Web 前设置 VITE_PHOTON_URL 为 Photon 搜索接口、VITE_MAP_TILES 为兼容 OSM 署名的瓦片模板（含 `{z}/{x}/{y}`）。在 Worker 设置 LUMA_PHOTON_URL 供 MCP 使用。默认底图及 POI 数据来自 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，ODbL。
 - MCP 操作面向已同步的工作区。用 list_maps 查询笔记 id 对应的地图、地点和 revision，search_places 按用户要求查询一次 POI。若没有地图，先用 create_map 追加地图，再将选定的候选地点作为 place 交给 add_place。update_place 使用 changes 部分更新，移动时同时给出 lat 和 lng。delete_place 删除指定地点。mapId 对应地图的 block_id，placeId 对应地点 id。写入需要编辑令牌、当前 expectedRevision 和 UUID mutationId，每次使用响应里的最新 revision，重复请求复用相同参数。操作可在 AI 操作记录里核对。
-- HTTP v1 和 MCP 支持 import_places 批量写入、set_map_cluster 设置聚合、convert_map 转换为表格（管理权限）和 query_map 按 viewId 查询。create_share 的 maps 按地图块 ID 或视图 ID 设置 show、name、address、note、navigation、download。分享笔记中的表格地图时显式传入嵌入块 ID。直接分享或撤销表格地图视图时传 mapViewId。
+- HTTP v1 和 MCP 支持 import_places 批量写入、set_map_cluster 设置聚合、convert_map 转换为表格（管理权限）和 query_map 按 viewId 查询。create_share 的 maps 按地图块 ID 或视图 ID 设置 show、name、address、note、navigation、download。笔记不要求提供 maps。MCP 和 HTTP v1 的 create_share 使用 share 权限、id、expectedRevision 和 mutationId，可选 download 控制整篇笔记的地图和表格下载入口。更新笔记分享沿用原链接，revoke_share 取消整个链接。直接分享或撤销表格地图视图时传 mapViewId。
 
 ## 许可证
 

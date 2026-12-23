@@ -1,4 +1,5 @@
 /// <reference types="@cloudflare/workers-types" />
+import type { NoteEmbeds } from "./shared-note";
 import { projection, renderBoard } from "./shared-board";
 import { grantMaps, sharedMaps } from "./shared-maps";
 import {
@@ -74,38 +75,37 @@ app.get("/s/:slug", async (c) => {
   if (!res.ok) return c.notFound();
   const item = (await res.json()) as Resource;
   if (item.kind === "table" && !row.snapshot) return c.notFound();
-  let policy = row.snapshot ? JSON.parse(row.snapshot) : undefined;
+  const policy = row.snapshot ? JSON.parse(row.snapshot) : undefined;
   const load = loader(c.env);
-  // One existing link explicitly selected for the public map migration. Never store its bearer URL.
-  if (
-    !policy &&
-    item.kind === "note" &&
-    digest(c.req.param("slug")) ===
-      "9f5803a66725d64c0ea465d9d8ed6b776f486549d9c27d47bf8170436ecd85ec"
-  )
-    policy = JSON.parse(await grantMaps(item, {}, load, undefined, true));
-  const maps = await sharedMaps(
-    item,
-    policy,
-    load,
-    async (id, view, revision) => {
-      const response = await workspace(
-        c.env,
-        "/item?id=" +
-          encodeURIComponent(id) +
-          "&publicMap=" +
-          encodeURIComponent(view),
-      );
-      if (!response.ok) throw Error("map");
-      const data = await response.json<
-        ReturnType<typeof import("@luma/contracts").queryMap> & {
-          revision: number;
-        }
-      >();
-      if (data.revision !== revision) throw Error("revision");
-      return data;
-    },
-  );
+  let embeds: NoteEmbeds | undefined;
+  if (item.kind === "note" && !item.pageStyle?.board && !policy?.liveBoard) {
+    const response = await workspace(c.env, "/note-embeds", {
+      id: item.id,
+      revision: item.revision,
+      policy: policy ?? {},
+    });
+    if (!response.ok) return c.notFound();
+    embeds = await response.json<NoteEmbeds>();
+  }
+  const maps = embeds
+    ? new Map(embeds.maps)
+    : await sharedMaps(item, policy, async (id, view, revision) => {
+        const response = await workspace(
+          c.env,
+          "/item?id=" +
+            encodeURIComponent(id) +
+            "&publicMap=" +
+            encodeURIComponent(view),
+        );
+        if (!response.ok) throw Error("map");
+        const data = await response.json<
+          ReturnType<typeof import("@luma/contracts").queryMap> & {
+            revision: number;
+          }
+        >();
+        if (data.revision !== revision) throw Error("revision");
+        return data;
+      });
   let r: Resource = item;
   if (item.kind === "table") {
     if (policy?.liveMaps === 1) {
@@ -148,7 +148,7 @@ app.get("/s/:slug", async (c) => {
       return c.notFound();
     }
   }
-  return c.html(publicPage(r, english, maps));
+  return c.html(publicPage(r, english, maps, new Map(embeds?.grids)));
 });
 async function gateway(c: Context<AppEnv>) {
   const trace = c.get("trace");
@@ -643,10 +643,23 @@ async function gateway(c: Context<AppEnv>) {
         if (cmd.mapViewId && r.kind !== "table")
           return fail(400, "地图视图不可用");
         const shareId = shareKey(cmd.id, cmd.mapViewId);
-        const slug = token();
+        const current =
+          r.kind === "note" && cmd.action === "create_share"
+            ? await db
+                .prepare("SELECT slug FROM shares WHERE resource=?")
+                .bind(shareId)
+                .first<{ slug: string }>()
+            : null;
+        const slug = current?.slug ?? token();
         const snapshot =
           cmd.action === "create_share" && (r.kind === "note" || cmd.mapViewId)
-            ? await grantMaps(r, cmd.maps, loader(c.env), cmd.mapViewId)
+            ? await grantMaps(
+                r,
+                cmd.maps,
+                loader(c.env),
+                cmd.mapViewId,
+                cmd.download,
+              )
             : cmd.action === "create_share" && r.kind === "table"
               ? shareSnapshot(r, {
                   rows: cmd.rows,
@@ -974,12 +987,25 @@ async function detail(env: Env, seq: number) {
 }
 app.get("/api/shares/:id", async (c) => {
   const row = await c.env.DB.prepare(
-    "SELECT snapshot FROM shares WHERE resource=?",
+    "SELECT slug,snapshot FROM shares WHERE resource=?",
   )
     .bind(shareKey(c.req.param("id"), c.req.query("mapViewId")))
-    .first<{ snapshot: string | null }>();
+    .first<{ slug: string; snapshot: string | null }>();
   const policy = row?.snapshot ? JSON.parse(row.snapshot) : null;
+  let summary;
+  if (c.req.query("summary") === "1") {
+    const data = await workspace(c.env, "/note-embeds", {
+      id: c.req.param("id"),
+      policy: policy ?? {},
+      summary: true,
+    });
+    if (!data.ok) return c.notFound();
+    summary = await data.json();
+  }
   return c.json({
+    summary,
+    slug: row?.slug,
+    download: policy?.download === true,
     maps:
       policy?.liveMaps === 1
         ? Object.fromEntries(
@@ -1003,6 +1029,7 @@ app.post("/api/shares/:id", async (c) => {
     input = z
       .object({
         mapViewId: resourceId.optional(),
+        download: z.boolean().optional(),
         revision: z.number().int().optional(),
       })
       .passthrough()
@@ -1017,7 +1044,13 @@ app.post("/api/shares/:id", async (c) => {
       return c.json({ error: "版本冲突" }, 409);
     let snapshot: string;
     try {
-      snapshot = await grantMaps(r, input.maps, loader(c.env), input.mapViewId);
+      snapshot = await grantMaps(
+        r,
+        input.maps,
+        loader(c.env),
+        input.mapViewId,
+        input.download,
+      );
     } catch {
       return c.json({ error: "地图视图不可用" }, 400);
     }

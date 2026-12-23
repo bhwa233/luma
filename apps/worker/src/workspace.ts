@@ -1,3 +1,4 @@
+import { noteEmbeds, type NotePolicy } from "./shared-note";
 import { queryMap, convertMap, mergePlaces } from "@luma/contracts";
 import { searchParts, matchingParts, type SearchArea } from "@luma/contracts";
 import { transferRecords } from "@luma/contracts";
@@ -1048,6 +1049,49 @@ export class WorkspaceDO extends DurableObject<Env> {
           ),
       );
     }
+    if (path === "/note-embeds") {
+      const { id, revision, policy, summary } = await req.json<{
+        id: string;
+        revision?: number;
+        policy: NotePolicy;
+        summary?: boolean;
+      }>();
+      const note = this.head(id)?.item;
+      if (
+        note?.kind !== "note" ||
+        (!summary && note.revision !== revision) ||
+        !this.visible(note) ||
+        note.detailOf ||
+        note.pageStyle?.board
+      )
+        return new Response(null, { status: 404 });
+      let all: Resource[] | undefined;
+      const embeds = noteEmbeds(
+        note.doc,
+        policy,
+        (key) => {
+          const target = this.head(key)?.item;
+          return target && this.visible(target) ? target : undefined;
+        },
+        () => (all ??= this.list()),
+      );
+      return Response.json(
+        summary
+          ? [
+              ...embeds.maps.map(([, m]) => ({
+                title: m.title,
+                count: m.places.length,
+                map: true,
+              })),
+              ...embeds.grids.map(([, t]) => ({
+                title: t.title,
+                count: t.rows.length,
+                map: false,
+              })),
+            ]
+          : embeds,
+      );
+    }
     if (path === "/item") {
       const r = this.head(url.searchParams.get("id") ?? "")?.item;
       if (!r || r.deleted) return new Response(null, { status: 404 });
@@ -1943,18 +1987,25 @@ export class WorkspaceDO extends DurableObject<Env> {
               table?.kind !== "table" ||
               table.purged ||
               !this.visible(table)
-            ) throw Error("table embed");
+            )
+              throw Error("table embed");
             const nodes = (item.doc.content ??= []);
             const index = input.index ?? nodes.length;
             const view = input.viewId ?? table.views?.[0]?.id;
             if (
               index > nodes.length ||
               (view && !table.views?.some((v) => v.id === view))
-            ) throw Error("table view");
+            )
+              throw Error("table view");
             const blockId = crypto.randomUUID();
             nodes.splice(index, 0, {
               type: "resourceEmbed",
-              attrs: { block_id: blockId, target: table.id, title: table.title, view },
+              attrs: {
+                block_id: blockId,
+                target: table.id,
+                title: table.title,
+                view,
+              },
             });
             mapResult = { blockId, tableId: table.id, viewId: view };
           } else if (

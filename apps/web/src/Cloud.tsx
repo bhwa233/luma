@@ -1,9 +1,5 @@
-import {
-  publicBoard,
-  mapsIn,
-  type Block,
-  type MapOptions,
-} from "@luma/contracts";
+import { NoteShare } from "./NoteShare";
+import { publicBoard, type MapOptions } from "@luma/contracts";
 import {
   Copy,
   Link2,
@@ -360,15 +356,22 @@ export function CloudSettings({
     </>
   );
 }
-export function Share({
-  item,
-  synced,
-  items,
-}: {
-  item: Resource;
-  synced: boolean;
-  items: Resource[];
-}) {
+type ShareProps = { item: Resource; synced: boolean; items: Resource[] };
+export function Share(props: ShareProps) {
+  const { item, synced } = props;
+  if (item.kind === "note" && !item.pageStyle?.board)
+    return (
+      <NoteShare
+        key={item.id}
+        id={item.id}
+        revision={item.revision}
+        synced={synced}
+      />
+    );
+  return <ScopedShare {...props} />;
+}
+
+function ScopedShare({ item, synced, items }: ShareProps) {
   const [all, toggle] = useState(false);
   const table = item.kind === "table" ? readSheet(item) : undefined;
   const view = table?.views?.find(
@@ -381,10 +384,7 @@ export function Share({
       sort: false,
     };
   const live = !!table && view.layout === "map";
-  const displays: { id: string; title: string; info?: string }[] =
-    item.kind === "note"
-      ? mapsIn(item.doc).map((m) => ({ id: m.block_id, title: m.title }))
-      : [];
+  const displays: { id: string; title: string; info?: string }[] = [];
   function describe(key: string, t: Resource, vId: string) {
     if (t.kind !== "table" || t.deleted) return;
     const v = t.views?.find((v) => v.id === vId && v.layout === "map");
@@ -404,23 +404,6 @@ export function Share({
         .join(" · "),
     });
   }
-  function visit(b: Block) {
-    const a = b.attrs;
-    if (
-      b.type === "resourceEmbed" &&
-      a &&
-      !a.record &&
-      !a.localView &&
-      !a.sourceBlock &&
-      typeof a.block_id === "string" &&
-      typeof a.view === "string"
-    ) {
-      const t = items.find((t) => t.id === a.target);
-      if (t) describe(a.block_id, t, a.view);
-    }
-    b.content?.forEach(visit);
-  }
-  if (item.kind === "note") visit(item.doc);
   if (live) describe(view.id, item, view.id);
   const scopePath =
     "shares/" +

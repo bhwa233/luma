@@ -1304,6 +1304,13 @@ const messages: Record<string, string> = {
   撤销所有令牌: "Revoke all tokens",
   "只读分享会公开此页正文或整张表的记录，包括筛选隐藏的记录。附件和关联资源不会公开。":
     "The link publishes the note body or all records in this table, including filtered records. Attachments and linked resources stay private.",
+  "读取分享设置失败，请重新打开": "Could not load sharing settings. Reopen to retry.",
+  "未能更新分享设置，请重新打开后重试": "Could not update sharing. Reopen to retry.",
+  "公开分享整篇笔记": "Share the entire note",
+  "当前及后续嵌入的地图和表格随笔记一起分享。关闭分享后，原链接立即失效。": "Current and future maps and tables are shared with this note. Turning sharing off immediately revokes this link.",
+  "地图包含坐标。表格仅展示当前视图中可公开的可见字段和筛选后的记录，随原表更新。": "Maps include coordinates. Tables follow the current view’s filters and show eligible visible fields as the source changes.",
+  "允许访客下载数据": "Allow visitors to download data",
+  "关闭下载后，访客仍可复制可见内容。": "Visitors can still copy visible content.",
   只读链接: "Read-only link",
   创建或复制链接失败: "Could not create or copy link",
   复制只读链接: "Copy read-only link",

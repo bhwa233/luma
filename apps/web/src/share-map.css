@@ -87,3 +87,14 @@ body:has(.published-map .is-wide) {
     display: none;
   }
 }
+
+.published-map .place-reveal {
+  width: 100%;
+  justify-content: center;
+  color: var(--sub);
+}
+@media (max-width: 680px) {
+  .with-grids .published-map .place-card:not(.is-wide) .place-stage {
+    height: clamp(200px, 31dvh, 320px);
+  }
+}

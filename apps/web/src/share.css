@@ -708,3 +708,201 @@ dd:first-of-type {
     display: block;
   }
 }
+
+header b,
+#actions {
+  flex: none;
+  white-space: nowrap;
+}
+header div[title] {
+  min-width: 0;
+}
+.with-grids {
+  width: min(1160px, 100% - 80px);
+}
+.share-summary,
+.grid-title small,
+.grid-pages,
+.grid-mobile small {
+  color: var(--sub);
+  font-size: 13px;
+}
+.share-summary::before {
+  content: "";
+  display: inline-block;
+  border-radius: 50%;
+  background: var(--violet);
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+}
+.shared-grid {
+  margin: 24px 0;
+  font-size: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.grid-title,
+.grid-search,
+.grid-pages,
+.grid-search label,
+.grid-tags {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.grid-title,
+.grid-search,
+.grid-pages,
+.grid-tags,
+.shared-grid > p {
+  padding: 12px 16px;
+}
+.grid-title {
+  border-bottom: 1px solid var(--line);
+}
+.grid-title > svg,
+.grid-search .active {
+  color: var(--violet);
+}
+.grid-title strong {
+  min-width: 0;
+}
+.grid-title small,
+.grid-pages small {
+  margin-right: auto;
+  flex: none;
+}
+.grid-search label {
+  min-width: 0;
+  width: min(400px, 100%);
+  margin-right: auto;
+  border: 1px solid var(--line);
+  background: var(--hover);
+  border-radius: 7px;
+  padding-left: 10px;
+  gap: 0;
+}
+.grid-search input {
+  width: 100%;
+  min-width: 0;
+}
+.grid-search button,
+.grid-pages button {
+  border: 1px solid var(--line);
+  flex: none;
+}
+.grid-tags {
+  padding-top: 0;
+  flex-wrap: wrap;
+}
+.grid-tags button {
+  background: var(--hover);
+  max-width: 100%;
+}
+.grid-scroll {
+  overflow: auto;
+}
+.grid-scroll :is(th, td) {
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  min-width: 128px;
+  text-align: left;
+}
+.grid-scroll :is(th, td):last-child {
+  min-width: 72px;
+}
+.grid-scroll th {
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: 500;
+}
+.grid-scroll tr:hover {
+  background: var(--hover);
+  cursor: pointer;
+}
+.grid-scroll td > span {
+  display: block;
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.grid-scroll span[data-type="choice"] {
+  color: var(--violet);
+  background: color-mix(in srgb, var(--violet) 12%, transparent);
+  width: fit-content;
+  padding: 2px 7px;
+  border-radius: 5px;
+}
+.grid-pages button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.grid-mobile {
+  display: none;
+}
+@media screen and (max-width: 680px) {
+  header > span,
+  header div[title],
+  .grid-desktop {
+    display: none;
+  }
+  .with-grids {
+    width: calc(100% - 32px);
+  }
+  main > h1 {
+    font-size: clamp(21px, 5.6vw, 26px);
+  }
+  .shared-grid {
+    border: 0;
+    border-radius: 0;
+  }
+  .grid-title,
+  .grid-search,
+  .grid-tags {
+    padding: 6px 0;
+    border: 0;
+  }
+  .grid-title strong {
+    font-size: 17px;
+  }
+  .grid-search .caption {
+    display: inline;
+  }
+  .grid-search input {
+    font-size: 16px;
+  }
+  .grid-mobile {
+    display: block;
+    margin-top: 8px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--hover);
+  }
+  .grid-mobile button {
+    width: 100%;
+    text-align: left;
+    padding: 12px;
+    justify-content: space-between;
+  }
+  .grid-mobile button + button {
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+  }
+  .grid-mobile button span {
+    min-width: 0;
+  }
+  .grid-mobile :is(strong, small) {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .grid-mobile .grid-more {
+    justify-content: center;
+    color: var(--violet);
+  }
+}
