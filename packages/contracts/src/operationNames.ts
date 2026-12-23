@@ -31,6 +31,7 @@ export const operationNames = {
   trash_resource: "移入回收站",
   restore_resource: "从回收站恢复",
   replace_note: "替换笔记正文",
+  embed_table: "嵌入多维表格",
   insert_block: "插入内容块",
   update_block: "更新内容块",
   delete_block: "删除内容块",

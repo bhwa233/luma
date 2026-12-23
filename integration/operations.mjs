@@ -880,6 +880,22 @@ export async function operations(one, base, api) {
   const style = change(table, { view });
   table = await tool("update_view", style);
   expect(await rest("update_view", style)).toEqual(table);
+  {
+    const page = await rest("create_note", { ...right(), title: "Embed", text: "before\nafter" });
+    const args = change(page, { tableId: t.id, viewId: "board", index: 1 });
+    await rest("embed_table", { ...args, ...right(), viewId: "missing" }, 400);
+    await tool("embed_table", { ...args, ...right(), tableId: page.id }, true);
+    const inserted = await tool("embed_table", args);
+    expect(await rest("embed_table", args)).toEqual(inserted);
+    await rest("embed_table", { ...args, ...right() }, 409);
+    const result = await rest("read_resource", { id: page.id });
+    expect(result.doc.content).toHaveLength(3);
+    expect(result.doc.content[1]).toMatchObject({
+      type: "resourceEmbed",
+      attrs: { block_id: inserted.blockId, target: t.id, view: "board" },
+    });
+    expect((await tool("read_resource", { id: t.id })).revision).toBe(table.revision);
+  }
   const configured = await rest("list_views", { id: t.id });
   expect(await tool("list_views", { id: t.id })).toEqual(configured);
   expect(configured.views.find((v) => v.id === "board").highlights).toEqual(

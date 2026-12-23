@@ -61,7 +61,6 @@
 }
 .place-card .place-box,
 .place-results,
-.place-card .place-add,
 .place-hint {
   border: 1px solid #8884;
   box-shadow: 0 2px 7px #0002;
@@ -70,10 +69,20 @@
   padding: 2px;
   gap: 0;
 }
-.place-card .place-add {
-  height: 38px;
-  padding-inline: 10px;
-  gap: 6px;
+.place-surface[data-wheel-hint]::after {
+  content: attr(data-wheel-label);
+  position: absolute;
+  z-index: 900;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: 85%;
+  padding: 6px 12px;
+  background: #18181bcc;
+  color: white;
+  border-radius: 8px;
+  font: 13px/1.5 system-ui, sans-serif;
+  pointer-events: none;
 }
 .place-card .place-add[aria-pressed="true"] {
   background: var(--blue);

@@ -1,13 +1,15 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import Papa from "papaparse";
 import { importPlaces, mergePlaces, type Place } from "@luma/contracts";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { tr } from "./i18n";
 export function ImportPoints({
+  inputRef,
   places,
   save,
 }: {
+  inputRef?: RefObject<HTMLInputElement>;
   places: Place[];
   save: (places: Place[]) => void;
 }) {
@@ -67,7 +69,7 @@ export function ImportPoints({
     <>
       <input
         hidden
-        ref={file}
+        ref={inputRef ?? file}
         type="file"
         accept=".xlsx,.csv"
         aria-label={tr("导入地点文件")}
@@ -77,17 +79,23 @@ export function ImportPoints({
           e.target.value = "";
         }}
       />
-      <Button
-        variant="ghost"
-        size="sm"
-        title={tr(
-          "CSV 或 Excel 首张表，包含名称、纬度、经度，可选地址、备注、分类",
-        )}
-        onClick={() => file.current?.click()}
-      >
-        {tr("导入地点")}
-      </Button>
-      {error && <small role="alert">{error}</small>}
+      {!inputRef && (
+        <Button
+          variant="ghost"
+          size="sm"
+          title={tr(
+            "CSV 或 Excel 首张表，包含名称、纬度、经度，可选地址、备注、分类",
+          )}
+          onClick={() => file.current?.click()}
+        >
+          {tr("导入地点")}
+        </Button>
+      )}
+      {error && (
+        <small className="order-last w-full text-destructive" role="alert">
+          {error}
+        </small>
+      )}
       <Dialog
         open={!!preview}
         onOpenChange={(open) => {

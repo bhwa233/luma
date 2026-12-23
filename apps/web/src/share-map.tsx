@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { useEffect, useRef, useState, useMemo } from "react";
 import L from "leaflet";
 import {
+  useMapWheel,
   paint,
   locate,
   point,
@@ -60,6 +61,8 @@ export function SharedMap({
     map.attributionControl.setPrefix(false);
     L.control.zoom({ position: "bottomright" }).addTo(map);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      // Public pages default to no-referrer. OSM requires the site origin, never the share URL.
+      referrerPolicy: "strict-origin",
       maxZoom: 19,
       attribution:
         '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
@@ -88,13 +91,9 @@ export function SharedMap({
     () => paint(ref.current!, visible, style, selected?.id ?? "", jump),
     [visible, selected],
   );
+  useMapWheel(ref, wide);
   useEffect(() => {
-    const map = ref.current!;
-    if (!wide) {
-      map.scrollWheelZoom.disable();
-      return;
-    }
-    map.scrollWheelZoom.enable();
+    if (!wide) return;
     const escape = (e: KeyboardEvent) => {
       if (e.key === "Escape") expand(false);
     };
@@ -179,7 +178,15 @@ export function SharedMap({
         className="place-stage"
         style={list ? { display: "none" } : undefined}
       >
-        <div ref={host} className="place-surface" />
+        <div
+          ref={host}
+          className="place-surface"
+          data-wheel-label={
+            en
+              ? "Click the map to zoom with the wheel"
+              : "点击地图后可用滚轮缩放"
+          }
+        />
         {failed && !selected && (
           <div className="place-hint">
             {en

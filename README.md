@@ -389,6 +389,8 @@ MCP 与 HTTP v1 的记录模板操作均以表 ID 为 id，写入需 expectedRev
 
 所有操作共用注册表，写入沿用 mutationId 和 expectedRevision。创建子页面用 create_note 的 parent。set_page_style 增量更新 style。block_to_page 接收 blockId，page_to_blocks 另需 manage 权限、childId 和 childRevision。list_blocks 返回块标识和页面设置。insert_block_reference 传 target、sourceBlock 和 synced，list_block_references 按源页及 blockId 反查，update_block 修改源块，detach_block_reference 以 sourceRevision 校验独立副本的来源。
 
+MCP 的 `embed_table` 和 `POST /api/v1/embed_table` 共用 edit 权限。传入笔记 id、expectedRevision、mutationId 和原表 tableId。可选 viewId 指定已有视图，省略时使用首个视图。可选 index 是从 0 开始的顶层块位置，默认追加。返回笔记 id、revision、blockId、tableId 及可用的 viewId。仅写入动态引用，不复制记录或新增公开授权。
+
 write_note_widget 接收 widget，kind 支持 math、toc、date、button、bookmark 和 embed，更新时传 blockId。提醒和手动运行分别调用 change_reminder 和 run_workflow。set_image_style 按 blockId 设置 style 的 align、width、caption。upload_attachment 或 complete_attachment 指定 replaceBlockId 时原位替换。batch_blocks 对 blockIds 按文档顺序执行 duplicate、delete、top、bottom、columns 或 unstack，一次写入一个版本。
 
 ## 记录详情布局

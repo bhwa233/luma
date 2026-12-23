@@ -137,8 +137,9 @@ test("餐厅地图导入转表后在工作台筛选、定位并隐藏备注", as
     ),
   });
   await b("确认导入").click();
-  p.once("dialog", (d) => d.accept());
-  await p.getByText("转为多维表格").click();
+  await p.getByRole("button", { name: "地图操作" }).click();
+  await p.getByRole("menuitem", { name: "转为多维表格" }).click();
+  await p.getByRole("button", { name: "确认转换" }).click();
   await p.locator(".inline-grid-host .place-card").waitFor();
   await b("工作台").click();
   await b("＋ 新建工作台").click();

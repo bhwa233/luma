@@ -154,6 +154,10 @@ const messages: Record<string, string> = {
   "将在原位置嵌入新表的地图视图，保留全部地点。确认转换？": "Embed the new map view here and keep all places. Convert?",
   "设为默认范围": "Set default extent",
   "恢复自动范围": "Fit automatically",
+  "确认转换": "Confirm conversion",
+  "地图操作": "Map actions",
+  "导出地点": "Export places",
+  "点击地图后可用滚轮缩放": "Click the map to zoom with the wheel",
   "地图设置": "Map settings",
   "地图字段不可用": "Map fields unavailable",
   "地图视图不可用": "Map view unavailable",
@@ -584,8 +588,8 @@ const messages: Record<string, string> = {
   "开发服务启动时间": "Dev server started",
   "构建时间": "Built",
   "本次更新": "What's new",
-  "可从工作区菜单和个人设置查看版本并检查更新。": "View the version and check for updates from the workspace menu or personal settings.",
-  "修复了新建按钮下拉箭头的悬停样式。": "Fixed the dropdown arrow hover style on the New button.",
+  "修复分享页底图加载问题，点击地图后可用滚轮缩放。": "Fixed shared map tiles. Click a map to zoom with the wheel.",
+  "地图菜单支持导出地点，MCP 可将原表嵌入笔记。": "Export places from the map menu and embed existing tables in notes via MCP.",
   "检查更新": "Check for updates",
   "正在检查…": "Checking…",
   "正在准备更新…": "Preparing update…",
@@ -936,8 +940,8 @@ const messages: Record<string, string> = {
   添加地点: "Add place",
   "在 Google 地图打开": "Open in Google Maps",
   编辑地点: "Edit place",
-  "搜索后按回车，或选择标点后点击地图":
-    "Press Enter to search or choose Pin and click the map",
+  "搜索后按回车，或选择“添加地点”后点击地图":
+    "Press Enter to search or choose Add place and click the map",
   "底图加载失败，仍可查看地点列表":
     "Map unavailable. Saved places are still accessible.",
   "点击地图添加地点，拖动图钉调整位置":

@@ -78,14 +78,14 @@ test("POI 仅在提交时搜索，预览、保存、刷新、编辑与删除", a
 });
 test("无底图时仍能标点、拖动和输入坐标，拒绝非法坐标", async ({ page: p }) => {
   await insert(p);
-  await p.getByRole("button", { name: "标点", exact: true }).click();
+  await p.getByRole("button", { name: "添加地点", exact: true }).click();
   await p.locator(".place-surface").click({ position: { x: 285, y: 130 } });
   await p.getByLabel("地点名称", { exact: true }).fill("手动点");
   await commit(p);
   await saved(p);
   const target = p.getByLabel("在 Google 地图打开 手动点");
   const before = await target.getAttribute("href");
-  await p.getByRole("button", { name: "标点", exact: true }).click();
+  await p.getByRole("button", { name: "添加地点", exact: true }).click();
   const box = (await p.locator(".luma-pin").boundingBox())!;
   await p.mouse.move(box.x + 14, box.y + 14);
   await p.mouse.down();
@@ -152,7 +152,7 @@ test("标点和取消标点后底图仍正常显示", async ({ page: p }) => {
   const tile = p.locator(".place-surface .leaflet-tile-loaded").first();
   await expect(tile).toBeVisible();
   const width = (await tile.boundingBox())!.width;
-  for (const name of ["标点", "取消"]) {
+  for (const name of ["添加地点", "取消"]) {
     await p.getByRole("button", { name, exact: true }).click();
     await expect(tile).toBeVisible();
     expect((await tile.boundingBox())!.width).toBe(width);
@@ -253,8 +253,9 @@ test("千点 CSV 导入、聚合、虚拟列表与原位转换后双向编辑", 
   await expect(p.locator(".place-row")).toHaveCount(16);
   await p.getByPlaceholder("筛选已存地点").fill("店铺999");
   await expect(p.locator(".place-row")).toHaveCount(1);
-  p.once("dialog", (d) => d.accept());
-  await p.getByText("转为多维表格").click();
+  await p.getByRole("button", { name: "地图操作" }).click();
+  await p.getByRole("menuitem", { name: "转为多维表格" }).click();
+  await p.getByRole("button", { name: "确认转换" }).click();
   await expect(p.locator(".inline-grid-host .place-card")).toBeVisible();
   await saved(p);
   await p.reload();
@@ -270,8 +271,9 @@ test("千点 CSV 导入、聚合、虚拟列表与原位转换后双向编辑", 
 });
 test("原表新建地图视图、配置范围、地图新增记录和刷新", async ({ page: p }) => {
   await insert(p, true);
-  p.once("dialog", (d) => d.accept());
-  await p.getByText("转为多维表格").click();
+  await p.getByRole("button", { name: "地图操作" }).click();
+  await p.getByRole("menuitem", { name: "转为多维表格" }).click();
+  await p.getByRole("button", { name: "确认转换" }).click();
   await p.getByLabel("打开原表").click();
   await p.getByRole("button", { name: "新建视图", exact: true }).click();
   await p.getByLabel("视图名称").fill("周末去处");
@@ -298,4 +300,112 @@ test("原表新建地图视图、配置范围、地图新增记录和刷新", as
   await expect(p.locator(".luma-pin").first()).toHaveText("★");
   await p.getByText("恢复自动范围").click();
   await saved(p);
+});
+
+for (const shared of [false, true]) {
+  test(
+    (shared ? "分享页" : "笔记") + "地图点击激活滚轮、移出复位、全屏直接缩放",
+    async ({ page: p }) => {
+      if (shared) {
+        const firstTile = p.waitForRequest("https://tile.openstreetmap.org/**");
+        await p.route("https://tile.openstreetmap.org/**", (r) => r.abort());
+        await p.route("**/public-map-test?*", (r) =>
+          r.fulfill({
+            contentType: "text/html",
+            headers: { "Referrer-Policy": "no-referrer" },
+            body: `<!doctype html><html lang="zh-CN"><link rel="stylesheet" href="/share-map.css"><div class="published-map" data-places='{"title":"测试","places":[],"options":{},"style":{}}'></div><script src="/share-map.js"></script></html>`,
+          }),
+        );
+        await p.goto("/public-map-test?private=secret");
+        expect((await firstTile).headers().referer).toBe(
+          new URL(p.url()).origin + "/",
+        );
+        await expect(p.getByRole("button", { name: "地图操作" })).toHaveCount(
+          0,
+        );
+      } else await insert(p, true);
+      const map = p.locator(".place-surface");
+      const scroll = () =>
+        map.evaluate((el) =>
+          el.dispatchEvent(
+            new WheelEvent("wheel", {
+              deltaY: -90,
+              bubbles: true,
+              cancelable: true,
+            }),
+          ),
+        );
+      await map.hover();
+      expect(await scroll()).toBe(true);
+      await expect(map).toHaveAttribute("data-wheel-hint", "true");
+      await map.click();
+      await expect(map).not.toHaveAttribute("data-wheel-hint", "true");
+      const zoom = p.waitForRequest((r) =>
+        /tile.openstreetmap.org\/(14|15|16|17)\//.test(r.url()),
+      );
+      await p.mouse.wheel(0, -90);
+      await zoom;
+      await p.locator(".place-heading").hover();
+      await map.hover();
+      expect(await scroll()).toBe(true);
+      await p
+        .getByRole("button", {
+          name: shared ? "全屏" : "展开地图",
+          exact: true,
+        })
+        .click();
+      await expect(p.locator(".place-card.is-wide")).toBeVisible();
+      expect(await scroll()).toBe(false);
+      await p
+        .getByRole("button", {
+          name: shared ? "退出全屏" : "收起地图",
+          exact: true,
+        })
+        .click();
+      expect(await scroll()).toBe(true);
+    },
+  );
+}
+
+test("地图菜单设置、文件选择及筛选后导出全部地点", async ({ page: p }) => {
+  await insert(p, true);
+  const menu = p.getByRole("button", { name: "地图操作" });
+  await expect(p.getByText("转为多维表格")).toHaveCount(0);
+  await menu.click();
+  await p.getByRole("menuitem", { name: "地图设置" }).click();
+  const dialog = p.getByRole("dialog");
+  await dialog.getByLabel("地图名称").fill("分享餐厅");
+  await dialog.getByLabel("聚合").uncheck();
+  await commit(p);
+  await saved(p);
+  await p.reload();
+  await expect(p.getByText("分享餐厅")).toBeVisible();
+  await expect(p.getByLabel("聚合", { exact: true })).not.toBeChecked();
+  await menu.click();
+  const file = p.waitForEvent("filechooser");
+  await p.getByRole("menuitem", { name: "导入地点" }).click();
+  await (
+    await file
+  ).setFiles({
+    name: "places.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      '名称,纬度,经度,分类,备注\n茶社,30,120,茶饮,=1+2\n小馆,-31,-121,餐厅,"一,二"',
+    ),
+  });
+  await p.getByRole("button", { name: "确认导入" }).click();
+  await p.getByLabel("筛选分类").click();
+  await p.getByRole("option", { name: "餐厅" }).click();
+  await expect(p.locator(".place-row")).toHaveCount(1);
+  await menu.click();
+  const download = p.waitForEvent("download");
+  await p.getByRole("menuitem", { name: /导出地点/ }).click();
+  const csv = await download;
+  expect(csv.suggestedFilename()).toBe("分享餐厅.csv");
+  const content = await (
+    await import("node:fs/promises")
+  ).readFile(await csv.path(), "utf8");
+  expect(content).toContain("茶社,30,120");
+  expect(content).toContain("'=1+2");
+  expect(content).toContain('小馆,-31,-121,,"一,二",餐厅');
 });

@@ -240,8 +240,8 @@ function AboutContent() {
       <section className="grid gap-2 border-y border-border py-3">
         <strong>{tr("本次更新")}</strong>
         <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
-          <li>{tr("可从工作区菜单和个人设置查看版本并检查更新。")}</li>
-          <li>{tr("修复了新建按钮下拉箭头的悬停样式。")}</li>
+          <li>{tr("修复分享页底图加载问题，点击地图后可用滚轮缩放。")}</li>
+          <li>{tr("地图菜单支持导出地点，MCP 可将原表嵌入笔记。")}</li>
         </ul>
       </section>
       <div className="flex items-center justify-between gap-2">

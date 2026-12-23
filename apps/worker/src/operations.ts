@@ -243,6 +243,12 @@ export const extraTools = {
   trash_resource: op("manage", "移入回收站", write),
   restore_resource: op("manage", "从回收站恢复", write),
   replace_note: op("edit", "替换笔记全文为纯文本段落", { ...write, text }),
+  embed_table: op("edit", "在笔记中嵌入已有多维表格，默认追加并显示首个视图", {
+    ...write,
+    tableId: id,
+    viewId: id.optional(),
+    index: revision.optional(),
+  }),
   insert_block: op("edit", "插入顶层笔记块，默认追加", {
     ...write,
     ...block,

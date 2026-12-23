@@ -1934,7 +1934,30 @@ export class WorkspaceDO extends DurableObject<Env> {
         let recordId: string | undefined;
         if (!create) {
           item.revision++;
-          if (
+          if (input.action === "embed_table") {
+            const table = this.head(input.tableId)?.item;
+            if (
+              item.kind !== "note" ||
+              item.pageStyle?.locked ||
+              item.pageStyle?.board ||
+              table?.kind !== "table" ||
+              table.purged ||
+              !this.visible(table)
+            ) throw Error("table embed");
+            const nodes = (item.doc.content ??= []);
+            const index = input.index ?? nodes.length;
+            const view = input.viewId ?? table.views?.[0]?.id;
+            if (
+              index > nodes.length ||
+              (view && !table.views?.some((v) => v.id === view))
+            ) throw Error("table view");
+            const blockId = crypto.randomUUID();
+            nodes.splice(index, 0, {
+              type: "resourceEmbed",
+              attrs: { block_id: blockId, target: table.id, title: table.title, view },
+            });
+            mapResult = { blockId, tableId: table.id, viewId: view };
+          } else if (
             (input.action === "insert_block_reference" ||
               input.action === "detach_block_reference") &&
             item.kind === "note"

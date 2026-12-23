@@ -34,12 +34,20 @@ import {
   point,
   icon,
   color,
+  useMapWheel,
   paint,
   locate,
   filterPlaces,
 } from "./mapLayer";
 import { Table2, Copy } from "lucide-react";
-import { ImportPoints } from "./ImportPoints";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "./ui/select";
+import { MapActions } from "./MapActions";
 const config = (import.meta as ImportMeta & { env: Record<string, string> })
   .env;
 function blank(lat: number, lng: number): Place {
@@ -149,11 +157,9 @@ export default function MapPanel({
       request.current?.abort();
     };
   }, []);
+  useMapWheel(ref, expanded);
   useEffect(() => {
     choose.current = picking;
-    const map = ref.current!;
-    if (expanded) map.scrollWheelZoom.enable();
-    else map.scrollWheelZoom.disable();
     if (!expanded) return;
     function key(e: KeyboardEvent) {
       if (e.key === "Escape" && !draft) expand(false);
@@ -338,94 +344,98 @@ export default function MapPanel({
         >
           {expanded ? <Minimize2 /> : <Maximize2 />}
         </Button>
+        {convert && !readOnly && (
+          <MapActions data={data} save={save} convert={convert} />
+        )}
       </div>
-      {(convert || openRecord || places.length > 1 || readOnly) && (
-        <div className="place-filters">
-          <Input
-            placeholder={tr("筛选已存地点")}
-            value={filter}
-            onChange={(e) => find(e.target.value)}
-          />
-          {!!categories.length && (
-            <select
+      <div className="place-filters">
+        <Input
+          placeholder={tr("筛选已存地点")}
+          value={filter}
+          onChange={(e) => find(e.target.value)}
+        />
+        {!!categories.length && (
+          <Select
+            value={category}
+            onValueChange={(value) => group(value ?? "")}
+          >
+            <SelectTrigger
+              size="sm"
               aria-label={tr("筛选分类")}
-              value={category}
-              onChange={(e) => group(e.target.value)}
+              className="max-w-32"
             >
-              <option value="">{tr("全部分类")}</option>
+              <SelectValue>{category || tr("全部分类")}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="">{tr("全部分类")}</SelectItem>
               {categories.map((c) => (
-                <option key={c}>{c}</option>
+                <SelectItem key={c} value={c}>
+                  {c}
+                </SelectItem>
               ))}
-            </select>
-          )}
-          {convert && !readOnly && (
-            <>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={data.cluster !== false}
-                  onChange={(e) => save({ cluster: e.target.checked })}
-                />
-                {tr("聚合")}
-              </label>
-              <ImportPoints
-                places={places}
-                save={(places) => save({ places })}
-              />
+            </SelectContent>
+          </Select>
+        )}
+        {convert && !readOnly && (
+          <label>
+            <input
+              type="checkbox"
+              checked={data.cluster !== false}
+              onChange={(e) => save({ cluster: e.target.checked })}
+            />
+            {tr("聚合")}
+          </label>
+        )}
+        {!readOnly && !candidate && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="place-add"
+            aria-pressed={picking}
+            onClick={() => {
+              cancelSearch();
+              pick(!picking);
+            }}
+          >
+            <MapPinPlus />
+            {tr(picking ? "取消" : "添加地点")}
+          </Button>
+        )}
+        {saveCenter && (
+          <>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                const m = ref.current!,
+                  p = m.getCenter().wrap();
+                saveCenter([p.lat, p.lng, m.getZoom()]);
+              }}
+            >
+              {tr("设为默认范围")}
+            </Button>
+            {style.center && (
               <Button
-                variant="ghost"
                 size="sm"
+                variant="ghost"
                 onClick={() => {
-                  if (
-                    window.confirm(
-                      tr(
-                        "将在原位置嵌入新表的地图视图，保留全部地点。确认转换？",
-                      ),
-                    )
-                  )
-                    convert();
+                  saveCenter();
+                  locate(ref.current!, places);
                 }}
               >
-                <Table2 />
-                {tr("转为多维表格")}
+                {tr("恢复自动范围")}
               </Button>
-            </>
-          )}
-          {saveCenter && (
-            <>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  const m = ref.current!,
-                    p = m.getCenter().wrap();
-                  saveCenter([p.lat, p.lng, m.getZoom()]);
-                }}
-              >
-                {tr("设为默认范围")}
-              </Button>
-              {style.center && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    saveCenter();
-                    locate(ref.current!, places);
-                  }}
-                >
-                  {tr("恢复自动范围")}
-                </Button>
-              )}
-            </>
-          )}
-        </div>
-      )}
+            )}
+          </>
+        )}
+      </div>
       <div className="place-stage">
         <div
           ref={host}
           // Leaflet adds its own classes to this host. Keep className stable.
           className="place-surface"
           data-picking={picking}
+          data-wheel-label={tr("点击地图后可用滚轮缩放")}
           role="region"
           aria-label={tr("地图")}
         />
@@ -506,19 +516,6 @@ export default function MapPanel({
                 </div>
               )}
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              className="place-add"
-              aria-pressed={picking}
-              onClick={() => {
-                cancelSearch();
-                pick(!picking);
-              }}
-            >
-              <MapPinPlus />
-              {tr(picking ? "取消" : "标点")}
-            </Button>
           </div>
         )}
         {candidate && (
@@ -580,7 +577,7 @@ export default function MapPanel({
             {tr(
               places.length || readOnly
                 ? "暂无匹配地点"
-                : "搜索后按回车，或选择标点后点击地图",
+                : "搜索后按回车，或选择“添加地点”后点击地图",
             )}
           </div>
         }
