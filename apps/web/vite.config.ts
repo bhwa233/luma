@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { shareAssets } from "./share-assets";
 import { defineConfig } from "vite";
 import { build } from "esbuild";
@@ -30,7 +32,29 @@ const proxy = {
   "/mcp": "http://localhost:8788",
   "/s/": "http://localhost:8788",
 };
+function commitId() {
+  const sha = process.env.WORKERS_CI_COMMIT_SHA || process.env.CF_PAGES_COMMIT_SHA;
+  if (sha && /^[a-f0-9]{40}$/i.test(sha)) return sha;
+  try {
+    return execFileSync("git", ["rev-parse", "HEAD"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return "";
+  }
+}
+const { version } = JSON.parse(
+  readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+);
 export default defineConfig({
+  define: {
+    __LUMA_BUILD__: JSON.stringify({
+      version,
+      commit: commitId(),
+      builtAt: new Date().toISOString(),
+    }),
+  },
   worker: { format: "es" },
   optimizeDeps: {
     include: [

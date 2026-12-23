@@ -1,9 +1,33 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { RefreshCw, X } from "lucide-react";
 import { Button } from "./ui/button";
-import { tr } from "./i18n";
+import {
+  Dialog,
+  DialogTrigger,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from "./ui/dialog";
+import { DropdownMenuItem } from "./ui/dropdown-menu";
+import { locale, tr } from "./i18n";
 
-export function UpdateNotice({ blocked }: { blocked: boolean }) {
+declare const __LUMA_BUILD__: {
+  version: string;
+  commit: string;
+  builtAt: string;
+};
+const { version, commit, builtAt } = __LUMA_BUILD__;
+
+function useUpdates(blocked: boolean) {
+  const [about, openAbout] = useState(false);
   const [available, show] = useState(false);
   const [compact, minimize] = useState(false);
   const [updating, setUpdating] = useState(false);
@@ -91,9 +115,7 @@ export function UpdateNotice({ blocked }: { blocked: boolean }) {
     return () => clearTimeout(timer);
   }, [updating]);
 
-  if (!available) return null;
   function refresh() {
-    if (compact) return minimize(false);
     if (blocked || requested.current) return;
     if (!waiting.current || waiting.current.state === "activated") {
       location.reload();
@@ -104,6 +126,152 @@ export function UpdateNotice({ blocked }: { blocked: boolean }) {
     waiting.current.postMessage({ type: "SKIP_WAITING" });
   }
 
+  return {
+    available,
+    blocked,
+    updating,
+    refresh,
+    compact,
+    minimize,
+    about,
+    openAbout,
+  };
+}
+
+type Updates = ReturnType<typeof useUpdates>;
+const UpdateContext = createContext<Updates | null>(null);
+
+export function UpdateProvider({
+  blocked,
+  children,
+}: {
+  blocked: boolean;
+  children: ReactNode;
+}) {
+  const updates = useUpdates(blocked);
+  return (
+    <UpdateContext.Provider value={updates}>
+      {children}
+      {updates.available && <UpdateNotice {...updates} />}
+      <Dialog open={updates.about} onOpenChange={updates.openAbout}>
+        <AboutContent />
+      </Dialog>
+    </UpdateContext.Provider>
+  );
+}
+
+export function VersionEntry({ menu = false }: { menu?: boolean }) {
+  const { available, openAbout } = useContext(UpdateContext)!;
+  const label = (
+    <>
+      Luma v{version}
+      {available && (
+        <span className="size-2 rounded-full bg-[var(--blue)]">
+          <span className="sr-only">{tr("发现新版本")}</span>
+        </span>
+      )}
+      {commit && (
+        <span className="ml-auto font-mono text-xs text-muted-foreground">
+          {commit.slice(0, 7)}
+        </span>
+      )}
+    </>
+  );
+  if (menu)
+    return (
+      <DropdownMenuItem
+        className="text-xs text-muted-foreground"
+        onClick={() => openAbout(true)}
+      >
+        {label}
+      </DropdownMenuItem>
+    );
+  return (
+    <Dialog>
+      <DialogTrigger
+        render={
+          <Button
+            variant="ghost"
+            className="my-2 justify-start px-2 text-xs text-muted-foreground"
+          />
+        }
+      >
+        {label}
+      </DialogTrigger>
+      <AboutContent />
+    </Dialog>
+  );
+}
+
+function AboutContent() {
+  const { available, blocked, updating, refresh } = useContext(UpdateContext)!;
+  const [status, setStatus] = useState("");
+  const checking = status === "正在检查…";
+  async function check() {
+    if (!navigator.onLine) return setStatus("请联网后再检查更新");
+    setStatus("正在检查…");
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      if (!reg || !navigator.serviceWorker.controller)
+        return setStatus("当前环境暂不支持检查更新");
+      if (!reg.installing && !reg.waiting) await reg.update();
+      setStatus(
+        reg.installing || reg.waiting ? "正在准备更新…" : "已是最新版本",
+      );
+    } catch {
+      setStatus("检查失败，请稍后重试");
+    }
+  }
+  return (
+    <DialogContent>
+      <div className="grid gap-1">
+        <DialogTitle>{tr("关于 Luma")}</DialogTitle>
+        <DialogDescription>
+          v{version}{" "}
+          {commit && <span title={commit}>· {commit.slice(0, 7)}</span>}
+        </DialogDescription>
+      </div>
+      <div className="text-xs text-muted-foreground">
+        {tr(import.meta.env.DEV ? "开发服务启动时间" : "构建时间")} ·{" "}
+        <time dateTime={builtAt}>
+          {new Date(builtAt).toLocaleString(locale)}
+        </time>
+      </div>
+      <section className="grid gap-2 border-y border-border py-3">
+        <strong>{tr("本次更新")}</strong>
+        <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
+          <li>{tr("可从工作区菜单和个人设置查看版本并检查更新。")}</li>
+          <li>{tr("修复了新建按钮下拉箭头的悬停样式。")}</li>
+        </ul>
+      </section>
+      <div className="flex items-center justify-between gap-2">
+        <span role="status" className="text-xs text-muted-foreground">
+          {available
+            ? tr(blocked ? "发现新版本，保存后可刷新" : "发现新版本")
+            : status && tr(status)}
+        </span>
+        {available ? (
+          <Button disabled={blocked || updating} onClick={refresh}>
+            {tr(updating ? "正在刷新…" : "刷新更新")}
+          </Button>
+        ) : (
+          <Button variant="outline" disabled={checking} onClick={check}>
+            <RefreshCw className={checking ? "animate-spin" : ""} />
+            {tr("检查更新")}
+          </Button>
+        )}
+      </div>
+    </DialogContent>
+  );
+}
+
+function UpdateNotice({
+  compact,
+  updating,
+  blocked,
+  refresh,
+  minimize,
+}: Updates) {
   const label = tr(
     compact
       ? "发现新版本"
@@ -124,9 +292,11 @@ export function UpdateNotice({ blocked }: { blocked: boolean }) {
         title={label}
         aria-label={label}
         disabled={!compact && (blocked || updating)}
-        onClick={refresh}
+        onClick={compact ? () => minimize(false) : refresh}
       >
-        <RefreshCw className={updating ? "animate-spin" : "text-[var(--blue)]"} />
+        <RefreshCw
+          className={updating ? "animate-spin" : "text-[var(--blue)]"}
+        />
         {!compact && label}
       </Button>
       {!compact && !updating && (

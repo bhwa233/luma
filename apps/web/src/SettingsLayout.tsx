@@ -1,3 +1,4 @@
+import { VersionEntry } from "./UpdateNotice";
 import { ScrollArea } from "./ui/scroll-area";
 import { BrandMark } from "./Brand";
 import { useRef, useState, type ReactNode } from "react";
@@ -281,6 +282,7 @@ export function SettingsLayout({ children }: { children: ReactNode }) {
             ))
           )}
         </ScrollArea>
+        <VersionEntry />
       </nav>
       <div className="settings-body">
         <div className="settings-back">

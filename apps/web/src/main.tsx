@@ -13,7 +13,7 @@ import { container, toPage, toBlocks, type PageStyle } from "@luma/contracts";
 import { renderPreview } from "./preview";
 import { validationMessage } from "./validation";
 import { AccentPicker, useAppearance } from "./Appearance";
-import { UpdateNotice } from "./UpdateNotice";
+import { UpdateProvider, VersionEntry } from "./UpdateNotice";
 import { askAI, type Intent } from "./ai-client";
 import { Bell, Sparkles } from "lucide-react";
 import { space, profile, switchSpace, online } from "./spaces";
@@ -1126,7 +1126,7 @@ function App({
         );
       });
   }
-  return (
+  const workspace = (
     <Workspace.Provider
       value={{
         db,
@@ -1275,6 +1275,8 @@ function App({
                         {tr("打开保留的离线数据")}
                       </DropdownMenuItem>
                     )}
+                    <DropdownMenuSeparator />
+                    <VersionEntry menu />
                   </DropdownMenuContent>
                 </DropdownMenu>
                 <Tooltip.Root>
@@ -2353,12 +2355,14 @@ function App({
           </DialogContent>
         </Dialog>
       </div>
-      {import.meta.env.PROD && (
-        <UpdateNotice
-          blocked={!ready || !!pending || !!error || conflicts.length > 0}
-        />
-      )}
     </Workspace.Provider>
+  );
+  return (
+    <UpdateProvider
+      blocked={!ready || !!pending || !!error || conflicts.length > 0}
+    >
+      {workspace}
+    </UpdateProvider>
   );
 }
 const root = createRoot(document.getElementById("root")!);

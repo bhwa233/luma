@@ -146,6 +146,7 @@ button .brand-mark {
   flex: none;
 }
 .new {
+  overflow: hidden;
   height: 30px;
   gap: 0;
   background: var(--ink);
@@ -155,6 +156,7 @@ button .brand-mark {
   width: 56px;
 }
 .new > button:first-child {
+  border-radius: 0;
   flex: 1;
   justify-content: center;
   gap: 5px;
@@ -163,11 +165,25 @@ button .brand-mark {
 .new .icon {
   width: 24px;
   border-radius: 0;
-  height: 18px;
-  border-left: 1px solid #8886;
+  position: relative;
+  height: 100%;
 }
-.new button:hover {
-  opacity: 0.8;
+.new .icon::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 25%;
+  height: 50%;
+  width: 1px;
+  background: currentColor;
+  opacity: 0.25;
+}
+.new > button:is(:hover, [aria-expanded="true"], :active) {
+  background: color-mix(in srgb, var(--paper) 12%, transparent);
+  color: inherit;
+}
+.new > button:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--blue);
 }
 .nav,
 .row {
