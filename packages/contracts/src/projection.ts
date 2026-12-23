@@ -1,3 +1,4 @@
+import { treeEnabled, treeRows } from "./hierarchy";
 import { isThisWeek, isToday, isThisMonth, parseISO } from "date-fns";
 import type { Row, Field, Resource, TableView, Condition } from "./index";
 export function selectRows(
@@ -7,6 +8,7 @@ export function selectRows(
   cell: (r: Row, id: string) => string,
   query = "",
   locale = "zh-CN",
+  collapsed?: ReadonlySet<string>,
 ) {
   const byId = new Map(fields.map((f) => [f.id, f]));
   const cmp = (a: string, b: string) =>
@@ -50,8 +52,12 @@ export function selectRows(
       conditions[any ? "some" : "every"]((c) => matches(r, c))
     );
   }
-  const visible = rows.filter(
+  const filtered = rows.filter(
     (r) =>
+      (view.layout === "board" ||
+        !view.hideEmptyGroups ||
+        ((!view.group || cell(r, view.group)) &&
+          (!view.subgroup || cell(r, view.subgroup)))) &&
       (!view.filter || r.cells.status === view.filter) &&
       (!query ||
         fields.some((f) =>
@@ -69,6 +75,8 @@ export function selectRows(
     ...(view.sorts ?? []),
     ...(view.sort ? [{ field: "due", desc: false }] : []),
   ];
+  const tree = treeEnabled(view);
+  const visible = tree ? (sorts.length ? [...rows] : rows) : filtered;
   if (sorts.length)
     visible.sort((a, b) => {
       for (const { field, desc } of sorts) {
@@ -80,5 +88,5 @@ export function selectRows(
       }
       return 0;
     });
-  return visible;
+  return tree ? treeRows(visible, filtered, collapsed) : visible;
 }

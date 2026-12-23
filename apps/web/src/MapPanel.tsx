@@ -27,33 +27,49 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 
-const point = (p: Place): L.LatLngTuple => [p.lat, p.lng];
-const position = (p: Place) => p.lat.toFixed(6) + ", " + p.lng.toFixed(6);
+import { mapLimit, type MapStyle, type MapPoint } from "@luma/contracts";
+import {
+  PlaceList,
+  position,
+  point,
+  icon,
+  color,
+  paint,
+  locate,
+  filterPlaces,
+} from "./mapLayer";
+import { Table2, Copy } from "lucide-react";
+import { ImportPoints } from "./ImportPoints";
 const config = (import.meta as ImportMeta & { env: Record<string, string> })
   .env;
-const icon = (n: number, active = false) =>
-  L.divIcon({
-    className: "luma-pin" + (active ? " selected" : ""),
-    html: "<b><span>" + (n || "+") + "</span></b>",
-    iconSize: [30, 30],
-    iconAnchor: [15, 34],
-  });
-function locate(map: L.Map, places: Place[]) {
-  if (places.length)
-    map.fitBounds(places.map(point), {
-      paddingTopLeft: [44, 92],
-      paddingBottomRight: [46, 38],
-      maxZoom: 16,
-      animate: false,
-    });
-  else map.setView([30.246, 120.142], 13);
-}
 function blank(lat: number, lng: number): Place {
   return { id: crypto.randomUUID(), lat, lng, name: "", note: "", address: "" };
 }
-type Props = { data: NoteMap; save: (attrs: Partial<NoteMap>) => void };
-export default function MapPanel({ data, save }: Props) {
+type Props = {
+  data: NoteMap;
+  readOnly?: boolean;
+  style?: MapStyle;
+  convert?: () => void;
+  openRecord?: (id: string) => void;
+  saveCenter?: (center?: MapStyle["center"]) => void;
+  save: (attrs: Partial<NoteMap>) => void;
+};
+export default function MapPanel({
+  data,
+  save,
+  readOnly,
+  convert,
+  openRecord,
+  saveCenter,
+  style = { cluster: data.cluster ?? true },
+}: Props) {
   const { title, places } = data;
+  const [filter, find] = useState(""),
+    [category, group] = useState("");
+  const visible = filterPlaces(places, filter, category);
+  const categories = [
+    ...new Set(places.map((p) => p.category).filter(Boolean)),
+  ];
   const host = useRef<HTMLDivElement>(null),
     ref = useRef<L.Map>(),
     choose = useRef(false);
@@ -114,7 +130,9 @@ export default function MapPanel({ data, save }: Props) {
       .on("tileerror", () => fail(true))
       .on("tileload", () => fail(false))
       .addTo(map);
-    locate(map, places);
+    if (style.center)
+      map.setView([style.center[0], style.center[1]], style.center[2]);
+    else locate(map, places);
     map.on("click", ({ latlng }) => {
       show(undefined);
       if (choose.current)
@@ -143,31 +161,27 @@ export default function MapPanel({ data, save }: Props) {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [picking, expanded, draft]);
-  const signature = JSON.stringify(places);
+  const signature = JSON.stringify([visible, style, readOnly]);
+  useEffect(() => {
+    if (visible.length && (filter || category)) locate(ref.current!, visible);
+  }, [filter, category]);
   useEffect(() => {
     const map = ref.current!,
       layer = L.layerGroup().addTo(map);
-    places.forEach((p, i) => {
-      if (draft?.id === p.id && (draft.lat !== p.lat || draft.lng !== p.lng))
-        return;
-      const marker = L.marker(point(p), {
-        icon: icon(i + 1, selected === p.id),
-        title: p.name,
-        draggable: picking,
-        autoPanOnFocus: false,
-      }).addTo(layer);
-      marker.on("click", () => start(p));
-      marker.on("dragend", () => {
-        const ll = marker.getLatLng().wrap();
-        marker.setLatLng(point(p));
-        start({
-          ...p,
-          lat: +ll.lat.toFixed(6),
-          lng: +ll.lng.toFixed(6),
-          osm: undefined,
-        });
-      });
-    });
+    const clear = paint(
+      map,
+      visible.filter(
+        (p) =>
+          !(draft?.id === p.id && (draft.lat !== p.lat || draft.lng !== p.lng)),
+      ),
+      style,
+      selected,
+      (p) => {
+        select(p.id);
+        if (!readOnly) start(p);
+      },
+      picking && !readOnly ? start : undefined,
+    );
     const ghost =
       candidate ??
       (!existing || existing.lat !== draft?.lat || existing.lng !== draft?.lng
@@ -178,6 +192,7 @@ export default function MapPanel({ data, save }: Props) {
         layer,
       );
     return () => {
+      clear();
       layer.remove();
     };
   }, [signature, selected, picking, draft, candidate]);
@@ -236,7 +251,7 @@ export default function MapPanel({ data, save }: Props) {
     select("");
   }
   function commit() {
-    if (!valid?.success || (!existing && places.length >= 200)) return;
+    if (!valid?.success || (!existing && places.length >= mapLimit)) return;
     const p = valid.data;
     save({
       places: existing
@@ -287,6 +302,7 @@ export default function MapPanel({ data, save }: Props) {
         ) : (
           <button
             className="truncate font-medium text-left"
+            disabled={readOnly || !!openRecord}
             title={tr("地图名称")}
             onClick={() => {
               setLabel(title);
@@ -297,7 +313,7 @@ export default function MapPanel({ data, save }: Props) {
           </button>
         )}
         <span className="ml-auto whitespace-nowrap text-muted-foreground">
-          {places.length} {tr("个地点")}
+          {visible.length} {tr("个地点")}
         </span>
         <Button
           variant="ghost"
@@ -307,6 +323,8 @@ export default function MapPanel({ data, save }: Props) {
           onClick={() => {
             cancelSearch();
             select("");
+            find("");
+            group("");
             locate(ref.current!, places);
           }}
         >
@@ -321,6 +339,87 @@ export default function MapPanel({ data, save }: Props) {
           {expanded ? <Minimize2 /> : <Maximize2 />}
         </Button>
       </div>
+      {(convert || openRecord || places.length > 1 || readOnly) && (
+        <div className="place-filters">
+          <Input
+            placeholder={tr("筛选已存地点")}
+            value={filter}
+            onChange={(e) => find(e.target.value)}
+          />
+          {!!categories.length && (
+            <select
+              aria-label={tr("筛选分类")}
+              value={category}
+              onChange={(e) => group(e.target.value)}
+            >
+              <option value="">{tr("全部分类")}</option>
+              {categories.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          )}
+          {convert && !readOnly && (
+            <>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={data.cluster !== false}
+                  onChange={(e) => save({ cluster: e.target.checked })}
+                />
+                {tr("聚合")}
+              </label>
+              <ImportPoints
+                places={places}
+                save={(places) => save({ places })}
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      tr(
+                        "将在原位置嵌入新表的地图视图，保留全部地点。确认转换？",
+                      ),
+                    )
+                  )
+                    convert();
+                }}
+              >
+                <Table2 />
+                {tr("转为多维表格")}
+              </Button>
+            </>
+          )}
+          {saveCenter && (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  const m = ref.current!,
+                    p = m.getCenter().wrap();
+                  saveCenter([p.lat, p.lng, m.getZoom()]);
+                }}
+              >
+                {tr("设为默认范围")}
+              </Button>
+              {style.center && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    saveCenter();
+                    locate(ref.current!, places);
+                  }}
+                >
+                  {tr("恢复自动范围")}
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+      )}
       <div className="place-stage">
         <div
           ref={host}
@@ -330,96 +429,98 @@ export default function MapPanel({ data, save }: Props) {
           role="region"
           aria-label={tr("地图")}
         />
-        <div className="place-bar">
-          <div className="min-w-0 w-72">
-            <form
-              className="place-box"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void search();
-              }}
-            >
-              <Button
-                size="icon-sm"
-                type="submit"
-                variant="ghost"
-                disabled={!query.trim() || busy}
-                aria-label={tr("搜索地点")}
+        {!readOnly && (
+          <div className="place-bar">
+            <div className="min-w-0 w-72">
+              <form
+                className="place-box"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void search();
+                }}
               >
-                <Search />
-              </Button>
-              <Input
-                plain
-                maxLength={120}
-                className="min-w-0 flex-1 h-8 outline-none"
-                value={query}
-                aria-label={tr("地点名称或坐标")}
-                placeholder={tr("搜索地点或输入纬度, 经度")}
-                onChange={(e) => {
-                  cancelSearch();
-                  setQuery(e.target.value);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") cancelSearch();
-                }}
-              />
-              {query && (
                 <Button
                   size="icon-sm"
+                  type="submit"
                   variant="ghost"
-                  aria-label={tr("清空")}
-                  onClick={() => {
-                    cancelSearch();
-                    setQuery("");
-                  }}
+                  disabled={!query.trim() || busy}
+                  aria-label={tr("搜索地点")}
                 >
-                  <X />
+                  <Search />
                 </Button>
+                <Input
+                  plain
+                  maxLength={120}
+                  className="min-w-0 flex-1 h-8 outline-none"
+                  value={query}
+                  aria-label={tr("地点名称或坐标")}
+                  placeholder={tr("搜索地点或输入纬度, 经度")}
+                  onChange={(e) => {
+                    cancelSearch();
+                    setQuery(e.target.value);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") cancelSearch();
+                  }}
+                />
+                {query && (
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={tr("清空")}
+                    onClick={() => {
+                      cancelSearch();
+                      setQuery("");
+                    }}
+                  >
+                    <X />
+                  </Button>
+                )}
+              </form>
+              {(busy || results || error) && (
+                <div className="place-results">
+                  {busy
+                    ? tr("加载中…")
+                    : error ||
+                      (!results?.length
+                        ? tr("未找到地点")
+                        : results.map((p) => (
+                            <Button
+                              className="w-full h-auto items-start flex-col gap-0 p-2"
+                              key={p.id}
+                              variant="ghost"
+                              onClick={() => {
+                                jump(p, true);
+                                show(undefined);
+                                preview(p);
+                              }}
+                            >
+                              <span className="truncate w-full text-left">
+                                {p.name}
+                              </span>
+                              <small className="text-muted-foreground truncate w-full text-left">
+                                {p.address || position(p)}
+                              </small>
+                            </Button>
+                          )))}
+                </div>
               )}
-            </form>
-            {(busy || results || error) && (
-              <div className="place-results">
-                {busy
-                  ? tr("加载中…")
-                  : error ||
-                    (!results?.length
-                      ? tr("未找到地点")
-                      : results.map((p) => (
-                          <Button
-                            className="w-full h-auto items-start flex-col gap-0 p-2"
-                            key={p.id}
-                            variant="ghost"
-                            onClick={() => {
-                              jump(p, true);
-                              show(undefined);
-                              preview(p);
-                            }}
-                          >
-                            <span className="truncate w-full text-left">
-                              {p.name}
-                            </span>
-                            <small className="text-muted-foreground truncate w-full text-left">
-                              {p.address || position(p)}
-                            </small>
-                          </Button>
-                        )))}
-              </div>
-            )}
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="place-add"
+              aria-pressed={picking}
+              onClick={() => {
+                cancelSearch();
+                pick(!picking);
+              }}
+            >
+              <MapPinPlus />
+              {tr(picking ? "取消" : "标点")}
+            </Button>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="place-add"
-            aria-pressed={picking}
-            onClick={() => {
-              cancelSearch();
-              pick(!picking);
-            }}
-          >
-            <MapPinPlus />
-            {tr(picking ? "取消" : "标点")}
-          </Button>
-        </div>
+        )}
         {candidate && (
           <div className="place-candidate">
             <div className="min-w-0 flex-1">
@@ -453,13 +554,37 @@ export default function MapPanel({ data, save }: Props) {
           </div>
         )}
       </div>
-      <div className="place-list">
-        {!places.length && (
+      {selected && (
+        <div className="place-filters">
+          {visible
+            .filter((p) => p.id === selected)
+            .map((p) => (
+              <span key={p.id} className="break-words min-w-0">
+                {[
+                  p.name,
+                  p.address,
+                  p.note,
+                  ...(p.info ?? []).map(([k, v]) => k + " · " + v),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            ))}
+        </div>
+      )}
+      <PlaceList
+        places={visible}
+        selected={selected}
+        empty={
           <div className="py-3 px-4 text-muted-foreground">
-            {tr("搜索后按回车，或选择标点后点击地图")}
+            {tr(
+              places.length || readOnly
+                ? "暂无匹配地点"
+                : "搜索后按回车，或选择标点后点击地图",
+            )}
           </div>
-        )}
-        {places.map((p, i) => (
+        }
+        render={(p, i) => (
           <div
             key={p.id}
             className={"place-row " + (selected === p.id ? "bg-muted" : "")}
@@ -471,7 +596,12 @@ export default function MapPanel({ data, save }: Props) {
                 jump(p);
               }}
             >
-              <span className="place-number">{i + 1}</span>
+              <span
+                style={{ background: color(p.category) }}
+                className="place-number"
+              >
+                {i + 1}
+              </span>
               <span className="min-w-0">
                 <span className="block truncate font-medium">{p.name}</span>
                 <small className="block truncate text-muted-foreground">
@@ -479,14 +609,38 @@ export default function MapPanel({ data, save }: Props) {
                 </small>
               </span>
             </button>
+            {openRecord && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={tr("打开详情") + " " + p.name}
+                onClick={() => openRecord(p.id)}
+              >
+                <Table2 />
+              </Button>
+            )}
             <Button
-              aria-label={tr("编辑地点") + " " + p.name}
               variant="ghost"
               size="icon-sm"
-              onClick={() => start(p)}
+              aria-label={tr("复制坐标") + " " + p.name}
+              onClick={() =>
+                navigator.clipboard
+                  .writeText(position(p))
+                  .catch(() => window.prompt("WGS84", position(p)))
+              }
             >
-              <Pencil />
+              <Copy />
             </Button>
+            {!readOnly && (
+              <Button
+                aria-label={tr("编辑地点") + " " + p.name}
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => start(p)}
+              >
+                <Pencil />
+              </Button>
+            )}
             <a
               className="p-2"
               aria-label={tr("在 Google 地图打开") + " " + p.name}
@@ -501,8 +655,8 @@ export default function MapPanel({ data, save }: Props) {
               <ArrowUpRight className="size-4" />
             </a>
           </div>
-        ))}
-      </div>
+        )}
+      />
       <Dialog
         open={!!draft}
         onOpenChange={(v) => {
@@ -531,11 +685,19 @@ export default function MapPanel({ data, save }: Props) {
                   />
                 </label>
               ))}
+              <label className="grid gap-1">
+                {tr("分类")}
+                <Input
+                  maxLength={120}
+                  value={draft.category ?? ""}
+                  onChange={(e) => edit({ ...draft, category: e.target.value })}
+                />
+              </label>
               <small className="text-muted-foreground">
                 {position(draft)} · WGS84
               </small>
-              {!existing && places.length >= 200 && (
-                <small>{tr("每张地图最多 200 个地点")}</small>
+              {!existing && places.length >= mapLimit && (
+                <small>{tr("每张地图最多 1000 个地点")}</small>
               )}
               <div className="flex gap-2 justify-end">
                 {existing && (
@@ -553,7 +715,13 @@ export default function MapPanel({ data, save }: Props) {
                     }}
                   >
                     <Trash2 />
-                    {tr(remove ? "确认删除" : "删除地点")}
+                    {tr(
+                      remove
+                        ? "确认删除"
+                        : openRecord
+                          ? "清除位置"
+                          : "删除地点",
+                    )}
                   </Button>
                 )}
                 <Button type="button" variant="outline" onClick={close}>
@@ -561,7 +729,7 @@ export default function MapPanel({ data, save }: Props) {
                 </Button>
                 <Button
                   disabled={
-                    !valid?.success || (!existing && places.length >= 200)
+                    !valid?.success || (!existing && places.length >= mapLimit)
                   }
                   type="submit"
                 >

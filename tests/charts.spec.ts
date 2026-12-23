@@ -1,0 +1,110 @@
+import { test, expect, type Page } from "@playwright/test";
+import {
+  aggregateChart,
+  dateBucket,
+  filterChartRows,
+  type Chart,
+} from "../packages/contracts/src/charts";
+test("跨年周、季度、空值、负数、去重与加权合计", () => {
+  expect(dateBucket("2026-01-01", "week")).toBe("2025-12-29");
+  expect(dateBucket("2026-11-30", "quarter")).toBe("2026 Q4");
+  const chart: Chart = {
+    id: "a",
+    title: "A",
+    group: "day",
+    bucket: "month",
+    split: "team",
+    value: "n",
+    type: "pivot",
+    aggregate: "average",
+  };
+  const rows = ["-3", "0", "9", ""].map((n, i) => ({
+    id: "r" + i,
+    cells: {
+      day: i < 2 ? "2025-03-03" : "2025-04-01",
+      team: i % 2 ? "A" : "B",
+      n,
+    },
+  }));
+  const result = aggregateChart(rows, chart);
+  expect(result.total).toBe(2);
+  expect(result.data.map((d) => d.value)).toEqual([-1.5, 9]);
+  expect(result.data[1].series[1].value).toBeNull();
+  expect(
+    aggregateChart(rows, { ...chart, aggregate: "distinct", value: "team" })
+      .total,
+  ).toBe(2);
+  expect(
+    filterChartRows(rows, [
+      { field: "day", bucket: "month", label: "2025-03" },
+      { field: "team", label: "B" },
+    ]).map((r) => r.id),
+  ).toEqual(["r0"]);
+});
+async function create(p: Page, name: string) {
+  await p.goto("/#plan");
+  await p.getByRole("button", { name: "新建视图", exact: true }).click();
+  await p.getByLabel("视图名称").fill("交付进展");
+  await p.getByLabel("视图布局").click();
+  await p.getByRole("option", { name, exact: true }).click();
+  await p.getByText("创建视图", { exact: true }).click();
+  await expect(p.locator("article").first()).toBeVisible();
+}
+test("仪表盘联动、下钻与正文嵌入", async ({ page: p }) => {
+  await create(p, "仪表盘");
+  const metric = p.getByRole("article", { name: /指标卡/ });
+  await expect(metric).toContainText("8");
+  await p.getByRole("button", { name: "已完成 · 3" }).click();
+  await p.getByText("联动筛选").click();
+  await expect(metric).toContainText("3");
+  await metric.getByRole("button", { name: "3", exact: true }).click();
+  await p.getByRole("dialog").getByText("完成多维表视图切换交互").click();
+  await expect(p.locator(".mobile-detail")).toBeVisible();
+  await p.keyboard.press("Escape");
+  await p.getByText("清除联动").click();
+  await expect(metric).toContainText("8");
+  await p.getByText("添加图表").click();
+  await p.getByLabel("图表类型").selectOption("pivot");
+  await p.getByLabel("列字段").selectOption("priority");
+  await p.getByText("保存图表").click();
+  await expect(p.locator("article table")).toContainText("P0");
+  await expect(p.getByRole("status")).toHaveText("已保存到本地");
+  await p.reload();
+  await expect(p.locator("article table")).toContainText("P0");
+  await p.getByRole("button", { name: "新建", exact: true }).click();
+  await p.locator(".tiptap").click();
+  await p.keyboard.insertText("/多维表格");
+  await p.keyboard.press("Enter");
+  const dialog = p.getByRole("dialog");
+  await dialog.getByLabel("搜索多维表格").fill("迭代");
+  await dialog.getByLabel("选择视图或记录 · 迭代计划").click();
+  await dialog.getByText("交付进展", { exact: true }).click();
+  await expect(p.locator(".inline-grid-host article table")).toContainText(
+    "P0",
+  );
+});
+test("切换九种图表与日期粒度", async ({ page: p }) => {
+  await create(p, "图表");
+  for (const [type, selector] of Object.entries({
+    column: "svg rect",
+    line: "svg polyline",
+    area: "svg polygon",
+    pie: "svg circle",
+    donut: "svg circle",
+    pivot: "table",
+    rank: "button",
+    bar: "button",
+    metric: "button",
+  })) {
+    await p.getByText("图表设置", { exact: true }).click();
+    await p.getByLabel("图表类型").selectOption(type);
+    if (type === "column") {
+      await p.getByLabel("分组字段").selectOption("due");
+      await p.getByLabel("日期粒度").selectOption("month");
+    }
+    await p.getByText("保存图表").click();
+    await expect(p.locator("article " + selector).first()).toBeVisible();
+    if (type === "column")
+      await expect(p.getByRole("button", { name: /2025-05/ })).toBeVisible();
+  }
+});

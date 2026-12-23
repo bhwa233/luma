@@ -91,3 +91,59 @@ test("关闭行详情后画册只允许编辑字段", async ({ page: p }) => {
   await expect(p.locator(".tiptap")).toHaveCount(0);
   expect(await details(p)).toHaveLength(0);
 });
+test("详情分区与默认侧边打开跨记录保存，可切换全屏", async ({ page: p }) => {
+  await open(p, 3);
+  await p.getByText("详情布局", { exact: true }).click();
+  const config = p.getByRole("dialog", { name: "详情布局" });
+  await config.getByLabel("打开方式").selectOption("side");
+  await config.getByLabel("双栏").check();
+  await config.getByLabel("隐藏空值").check();
+  await config.getByLabel("任务 置顶").check();
+  await config.getByLabel("状态 分区").fill("交付进度");
+  await config.getByLabel("优先级 分区").fill("交付进度");
+  await config.getByText("默认折叠 · 交付进度").click();
+  await config.getByText("保存布局").click();
+  await saved(p);
+  await p.reload();
+  await open(p, 3);
+  const dialog = p.locator(".mobile-detail");
+  await expect(dialog.getByLabel("打开方式")).toHaveValue("side");
+  await expect(dialog.getByLabel("置顶", { exact: true })).toContainText(
+    "任务",
+  );
+  await expect(dialog.getByText("状态", { exact: true })).toBeHidden();
+  await dialog.getByText("交付进度", { exact: true }).click();
+  await expect(dialog.getByText("状态", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("关联笔记", { exact: true })).toHaveCount(0);
+  await dialog.getByText(/显示空值/).click();
+  await expect(dialog.getByText("关联笔记", { exact: true })).toBeVisible();
+  await dialog.getByLabel("打开方式").selectOption("full");
+  await expect
+    .poll(async () => Math.round((await dialog.boundingBox())!.width))
+    .toBe(p.viewportSize()!.width);
+  await p.keyboard.press("Escape");
+  await open(p, 1);
+  await expect(dialog.getByLabel("打开方式")).toHaveValue("side");
+});
+test("搜索记录正文，按表保存范围并重新定位", async ({ page: p }) => {
+  await open(p);
+  await p.locator(".tiptap").click();
+  await p.keyboard.insertText("可定位的记录正文");
+  await saved(p);
+  await p.keyboard.press("Escape");
+  await p.keyboard.press("Control+k");
+  const scope = p.getByLabel("搜索范围和常用搜索");
+  await p.getByRole("combobox", { name: "搜索" }).fill("可定位");
+  await scope.click();
+  await p.getByRole("combobox", { name: "搜索范围" }).selectOption("plan");
+  await p.getByRole("combobox", { name: "匹配位置" }).selectOption("detail");
+  await p.getByText("保存为常用搜索").click();
+  await p.reload();
+  await expect(p.locator("canvas")).toBeVisible();
+  await p.keyboard.press("Control+k");
+  await scope.click();
+  await p.getByRole("button", { name: /可定位/ }).click();
+  await expect(p.getByRole("option")).toHaveCount(1);
+  await p.getByRole("button", { name: /记录正文 1/ }).click();
+  await expect(p.locator(".tiptap")).toContainText("可定位的记录正文");
+});

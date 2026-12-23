@@ -51,17 +51,20 @@ test("表格紧凑页头、独立浮层色、优先级改色和重排持久化",
   await p.getByLabel("选项颜色 2").click();
   await expect(p.getByLabel("#ef5350")).toHaveAttribute("aria-pressed", "true");
 });
-test("左下角切换工作区，菜单向上展开", async ({ page: p }) => {
+test("顶部 Logo 切换工作区，菜单向下展开", async ({ page: p }) => {
   await p.goto("/#plan");
   const trigger = p.getByLabel("切换工作区");
   await expect(trigger).toContainText("仅本机");
   const anchor = (await trigger.boundingBox())!;
-  expect(anchor.y).toBeGreaterThan(p.viewportSize()!.height - 100);
+  expect(anchor.y).toBeLessThan(12);
+  await expect(trigger.locator(".brand-mark")).toBeVisible();
   await trigger.click();
   const menu = p.getByRole("menu");
   await expect(menu.getByText("登录同步")).toBeVisible();
   await expect(menu.getByText("个人设置")).toBeVisible();
-  expect((await menu.boundingBox())!.y).toBeLessThan(anchor.y);
+  expect((await menu.boundingBox())!.y).toBeGreaterThanOrEqual(
+    anchor.y + anchor.height,
+  );
 });
 test("快速写入不闪烁，持续保存延迟显示并保留至少 400ms", async ({
   page: p,

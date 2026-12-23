@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { Workspace } from "./References";
 import { lazy, Suspense } from "react";
 import {
   Node,
@@ -8,7 +10,8 @@ import {
 import { mapData, placeSummary } from "@luma/contracts";
 import { tr } from "./i18n";
 const MapPanel = lazy(() => import("./MapPanel"));
-function View({ node, updateAttributes }: NodeViewProps) {
+function View({ node, editor, updateAttributes }: NodeViewProps) {
+  const ws = useContext(Workspace);
   const attrs = mapData.safeParse(node.attrs);
   return (
     <NodeViewWrapper contentEditable={false} className="my-4">
@@ -20,7 +23,20 @@ function View({ node, updateAttributes }: NodeViewProps) {
             </div>
           }
         >
-          <MapPanel data={attrs.data} save={updateAttributes} />
+          <MapPanel
+            data={attrs.data}
+            readOnly={!editor.isEditable}
+            convert={
+              ws?.convertMap
+                ? () =>
+                    ws.convertMap(
+                      editor.view.dom.dataset.note!,
+                      attrs.data.block_id,
+                    )
+                : undefined
+            }
+            save={updateAttributes}
+          />
         </Suspense>
       ) : (
         tr("地图数据无效")
@@ -33,7 +49,11 @@ export const PlaceMap = Node.create({
   group: "block",
   atom: true,
   selectable: true,
-  addAttributes: () => ({ title: { default: "" }, places: { default: [] } }),
+  addAttributes: () => ({
+    title: { default: "" },
+    cluster: { default: true },
+    places: { default: [] },
+  }),
   renderHTML({ node }) {
     return ["div", { "data-map": "" }, node.attrs.title];
   },

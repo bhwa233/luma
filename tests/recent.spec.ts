@@ -40,6 +40,13 @@ test("最近编辑只保留五篇，启动预览与加载后的目录一致", as
     await expect(p.getByRole("status")).toHaveAttribute("aria-busy", "false");
   }
   const expected = ["会议 6", "会议 5", "会议 4", "会议 3", "会议 2"];
+  await expect(titles).toHaveText(expected.slice(0, 3));
+  const more = p.getByRole("button", { name: "查看更多", exact: true });
+  await expect(more).toBeVisible();
+  expect((await more.boundingBox())!.y).toBe(
+    (await p.locator(".recent-heading").boundingBox())!.y,
+  );
+  await more.click();
   await expect(titles).toHaveText(expected);
   let resume!: () => void;
   const gate = new Promise<void>((resolve) => {

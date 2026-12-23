@@ -56,7 +56,11 @@ async function start(): Promise<Snapshot | undefined> {
   const prefix = profile ? space + ":" : "";
   const hash = location.hash;
   const id =
-    hash.slice(1) || sessionStorage.getItem(prefix + "last-page") || "intro";
+    hash.slice(1).split("/block/")[0] ||
+    localStorage.getItem(prefix + "start-board") ||
+    localStorage.getItem(prefix + "board-last") ||
+    sessionStorage.getItem(prefix + "last-page") ||
+    "intro";
   if (
     id.startsWith("/") ||
     !(await indexedDB.databases()).some(
@@ -93,7 +97,7 @@ async function start(): Promise<Snapshot | undefined> {
         return;
       if (
         path.length
-          ? item.kind !== "folder"
+          ? item.kind !== "folder" && item.kind !== "note"
           : item.kind !== "note" && item.kind !== "table"
       )
         return;

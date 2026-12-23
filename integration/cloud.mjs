@@ -287,7 +287,8 @@ async function runCloud() {
   expect(JSON.stringify(activity)).not.toContain(token);
   expect(JSON.stringify(activity)).not.toContain(append.text);
   expect((await fetch(base + "/api/activity")).status).toBe(401);
-  await one.getByRole("button", { name: "AI 变更记录" }).click();
+  await one.getByRole("button", { name: "工作区工具" }).click();
+  await one.getByRole("menuitem", { name: "AI 变更记录" }).click();
   const feed = one.getByLabel("变更时间线");
   await expect(feed.getByRole("button", { name: /追加笔记/ })).toHaveCount(1);
   await expect(feed.getByRole("button", { name: /读取资源/ })).toHaveCount(0);
@@ -353,6 +354,8 @@ async function runCloud() {
     "MCP audit, auth, idempotent writes, privacy and revocation confirmed",
   );
   await contexts[1].setOffline(true);
+  await expect(two.locator(".account-trigger")).toContainText("已登录");
+  await expect(two.locator(".account-line")).toContainText("离线 · 待同步");
   await title(two).fill("离线编辑");
   await expect(two.getByRole("status")).toHaveText(/重试/, { timeout: 5000 });
   await two.reload();
@@ -360,6 +363,10 @@ async function runCloud() {
   await expect(two.getByRole("status")).toHaveText(/重试/, { timeout: 5000 });
   await contexts[1].setOffline(false);
   await expect(title(one)).toHaveValue("离线编辑", { timeout: 8000 });
+  await expect(two.locator(".account-line")).toContainText("在线 · 已同步");
+  await two.getByLabel("切换工作区").click();
+  await expect(two.locator(".account-details time")).toBeVisible();
+  await two.getByRole("menuitem", { name: "立即同步" }).click();
   console.log("offline retry confirmed");
   await contexts[1].setOffline(true);
   await title(two).fill("分支B");
@@ -768,6 +775,7 @@ async function runCloud() {
   await merged.getByText("个人设置").click();
   await merged.getByText("退出其他设备").click();
   await expect(two.getByRole("status")).toHaveText("请重新登录");
+  await expect(two.locator(".account-trigger")).toContainText("登录失效");
   await merged.getByText("修改密码").click();
   await merged.getByLabel("当前密码", { exact: true }).fill(key);
   await merged.getByLabel("新密码", { exact: true }).fill(key + "new");

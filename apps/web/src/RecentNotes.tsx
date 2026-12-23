@@ -25,6 +25,9 @@ export function RecentNotes({
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem(prefix + "recent-collapsed") === "1",
   );
+  const [more, setMore] = useState(
+    () => localStorage.getItem(prefix + "recent-more") === "1",
+  );
   const [ids, setIds] = useState(() => recentIds(prefix));
   const cache = useRef(new Map<string, { revision: number; time: number }>());
   useEffect(() => {
@@ -64,24 +67,40 @@ export function RecentNotes({
   const Chevron = collapsed ? ChevronRight : ChevronDown;
   return (
     <section aria-label={tr("最近编辑")} className="recent-notes">
-      <Button
-        variant="plain"
-        className="recent-heading"
-        aria-expanded={!collapsed}
-        onClick={() => {
-          localStorage.setItem(
-            prefix + "recent-collapsed",
-            collapsed ? "0" : "1",
-          );
-          setCollapsed(!collapsed);
-        }}
-      >
-        {tr("最近编辑")}
-        <Chevron />
-      </Button>
+      <div className="recent-header">
+        <Button
+          variant="plain"
+          className="recent-heading"
+          aria-expanded={!collapsed}
+          onClick={() => {
+            localStorage.setItem(
+              prefix + "recent-collapsed",
+              collapsed ? "0" : "1",
+            );
+            setCollapsed(!collapsed);
+          }}
+        >
+          {tr("最近编辑")}
+          <Chevron />
+        </Button>
+        {!collapsed && rows.length > 3 && (
+          <Button
+            variant="plain"
+            className="recent-more"
+            aria-label={tr(more ? "收起最近编辑" : "查看更多")}
+            aria-expanded={more}
+            onClick={() => {
+              localStorage.setItem(prefix + "recent-more", more ? "0" : "1");
+              setMore(!more);
+            }}
+          >
+            {tr(more ? "收起" : "查看更多")}
+          </Button>
+        )}
+      </div>
       {!collapsed &&
         (rows.length ? (
-          rows.map((note) => (
+          rows.slice(0, more ? recentLimit : 3).map((note) => (
             <Button
               key={note.id}
               variant="plain"

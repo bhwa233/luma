@@ -34,7 +34,7 @@ test("侧栏选中项只强调图标和背景，悬停保持中性", async ({ pa
     await page.emulateMedia({ colorScheme });
     await page.goto("/#plan");
     const current = page.locator("aside .row.selected");
-    const link = page.locator("aside .nav").filter({ hasText: "全部笔记" });
+    const link = page.locator("aside").getByRole("button", { name: "全部笔记", exact: true });
     await expect(current).toBeVisible();
     await link.hover();
     await expect.poll(() => link.evaluate(node =>
@@ -48,7 +48,7 @@ test("侧栏选中项只强调图标和背景，悬停保持中性", async ({ pa
         return [row.borderRadius, row.height, row.fontWeight,
           getComputedStyle(node, "::before").content, row.boxShadow.includes("inset"),
           icon.color !== row.color, row.color === getComputedStyle(document.body).color];
-      })).toEqual(["6px", "34px", "500", "none", false, true, true]);
+      })).toEqual([el === link ? "6px" : "5px", el === link ? "48px" : "28px", "500", "none", false, true, true]);
     }
   }
 });

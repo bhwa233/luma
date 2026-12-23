@@ -1,14 +1,24 @@
-import { primaryField } from "@luma/contracts";
+import {
+  selectRows,
+  readSheet,
+  initialFields,
+  assignRecord,
+  primaryField,
+  incomingIds,
+  replaceIncoming,
+} from "@luma/contracts";
 import { tr } from "./i18n";
-import { useContext, useState, type CSSProperties } from "react";
+import { useMemo, useContext, useState, type CSSProperties } from "react";
 import { Workspace, AssetLink } from "./References";
-import { ids, type Sheet } from "./derived";
+import { calculate, ids, type Sheet } from "./derived";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import type { Field } from "@luma/contracts";
-import { initialFields } from "./table-adapter";
+
 export function LinkedCell({
+  recordId,
+  tableId,
   field,
   value,
   save,
@@ -16,21 +26,62 @@ export function LinkedCell({
   close,
 }: {
   field: Field;
+  recordId?: string;
+  tableId?: string;
   value: string;
   save: (value: string) => void;
   anchor?: CSSProperties;
   close?: () => void;
 }) {
-  const { items, db, open: openTable } = useContext(Workspace);
+  const { items, db, open: openTable, save: commit } = useContext(Workspace);
   const target = items.find(
     (t): t is Sheet => t.kind === "table" && t.id === field.targetTable,
   );
-  const [selected, set] = useState(ids(value));
+  const sourceField = target?.fields?.find((f) => f.id === field.inverse);
+  const destination = items.find(
+    (r): r is Sheet => r.kind === "table" && r.id === tableId,
+  );
+  const current = () =>
+    field.inverse
+      ? target && sourceField?.type === "relation" && recordId
+        ? incomingIds(target, sourceField, recordId)
+        : []
+      : ids(value);
+  const [selected, set] = useState(current);
+  const [version, remember] = useState(target?.revision);
   const [open, toggle] = useState(!!anchor);
   const [query, search] = useState("");
   const [error, warn] = useState("");
   function done(v: string) {
-    save(v);
+    if (field.inverse) {
+      if (!target || !destination || !recordId || version !== target.revision)
+        return warn(tr("关联表已变化，请重新打开"));
+      try {
+        const apply = (allow = false) =>
+          replaceIncoming(
+            target,
+            field.inverse!,
+            destination,
+            recordId,
+            ids(v),
+            allow,
+          );
+        let next;
+        try {
+          next = apply();
+        } catch (e) {
+          if (!(e instanceof Error) || e.message !== "Reassignment required")
+            throw e;
+          if (!window.confirm(tr("部分记录已有单选关联，确定替换原关联？")))
+            return;
+          next = apply(true);
+        }
+        if (next.rows.some((row, i) => row !== target.rows[i]))
+          commit(next, { op: "command", label: tr("编辑反向关联") });
+      } catch {
+        return warn(tr("关联表已变化，请重新打开"));
+      }
+    } else save(v);
     toggle(false);
     close?.();
   }
@@ -50,13 +101,53 @@ export function LinkedCell({
   }
   const title = target ? primaryField(target).id : "task";
   const file = field.type === "attachment";
+  const candidates = useMemo(() => {
+    if (!target || !open || file) return [];
+    const sheet = readSheet(target);
+    const rows = calculate(sheet, items);
+    if (!field.candidateView) return rows;
+    const view = sheet.views?.find((v) => v.id === field.candidateView);
+    const visible = view
+      ? selectRows(
+          rows,
+          sheet.fields ?? initialFields,
+          view,
+          (r, id) => r.cells[id] ?? "",
+        )
+      : [];
+    const allowed = new Set(visible.map((r) => r.id));
+    const existing = new Set(current());
+    return [
+      ...visible,
+      ...rows.filter((r) => existing.has(r.id) && !allowed.has(r.id)),
+    ];
+  }, [target, open, file, items, field, value, recordId]);
+  function createCandidate() {
+    if (!target || target.revision !== version)
+      return warn(tr("关联表已变化，请重新打开"));
+    try {
+      const next = { ...target, rows: [...target.rows] };
+      const id = crypto.randomUUID();
+      assignRecord(next, id, { [title]: query.trim() }, true);
+      commit(next, { op: "insert", row: next.rows.at(-1)! });
+      remember(version! + 1);
+      set(field.single && !field.inverse ? [id] : [...selected, id]);
+      search("");
+      warn("");
+    } catch {
+      warn(tr("请按主字段格式输入"));
+    }
+  }
   return (
     <Popover
       open={open}
       onOpenChange={(o) => {
         toggle(o);
-        if (o) set(ids(value));
-        else close?.();
+        if (o) {
+          set(current());
+          remember(target?.revision);
+          warn("");
+        } else close?.();
       }}
     >
       <PopoverTrigger
@@ -68,7 +159,7 @@ export function LinkedCell({
           ? ids(value)
               .filter((_, i) => i % 2)
               .join(" · ") || tr("上传附件")
-          : tr("关联记录 · ") + ids(value).length}
+          : tr("关联记录 · ") + current().length}
       </PopoverTrigger>
       <PopoverContent
         onDragOver={(e) => {
@@ -137,6 +228,7 @@ export function LinkedCell({
               value={query}
               onChange={(e) => search(e.target.value)}
             />
+            {error && <small role="alert">{error}</small>}
             {target && (
               <Button
                 size="sm"
@@ -146,8 +238,32 @@ export function LinkedCell({
                 {tr("打开关联表")}
               </Button>
             )}
-            {target?.rows
-              .filter((r) => (r.cells[title] ?? "").includes(query))
+            {target &&
+              !field.candidateView &&
+              query.trim() &&
+              !candidates.some((r) => r.cells[title] === query.trim()) && (
+                <Button size="sm" variant="outline" onClick={createCandidate}>
+                  {tr("立即新建并选中")} · {query.trim()}
+                </Button>
+              )}
+            {field.candidateView &&
+              !target?.views?.some((v) => v.id === field.candidateView) && (
+                <small role="alert">
+                  {tr("候选视图已删除，请修改字段设置")}
+                </small>
+              )}
+            {candidates
+              .filter(
+                (r) =>
+                  [
+                    r.cells[title],
+                    field.candidateLabel && r.cells[field.candidateLabel],
+                  ].some((s) =>
+                    s
+                      ?.toLocaleLowerCase()
+                      .includes(query.trim().toLocaleLowerCase()),
+                  ) || !query.trim(),
+              )
               .map((r) => (
                 <Button
                   key={r.id}
@@ -166,6 +282,11 @@ export function LinkedCell({
                 >
                   {selected.includes(r.id) ? "✓ " : ""}
                   {r.cells[title] || tr("未命名记录")}
+                  {field.candidateLabel && (
+                    <small className="truncate text-muted-foreground">
+                      {r.cells[field.candidateLabel]}
+                    </small>
+                  )}
                 </Button>
               ))}
             <Button

@@ -1,3 +1,4 @@
+import { widgetText } from "@luma/contracts";
 import {
   escapeHTML,
   renderJSONContentToString,
@@ -47,6 +48,8 @@ const render = renderJSONContentToString<
     tableRow: wrap("tr"),
     tableHeader: wrap("th"),
     tableCell: wrap("td"),
+    noteWidget: ({ node }) =>
+      `<p>${escapeHTML(widgetText(node.attrs?.widget))}</p>`,
     placeMap: ({ node }) =>
       '<div style="min-height:360px">' +
       escapeHTML(String(node.attrs?.title ?? "")) +

@@ -1,3 +1,15 @@
+export * from "./boards";
+export * from "./mapViews";
+export * from "./importPlan";
+export * from "./search";
+export * from "./transfer";
+export * from "./range";
+export * from "./schedule";
+export * from "./charts";
+export * from "./detailLayout";
+export * from "./blockBatch";
+export * from "./widgets";
+export * from "./pages";
 export type Block = {
   type?: string;
   attrs?: Record<string, unknown>;
@@ -15,11 +27,13 @@ export type RecordComment = {
   resolved?: boolean;
 };
 export type Row = {
+  parentId?: string;
   comments?: RecordComment[];
   id: string;
   cells: Record<string, string>;
 };
 export type Field = {
+  constraints?: import("./constraints").Constraints;
   defaultValue?: string;
   multiline?: boolean;
   format?: "decimal" | "percent" | "currency";
@@ -36,6 +50,8 @@ export type Field = {
   aggregate?: string;
   single?: boolean;
   inverse?: string;
+  candidateView?: string;
+  candidateLabel?: string;
 
   dateFormat?: "short" | "local" | "slash";
   system?: "created" | "modified" | "serial" | "creator" | "modifier";
@@ -89,18 +105,36 @@ export type HighlightRule = {
   color: string;
 };
 export type TableView = {
+  tree?: boolean;
+  treeMetric?: string;
+  treeAverage?: boolean;
   locked?: boolean;
   readOnly?: boolean;
   highlights?: HighlightRule[];
   columnGroups?: { title: string; fields: string[]; collapsed: boolean }[];
   form?: import("./forms").FormConfig;
   height?: number;
+  hideEmptyGroups?: boolean;
   subgroup?: string;
   stats?: Record<string, string>;
   extraConditions?: Condition[];
   extraAny?: boolean;
   eitherGroup?: boolean;
-  layout?: "grid" | "board" | "calendar" | "gallery" | "list" | "form";
+  schedule?: import("./schedule").Schedule;
+  charts?: import("./charts").Chart[];
+  map?: import("./mapViews").MapStyle;
+  layout?:
+    | "map"
+    | "timeline"
+    | "gantt"
+    | "chart"
+    | "dashboard"
+    | "grid"
+    | "board"
+    | "calendar"
+    | "gallery"
+    | "list"
+    | "form";
   layoutField?: string;
   conditions?: Condition[];
   matchAny?: boolean;
@@ -127,22 +161,27 @@ export type Resource = {
   order?: number;
   revision: number;
   importBatch?: string;
+  importRevision?: number;
   importPath?: string;
   favoriteOrder?: number;
   favorite?: boolean;
   deleted?: boolean;
   purged?: boolean;
 } & (
-  | { kind: "note"; doc: Block }
+  | { kind: "note"; pageStyle?: import("./pages").PageStyle; doc: Block }
   | { kind: "folder" }
   | { kind: "shortcut"; target: string }
   | {
       kind: "table";
+      mapOrigin?: { note: string; block: string };
       formulaDrafts?: { id: string; title: string; formula: string }[];
       rules?: import("./records").Rule[];
       runs?: import("./records").Run[];
       counters?: Record<string, number>;
       primary?: string;
+      recordTemplates?: import("./recordTemplates").RecordTemplate[];
+      recordDefaults?: Record<string, string>;
+      detailLayout?: import("./detailLayout").DetailLayout;
       detailMode?: DetailMode;
       rows: Row[];
       fields?: Field[];
@@ -165,6 +204,8 @@ export type Change =
       label: string;
       restoredFrom?: string;
       copyFrom?: string;
+      recordTemplateId?: string;
+      templateRowId?: string;
       delta?: import("jsondiffpatch").Delta;
     }
   | {
@@ -230,3 +271,8 @@ export * from "./recycle";
 export * from "./optionColors";
 export * from "./forms";
 export * from "./assets";
+
+export * from "./recordTemplates";
+export * from "./hierarchy";
+export * from "./constraints";
+export * from "./mergeRecords";

@@ -131,6 +131,7 @@ function grid(r: Extract<Resource, { kind: "table" }>, en: boolean) {
 export function publicPage(
   r: Extract<Resource, { kind: "note" | "table" }>,
   en: boolean,
+  maps?: Map<string, import("@luma/contracts").PublicMap>,
 ) {
   const title = r.title.trim() || shareLanguage(en)("未命名");
   return html`<!doctype html>
@@ -145,6 +146,12 @@ export function publicPage(
         <link rel="icon" href="/icon.svg" />
         <link rel="stylesheet" href="/share.css" />
         <script defer src="/share.js"></script>
+        ${
+          maps?.size
+            ? html`<link rel="stylesheet" href="/share-map.css" />
+                <script defer src="/share-map.js"></script>`
+            : ""
+        }
       </head>
       <body>
         <header>
@@ -158,7 +165,7 @@ export function publicPage(
         </header>
         <main class="${r.kind}">
           <h1>${title}</h1>
-          ${r.kind === "note" ? html`<article>${publicNote(r.doc, en)}</article>` : grid(r, en)}
+          ${r.kind === "note" ? html`<article>${publicNote(r.doc, en, maps)}</article>` : grid(r, en)}
         </main>
         <footer>Published with Luma</footer>
       </body>

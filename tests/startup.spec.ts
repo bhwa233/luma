@@ -33,7 +33,7 @@ for (const [theme, width] of [
       await route.continue();
     });
     await page.reload({ waitUntil: "commit" });
-    const logo = await page.locator(".boot b svg").boundingBox();
+    const logo = await page.locator(".boot b svg:first-child").boundingBox();
     const color = dark ? "rgb(17, 17, 17)" : "rgb(255, 255, 255)";
     try {
       await expect(page.locator(".boot")).toBeVisible();

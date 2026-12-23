@@ -1,3 +1,4 @@
+import { imageStyleSchema } from "@luma/contracts";
 import { useEffect, useState, useContext, lazy, Suspense } from "react";
 import { Eye, Paperclip, ChevronLeft, ChevronRight } from "lucide-react";
 import {
@@ -12,9 +13,9 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Dialog, DialogTitle, DialogContent } from "./ui/dialog";
 import { Workspace } from "./References";
-import { api } from "./sync";
+import { api, files } from "./sync";
 import { tr } from "./i18n";
-import { online } from "./spaces";
+import { online, prefix } from "./spaces";
 const Pdf = lazy(() => import("./PdfReader"));
 function urlOf(a: Asset) {
   const data = a.data.replace(/^data:[^,]+,/, ""),
@@ -40,6 +41,12 @@ function urlOf(a: Asset) {
 function useFile(id: string) {
   const { db } = useContext(Workspace);
   const [file, set] = useState<ReturnType<typeof urlOf>>();
+  const [version, refresh] = useState(0);
+  useEffect(() => {
+    const load = () => refresh((n) => n + 1);
+    window.addEventListener("luma-asset", load);
+    return () => window.removeEventListener("luma-asset", load);
+  }, []);
   useEffect(() => {
     let live = true,
       url = "";
@@ -57,7 +64,7 @@ function useFile(id: string) {
       live = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [id, db]);
+  }, [id, db, version]);
   return file;
 }
 function Media({
@@ -156,12 +163,19 @@ function Preview({
 export function AssetLink({
   id,
   title,
+  imageStyle,
+  imageEditor,
   gallery: source = [id],
 }: {
   id: string;
   title: string;
+  imageStyle?: unknown;
+  imageEditor?: (attrs: Record<string, unknown>) => void;
   gallery?: string[] | (() => string[]);
 }) {
+  const { db } = useContext(Workspace);
+  const [settings, configure] = useState(false);
+  const [error, fail] = useState("");
   const file = useFile(id),
     [index, change] = useState(-1);
   if (!file)
@@ -178,8 +192,25 @@ export function AssetLink({
     change(Math.max(0, list.indexOf(id)));
   }
   const preview = file.type !== "application/octet-stream";
+  const image = file.type.startsWith("image/");
+  const style = imageStyleSchema.safeParse(imageStyle).data;
+  const outer =
+    style && image
+      ? {
+          width: style.width + "%",
+          marginLeft: style.align === "left" ? 0 : "auto",
+          marginRight: style.align === "right" ? 0 : "auto",
+        }
+      : undefined;
   return (
-    <span className="inline-flex items-center gap-1 min-w-0">
+    <span
+      style={outer}
+      className={
+        outer
+          ? "block min-w-0 [&_img]:w-full [&_img]:max-h-none [&>a]:w-full"
+          : "inline-flex flex-wrap items-center gap-1 min-w-0"
+      }
+    >
       <a
         className="inline-flex items-center gap-1 min-w-0"
         href={file.url}
@@ -205,6 +236,105 @@ export function AssetLink({
         >
           <Eye />
         </Button>
+      )}
+      {image && imageEditor && (
+        <>
+          <Button variant="ghost" size="sm" onClick={() => configure(true)}>
+            {tr("图片设置")}
+          </Button>
+          <Dialog open={settings} onOpenChange={configure}>
+            <DialogContent>
+              <DialogTitle>{tr("图片设置")}</DialogTitle>
+              <form
+                className="grid gap-3"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const fields = new FormData(e.currentTarget);
+                  const replacement = fields.get("file") as File;
+                  try {
+                    const updated = imageStyleSchema.parse({
+                      align: fields.get("align"),
+                      caption: fields.get("caption"),
+                      width: Number(fields.get("width")),
+                    });
+                    if (
+                      replacement.size &&
+                      !/^image\/(png|jpeg|gif|webp|avif)$/.test(
+                        replacement.type,
+                      )
+                    )
+                      throw Error("图片格式不支持");
+                    const asset = replacement.size
+                      ? await db.putAsset(replacement)
+                      : null;
+                    imageEditor({
+                      imageStyle: updated,
+                      ...(asset
+                        ? { asset: asset.id, title: replacement.name }
+                        : {}),
+                    });
+                    configure(false);
+                    fail("");
+                  } catch (err) {
+                    fail(tr((err as Error).message));
+                  }
+                }}
+              >
+                <label>
+                  {tr("图片对齐")}
+                  <select
+                    className="ml-3"
+                    name="align"
+                    defaultValue={style?.align ?? "center"}
+                  >
+                    {["left", "center", "right"].map((v, i) => (
+                      <option value={v} key={v}>
+                        {tr(["左对齐", "居中", "右对齐"][i])}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {tr("图片宽度 (%)")}
+                  <Input
+                    type="number"
+                    min={10}
+                    max={100}
+                    name="width"
+                    required
+                    defaultValue={style?.width ?? 100}
+                  />
+                </label>
+                <label>
+                  {tr("图片说明")}
+                  <Input
+                    maxLength={1000}
+                    name="caption"
+                    defaultValue={style?.caption ?? ""}
+                  />
+                </label>
+                <label>
+                  {tr("替换图片")}
+                  <Input
+                    type="file"
+                    name="file"
+                    accept="image/png,image/jpeg,image/gif,image/webp,image/avif"
+                  />
+                </label>
+                {error && <p role="alert">{error}</p>}
+                <Button type="submit">{tr("保存")}</Button>
+              </form>
+            </DialogContent>
+          </Dialog>
+        </>
+      )}
+      {image && style?.caption && (
+        <small
+          className="block text-muted-foreground break-words"
+          style={{ textAlign: style.align }}
+        >
+          {style.caption}
+        </small>
       )}
       <Dialog
         open={index >= 0}
@@ -250,6 +380,7 @@ function fileRefs(r: Resource) {
   return [...ids];
 }
 type Info = {
+  missing?: boolean;
   id: string;
   name: string;
   size: number;
@@ -257,7 +388,24 @@ type Info = {
   refs: Resource[];
 };
 export function AttachmentManager() {
-  const { db, items, open } = useContext(Workspace);
+  const { db, all: items, open } = useContext(Workspace);
+  const [error, warn] = useState(""),
+    [revision, refresh] = useState(0);
+  async function repair(id: string, file?: File) {
+    try {
+      warn("");
+      if (file) await db.putAsset(file, id);
+      else {
+        const [asset] = await files([id]);
+        await db.repairAsset(asset);
+      }
+      refresh((n) => n + 1);
+      window.dispatchEvent(new Event("luma-asset"));
+      window.dispatchEvent(new Event("luma-sync"));
+    } catch {
+      warn(tr("恢复失败，请检查网络或选择相同的原文件"));
+    }
+  }
   const [shown, show] = useState(false),
     [rows, set] = useState<Info[]>([]),
     [query, search] = useState(""),
@@ -276,7 +424,7 @@ export function AttachmentManager() {
         .catch(() => {});
     async function load() {
       const refs = new Map<string, Resource[]>();
-      for (const r of items)
+      for (const r of items.filter((r) => !r.deleted && !r.purged))
         for (const id of fileRefs(r))
           refs.set(id, [...(refs.get(id) ?? []), r]);
       const list: Info[] = [];
@@ -292,6 +440,16 @@ export function AttachmentManager() {
             refs: refs.get(id) ?? [],
           });
       }
+      const known = new Set(list.map((r) => r.id));
+      for (const [id, targets] of refs)
+        if (!known.has(id))
+          list.push({
+            id,
+            name: tr("附件缺失") + " · " + id.slice(0, 12),
+            refs: targets,
+            size: 0,
+            missing: true,
+          });
       if (live)
         set(list.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)));
     }
@@ -299,7 +457,7 @@ export function AttachmentManager() {
     return () => {
       live = false;
     };
-  }, [shown, db, items]);
+  }, [shown, db, items, revision]);
   const visible = rows.filter(
     (r) =>
       (!unused || !r.refs.length) &&
@@ -335,12 +493,14 @@ export function AttachmentManager() {
             </Button>
           </div>
           <div className="overflow-auto max-h-[60vh] divide-y divide-border">
+            {error && <p role="alert">{error}</p>}
             {visible.map((r, i) => (
               <div key={r.id} className="flex items-center gap-3 py-3">
                 <Paperclip className="size-4" />
                 <div className="min-w-0 flex-1">
                   <button
                     className="block truncate max-w-full font-medium"
+                    disabled={r.missing}
                     onClick={() => change(i)}
                   >
                     {r.name}
@@ -365,7 +525,17 @@ export function AttachmentManager() {
                             className="underline"
                             onClick={() => {
                               show(false);
-                              open(x);
+                              const owner = items.find(
+                                (t) => t.id === x.detailOf?.table,
+                              );
+                              if (x.detailOf && owner) {
+                                sessionStorage.setItem(
+                                  prefix + "reminder-row:" + owner.id,
+                                  x.detailOf.row,
+                                );
+                                open(owner);
+                                window.dispatchEvent(new Event("luma-record"));
+                              } else open(x);
                             }}
                           >
                             {x.title || tr("未命名")}
@@ -374,9 +544,34 @@ export function AttachmentManager() {
                       : tr("未引用")}
                   </div>
                 </div>
-                <Button variant="ghost" size="sm" onClick={() => change(i)}>
-                  {tr("预览")}
-                </Button>
+                {r.missing ? (
+                  <div className="grid gap-1 text-xs">
+                    {online && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => repair(r.id)}
+                      >
+                        {tr("从云端补回")}
+                      </Button>
+                    )}
+                    <label>
+                      {tr("补回原文件")}
+                      <Input
+                        type="file"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) void repair(r.id, file);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                  </div>
+                ) : (
+                  <Button variant="ghost" size="sm" onClick={() => change(i)}>
+                    {tr("预览")}
+                  </Button>
+                )}
               </div>
             ))}
             {!visible.length && (

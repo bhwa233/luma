@@ -8,6 +8,8 @@
 
 ## 实施与验证
 
+界面开发必须优先使用 shadcn/ui 组件，先复用 apps/web/src/ui 中已有的封装。缺少组件时，优先按项目现有的 shadcn/ui 与 Base UI 规范补齐。普通选择用 Select，长列表搜索用 Combobox，操作菜单用 DropdownMenu。只有在现有组件无法满足交互、可访问性或平台要求时，才使用原生控件或自定义实现，并说明原因。
+
 当前优先单人 Web 笔记的编辑与数据可靠性。自定义主题和 CSS 扩展暂缓。复杂交互先用 Google Stitch 设计，沿用 DESIGN.md 和 shadcn/ui。浏览器回归仅使用 Chrome，CHROMIUM_PATH 可指定本地 Chrome 可执行文件。
 
 ## MCP 与 HTTP API

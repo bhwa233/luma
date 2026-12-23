@@ -1,7 +1,9 @@
+import { widgetText } from "./widgets";
 import { unzipSync } from "fflate";
 import Papa from "papaparse";
 import { marked, type Token } from "marked";
 import {
+  detailId,
   cellWire,
   digest,
   clean,
@@ -63,6 +65,176 @@ export function inferField(title: string, values: string[], id: string): Field {
           : "text";
   return { id, title, type };
 }
+// Resolve only unambiguous links. Other cells remain usable as source text.
+function linkSources(
+  items: Resource[],
+  warnings: string[],
+  paths: Record<string, string>,
+) {
+  const files = new Map(items.map((r) => [r.importPath!, r]));
+  const notes = items.filter((r) => r.kind === "note");
+  const tables = items.filter((r) => r.kind === "table");
+  const aliases = new Map<string, string>();
+  const records = new Map<string, { table: string; row: string }>();
+  const removed = new Set<string>();
+  const stem = (p: string) => p.replace(/\.(?:csv|md|markdown|xlsx)$/i, "");
+  const notion = (s: string) =>
+    s.match(/([0-9a-f]{32})(?=\.|$|\?|#)/i)?.[1]?.toLowerCase();
+  const notionIds = new Map<string, Resource | null>();
+  for (const item of items) {
+    if (item.kind === "folder") continue;
+    const key = notion(base(item.importPath!));
+    if (key) notionIds.set(key, notionIds.has(key) ? null : item);
+  }
+  function resolve(path: string, value: string) {
+    const href = value.replace(/^.*?\(([^()]+)\)$/, "$1");
+    const key = notion(href);
+    if (key && notionIds.has(key)) return notionIds.get(key);
+    try {
+      return files.get(
+        normalize(
+          (directory(path) ? directory(path) + "/" : "") +
+            decodeURIComponent(href.split("#")[0]),
+        ),
+      );
+    } catch {
+      return;
+    }
+  }
+  const attached = new Set<string>();
+  for (const t of tables) {
+    const path = t.importPath!,
+      fields = t.fields!;
+    const details =
+      fields.at(-1)?.title === "Record details" ? fields.at(-1) : undefined;
+    const owners = notes.filter(
+      (n) =>
+        directory(n.importPath!) === stem(path) ||
+        directory(n.importPath!) === label(stem(path)),
+    );
+    const counts = new Map<string, number>();
+    for (const row of t.rows) {
+      const key = row.cells[fields[0].id]?.trim();
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    for (const row of t.rows) {
+      const key = row.cells[fields[0].id]?.trim();
+      if (key && counts.get(key) === 1)
+        row.id = "row-" + digest(key).slice(0, 24);
+      const link = details && row.cells[details.id];
+      const matches = link
+        ? [resolve(path, link)]
+        : owners.filter((n) => n.title === key);
+      if (!matches.length) continue;
+      const note = matches[0];
+      if (
+        matches.length !== 1 ||
+        (!link && counts.get(key) !== 1) ||
+        note?.kind !== "note" ||
+        attached.has(note.id) ||
+        files.get(stem(note.importPath!))?.kind === "folder"
+      ) {
+        warnings.push(path + " → " + (link || key));
+        continue;
+      }
+      attached.add(note.id);
+      const old = note.id;
+      note.id = detailId(t.id, row.id);
+      paths[note.id] = note.importPath!;
+      note.detailOf = { table: t.id, row: row.id };
+      note.parent = null;
+      records.set(old, note.detailOf);
+      attached.add(note.id);
+      if (link) row.cells[details!.id] = "";
+    }
+    if (
+      details &&
+      fields.length > 1 &&
+      t.rows.every((row) => !row.cells[details.id])
+    ) {
+      fields.pop();
+      for (const row of t.rows) delete row.cells[details.id];
+    }
+  }
+  for (const n of notes) {
+    if (n.detailOf) continue;
+    const folder = files.get(stem(n.importPath!));
+    if (folder?.kind === "folder" && !aliases.has(folder.id)) {
+      n.parent = folder.parent;
+      aliases.set(folder.id, n.id);
+      removed.add(folder.id);
+    }
+  }
+  for (const t of tables) {
+    for (const f of t.fields ?? []) {
+      if (f.type !== "text" && f.type !== "url") continue;
+      const values = t.rows.map((r) => r.cells[f.id] || "");
+      if (!values.some((v) => /\.(md|markdown)\b|notion\.so\//i.test(v)))
+        continue;
+      const refs = values.map((v) =>
+        v ? v.split(/; |, /).map((s) => resolve(t.importPath!, s.trim())) : [],
+      );
+      const targets = refs.flat();
+      const first = targets[0];
+      if (
+        first?.detailOf &&
+        targets.every((n) => n?.detailOf?.table === first.detailOf!.table)
+      ) {
+        f.type = "relation";
+        f.targetTable = first.detailOf.table;
+        refs.forEach((list, i) => {
+          t.rows[i].cells[f.id] = list.length
+            ? cellWire(
+                f,
+                JSON.stringify([...new Set(list.map((r) => r!.detailOf!.row))]),
+              )
+            : "";
+        });
+      } else if (
+        targets.every((n) => n?.kind === "note" && !n.detailOf) &&
+        refs.every((list) => list.length <= 1)
+      ) {
+        f.type = "note";
+        refs.forEach((list, i) => {
+          t.rows[i].cells[f.id] = list[0]?.id ?? "";
+        });
+      } else warnings.push(t.importPath + " → " + f.title);
+    }
+  }
+  for (const n of notes)
+    for (const block of n.doc.content ?? []) {
+      const a = block.attrs;
+      if (!a?.target) continue;
+      const id = String(a.target),
+        record = records.get(id);
+      if (record) {
+        a.target = record.table;
+        a.record = record.row;
+      } else if (aliases.has(id)) a.target = aliases.get(id);
+    }
+  for (const r of items)
+    if (r.parent && aliases.has(r.parent)) r.parent = aliases.get(r.parent)!;
+  for (const r of items)
+    if (
+      r.kind === "folder" &&
+      !items.some((item) => item.parent === r.id) &&
+      notes.some((n) => n.detailOf && directory(n.importPath!) === r.importPath)
+    )
+      removed.add(r.id);
+  const sorted: Resource[] = [],
+    byId = new Map(items.map((r) => [r.id, r])),
+    seen = new Set<string>();
+  function add(r: Resource) {
+    if (seen.has(r.id) || removed.has(r.id)) return;
+    seen.add(r.id);
+    const parent = byId.get(r.detailOf?.table ?? r.parent ?? "");
+    if (parent) add(parent);
+    sorted.push(r);
+  }
+  items.forEach(add);
+  items.splice(0, items.length, ...sorted);
+}
+
 export async function parseSources(
   input: Source[],
   parent: string | null,
@@ -268,6 +440,22 @@ export async function parseSources(
   for (const { path, doc } of pending) {
     const embeds: Block[] = [];
     function reference(href: string, title: string) {
+      if (/^https?:\/\/(?:[\w.-]+\.)?notion\.so\//i.test(href)) {
+        const id = href
+          .replaceAll("-", "")
+          .match(/[a-f0-9]{32}(?=[?#]|$)/i)?.[0];
+        const matches = id
+          ? items.filter(
+              (n) => n.kind !== "folder" && base(n.importPath!).includes(id),
+            )
+          : [];
+        if (matches.length === 1)
+          embeds.push({
+            type: "resourceEmbed",
+            attrs: { target: matches[0].id, title },
+          });
+        return;
+      }
       if (/^[a-z]+:|^#/i.test(href)) return;
       let key: string;
       try {
@@ -371,6 +559,7 @@ export async function parseSources(
     );
   }
   if (items.length > 2000) throw Error("size");
+  linkSources(items, warnings, paths);
   const references: Record<string, string[]> = {};
   for (const item of items) {
     const keys = new Set<string>();
@@ -523,6 +712,8 @@ export async function portable(
       for (const c of b.content ?? []) children.push(await render(c));
       const v = children.join("");
       switch (b.type) {
+        case "columnGroup":
+        case "columnCell":
         case "doc":
           return children.join("\n\n");
         case "text":
@@ -579,6 +770,8 @@ export async function portable(
                 ")"
             : title;
         }
+        case "noteWidget":
+          return widgetText(a.widget);
         case "placeMap": {
           const { mapData, placeSummary } = await import("./maps");
           const map = mapData.parse(a);

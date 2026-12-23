@@ -1,4 +1,10 @@
 import {
+  publicBoard,
+  mapsIn,
+  type Block,
+  type MapOptions,
+} from "@luma/contracts";
+import {
   Copy,
   Link2,
   Table2,
@@ -34,6 +40,9 @@ export function useCloud(
   receive: (items: Resource[]) => void,
   ready: boolean,
 ) {
+  const [last, setLast] = useState(
+    () => Number(localStorage.getItem(prefix + "last-sync-ok")) || 0,
+  );
   const [state, set] = useState(online ? tr("等待同步") : "");
   const update = useRef(receive);
   update.current = receive;
@@ -68,6 +77,12 @@ export function useCloud(
         allowTableCopy = false;
         const changes = await sync(db, permit);
         if (!finished && changes.length) update.current(changes);
+        if (finished) return;
+        const now = Date.now();
+        setLast(now);
+        try {
+          localStorage.setItem(prefix + "last-sync-ok", String(now));
+        } catch {}
         set(tr("已同步"));
         delay = 1200;
         schedule(45000);
@@ -82,7 +97,12 @@ export function useCloud(
         set(
           e instanceof CloudError && e.status === 409
             ? tr("同步冲突，请检查本地修改")
-            : tr("离线 · 等待重试"),
+            : e instanceof CloudError && e.status >= 400 && e.status < 500
+              ? tr("同步请求失败，请检查账号和待发送内容")
+              : e instanceof Error &&
+                  [tr("附件不可用"), tr("附件校验失败")].includes(e.message)
+                ? tr("附件异常，请检查附件管理")
+                : tr("离线 · 等待重试"),
         );
         schedule(delay);
         delay = Math.min(delay * 2, 60000);
@@ -132,7 +152,7 @@ export function useCloud(
       window.removeEventListener("online", run);
     };
   }, [db, ready]);
-  return state;
+  return { state, last };
 }
 export function CloudSettings({
   db,
@@ -360,6 +380,75 @@ export function Share({
       filter: "",
       sort: false,
     };
+  const live = !!table && view.layout === "map";
+  const displays: { id: string; title: string; info?: string }[] =
+    item.kind === "note"
+      ? mapsIn(item.doc).map((m) => ({ id: m.block_id, title: m.title }))
+      : [];
+  function describe(key: string, t: Resource, vId: string) {
+    if (t.kind !== "table" || t.deleted) return;
+    const v = t.views?.find((v) => v.id === vId && v.layout === "map");
+    if (!v) return;
+    const columns = [
+      v.layoutField,
+      v.map?.name,
+      v.map?.category,
+      ...(v.map?.details ?? []),
+    ];
+    displays.push({
+      id: key,
+      title: t.title + " · " + v.title,
+      info: t.fields
+        ?.filter((f) => columns.includes(f.id) && !v.hidden?.includes(f.id))
+        .map((f) => f.title)
+        .join(" · "),
+    });
+  }
+  function visit(b: Block) {
+    const a = b.attrs;
+    if (
+      b.type === "resourceEmbed" &&
+      a &&
+      !a.record &&
+      !a.localView &&
+      !a.sourceBlock &&
+      typeof a.block_id === "string" &&
+      typeof a.view === "string"
+    ) {
+      const t = items.find((t) => t.id === a.target);
+      if (t) describe(a.block_id, t, a.view);
+    }
+    b.content?.forEach(visit);
+  }
+  if (item.kind === "note") visit(item.doc);
+  if (live) describe(view.id, item, view.id);
+  const scopePath =
+    "shares/" +
+    item.id +
+    (live ? "?mapViewId=" + encodeURIComponent(view.id) : "");
+  const [options, configure] = useState<Record<string, MapOptions>>({});
+  const [reading, loading] = useState(!!displays.length);
+  const [loadError, reject] = useState(false);
+  useEffect(() => {
+    if (!displays.length) return;
+    let active = true;
+    api<{ maps?: Record<string, MapOptions> }>(scopePath)
+      .then((x) => {
+        if (active) configure(x.maps ?? {});
+      })
+      .catch(() => {
+        if (active) reject(true);
+      })
+      .finally(() => {
+        if (active) loading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [item.id]);
+  const maps = Object.fromEntries(
+    displays.map((d) => [d.id, options[d.id] ?? {}]),
+  );
   const fields = table?.fields ?? initialFields;
   const keys = [
     ...new Set([
@@ -476,7 +565,7 @@ export function Share({
     report("");
     try {
       if (revoke) {
-        await api("shares/" + item.id, "DELETE");
+        await api(scopePath, "DELETE");
         set("");
         report(tr("分享已撤销"));
         confirmRevoke(false);
@@ -487,13 +576,15 @@ export function Share({
         const { slug } = await api<{ slug: string }>(
           "shares/" + item.id,
           "POST",
-          table
-            ? {
-                revision: item.revision,
-                rows: rows.map((r) => r.id),
-                fields: visible.map((f) => f.id),
-              }
-            : undefined,
+          live
+            ? { revision: item.revision, mapViewId: view.id, maps }
+            : table
+              ? {
+                  revision: item.revision,
+                  rows: rows.map((r) => r.id),
+                  fields: visible.map((f) => f.id),
+                }
+              : { revision: item.revision, maps },
         );
         set(location.origin + "/s/" + slug);
       }
@@ -520,7 +611,99 @@ export function Share({
           <Eye className="size-3.5" />
         </span>
       </div>
-      {table ? (
+      {item.kind === "note" && item.pageStyle?.board && (
+        <div className="text-sm max-h-52 overflow-auto">
+          <b>{tr("公开工作台")}</b>
+          <p>
+            {tr(
+              "已勾选的映射字段将随记录发送给访客。公开地图包含坐标。请先在编辑布局中检查公开范围和访客预览。布局或映射变化后需重新保存分享。",
+            )}
+          </p>
+          {publicBoard(item.pageStyle.board).sources.map((s) => {
+            const t = items.find((i) => i.id === s.table);
+            return (
+              t?.kind === "table" && (
+                <p key={t.id}>
+                  {t.title} ·{" "}
+                  {(t.fields ?? initialFields)
+                    .filter((f) =>
+                      [
+                        s.title,
+                        s.group,
+                        s.category,
+                        s.status,
+                        s.place,
+                        s.date,
+                        s.value,
+                      ].includes(f.id),
+                    )
+                    .map((f) => f.title)
+                    .join("、")}
+                </p>
+              )
+            );
+          })}
+        </div>
+      )}
+      {!!displays.length && (
+        <div className="grid gap-3 text-sm overflow-auto max-h-[42dvh]">
+          <p className="text-muted-foreground">
+            {tr(
+              "地图随源数据实时更新。公开坐标和分类，关闭下载仍可查看公开数据。",
+            )}
+          </p>
+          {loadError && (
+            <p role="alert">{tr("无法读取地图分享设置，请重新打开")}</p>
+          )}
+          {displays.map((d) => (
+            <fieldset
+              disabled={busy || reading || loadError}
+              className="border border-border rounded-lg p-3"
+              key={d.id}
+            >
+              <legend className="px-1">{d.title}</legend>
+              {d.info && <p className="mb-2">{d.info}</p>}
+              <div className="flex gap-3 flex-wrap">
+                {(
+                  [
+                    ["show", "公开地图"],
+                    ["name", "地点名称"],
+                    ["address", "地址"],
+                    ["note", "地点备注"],
+                    ["navigation", "导航"],
+                    ["download", "允许下载"],
+                  ] as const
+                ).map(([key, label]) =>
+                  live && key === "show" ? null : (
+                    <label key={key} className="flex gap-1 items-center">
+                      <input
+                        type="checkbox"
+                        disabled={key !== "show" && maps[d.id].show === false}
+                        checked={maps[d.id][key] ?? key !== "download"}
+                        onChange={(e) => {
+                          configure({
+                            ...options,
+                            [d.id]: { ...maps[d.id], [key]: e.target.checked },
+                          });
+                          set("");
+                        }}
+                      />
+                      {tr(label)}
+                    </label>
+                  ),
+                )}
+              </div>
+            </fieldset>
+          ))}
+        </div>
+      )}
+      {live ? (
+        <p className="text-xs text-muted-foreground">
+          {tr(
+            "分享当前地图视图，按保存的筛选与卡片设置展示，不同地图视图的链接相互独立。",
+          )}
+        </p>
+      ) : table ? (
         <>
           <div className="flex items-center justify-between gap-3">
             <span className="shrink-0 font-medium">{tr("分享范围")}</span>
@@ -606,7 +789,7 @@ export function Share({
         </>
       ) : (
         <p className="text-sm leading-relaxed text-muted-foreground">
-          {tr("公开笔记正文，折叠内容可展开。附件和嵌入资源保持私有。")}
+          {tr("公开笔记正文，折叠内容可展开。附件和未选中的引用保持私有。")}
         </p>
       )}
       {link && (
@@ -641,7 +824,10 @@ export function Share({
           <>
             <Button
               disabled={
-                busy || (!link && (!synced || (!!table && !visible.length)))
+                busy ||
+                reading ||
+                loadError ||
+                (!link && (!synced || (!!table && !live && !visible.length)))
               }
               onClick={() => submit()}
             >

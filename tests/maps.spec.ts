@@ -158,3 +158,144 @@ test("标点和取消标点后底图仍正常显示", async ({ page: p }) => {
     expect((await tile.boundingBox())!.width).toBe(width);
   }
 });
+
+import {
+  mapData,
+  mergePlaces,
+  convertMap,
+  queryMap,
+} from "../packages/contracts/src/index";
+import { grantMaps, sharedMaps } from "../apps/worker/src/shared-maps";
+test("1000 点上限与去重、转换、卡片授权和筛选", async () => {
+  const places = Array.from({ length: 1000 }, (_, i) => ({
+    name: "POI " + i,
+    id: "p" + i,
+    address: "A" + i,
+    lat: 30 + i / 200,
+    lng: 120,
+    note: "n" + i,
+    category: i % 2 ? "饭店" : "咖啡",
+  }));
+  const attrs = { title: "test", block_id: "m", places };
+  expect(mapData.safeParse(attrs).success).toBeTruthy();
+  expect(
+    mapData.safeParse({
+      ...attrs,
+      places: [...places, { ...places[0], id: "last" }],
+    }).success,
+  ).toBeFalsy();
+  expect(mergePlaces(places, [places[2]], "seed").skipped).toBe(1);
+  const note = {
+    kind: "note" as const,
+    id: "n",
+    revision: 0,
+    parent: null,
+    title: "test",
+    doc: { type: "doc", content: [{ type: "placeMap", attrs }] },
+  };
+  const load = async () => undefined;
+  expect((await sharedMaps(note, undefined, load)).size).toBe(0);
+  const policy = JSON.parse(
+    await grantMaps(note, { m: { show: false } }, load),
+  );
+  expect((await sharedMaps(note, policy, load)).size).toBe(0);
+  const { table } = convertMap(note, "m", "t");
+  const view = table.views![0];
+  view.conditions = [{ field: "category", op: "is", value: "饭店" }];
+  expect(queryMap(table, "map").points).toHaveLength(500);
+  const scope = JSON.parse(
+    await grantMaps(
+      table,
+      { map: { name: false, note: false, address: false } },
+      load,
+      "map",
+    ),
+  );
+  const data = (await sharedMaps(table, scope, load)).get("map")!;
+  expect(data.places[0]).toMatchObject({
+    name: "#1",
+    note: "",
+    address: "",
+    category: "饭店",
+  });
+  expect(JSON.stringify(data)).not.toContain("POI ");
+  table.fields!.push({ id: "secret", type: "text", title: "Private" });
+  view.map!.details = ["secret"];
+  expect((await sharedMaps(table, scope, load)).size).toBe(0);
+});
+test("千点 CSV 导入、聚合、虚拟列表与原位转换后双向编辑", async ({
+  page: p,
+}) => {
+  test.setTimeout(40000);
+  await insert(p, true);
+  const csv =
+    "名称,纬度,经度,地址,备注,分类\n" +
+    Array.from({ length: 1000 }, (_, i) =>
+      [
+        "店铺" + i,
+        30 + i / 10000,
+        120 + i / 10000,
+        "A" + i,
+        "推荐" + i,
+        i % 2 ? "餐厅" : "茶馆",
+      ].join(","),
+    ).join("\n");
+  await p.getByLabel("导入地点文件").setInputFiles({
+    name: "map.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(csv),
+  });
+  await p.getByRole("button", { name: "确认导入" }).click();
+  await saved(p);
+  await p.reload();
+  await expect(p.getByText("1000 个地点")).toBeVisible();
+  await expect(p.locator(".map-cluster").first()).toBeVisible();
+  await expect(p.locator(".place-row")).toHaveCount(16);
+  await p.getByPlaceholder("筛选已存地点").fill("店铺999");
+  await expect(p.locator(".place-row")).toHaveCount(1);
+  p.once("dialog", (d) => d.accept());
+  await p.getByText("转为多维表格").click();
+  await expect(p.locator(".inline-grid-host .place-card")).toBeVisible();
+  await saved(p);
+  await p.reload();
+  await expect(p.getByText("1000 个地点")).toBeVisible();
+  await p.getByLabel("编辑地点 店铺0", { exact: true }).click();
+  await p.getByLabel("地点名称", { exact: true }).fill("西湖餐厅");
+  await commit(p);
+  await saved(p);
+  await p.reload();
+  await expect(p.getByLabel("编辑地点 西湖餐厅")).toBeVisible();
+  await p.getByLabel("打开详情 西湖餐厅").click();
+  await expect(p.getByRole("dialog").first()).toBeVisible();
+});
+test("原表新建地图视图、配置范围、地图新增记录和刷新", async ({ page: p }) => {
+  await insert(p, true);
+  p.once("dialog", (d) => d.accept());
+  await p.getByText("转为多维表格").click();
+  await p.getByLabel("打开原表").click();
+  await p.getByRole("button", { name: "新建视图", exact: true }).click();
+  await p.getByLabel("视图名称").fill("周末去处");
+  await p.getByLabel("视图布局").click();
+  await p.getByRole("option", { name: "地图", exact: true }).click();
+  await p.getByText("创建视图", { exact: true }).click();
+  await p.getByText("地图设置", { exact: true }).click();
+  await p.getByLabel("标记名称").selectOption("name");
+  await p.getByLabel("分类颜色").selectOption("category");
+  await p.getByRole("combobox", { name: "图标" }).selectOption("star");
+  await p.getByText("设为默认范围").click();
+  const q = p.getByLabel("地点名称或坐标");
+  await q.fill("30.4,120.2");
+  await q.press("Enter");
+  await p.getByText("添加地点", { exact: true }).click();
+  await p.getByLabel("地点名称", { exact: true }).fill("周末小店");
+  await commit(p);
+  await expect(p.getByRole("dialog").first()).toBeVisible();
+  await p.keyboard.press("Escape");
+  await saved(p);
+  await p.reload();
+  await expect(p.getByLabel("编辑地点 周末小店")).toBeVisible();
+  await p.getByLabel("显示全部地点").click();
+  await expect(p.locator(".luma-pin").first()).toHaveText("★");
+  await p.getByText("恢复自动范围").click();
+  await saved(p);
+});

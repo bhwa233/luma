@@ -82,6 +82,14 @@ export function MobileHome({
   const parent = active.find((r) => r.id === folder);
   return (
     <section className="max-w-xl mx-auto px-5 py-4 pb-24">
+      <Button
+        variant="outline"
+        className="mb-4 w-full"
+        onClick={() => (location.hash = "/desk")}
+      >
+        <LayoutTemplate />
+        {tr("工作台")}
+      </Button>
       {cloud && (
         <Button
           onClick={requestSync}

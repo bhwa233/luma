@@ -1,3 +1,5 @@
+import { sourceNode, independentBlock, replaceSource } from "@luma/contracts";
+import { renderPreview } from "./preview";
 import { lazy, Suspense } from "react";
 import { plainText as plain } from "@luma/contracts";
 import { calculate } from "./derived";
@@ -35,7 +37,21 @@ export const Workspace = createContext<{
   items: Resource[];
   all: Resource[];
   ready: boolean;
-  save: (item: Resource, c: import("@luma/contracts").Change) => void;
+  convertMap: (noteId: string, mapId: string) => void;
+  transfer: (
+    id: string,
+    input: import("@luma/contracts").Transfer,
+    token: string,
+  ) => void;
+  merge: (
+    id: string,
+    selection: import("@luma/contracts").MergeSelection,
+    token: string,
+  ) => void;
+  save: (
+    item: Resource,
+    c: import("@luma/contracts").Change,
+  ) => Promise<boolean | void> | undefined;
   open: (r: Resource) => void;
 }>(null!);
 export { plain };
@@ -48,7 +64,9 @@ export function references(b: Block, id: string): boolean {
 import { AssetLink, fileRefsFromDoc } from "./Attachment";
 export { AssetLink };
 const EmbeddedGrid = lazy(() => import("./Grid"));
-function Embed({ editor, node, updateAttributes }: NodeViewProps) {
+const SyncEditor = lazy(() => import("./SyncEditor"));
+function Embed({ editor, node, updateAttributes, getPos }: NodeViewProps) {
+  const [editing, edit] = useState<Block>();
   const [compact, setCompact] = useState(false);
   const [height, resize] = useState(360);
   const [savedViews] = useState(
@@ -58,6 +76,7 @@ function Embed({ editor, node, updateAttributes }: NodeViewProps) {
   const { items, open, save, ready } = useContext(Workspace);
   const { target, title, asset, record } = node.attrs;
   const r = items.find((v) => v.id === target);
+  const source = sourceNode(r, node.attrs.sourceBlock);
   const inline = r?.kind === "table" && !record;
   const expanded = inline && !compact;
   const table = r?.kind === "table" ? (expanded ? r : readSheet(r)) : undefined;
@@ -102,9 +121,116 @@ function Embed({ editor, node, updateAttributes }: NodeViewProps) {
       contentEditable={false}
       data-drag-handle=""
     >
-      {asset ? (
+      {node.attrs.sourceBlock && !ready ? (
+        <span>{title}</span>
+      ) : node.attrs.sourceBlock ? (
+        !source || r?.kind !== "note" ? (
+          <span>
+            {tr("引用不可用 ·")}
+            {title}
+          </span>
+        ) : (
+          <>
+            <div className="flex items-center gap-1 flex-wrap">
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() =>
+                  (location.hash = target + "/block/" + node.attrs.sourceBlock)
+                }
+              >
+                ↗ {r.title || tr("未命名")}
+              </Button>
+              {editor.isEditable && (
+                <>
+                  {!node.attrs.synced ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => updateAttributes({ synced: true })}
+                    >
+                      {tr("转为同步块")}
+                    </Button>
+                  ) : (
+                    <Button
+                      disabled={r.pageStyle?.locked}
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => edit(source)}
+                    >
+                      {tr("编辑同步块")}
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      const pos = getPos();
+                      if (typeof pos === "number")
+                        editor.commands.insertContentAt(
+                          { from: pos, to: pos + node.nodeSize },
+                          independentBlock(source, node.attrs.block_id),
+                        );
+                    }}
+                  >
+                    {tr(node.attrs.synced ? "解除同步" : "转为独立块")}
+                  </Button>
+                </>
+              )}
+            </div>
+            <div
+              className="px-2"
+              dangerouslySetInnerHTML={{
+                __html: renderPreview(
+                  { type: "doc", content: [source] },
+                  Infinity,
+                ),
+              }}
+            />
+            {editing && (
+              <Suspense fallback={null}>
+                <SyncEditor
+                  initial={editing}
+                  close={() => edit(undefined)}
+                  apply={(next) => {
+                    if (
+                      !editor.isEditable ||
+                      r.pageStyle?.locked ||
+                      JSON.stringify(source) !== JSON.stringify(editing)
+                    )
+                      return false;
+                    let from = -1,
+                      to = -1;
+                    editor.state.doc.descendants((b, p) => {
+                      if (b.attrs.block_id === node.attrs.sourceBlock) {
+                        from = p;
+                        to = p + b.nodeSize;
+                      }
+                    });
+                    if (editor.view.dom.dataset.note === r.id)
+                      return (
+                        from >= 0 &&
+                        editor.commands.insertContentAt({ from, to }, next)
+                      );
+                    save(
+                      {
+                        ...r,
+                        doc: replaceSource(r.doc, source, next),
+                      },
+                      { op: "command", label: tr("编辑同步块") },
+                    );
+                    return true;
+                  }}
+                />
+              </Suspense>
+            )}
+          </>
+        )
+      ) : asset ? (
         <AssetLink
           id={asset}
+          imageStyle={node.attrs.imageStyle}
+          imageEditor={editor.isEditable ? updateAttributes : undefined}
           title={title}
           gallery={() => fileRefsFromDoc(editor.getJSON() as Block)}
         />
@@ -303,6 +429,9 @@ export const ResourceEmbed = Node.create({
   draggable: true,
   selectable: true,
   addAttributes: () => ({
+    imageStyle: { default: null, rendered: false },
+    sourceBlock: { default: null },
+    synced: { default: false },
     localView: { default: null, rendered: false },
     target: { default: null },
     record: { default: null },
@@ -327,7 +456,13 @@ export const ResourceEmbed = Node.create({
         ? "asset/" + a.asset
         : "resource/" +
           a.target +
-          (a.record ? "/" + a.record : a.view ? "/view/" + a.view : "")) +
+          (a.sourceBlock
+            ? "/block/" + a.sourceBlock
+            : a.record
+              ? "/" + a.record
+              : a.view
+                ? "/view/" + a.view
+                : "")) +
       ")\n\n"
     );
   },

@@ -1,6 +1,13 @@
 import MiniSearch from "minisearch";
 import type { Resource } from "@luma/contracts";
-import { initialFields, plainText, readSheet } from "@luma/contracts";
+import {
+  initialFields,
+  searchParts,
+  matchingParts,
+  normalizeSearch,
+  type SearchArea,
+  readSheet,
+} from "@luma/contracts";
 import { calculate, type Sheet } from "./derived";
 import { displayValue } from "./field-values";
 
@@ -16,7 +23,7 @@ export function tableText(item: Sheet, items: Resource[]) {
 }
 // Character and adjacent-pair tokens preserve substring matches in CJK text
 // without requiring language-specific dictionaries.
-export const normalize = (s: string) => s.normalize("NFKC").toLowerCase();
+export const normalize = normalizeSearch;
 // Compatibility normalization can expand a single character (e.g. … to ...).
 // Map match offsets back to the original graphemes before slicing for display.
 export function matchRanges(text: string, query: string, firstOnly = false) {
@@ -50,44 +57,50 @@ function tokens(s: string) {
     new Set([...chars, ...chars.slice(1).map((v, i) => chars[i] + v)]),
   );
 }
-export function fullText(items: Resource[]) {
-  const text = new Map<string, string>();
+export function fullText(items: Resource[], details: Resource[] = []) {
   const tables = new Map<string, string[][]>();
   const idx = new MiniSearch({
     fields: ["title", "content"],
     tokenize: tokens,
     searchOptions: { combineWith: "AND", boost: { title: 3 } },
   });
+  for (const item of items)
+    if (item.kind === "table") tables.set(item.id, tableText(item, items));
+  const parts = searchParts([...items, ...details], tables);
+  const matches = (item: Resource, q: string, area: SearchArea = "all") =>
+    matchingParts(parts.get(item.id) ?? [], q, area);
   idx.addAll(
-    items.map((item) => {
-      if (item.kind === "table") tables.set(item.id, tableText(item, items));
-      const content =
-        item.kind === "note"
-          ? plainText(item.doc)
-          : (tables.get(item.id)?.flat().join(" ") ?? "");
-      text.set(item.id, content);
-      return { id: item.id, title: item.title, content };
-    }),
+    items.map((item) => ({
+      id: item.id,
+      title: item.title,
+      content:
+        parts
+          .get(item.id)
+          ?.slice(1)
+          .map((p) => p.text)
+          .join(" ") ?? "",
+    })),
   );
   return {
     tables,
-    find(q: string) {
+    matches,
+    find(q: string, area: SearchArea = "all") {
       const value = normalize(q).trim();
-      if (!value) return items;
+      if (!value)
+        return area === "all"
+          ? items
+          : items.filter((i) => matches(i, q, area).length);
       const byId = new Map(items.map((i) => [i.id, i]));
       return idx
         .search(value)
-        .filter(
-          (hit) =>
-            normalize(byId.get(hit.id)!.title).includes(value) ||
-            normalize(text.get(hit.id)!).includes(value),
-        )
-        .map((hit) => byId.get(hit.id)!);
+        .map((hit) => byId.get(hit.id)!)
+        .filter((i) => matches(i, q, area).length);
     },
-    snippet(item: Resource, q: string) {
+    snippet(item: Resource, q: string, area: SearchArea = "all") {
       const value = normalize(q).trim();
-      if (!value || normalize(item.title).includes(value)) return "";
-      const body = text.get(item.id) ?? "";
+      const hit = matches(item, q, area)[0];
+      if (!value || !hit || hit.area === "title") return "";
+      const body = hit.text;
       const [pos, end] = matchRanges(body, value, true)[0] ?? [0, 0];
       return (
         (pos > 16 ? "…" : "") +

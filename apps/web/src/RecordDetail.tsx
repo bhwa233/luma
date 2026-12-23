@@ -1,3 +1,5 @@
+import { DetailFields, LayoutSettings, modes } from "./DetailLayout";
+import { SaveRecordTemplate } from "./RecordTemplates";
 import { RecordComments } from "./RecordComments";
 import { RichCell, richValue } from "./RichFields";
 import { optionColor } from "./optionColors";
@@ -28,6 +30,8 @@ import { ChoicePicker, type ChoiceSave } from "./ChoicePicker";
 import { parseValue } from "./field-values";
 import Versions from "./Versions";
 export function DetailValue({
+  recordId,
+  tableId,
   field: f,
   value,
   update,
@@ -35,6 +39,8 @@ export function DetailValue({
   field: Field;
   value: string;
   update: ChoiceSave;
+  recordId?: string;
+  tableId?: string;
 }) {
   const { items } = useContext(Workspace);
   const [editing, edit] = useState(false);
@@ -52,10 +58,23 @@ export function DetailValue({
         onBlur={(e) => update(e.target.value)}
       />
     );
-  if (f.inverse || f.system || f.type === "formula" || f.type === "lookup")
+  if (
+    (f.inverse && !recordId) ||
+    f.system ||
+    f.type === "formula" ||
+    f.type === "lookup"
+  )
     return <span>{value}</span>;
   if (f.type === "relation" || f.type === "attachment")
-    return <LinkedCell field={f} value={value} save={update} />;
+    return (
+      <LinkedCell
+        recordId={recordId}
+        tableId={tableId}
+        field={f}
+        value={value}
+        save={update}
+      />
+    );
   if (f.type === "date" || f.type === "multi" || f.type === "choice") {
     const props = {
       anchor: { inset: 0, width: "100%", height: "100%" },
@@ -204,6 +223,8 @@ export function RecordDetail({
   write,
   readOnly,
   runButton,
+  parentChange,
+  navigate,
   comment,
   close,
 }: {
@@ -212,6 +233,8 @@ export function RecordDetail({
   row: Row;
   readOnly?: boolean;
   runButton: (f: Field) => void;
+  parentChange?: (id: string | null) => void;
+  navigate: (id: string) => void;
   comment: (list: NonNullable<Row["comments"]>) => void;
   write: (id: string, key: string, value: string, updated?: Field) => void;
   close: () => void;
@@ -241,6 +264,9 @@ export function RecordDetail({
   const stored = all.find((r) => r.id === detailId(table.id, row.id));
   const doc = stored?.kind === "note" ? stored : draft;
   const [mode, tab] = useState("");
+  const [config, configure] = useState(false);
+  const [override, choose] = useState<keyof typeof modes>();
+  const display = override ?? table.detailLayout?.mode ?? "dialog";
   return (
     <Dialog
       open
@@ -250,14 +276,21 @@ export function RecordDetail({
     >
       <DialogContent
         className={
-          "mobile-detail max-h-[85vh] overflow-auto p-6 " +
-          (mode === tr("正文历史") ? "sm:max-w-5xl" : "sm:max-w-xl")
+          "mobile-detail content-start grid-cols-[minmax(0,1fr)] overflow-auto p-6 " +
+          (display === "full"
+            ? "w-screen max-w-none sm:max-w-none h-dvh rounded-none"
+            : display === "side"
+              ? "left-auto right-0 translate-x-0 h-dvh rounded-none sm:max-w-2xl"
+              : "max-h-[85vh] " +
+                (mode === tr("正文历史") || table.detailLayout?.columns === 2
+                  ? "sm:max-w-5xl"
+                  : "sm:max-w-xl"))
         }
       >
         <DialogTitle>
           {row.cells[primaryField(table).id] || tr("记录详情")}
         </DialogTitle>
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           {[
             tr("详情"),
             tr("记录历史"),
@@ -274,6 +307,32 @@ export function RecordDetail({
               {t}
             </Button>
           ))}
+          <select
+            aria-label={tr("打开方式")}
+            value={display}
+            onChange={(e) => choose(e.target.value as keyof typeof modes)}
+          >
+            {Object.entries(modes).map(([key, label]) => (
+              <option key={key} value={key}>
+                {tr(label)}
+              </option>
+            ))}
+          </select>
+          {!readOnly && (
+            <Button variant="ghost" size="sm" onClick={() => configure(true)}>
+              {tr("详情布局")}
+            </Button>
+          )}
+          {config && (
+            <LayoutSettings
+              table={table}
+              done={() => {
+                configure(false);
+                choose(undefined);
+              }}
+            />
+          )}
+          {!readOnly && <SaveRecordTemplate table={table} rowId={row.id} />}
         </div>
         {mode === tr("正文历史") ? (
           <Versions db={db} item={doc} save={save} close={() => tab("")} />
@@ -281,8 +340,53 @@ export function RecordDetail({
           <RowHistory table={table.id} row={row.id} fields={fields} />
         ) : (
           <>
-            <div className="grid grid-cols-[105px_1fr] gap-2 items-center">
-              {fields.map((f) => (
+            {parentChange && (
+              <div className="grid gap-2 border-b pb-3 border-border">
+                {!readOnly && (
+                  <label className="flex gap-2 items-center">
+                    <span className="shrink-0">{tr("父记录")}</span>
+                    <Picker
+                      label={tr("父记录")}
+                      value={row.parentId ?? ""}
+                      change={(v) => parentChange(v || null)}
+                      options={[
+                        { value: "", label: tr("顶层记录") },
+                        ...table.rows
+                          .filter((r) => r.id !== row.id)
+                          .map((r) => ({
+                            value: r.id,
+                            label:
+                              r.cells[primaryField(table).id] ||
+                              tr("未命名记录"),
+                          })),
+                      ]}
+                    />
+                  </label>
+                )}
+                {table.rows
+                  .filter((r) => r.id === row.parentId || r.parentId === row.id)
+                  .map((r) => (
+                    <Button
+                      key={r.id}
+                      size="sm"
+                      variant="ghost"
+                      className="justify-start"
+                      onClick={() => navigate(r.id)}
+                    >
+                      <span className="truncate">
+                        {tr(r.id === row.parentId ? "父记录" : "子记录")} ·{" "}
+                        {r.cells[primaryField(table).id] || tr("未命名记录")}
+                      </span>
+                    </Button>
+                  ))}
+              </div>
+            )}
+            <DetailFields
+              table={table}
+              fields={fields}
+              row={row}
+              navigate={navigate}
+              render={(f) => (
                 <div className="contents" key={f.id}>
                   <span className="text-muted-foreground truncate">
                     {f.title}
@@ -297,6 +401,8 @@ export function RecordDetail({
                     </Button>
                   ) : (
                     <DetailValue
+                      recordId={row.id}
+                      tableId={table.id}
                       field={f}
                       value={
                         (!f.inverse &&
@@ -309,8 +415,8 @@ export function RecordDetail({
                     />
                   )}
                 </div>
-              ))}
-            </div>
+              )}
+            />
             <RecordComments
               comments={row.comments}
               save={readOnly ? undefined : comment}

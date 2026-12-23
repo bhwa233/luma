@@ -1,3 +1,4 @@
+import { container } from "./pages";
 import type { Resource } from "./index";
 
 export type ResourcePatch =
@@ -54,11 +55,12 @@ export function patchResources(
   const restore = "deleted" in patch && !patch.deleted;
   const selected = new Set(items.map((p) => p.id));
   const byId = new Map(all.map((p) => [p.id, p]));
-  function available(parent: string | null) {
+  function available(parent: string | null, destination = false) {
     while (parent) {
       const folder = byId.get(parent);
       if (
-        folder?.kind !== "folder" ||
+        !container(folder) ||
+        (destination && selected.has(parent)) ||
         folder.purged ||
         (folder.deleted && !(restore && selected.has(parent)))
       )
@@ -109,7 +111,7 @@ export function patchResources(
     throw Error("资源不可用");
   let order = 0;
   if ("parent" in patch) {
-    if (!available(patch.parent)) throw Error("资源不可用");
+    if (!available(patch.parent, true)) throw Error("资源不可用");
     order = all.reduce(
       (max, p) =>
         p.parent === patch.parent ? Math.max(max, (p.order ?? 0) + 1) : max,
@@ -166,7 +168,7 @@ export function undoableImport(all: Resource[], batch: string) {
   );
   for (const r of all) {
     if (candidates.has(r.id)) continue;
-    let parent = r.parent;
+    let parent = r.detailOf?.table ?? r.parent;
     while (parent && candidates.delete(parent))
       parent = all.find((x) => x.id === parent)?.parent ?? null;
   }

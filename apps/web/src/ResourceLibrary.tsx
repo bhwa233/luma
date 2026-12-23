@@ -1,3 +1,4 @@
+import { container } from "@luma/contracts";
 import {
   useContext,
   useEffect,
@@ -323,7 +324,7 @@ export default function ResourceLibrary({
           latest.current.selectedIds.has(
             table.getCellOriginRecord(col, row)?.id,
           )
-            ? (document.documentElement.dataset.accent??"#8B5CF6")+"24"
+            ? (document.documentElement.dataset.accent ?? "#8B5CF6") + "24"
             : table.theme.underlayBackgroundColor,
         padding: [0, 8, 0, 8],
         ...(mobile ? { lineHeight: 23 } : {}),
@@ -798,20 +799,18 @@ export default function ResourceLibrary({
                 </>
               ) : modal.action === "move" ? (
                 <div className="max-h-[50vh] overflow-auto">
-                  {[null, ...active.filter((r) => r.kind === "folder")].map(
-                    (f) => (
-                      <Button
-                        className="w-full justify-start"
-                        variant="ghost"
-                        key={f?.id ?? "/"}
-                        onClick={() =>
-                          run(modal.items, { parent: f?.id ?? null }, "移动到")
-                        }
-                      >
-                        {f ? path(f) + " / " + f.title : tr("根目录")}
-                      </Button>
-                    ),
-                  )}
+                  {[null, ...active.filter(container)].map((f) => (
+                    <Button
+                      className="w-full justify-start"
+                      variant="ghost"
+                      key={f?.id ?? "/"}
+                      onClick={() =>
+                        run(modal.items, { parent: f?.id ?? null }, "移动到")
+                      }
+                    >
+                      {f ? path(f) + " / " + f.title : tr("根目录")}
+                    </Button>
+                  ))}
                 </div>
               ) : (
                 <>

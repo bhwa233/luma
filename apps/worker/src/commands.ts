@@ -1,7 +1,25 @@
+import { checkMap } from "@luma/contracts";
+import { editRange, writeSheet } from "@luma/contracts";
+import {
+  changeSchedule,
+  defaultSchedule,
+  validateSchedule,
+} from "@luma/contracts";
+import { validateCharts } from "@luma/contracts";
+import { checkLayout } from "@luma/contracts";
+import { visibleBlocks } from "@luma/contracts";
+import { batchBlocks } from "@luma/contracts";
+import { writeWidget } from "@luma/contracts";
+import { container } from "@luma/contracts";
 import { tombstone } from "@luma/contracts";
 import {
   digest,
   assignRecord,
+  setParent,
+  removeRows,
+  treeStats,
+  treeEnabled,
+  replaceIncoming,
   cellText,
   cellWire,
   fieldUsers,
@@ -89,6 +107,17 @@ export function validateFields(table: SheetResource, all: Resource[]) {
   }
 }
 function validateView(v: TableView, fields: Field[]) {
+  if (v.layout === "map") checkMap(v, fields);
+  if (v.schedule) validateSchedule(v.schedule, fields);
+  if (v.layout === "timeline" || v.layout === "gantt")
+    check(v.schedule || defaultSchedule(fields));
+  if (v.charts) validateCharts(v.charts, fields);
+  if (v.treeMetric)
+    check(
+      fields.some(
+        (f) => f.id === v.treeMetric && ["number", "formula"].includes(f.type),
+      ),
+    );
   const refs = [
     ...(v.columnGroups ?? []).flatMap((g) => g.fields),
     ...(v.highlights ?? []).flatMap((r) => [
@@ -100,6 +129,7 @@ function validateView(v: TableView, fields: Field[]) {
     v.group,
     v.subgroup,
     v.layoutField,
+    v.treeMetric,
     ...[
       ...(v.conditions ?? []),
       ...(v.extraConditions ?? []),
@@ -141,18 +171,30 @@ export function query(
     sorts: q.sorts ?? saved?.sorts,
   };
   validateView(view, fields);
+  const computed = calculate(t, all);
   const rows = selectRows(
-    calculate(t, all),
+    computed,
     fields,
     view,
     (row, id) => row.cells[id] ?? "",
   );
+  const page = rows.slice(q.offset, q.offset + q.limit);
+  const stats = treeEnabled(view)
+    ? treeStats(computed, view.treeMetric, view.treeAverage)
+    : undefined;
   return {
     id: t.id,
     revision: t.revision,
     fields,
     total: rows.length,
-    rows: rows.slice(q.offset, q.offset + q.limit),
+    rows: page,
+    ...(stats
+      ? {
+          treeStats: Object.fromEntries(
+            page.map((r) => [r.id, stats.get(r.id)]),
+          ),
+        }
+      : {}),
   };
 }
 export function attachments(item: Resource, remove?: string) {
@@ -195,6 +237,21 @@ export function attachments(item: Resource, remove?: string) {
 import { changeReminder } from "@luma/contracts";
 export function modify(item: Resource, c: Command, all: Resource[]) {
   switch (c.action) {
+    case "set_detail_layout":
+      check(item.kind === "table");
+      item.detailLayout = checkLayout(item, c.layout);
+      return { layout: item.detailLayout };
+    case "batch_blocks": {
+      check(item.kind === "note" && !item.pageStyle?.locked);
+      item.doc.content = batchBlocks(
+        item.doc.content ?? [],
+        c.blockIds,
+        c.operation,
+      );
+      return { blockIds: item.doc.content.map((b) => b.attrs?.block_id) };
+    }
+    case "write_note_widget":
+      return writeWidget(item, c.widget, c.blockId, c.index);
     case "change_reminder":
       item.reminders = changeReminder(item, c.patch, c.mutationId);
       return;
@@ -202,11 +259,7 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
       for (const key of ["parent", "favorite", "order", "title"] as const)
         if (c[key] !== undefined) Object.assign(item, { [key]: c[key] });
       if (c.parent)
-        check(
-          all.some(
-            (p) => p.id === c.parent && !p.deleted && p.kind === "folder",
-          ),
-        );
+        check(all.some((p) => p.id === c.parent && !p.deleted && container(p)));
       return;
     case "purge_resource": {
       check(
@@ -313,10 +366,38 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
         );
       return { flowId: flow.id };
     }
+    case "set_image_style": {
+      check(item.kind === "note" && !item.pageStyle?.locked);
+      const node = visibleBlocks(item.doc).find(
+        (n) => n.type === "resourceEmbed" && n.attrs?.block_id === c.blockId,
+      );
+      check(node?.attrs?.asset);
+      node.attrs.imageStyle = c.style;
+      return { blockId: c.blockId };
+    }
     case "complete_attachment":
     case "upload_attachment": {
       const assetId =
         c.action === "complete_attachment" ? c.assetId : digest(c.data);
+      if (c.repairAssetId) {
+        check(
+          !c.replaceBlockId &&
+            assetId === c.repairAssetId &&
+            attachments(structuredClone(item)).some((a) => a.id === assetId),
+        );
+        return { assetId };
+      }
+      if (c.replaceBlockId) {
+        check(item.kind === "note" && !item.pageStyle?.locked);
+        const node = visibleBlocks(item.doc).find(
+          (n) =>
+            n.type === "resourceEmbed" &&
+            n.attrs?.block_id === c.replaceBlockId,
+        );
+        check(node?.attrs?.asset);
+        Object.assign(node.attrs, { asset: assetId, title: c.name });
+        return { assetId, blockId: c.replaceBlockId };
+      }
       if (item.kind === "note")
         (item.doc.content ??= []).push({
           type: "resourceEmbed",
@@ -378,11 +459,59 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
       }
       return { commentId: c.commentId ?? c.mutationId };
     }
+    case "edit_range": {
+      const sheet = readSheet(item);
+      const plan = editRange(sheet.rows, fields, c, c.operation);
+      item.rows = writeSheet(
+        { ...sheet, rows: plan.rows },
+        { op: "command", label: "edit_range" },
+      )[0].rows;
+      return { count: plan.changes.length, added: plan.added };
+    }
+    case "schedule_task":
+    case "reschedule_tasks": {
+      const view = item.views?.find((v) => v.id === c.viewId);
+      check(view && (view.layout === "timeline" || view.layout === "gantt"));
+      const settings = view.schedule ?? defaultSchedule(fields);
+      check(settings);
+      const result = changeSchedule(
+        item,
+        view,
+        settings,
+        c.action === "schedule_task" ? c.task : undefined,
+      );
+      Object.assign(item, result.table);
+      return { changed: result.changed };
+    }
+    case "create_child_record": {
+      const recordId = crypto.randomUUID();
+      assignRecord(item, recordId, c.cells, true);
+      item.rows = setParent(item.rows, recordId, c.parentId);
+      return { recordId };
+    }
+    case "set_record_parent": {
+      item.rows = setParent(item.rows, c.recordId, c.parentId);
+      return { recordId: c.recordId };
+    }
     case "move_record": {
       const at = item.rows.findIndex((r) => r.id === c.recordId);
       check(at >= 0 && c.index < item.rows.length);
       item.rows.splice(c.index, 0, ...item.rows.splice(at, 1));
       return;
+    }
+    case "set_inverse_links": {
+      const f = fields.find((f) => f.id === c.fieldId);
+      const dest = [item, ...all].find((t) => t.id === f?.targetTable);
+      check(dest?.kind === "table");
+      item.rows = replaceIncoming(
+        item,
+        c.fieldId,
+        dest,
+        c.targetRecordId,
+        c.sourceIds,
+        c.allowReassign,
+      ).rows;
+      return { recordIds: c.sourceIds };
     }
     case "set_links": {
       const r = item.rows.find((r) => r.id === c.recordId),
@@ -422,7 +551,7 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
         if (change.op === "delete") {
           const pos = item.rows.findIndex((r) => r.id === rowId);
           check(pos >= 0);
-          item.rows.splice(pos, 1);
+          item.rows = removeRows(item.rows, new Set([rowId]));
         } else assignRecord(item, rowId, change.cells, change.op === "insert");
         ids.push(rowId);
       }

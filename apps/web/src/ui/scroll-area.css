@@ -1,0 +1,158 @@
+.luma-scroll {
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+  isolation: isolate;
+}
+.luma-scroll > .luma-viewport {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  scrollbar-width: none;
+  scrollbar-gutter: auto;
+}
+.luma-scroll > .luma-viewport::-webkit-scrollbar {
+  display: none;
+}
+.luma-viewport:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+.luma-track {
+  display: flex;
+  box-sizing: border-box;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 0.18s ease 1.05s;
+  user-select: none;
+  touch-action: none;
+}
+.luma-track[data-orientation="vertical"] {
+  width: 12px;
+  flex-direction: column;
+}
+.luma-track[data-orientation="horizontal"] {
+  height: 12px;
+}
+.luma-track:is([data-scrolling], :hover, :active),
+.luma-viewport:focus-visible ~ .luma-track {
+  opacity: 1;
+  transition-delay: 0s;
+}
+.luma-thumb {
+  position: relative;
+  flex: none;
+}
+.luma-thumb:before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--muted) 54%, transparent);
+  transition:
+    inset 0.14s,
+    background 0.14s;
+}
+.luma-track[data-orientation="vertical"] .luma-thumb:before {
+  inset-block: 1px;
+}
+.luma-track[data-orientation="horizontal"] .luma-thumb:before {
+  inset-inline: 1px;
+}
+.luma-track:hover .luma-thumb:before,
+.luma-track:active .luma-thumb:before {
+  background: var(--muted);
+  inset: 3px;
+}
+@media (pointer: fine) {
+  .luma-track[data-hovering] {
+    opacity: 0.8;
+    transition-delay: 0s;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .luma-track,
+  .luma-thumb:before {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .luma-thumb:before {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}
+/* Native scrolling for the editor, menus and auto-sized dialogs. */
+@supports selector(::-webkit-scrollbar) {
+  :where(
+    main,
+    [role="dialog"],
+    [role="menu"],
+    [role="listbox"],
+    .overflow-auto,
+    .overflow-y-auto,
+    .ai-composer,
+    .preview-page,
+    .search-grid
+  )::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  :where(
+    main,
+    [role="dialog"],
+    [role="menu"],
+    [role="listbox"],
+    .overflow-auto,
+    .overflow-y-auto,
+    .ai-composer,
+    .preview-page,
+    .search-grid
+  )::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--muted) 48%, transparent);
+    border: 3px solid transparent;
+    background-clip: padding-box;
+    border-radius: 10px;
+  }
+  :where(
+      main,
+      [role="dialog"],
+      [role="menu"],
+      [role="listbox"],
+      .overflow-auto,
+      .overflow-y-auto,
+      .ai-composer,
+      .preview-page,
+      .search-grid
+    )::-webkit-scrollbar-thumb:hover {
+    border-width: 2px;
+  }
+  :where(
+    main,
+    [role="dialog"],
+    [role="menu"],
+    [role="listbox"],
+    .overflow-auto,
+    .overflow-y-auto,
+    .ai-composer,
+    .preview-page,
+    .search-grid
+  )::-webkit-scrollbar-button {
+    display: none;
+  }
+}
+@supports not selector(::-webkit-scrollbar) {
+  :where(
+    main,
+    [role="dialog"],
+    [role="menu"],
+    .overflow-auto,
+    .overflow-y-auto
+  ) {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--muted) 50%, transparent)
+      transparent;
+  }
+}

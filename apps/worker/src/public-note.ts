@@ -1,3 +1,4 @@
+import { widgetText } from "@luma/contracts";
 import { shareLanguage } from "@luma/contracts/share-language";
 import type { Block } from "@luma/contracts";
 import { html } from "hono/html";
@@ -6,7 +7,16 @@ import { html } from "hono/html";
 export function publicNote(
   b: Block,
   english: boolean,
+  maps?: Map<string, import("@luma/contracts").PublicMap>,
 ): ReturnType<typeof html> {
+  if (b.type === "noteWidget")
+    return html`<p>${widgetText(b.attrs?.widget)}</p>`;
+  const data = maps?.get(String(b.attrs?.block_id));
+  if (data && (b.type === "placeMap" || b.type === "resourceEmbed"))
+    return html`<div
+      class="published-map"
+      data-places="${JSON.stringify(data)}"
+    ></div>`;
   if (b.type === "placeMap")
     return html`<small>${shareLanguage(english)("私有地图")}</small>`;
   if (b.type === "resourceEmbed")
@@ -45,7 +55,7 @@ export function publicNote(
     }
     return text;
   }
-  const body = html`${b.content?.map((n) => publicNote(n, english)) ?? []}`;
+  const body = html`${b.content?.map((n) => publicNote(n, english, maps)) ?? []}`;
   switch (b.type) {
     case "heading":
       switch (b.attrs?.level) {

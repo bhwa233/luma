@@ -6,14 +6,14 @@ import { fileURLToPath } from "node:url";
 async function bundle() {
   const { outputFiles } = await build({
     absWorkingDir: fileURLToPath(new URL(".", import.meta.url)),
-    entryPoints: ["src/share.tsx"],
+    entryPoints: ["src/share.tsx", "src/share-map.tsx", "src/share-board.tsx"],
     bundle: true,
     write: false,
     format: "iife",
     jsx: "automatic",
     minify: true,
     outdir: "dist",
-    loader: { ".woff2": "file" },
+    loader: { ".woff2": "file", ".png": "dataurl" },
     assetNames: "share-font",
     define: { "process.env.NODE_ENV": '"production"' },
   });
@@ -39,7 +39,15 @@ export function shareAssets(): Plugin {
         const url = req.url?.split("?")[0];
         if (
           !url ||
-          !["/share.css", "/share.js", "/share-font.woff2"].includes(url)
+          ![
+            "/share.css",
+            "/share.js",
+            "/share-font.woff2",
+            "/share-map.css",
+            "/share-map.js",
+            "/share-board.js",
+            "/share-board.css",
+          ].includes(url)
         )
           return next();
         try {

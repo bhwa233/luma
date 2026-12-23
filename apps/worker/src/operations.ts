@@ -1,6 +1,16 @@
+import { mapChoices, importPlaces } from "@luma/contracts";
+import { rangeOperation, rangeScope } from "@luma/contracts";
+import { taskEdit } from "@luma/contracts";
+import { chartFilter } from "@luma/contracts";
+import { detailLayoutSchema } from "@luma/contracts";
+import { blockAction } from "@luma/contracts";
 import { z } from "zod";
 import {
+  imageStyleSchema,
+  widgetSchema,
+  pageStyle,
   reminderPatch,
+  recordScheduleSchema,
   fieldSchema,
   viewSchema,
   definitionSchema,
@@ -17,6 +27,16 @@ const title = z.string().trim().min(1).max(500);
 const mutationId = z.string().uuid();
 import { manifest, hash } from "./asset-parts";
 const revision = z.number().int().nonnegative();
+const mergeSelection = {
+  fieldId: id,
+  keepId: id,
+  removeIds: z.array(id).min(1).max(200),
+};
+const recordTransfer = {
+  destination: id,
+  recordIds: z.array(id).min(1).max(200),
+  mapping: z.record(id, id),
+};
 const write = { id, expectedRevision: revision, mutationId };
 const create = { mutationId, title, parent: id.nullable().optional() };
 const page = {
@@ -82,6 +102,7 @@ const targets = z
   .min(1)
   .max(500);
 const transfer = {
+  incremental: z.boolean().default(false),
   files: z
     .array(
       z.strictObject({
@@ -115,6 +136,7 @@ export const extraTools = {
   ),
   commit_import: op("edit", "按预览批次写入，自动跳过重复项", {
     ...transfer,
+    token: id.optional(),
     mutationId,
     batch: id,
     exclude: z.array(id).optional(),
@@ -168,6 +190,43 @@ export const extraTools = {
     ...create,
     fields: z.array(field).min(1).max(200).optional(),
   }),
+  batch_blocks: op(
+    "edit",
+    "按正文顺序批量复制、删除、移至开头或末尾、合并分栏或取消分栏",
+    {
+      ...write,
+      blockIds: z.array(id).min(1).max(1000),
+      operation: blockAction,
+    },
+  ),
+  write_note_widget: op(
+    "edit",
+    "插入或按 blockId 更新公式、书签、网页、日期、目录或手动自动化按钮",
+    {
+      ...write,
+      widget: widgetSchema,
+      blockId: id.optional(),
+      index: revision.optional(),
+    },
+  ),
+  set_page_style: op(
+    "edit",
+    "设置工作台布局及数据源（style.board）、笔记图标、封面、全宽与锁定",
+    {
+      ...write,
+      style: pageStyle,
+    },
+  ),
+  block_to_page: op("edit", "将顶层块转换为子页", {
+    ...write,
+    blockId: id,
+    title: title.optional(),
+  }),
+  page_to_blocks: op("manage", "将直接子页并入正文并移至回收站", {
+    ...write,
+    childId: id,
+    childRevision: revision,
+  }),
   update_resource: op("edit", "重命名、收藏、移动或排序资源", {
     ...write,
     title: title.optional(),
@@ -195,19 +254,118 @@ export const extraTools = {
     blockId: id,
   }),
   delete_block: op("edit", "删除顶层笔记块", { ...write, blockId: id }),
+  list_record_templates: op("read", "列出记录模板与表格、视图默认值", { id }),
+  save_record_template: op(
+    "manage",
+    "将现有记录和正文保存为模板，传 templateId 时更新模板",
+    {
+      ...write,
+      recordId: id,
+      title,
+      templateId: id.optional(),
+      dateFields: z.array(id).optional(),
+      includeBody: z.boolean().optional(),
+    },
+  ),
+  rename_record_template: op("manage", "重命名记录模板", {
+    ...write,
+    templateId: id,
+    title,
+  }),
+  default_record_template: op(
+    "manage",
+    "设置表或视图的默认记录模板，传 null 清除",
+    { ...write, templateId: id.nullable(), viewId: id.optional() },
+  ),
+  schedule_record_template: op(
+    "publish",
+    "设置记录模板的云端重复计划，传 null 停止",
+    { ...write, templateId: id, schedule: recordScheduleSchema.nullable() },
+  ),
+  delete_record_template: op("manage", "删除记录模板并清理默认设置", {
+    ...write,
+    templateId: id,
+  }),
+  apply_record_template: op(
+    "edit",
+    "按模板创建独立记录和详情，可覆盖普通字段",
+    {
+      ...write,
+      templateId: id,
+      cells: z.record(id, z.string()).optional(),
+      today: z.iso.date().optional(),
+    },
+  ),
+  preview_record_merge: op("read", "预览重复记录合并、冲突字段和受影响资源", {
+    id,
+    ...mergeSelection,
+  }),
+  merge_records: op("manage", "用预览令牌合并重复记录，保留指定主记录", {
+    ...write,
+    ...mergeSelection,
+    token: z.string().length(64),
+  }),
+  find_duplicate_records: op(
+    "read",
+    "按字段查找重复值，忽略空白，返回记录 ID 分组",
+    { id, fieldId: id, ...page },
+  ),
+  set_detail_layout: op(
+    "manage",
+    "设置表格的详情模式、列数、分区、折叠、置顶、关联表格与空值显示",
+    { ...write, layout: detailLayoutSchema },
+  ),
   list_fields: op("read", "列出字段及选项", { id }),
   list_views: op("read", "列出视图与筛选、分组和排序设置", { id }),
+  list_block_references: op("read", "查询指向此块的引用和同步块", {
+    id,
+    blockId: id,
+    ...page,
+  }),
+  insert_block_reference: op("edit", "插入动态块引用，可设为同步块", {
+    ...write,
+    target: id,
+    sourceBlock: id,
+    synced: z.boolean().default(false),
+    index: revision.optional(),
+  }),
+  detach_block_reference: op("edit", "以独立副本替换块引用", {
+    ...write,
+    blockId: id,
+    sourceRevision: revision,
+  }),
   list_blocks: op(
     "read",
     "分页读取笔记顶层内容块，旧块没有 block_id 时可使用 index 编号",
     { id, ...page },
   ),
   read_record: op("read", "按行 ID 读取记录和计算值", { id, recordId: id }),
+  set_inverse_links: op(
+    "edit",
+    "在来源表设置指向目标记录的完整来源记录列表，单选改派需 allowReassign",
+    {
+      ...write,
+      fieldId: id,
+      targetRecordId: id,
+      sourceIds: z.array(id).max(200),
+      allowReassign: z.boolean().optional(),
+    },
+  ),
   set_links: op("edit", "按 ID 设置记录关联或关联笔记，清空时传空数组", {
     ...write,
     recordId: id,
     fieldId: id,
     targets: z.array(id).max(200),
+  }),
+  set_record_parent: op("edit", "设置父记录，null 移至顶层，禁止循环", {
+    ...write,
+    recordId: id,
+    parentId: id.nullable(),
+  }),
+  create_child_record: op("edit", "在指定父记录下新建子记录", {
+    ...write,
+    parentId: id,
+    cells: z.record(id, text),
   }),
   move_record: op("edit", "调整原始记录顺序，index 从零开始", {
     ...write,
@@ -219,6 +377,69 @@ export const extraTools = {
     blockId: id,
     index: revision,
   }),
+  preview_record_transfer: op("manage", "预览跨表移动、字段映射和正文保留", {
+    id,
+    ...recordTransfer,
+  }),
+  transfer_records: op("manage", "按预览令牌原子移动记录到目标表", {
+    ...write,
+    ...recordTransfer,
+    token: z.string().min(1),
+  }),
+  preview_range: op("read", "预览选区查找替换、序列、多字段写入或矩阵粘贴", {
+    id,
+    ...rangeScope,
+    operation: rangeOperation,
+    ...page,
+  }),
+  edit_range: op("edit", "按所给记录与字段顺序一次性应用选区编辑", {
+    ...write,
+    ...rangeScope,
+    operation: rangeOperation,
+  }),
+  copy_range: op("read", "按所给记录和字段顺序导出选区", {
+    id,
+    ...rangeScope,
+    format: z.enum(["csv", "tsv", "json"]),
+    header: z.boolean().default(false),
+  }),
+  restore_removed_batch: op("manage", "原子恢复多个已删除项目", {
+    ...write,
+    targets: z
+      .array(
+        z.strictObject({
+          key: z.enum(["rows", "fields", "views", "rules", "workflows"]),
+          id,
+          event: id,
+        }),
+      )
+      .min(1)
+      .max(200),
+  }),
+  query_schedule: op("read", "查询时间线、任务依赖、进度与父任务汇总", {
+    id,
+    viewId: id,
+    ...page,
+  }),
+  schedule_task: op(
+    "edit",
+    "在时间线或甘特图安排任务，启用顺延时自动调整后续任务",
+    { ...write, viewId: id, task: taskEdit },
+  ),
+  reschedule_tasks: op("edit", "按甘特图依赖与工作日历重新顺延任务", {
+    ...write,
+    viewId: id,
+  }),
+  query_chart: op(
+    "read",
+    "按保存视图与临时联动筛选计算图表，返回各组与透视单元格对应的记录 ID",
+    {
+      id,
+      viewId: id,
+      chartId: id.optional(),
+      filters: z.array(chartFilter).max(40).default([]),
+    },
+  ),
   query_records: op("read", "按条件查询记录，支持排序和分页", {
     id,
     viewId: id.optional(),
@@ -329,21 +550,56 @@ export const extraTools = {
   activity_detail: op("read", "查看操作变更详情", {
     seq: z.number().int().positive(),
   }),
+  query_board: op("read", "读取工作台布局、字段映射及合并记录", {
+    id,
+    ...page,
+  }),
+  query_map: op("read", "按视图读取地理位置与卡片数据", {
+    id,
+    viewId: id,
+    ...page,
+  }),
+  convert_map: op("manage", "将地图原位转换为关联表格", {
+    ...write,
+    mapId: id,
+  }),
+  import_places: op("edit", "批量添加 WGS84 地点，按同名同址或同名近邻去重", {
+    ...write,
+    mapId: id,
+    places: importPlaces,
+  }),
+  set_map_cluster: op("edit", "设置地图聚合", {
+    ...write,
+    mapId: id,
+    cluster: z.boolean(),
+  }),
   create_share: op("share", "创建公开分享，表格需指定行和列", {
     ...write,
+    mapViewId: id.optional(),
+    maps: mapChoices.optional(),
     rows: z.array(id).optional(),
     fields: z.array(id).min(1).optional(),
   }),
-  revoke_share: op("share", "撤销公开分享", write),
+  revoke_share: op("share", "撤销公开分享或单独撤销地图视图", {
+    ...write,
+    mapViewId: id.optional(),
+  }),
   list_shares: op("share", "列出已公开分享", {}),
   upload_attachment_part: op(
     "edit",
     "暂存纯 Base64 分片，partId 为该字符串的 digest，重复提交幂等",
     { ...write, partId: hash, data: z.string().min(4).max(4194304) },
   ),
+  set_image_style: op("edit", "按笔记附件块 ID 设置对齐、百分比宽度和说明", {
+    ...write,
+    blockId: id,
+    style: imageStyleSchema,
+  }),
   complete_attachment: op("edit", "校验有序分片并关联附件", {
     ...write,
     ...manifest.shape,
+    repairAssetId: hash.optional(),
+    replaceBlockId: id.optional(),
     recordId: id.optional(),
     fieldId: id.optional(),
   }),
@@ -353,6 +609,8 @@ export const extraTools = {
     {
       ...write,
       name: title,
+      repairAssetId: hash.optional(),
+      replaceBlockId: id.optional(),
       data: z
         .string()
         .max(6000000)
@@ -368,7 +626,7 @@ export const extraTools = {
   }),
   attachment_inventory: op(
     "read",
-    "工作区附件清单与当前可见引用，支持分页和未引用筛选",
+    "工作区附件清单、缺失状态与当前可见引用，支持分页和未引用筛选",
     { ...page, unused: z.boolean().optional() },
   ),
   list_attachments: op("read", "列出资源引用的附件", { id }),

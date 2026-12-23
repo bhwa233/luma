@@ -1,4 +1,10 @@
-import { cloneBlock, documentReferences, plainText } from "@luma/contracts";
+import { ScrollArea } from "./ui/scroll-area";
+import {
+  preserveRecordSchedules,
+  cloneBlock,
+  documentReferences,
+  plainText,
+} from "@luma/contracts";
 import { tr, locale } from "./i18n";
 import { cellText } from "@luma/contracts";
 import { useEffect, useMemo, useState } from "react";
@@ -39,6 +45,11 @@ function compare(a: Resource, b: Resource) {
       if (!current.has(id)) rows.push(tr("添加引用 · ") + name);
   }
   if (a.kind === "table" && b.kind === "table") {
+    add(
+      tr("记录模板"),
+      a.recordTemplates?.map((t) => t.title).join(" · ") ?? "",
+      b.recordTemplates?.map((t) => t.title).join(" · ") ?? "",
+    );
     const fields = b.fields ?? initialFields;
     const old = a.fields ?? initialFields;
     for (const f of [
@@ -168,6 +179,8 @@ export default function Versions({
       favorite: item.favorite,
       deleted: item.deleted,
     } as Resource;
+    if (item.kind === "table" && next.kind === "table")
+      preserveRecordSchedules(item, next);
     if (copy && item.kind === "note")
       next = {
         ...item,
@@ -188,7 +201,7 @@ export default function Versions({
   }
   return (
     <div className="grid h-[68vh] gap-4 grid-rows-[1fr_40%] sm:grid-cols-[1fr_246px] sm:grid-rows-1">
-      <div className="overflow-auto p-2">
+      <ScrollArea rootClassName="" horizontal className="p-2">
         <p className="text-xs text-muted-foreground">
           {origin === item
             ? tr("当前内容 → 所选版本 ·")
@@ -252,7 +265,7 @@ export default function Versions({
             )}
           </>
         )}
-      </div>
+      </ScrollArea>
       <div className="flex flex-col gap-2 min-h-0 border-l border-border pl-3">
         <Button variant="ghost" size="sm" onClick={() => expand(!all)}>
           {all ? tr("合并连续编辑") : tr("查看逐次修改")}
@@ -265,7 +278,7 @@ export default function Versions({
         >
           {base === undefined ? tr("设为比较起点") : tr("改为与当前内容比较")}
         </Button>
-        <div className="overflow-auto flex-1 min-h-16">
+        <ScrollArea rootClassName="flex-1 min-h-16" horizontal className="">
           {versions.slice(0, limit).map(({ end }) => {
             const e = log[end],
               m = marks.get(e.id);
@@ -302,7 +315,7 @@ export default function Versions({
               {tr("加载更早的版本")}
             </Button>
           )}
-        </div>
+        </ScrollArea>
         <div className="flex gap-1">
           <Input
             placeholder={tr("版本名称")}

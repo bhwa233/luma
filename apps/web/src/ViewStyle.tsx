@@ -41,7 +41,7 @@ export function ViewStyle({ view, fields, save }: Props) {
     save({ ...view, highlights: list });
   }
   const colors = [
-    document.documentElement.dataset.accent??"#8B5CF6",
+    document.documentElement.dataset.accent ?? "#8B5CF6",
     "#22a65a",
     "#ef5350",
     "#f59e0b",
@@ -82,6 +82,55 @@ export function ViewStyle({ view, fields, save }: Props) {
           </small>
         ) : (
           <>
+            {(!view.layout || view.layout === "grid") && (
+              <div className="grid gap-2 border-t border-border pt-2">
+                <ToggleRow
+                  label={tr("树形记录")}
+                  disabled={!!view.group}
+                  on={!!view.tree && !view.group}
+                  toggle={() => save({ ...view, tree: !view.tree })}
+                />
+                {view.group ? (
+                  <small>{tr("取消分组后可使用树形记录")}</small>
+                ) : (
+                  view.tree && (
+                    <>
+                      <small>
+                        {tr(
+                          "拖动行号到另一行可设置父记录。汇总仅计算末级记录。",
+                        )}
+                      </small>
+                      <Picker
+                        label={tr("子记录汇总")}
+                        options={[
+                          { value: "", label: tr("子记录数") },
+                          ...fields
+                            .filter(
+                              (f) =>
+                                f.type === "number" || f.type === "formula",
+                            )
+                            .map((f) => ({ value: f.id, label: f.title })),
+                        ]}
+                        value={view.treeMetric ?? ""}
+                        change={(id) =>
+                          save({ ...view, treeMetric: id || undefined })
+                        }
+                      />
+                      {view.treeMetric && (
+                        <ToggleRow
+                          label={tr("计算平均值")}
+                          disabled={false}
+                          on={!!view.treeAverage}
+                          toggle={() =>
+                            save({ ...view, treeAverage: !view.treeAverage })
+                          }
+                        />
+                      )}
+                    </>
+                  )
+                )}
+              </div>
+            )}
             <div className="border-t border-border pt-2 flex items-center justify-between">
               <strong>{tr("条件格式")}</strong>
               <Button

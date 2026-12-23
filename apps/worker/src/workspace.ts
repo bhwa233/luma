@@ -1,10 +1,25 @@
+import { queryMap, convertMap, mergePlaces } from "@luma/contracts";
+import { searchParts, matchingParts, type SearchArea } from "@luma/contracts";
+import { transferRecords } from "@luma/contracts";
+import { editRange, copyRange, restoreBatch } from "@luma/contracts";
+import { scheduleRows, defaultSchedule, treeRows } from "@luma/contracts";
+import {
+  aggregateChart,
+  chartsOf,
+  filterChartRows,
+  selectRows,
+} from "@luma/contracts";
+import { detailLayout } from "@luma/contracts";
+import { referencesTo, sourceNode, independentBlock } from "@luma/contracts";
+import { boardRows } from "@luma/contracts";
+import { container, toPage, toBlocks, pageStyle } from "@luma/contracts";
 import { aliases, pipeline, previewRequest, failureReason } from "./external";
 import { Assistant } from "./ai";
 import { Notifications } from "./notifications";
 import { remindersOf } from "@luma/contracts";
 import { Forms } from "./forms";
 import {
-  importSelection,
+  prepareImport,
   patchResources,
   purgeTargets,
   removedItems,
@@ -13,7 +28,6 @@ import {
 import {
   builtinTemplates,
   fromTemplate,
-  plainText,
   isNoteEdit,
   replay,
 } from "@luma/contracts";
@@ -29,6 +43,11 @@ import {
   digest,
   changeDetail,
   assignRecord,
+  preserveRecordSchedules,
+  changeRecordTemplates,
+  recordFromTemplate,
+  templateDetail,
+  type TemplateChange,
   applyRules,
   readSheet,
   initialFields,
@@ -36,6 +55,9 @@ import {
   patches,
   resourceSchema,
   validateResources,
+  assertConstraints,
+  duplicateGroups,
+  mergeDuplicates,
   type Resource,
   type Entry,
   type Mutation,
@@ -239,8 +261,37 @@ export class WorkspaceDO extends DurableObject<Env> {
       (e.snapshot && digest(e.snapshot) !== e.afterHash)
     )
       throw Error("数据校验失败");
+    if (next.kind === "table") assertConstraints(next);
     this.store(next, e);
     this.notifications.schedule(next, prev?.item);
+    if (next.kind === "table") {
+      const prior =
+        prev?.item.kind === "table" ? (prev.item.recordTemplates ?? []) : [];
+      const active = next.deleted ? [] : (next.recordTemplates ?? []);
+      const key = (id: string) => "template:" + next.id + ":" + id;
+      for (const old of prior) {
+        if (!old.schedule) continue;
+        const current = active.find((t) => t.id === old.id);
+        if (
+          !current?.schedule ||
+          digest(current.schedule) !== digest(old.schedule)
+        )
+          this.sql.exec("DELETE FROM jobs WHERE id=?", key(old.id));
+      }
+      for (const t of active) {
+        if (
+          !t.schedule ||
+          this.sql.exec("SELECT id FROM jobs WHERE id=?", key(t.id)).toArray()
+            .length
+        )
+          continue;
+        this.sql.exec(
+          "INSERT INTO jobs(id,due) VALUES(?,?)",
+          key(t.id),
+          nextScheduled(t.schedule, Date.now()),
+        );
+      }
+    }
     if (next.workflows || prev?.item.workflows)
       this.schedule(next, prev?.item, change);
   }
@@ -345,7 +396,20 @@ export class WorkspaceDO extends DurableObject<Env> {
         resourceId: r.id,
         baseRevision: old?.item.revision ?? -1,
         change: old
-          ? { op: "command", label: "自动化" }
+          ? {
+              op: "command",
+              label:
+                op.change.op === "command" &&
+                op.change.label === "merge_records"
+                  ? "合并重复记录"
+                  : op.change.op === "command" &&
+                      op.change.label === "page_to_blocks"
+                    ? "转为正文块"
+                    : op.change.op === "command" &&
+                        op.change.label === "transfer_records"
+                      ? "跨表移动"
+                      : "自动化",
+            }
           : { op: "create", initial: r },
       };
       this.accept(entry(r, old?.item, old?.event, mutation), mutation.change);
@@ -511,6 +575,56 @@ export class WorkspaceDO extends DurableObject<Env> {
     }
     await this.notify();
   }
+  private repeatRecord(key: string, due: number) {
+    const [, id, templateId] = key.split(":");
+    const prev = this.head(id);
+    const table = prev?.item;
+    const tpl =
+      table?.kind === "table"
+        ? table.recordTemplates?.find((t) => t.id === templateId)
+        : undefined;
+    if (!prev || table?.kind !== "table" || table.deleted || !tpl?.schedule) {
+      this.sql.exec("DELETE FROM jobs WHERE id=?", key);
+      return;
+    }
+    this.sql.exec(
+      "UPDATE jobs SET due=?,attempt=0 WHERE id=?",
+      nextScheduled(tpl.schedule, Date.now(), due),
+      key,
+    );
+    if (!this.visible(table) || (tpl.doc && table.detailMode === "off")) return;
+    const today = clock(new Date(due), tpl.schedule.zone).today;
+    const mid = digest([key, today]);
+    if (
+      this.sql.exec("SELECT 1 FROM ops_log WHERE mid=?", mid).toArray().length
+    )
+      return;
+    const row = recordFromTemplate(table, templateId, mid, today);
+    const body = templateDetail(table, templateId, row.id);
+    if (body && this.head(body.id)) throw Error("detail exists");
+    const now = new Date(due).toISOString();
+    const next = applyRules(
+      table,
+      { ...table, revision: table.revision + 1, rows: [...table.rows, row] },
+      "scheduler",
+      now,
+    );
+    const op: Mutation = {
+      clientId: "scheduler",
+      workspaceId: "personal",
+      source: "web",
+      actorId: "owner",
+      schemaVersion: 1,
+      resourceId: id,
+      baseRevision: table.revision,
+      mutationId: mid,
+      occurredAt: now,
+      change: { op: "command", label: "定时创建记录 · " + tpl.title },
+    };
+    this.accept(entry(next, table, prev.event, op), op.change);
+    if (body) this.storeRelated([body], op);
+    validateResources(this.list());
+  }
   private daily(key: string, due: number) {
     const [, id, fid] = key.split(":");
     const prev = this.head(id);
@@ -602,7 +716,13 @@ export class WorkspaceDO extends DurableObject<Env> {
           else if (job.id === "archive") await this.archive();
           else if (job.id.startsWith("notice:"))
             await this.notifications.deliver(job.id);
-          else if (job.id.startsWith("daily:")) {
+          else if (job.id.startsWith("template:")) {
+            const seq = this.last();
+            this.ctx.storage.transactionSync(() =>
+              this.repeatRecord(job.id, job.due),
+            );
+            if (seq !== this.last()) await this.notify();
+          } else if (job.id.startsWith("daily:")) {
             const seq = this.last();
             this.ctx.storage.transactionSync(() => this.daily(job.id, job.due));
             if (seq !== this.last()) await this.notify();
@@ -772,16 +892,15 @@ export class WorkspaceDO extends DurableObject<Env> {
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     if (path === "/activity-summaries") {
-      const rows =
-        await req.json<
-          {
-            seq: number;
-            resource: string;
-            revision: number;
-            mutation_id: string;
-            record_id: string | null;
-          }[]
-        >();
+      const rows = await req.json<
+        {
+          seq: number;
+          resource: string;
+          revision: number;
+          mutation_id: string;
+          record_id: string | null;
+        }[]
+      >();
       const counts: Record<number, number> = {};
       for (const row of rows) {
         const key = row.mutation_id;
@@ -871,29 +990,36 @@ export class WorkspaceDO extends DurableObject<Env> {
       );
     }
     if (path === "/connections") return Response.json(aliases(this.env));
-    if (path === "/list")
+    if (path === "/search" || path === "/list") {
+      const q =
+        path === "/search"
+          ? await req.json<{
+              query: string;
+              area?: SearchArea;
+              within?: string;
+              kind?: string;
+              favorite?: boolean;
+            }>()
+          : undefined;
+      const items = this.list().filter((r) => this.visible(r));
+      const parts = q ? searchParts(items) : undefined;
+      const byId = new Map(items.map((r) => [r.id, r]));
       return Response.json(
-        this.list()
-          .filter(
-            (r) =>
-              this.visible(r) &&
-              !r.detailOf &&
-              (
-                r.title +
-                " " +
-                (url.searchParams.has("q")
-                  ? r.kind === "note"
-                    ? plainText(r.doc)
-                    : r.kind === "table"
-                      ? readSheet(r)
-                          .rows.map((row) => Object.values(row.cells).join(" "))
-                          .join(" ")
-                      : ""
-                  : "")
-              )
-                .toLowerCase()
-                .includes((url.searchParams.get("q") ?? "").toLowerCase()),
-          )
+        items
+          .filter((r) => {
+            if (r.detailOf) return false;
+            if (!q) return true;
+            if ((q.kind && q.kind !== r.kind) || (q.favorite && !r.favorite))
+              return false;
+            if (q.within) {
+              let current: Resource | undefined = r;
+              while (current && current.id !== q.within)
+                current = current.parent ? byId.get(current.parent) : undefined;
+              if (!current) return false;
+            }
+            return matchingParts(parts!.get(r.id) ?? [], q.query, q.area)
+              .length;
+          })
           .map(
             ({
               id,
@@ -913,9 +1039,15 @@ export class WorkspaceDO extends DurableObject<Env> {
               title,
               revision,
               parent,
+              hits: q
+                ? matchingParts(parts!.get(id) ?? [], q.query, q.area)
+                    .slice(0, 50)
+                    .map(({ text, ...location }) => location)
+                : undefined,
             }),
           ),
       );
+    }
     if (path === "/item") {
       const r = this.head(url.searchParams.get("id") ?? "")?.item;
       if (!r || r.deleted) return new Response(null, { status: 404 });
@@ -924,6 +1056,17 @@ export class WorkspaceDO extends DurableObject<Env> {
         const p = this.head(parent)?.item;
         if (!p || p.deleted) return new Response(null, { status: 404 });
         parent = p.parent;
+      }
+      if (url.searchParams.has("publicMap") && r.kind === "table") {
+        const viewId = url.searchParams.get("publicMap")!;
+        const { points, view } = queryMap(r, viewId, (t) =>
+          calculate(t, this.list()),
+        );
+        return Response.json({
+          points: points.slice(0, 1000),
+          view,
+          revision: r.revision,
+        });
       }
       if (url.searchParams.has("maps"))
         return r.kind === "note"
@@ -1067,10 +1210,17 @@ export class WorkspaceDO extends DurableObject<Env> {
             .toArray()
             .map((r) => r.id)
             .filter((id) => !q.unused || !refs.has(id));
+          if (!q.unused) {
+            const known = new Set(ids);
+            for (const id of refs.keys()) if (!known.has(id)) ids.push(id);
+          }
           const rows = [];
           for (const id of ids.slice(q.offset, q.offset + q.limit)) {
             const obj = await this.env.FILES.get("assets/" + id);
-            if (!obj) continue;
+            if (!obj) {
+              rows.push({ id, missing: true, refs: refs.get(id) ?? [] });
+              continue;
+            }
             const f = await obj.json<{
               type: string;
               name: string;
@@ -1081,6 +1231,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             const data = f.data?.slice(f.data.indexOf(",") + 1) ?? "";
             rows.push({
               id,
+              missing: false,
               type: f.type,
               name: f.name,
               createdAt: f.createdAt ?? obj.uploaded.getTime(),
@@ -1107,24 +1258,30 @@ export class WorkspaceDO extends DurableObject<Env> {
           });
         }
         if (q.action === "preview_import") {
-          const available = importSelection(input.items, this.list());
+          const plan = prepareImport(input, this.list(), input.incremental);
+          const available = plan.select();
           return Response.json({
             batch: input.batch,
             warnings: input.warnings,
+            token: plan.token,
+            conflicts: plan.conflicts,
             assets: input.assets,
             skipped: input.items.length - available.length,
-            items: available.map(({ id, kind, title, importPath }) => ({
-              id,
-              kind,
-              title,
-              path: importPath,
-            })),
+            items: available.map(
+              ({ id, kind, title, importPath, revision }) => ({
+                revision,
+                id,
+                kind,
+                title,
+                path: importPath,
+              }),
+            ),
           });
         }
         if (q.action === "export_workspace") {
           if (q.root) {
             const folder = this.head(q.root)?.item;
-            if (folder?.kind !== "folder" || !this.visible(folder))
+            if (!container(folder) || !this.visible(folder))
               return new Response(null, { status: 404 });
           }
           return Response.json(this.list().filter((r) => this.visible(r)));
@@ -1202,10 +1359,32 @@ export class WorkspaceDO extends DurableObject<Env> {
         if (!item || !this.visible(item))
           return new Response(null, { status: 404 });
         if (item.kind === "table") {
+          if (q.action === "list_record_templates")
+            return Response.json({
+              revision: item.revision,
+              templates: item.recordTemplates ?? [],
+              defaults: item.recordDefaults ?? {},
+            });
+          if (q.action === "preview_record_merge") {
+            const { fieldId, keepId, removeIds } = q;
+            return Response.json(
+              mergeDuplicates(item, this.list(), { fieldId, keepId, removeIds })
+                .preview,
+            );
+          }
+          if (q.action === "find_duplicate_records") {
+            const groups = duplicateGroups(item, q.fieldId);
+            return Response.json({
+              revision: item.revision,
+              total: groups.length,
+              groups: groups.slice(q.offset, q.offset + q.limit),
+            });
+          }
           if (q.action === "list_fields")
             return Response.json({
               revision: item.revision,
               fields: item.fields ?? initialFields,
+              detailLayout: detailLayout(item),
             });
           if (q.action === "list_views")
             return Response.json({
@@ -1224,13 +1403,157 @@ export class WorkspaceDO extends DurableObject<Env> {
               )?.cells,
             });
           }
+          if (q.action === "preview_record_transfer") {
+            const { destination, recordIds, mapping } = q;
+            return Response.json(
+              transferRecords(item, this.list(), {
+                destination,
+                recordIds,
+                mapping,
+              }).preview,
+            );
+          }
+          if (q.action === "preview_range" || q.action === "copy_range") {
+            const sheet = readSheet(item),
+              fields = sheet.fields ?? initialFields;
+            if (q.action === "copy_range")
+              return Response.json({
+                revision: item.revision,
+                text: copyRange(
+                  calculate(sheet, this.list()),
+                  fields,
+                  q,
+                  q.format,
+                  q.header,
+                ),
+              });
+            const plan = editRange(sheet.rows, fields, q, q.operation);
+            return Response.json({
+              revision: item.revision,
+              count: plan.changes.length,
+              added: plan.added.length,
+              changes: plan.changes
+                .slice(q.offset, q.offset + q.limit)
+                .map((v) =>
+                  plan.added.includes(v.recordId)
+                    ? {
+                        ...v,
+                        recordId: null,
+                        newIndex: plan.added.indexOf(v.recordId),
+                      }
+                    : v,
+                ),
+            });
+          }
+          if (q.action === "query_map") {
+            const { points, view } = queryMap(item, q.viewId, (t) =>
+              calculate(t, this.list()),
+            );
+            return Response.json({
+              revision: item.revision,
+              view,
+              total: points.length,
+              places: points.slice(q.offset, q.offset + q.limit),
+            });
+          }
+          if (q.action === "query_schedule") {
+            const view = views(item).find((v) => v.id === q.viewId);
+            const sheet = readSheet(item),
+              fields = sheet.fields ?? initialFields;
+            const settings = view?.schedule ?? defaultSchedule(fields);
+            if (
+              !view ||
+              !settings ||
+              !["gantt", "timeline"].includes(view.layout ?? "")
+            )
+              throw Error("view");
+            const rows = selectRows(
+              calculate(sheet, this.list()),
+              fields,
+              view,
+              (r, id) => r.cells[id] ?? "",
+            );
+            const included = new Set(
+              treeRows(sheet.rows, rows).map((r) => r.id),
+            );
+            const tasks = scheduleRows(sheet.rows, settings).filter((t) =>
+              included.has(t.id),
+            );
+            return Response.json({
+              revision: item.revision,
+              settings,
+              total: tasks.length,
+              tasks: tasks.slice(q.offset, q.offset + q.limit),
+            });
+          }
+          if (q.action === "query_chart") {
+            const sheet = readSheet(item),
+              fields = sheet.fields ?? initialFields;
+            const view = views(item).find((v) => v.id === q.viewId);
+            if (!view || !["chart", "dashboard"].includes(view.layout ?? ""))
+              throw Error("view");
+            const charts = chartsOf(view, fields);
+            const chart = q.chartId
+              ? charts.find((c) => c.id === q.chartId)
+              : charts[0];
+            if (
+              !chart ||
+              q.filters.some((f) => !fields.some((k) => k.id === f.field))
+            )
+              throw Error("chart");
+            const rows = selectRows(
+              calculate(sheet, this.list()),
+              fields,
+              view,
+              (r, id) => r.cells[id] ?? "",
+            );
+            return Response.json({
+              revision: item.revision,
+              chart,
+              ...aggregateChart(filterChartRows(rows, q.filters), chart),
+            });
+          }
           if (q.action === "query_records")
             return Response.json(query(item, q, this.list()));
+        }
+        if (q.action === "list_block_references" && item.kind === "note") {
+          const refs = referencesTo(
+            this.list().filter((r) => this.visible(r)),
+            item.id,
+            q.blockId,
+          );
+          return Response.json({
+            revision: item.revision,
+            total: refs.length,
+            items: refs.slice(q.offset, q.offset + q.limit),
+          });
+        }
+        if (
+          q.action === "query_board" &&
+          item.kind === "note" &&
+          item.pageStyle?.board
+        ) {
+          const board = item.pageStyle.board,
+            rows = boardRows(
+              board,
+              this.list().filter(
+                (r) =>
+                  board.sources.some((s) => s.table === r.id) &&
+                  this.visible(r),
+              ),
+            );
+          return Response.json({
+            revision: item.revision,
+            board,
+            total: rows.length,
+            rows: rows.slice(q.offset, q.offset + q.limit),
+          });
         }
         if (q.action === "list_blocks" && item.kind === "note") {
           const nodes = item.doc.content ?? [];
           return Response.json({
             revision: item.revision,
+            pageStyle: item.pageStyle,
             total: nodes.length,
             blocks: nodes
               .slice(q.offset, q.offset + q.limit)
@@ -1355,21 +1678,22 @@ export class WorkspaceDO extends DurableObject<Env> {
         if (input.action === "commit_import") {
           if (input.parent) {
             const folder = this.head(input.parent)?.item;
-            if (folder?.kind !== "folder" || !this.visible(folder))
+            if (!container(folder) || !this.visible(folder))
               throw new Conflict(input.parent);
           }
-          const pending = importSelection(
-            input.items,
-            this.list(),
-            input.exclude,
-          );
+          const plan = prepareImport(input, this.list(), input.incremental);
+          if (input.incremental && input.token !== plan.token)
+            throw new Conflict(id);
+          const pending = plan.select(input.exclude);
           const result = {
             batch: input.batch,
-            revision: pending.length ? 0 : undefined,
+            revision: pending[0]?.revision,
+            conflicts: plan.conflicts,
             items: pending.map(({ id, revision }) => ({ id, revision })),
           };
           this.ctx.storage.transactionSync(() => {
             pending.forEach((item, i) => {
+              const old = this.head(item.id);
               const op: Mutation = {
                 workspaceId: "personal",
                 actorId: "owner",
@@ -1378,14 +1702,16 @@ export class WorkspaceDO extends DurableObject<Env> {
                 resourceId: item.id,
                 schemaVersion: 1,
                 occurredAt: new Date().toISOString(),
-                baseRevision: -1,
+                baseRevision: old?.item.revision ?? -1,
                 mutationId: i ? digest([mutationId, item.id]) : mutationId,
-                change: { op: "create", initial: item },
+                change: old
+                  ? { op: "command", label: "增量导入" }
+                  : { op: "create", initial: item },
               };
-              this.accept(entry(item, undefined, undefined, op), op.change);
+              this.accept(entry(item, old?.item, old?.event, op), op.change);
             });
             for (const asset of new Set<string>(
-              pending.flatMap((r) => input.references[r.id] ?? []),
+              pending.flatMap((r) => plan.references[r.id] ?? []),
             ))
               this.sql.exec(
                 "INSERT OR IGNORE INTO attachments VALUES(?)",
@@ -1602,11 +1928,121 @@ export class WorkspaceDO extends DurableObject<Env> {
             )
           : structuredClone(prev!.item);
         if (create && item.kind === "table") validateFields(item, this.list());
+        let templateNote: Resource | undefined;
+        let mergeTargets: Resource[] | undefined;
         let mapResult: {} | undefined;
         let recordId: string | undefined;
         if (!create) {
           item.revision++;
           if (
+            (input.action === "insert_block_reference" ||
+              input.action === "detach_block_reference") &&
+            item.kind === "note"
+          ) {
+            const nodes = (item.doc.content ??= []);
+            const detach = input.action === "detach_block_reference";
+            const index = detach
+              ? nodes.findIndex(
+                  (n) =>
+                    n.attrs?.block_id === input.blockId &&
+                    n.type === "resourceEmbed",
+                )
+              : Number(input.index ?? nodes.length);
+            if (index < 0 || index > nodes.length) throw Error("block");
+            const attrs = detach ? nodes[index].attrs! : input;
+            const target = this.head(String(attrs.target))?.item;
+            const original = sourceNode(target, attrs.sourceBlock);
+            if (!target || !this.visible(target) || !original)
+              throw Error("block");
+            if (detach && target.revision !== input.sourceRevision)
+              throw new Conflict(target.id);
+            const block_id = detach ? input.blockId : crypto.randomUUID();
+            nodes.splice(
+              index,
+              detach ? 1 : 0,
+              detach
+                ? independentBlock(original, block_id)
+                : {
+                    type: "resourceEmbed",
+                    attrs: {
+                      target: target.id,
+                      title: target.title,
+                      block_id,
+                      sourceBlock: input.sourceBlock,
+                      synced: input.synced,
+                    },
+                  },
+            );
+            mapResult = { blockId: block_id };
+          } else if (
+            input.action === "set_page_style" &&
+            item.kind === "note" &&
+            !item.detailOf
+          ) {
+            item.pageStyle = {
+              ...item.pageStyle,
+              ...pageStyle.parse(input.style),
+            };
+            mapResult = { pageStyle: item.pageStyle };
+          } else if (
+            item.kind === "note" &&
+            (input.action === "block_to_page" ||
+              input.action === "page_to_blocks")
+          ) {
+            const child =
+              input.action === "page_to_blocks"
+                ? this.head(String(input.childId))?.item
+                : undefined;
+            if (
+              input.action === "page_to_blocks" &&
+              (!child || child.revision !== input.childRevision)
+            )
+              throw new Conflict(id);
+            const result =
+              input.action === "block_to_page"
+                ? toPage(
+                    item,
+                    String(input.blockId),
+                    input.title as string | undefined,
+                  )
+                : toBlocks(item, child, this.list());
+            item.doc = result.parent.doc;
+            mergeTargets = [result.child];
+            mapResult = {
+              childId: result.child.id,
+              childRevision: result.child.revision,
+            };
+          } else if (input.action === "convert_map" && item.kind === "note") {
+            const { note, table } = convertMap(
+              item,
+              input.mapId,
+              "map-" + mutationId,
+            );
+            item.doc = note.doc;
+            mergeTargets = [table];
+            mapResult = { tableId: table.id, viewId: "map" };
+          } else if (
+            (input.action === "import_places" ||
+              input.action === "set_map_cluster") &&
+            item.kind === "note"
+          ) {
+            const m = mapsIn(item.doc).find((m) => m.block_id === input.mapId);
+            if (!m || item.pageStyle?.locked) throw Error("map");
+            if (input.action === "import_places") {
+              const result = mergePlaces(m.places, input.places, mutationId);
+              m.places = result.places;
+              mapResult = {
+                skipped: result.skipped,
+                count: result.places.length,
+              };
+            } else m.cluster = input.cluster;
+            const replace = (b: import("@luma/contracts").Block) => {
+              if (b.type === "placeMap" && b.attrs?.block_id === input.mapId)
+                b.attrs = m;
+              else b.content?.forEach(replace);
+            };
+            replace(item.doc);
+          } else if (
             item.kind === "note" &&
             [
               "create_map",
@@ -1660,9 +2096,81 @@ export class WorkspaceDO extends DurableObject<Env> {
               input.cells,
               input.action === "create_record",
             );
+          } else if (
+            item.kind === "table" &&
+            [
+              "save_record_template",
+              "schedule_record_template",
+              "delete_record_template",
+              "default_record_template",
+              "rename_record_template",
+            ].includes(input.action)
+          ) {
+            Object.assign(
+              item,
+              changeRecordTemplates(
+                item,
+                this.list(),
+                input as TemplateChange,
+                mutationId,
+              ),
+            );
+            mapResult = {
+              templateId:
+                input.templateId === undefined ? mutationId : input.templateId,
+            };
+          } else if (
+            item.kind === "table" &&
+            input.action === "apply_record_template"
+          ) {
+            recordId = "mcp-" + mutationId;
+            item.rows.push(
+              recordFromTemplate(
+                item,
+                input.templateId,
+                recordId,
+                input.today ?? new Date().toISOString().slice(0, 10),
+              ),
+            );
+            if (input.cells && Object.keys(input.cells).length)
+              assignRecord(item, recordId, input.cells, false);
+            templateNote = templateDetail(item, input.templateId, recordId);
+            if (templateNote && this.head(templateNote.id))
+              throw Error("detail exists");
+          } else if (
+            input.action === "transfer_records" &&
+            prev?.item.kind === "table"
+          ) {
+            const { destination, recordIds, mapping } = input;
+            const move = transferRecords(prev.item, this.list(), {
+              destination,
+              recordIds,
+              mapping,
+            });
+            if (move.preview.token !== input.token) throw new Conflict(id);
+            Object.assign(item, { ...move.source, revision: item.revision });
+            mergeTargets = move.related;
+            mapResult = { ids: move.preview.ids };
+          } else if (
+            input.action === "merge_records" &&
+            item.kind === "table" &&
+            prev?.item.kind === "table"
+          ) {
+            const { fieldId, keepId, removeIds } = input;
+            const merged = mergeDuplicates(prev.item, this.list(), {
+              fieldId,
+              keepId,
+              removeIds,
+            });
+            if (merged.preview.token !== input.token) throw new Conflict(id);
+            Object.assign(item, { ...merged.target, revision: item.revision });
+            mergeTargets = merged.related;
+            recordId = keepId;
           } else if (input.action === "restore_version") {
             const past = replay(this.log(id), input.revision);
             if (past.kind !== item.kind) throw Error("kind");
+            if (item.kind === "table" && past.kind === "table")
+              preserveRecordSchedules(item, past);
             const restored = {
               ...past,
               revision: item.revision,
@@ -1673,6 +2181,11 @@ export class WorkspaceDO extends DurableObject<Env> {
             for (const key of Object.keys(item))
               Reflect.deleteProperty(item, key);
             Object.assign(item, restored);
+          } else if (input.action === "restore_removed_batch") {
+            Object.assign(
+              item,
+              restoreBatch(item, this.log(id), input.targets),
+            );
           } else if (input.action === "restore_removed") {
             Object.assign(
               item,
@@ -1687,12 +2200,25 @@ export class WorkspaceDO extends DurableObject<Env> {
               item,
               patchResources([prev!.item], { deleted: false }, this.list())[0],
             );
-          } else mapResult = modify(item, input, this.list());
+          } else if (
+            [
+              "set_page_style",
+              "block_to_page",
+              "page_to_blocks",
+              "insert_block_reference",
+              "detach_block_reference",
+            ].includes(input.action)
+          )
+            throw Error("note");
+          else mapResult = modify(item, input, this.list());
         }
         if (
           item.kind === "table" &&
           prev?.item.kind === "table" &&
-          input.action !== "restore_removed" &&
+          !input.repairAssetId &&
+          !["restore_removed", "restore_removed_batch"].includes(
+            input.action,
+          ) &&
           !item.deleted
         )
           Object.assign(item, applyRules(prev.item, item, channel ?? "mcp"));
@@ -1712,13 +2238,21 @@ export class WorkspaceDO extends DurableObject<Env> {
                 op: "command",
                 label: input.action,
                 restoredFrom:
-                  input.action === "restore_removed" ? input.event : undefined,
+                  input.action === "restore_removed"
+                    ? input.event
+                    : input.action === "restore_removed_batch"
+                      ? input.targets[0].event
+                      : undefined,
               },
         };
         const effects =
           prev &&
           item.workflows?.length &&
-          input.action !== "restore_removed" &&
+          !input.repairAssetId &&
+          !["restore_removed", "restore_removed_batch"].includes(
+            input.action,
+          ) &&
+          !mergeTargets &&
           !input.action?.startsWith("draft_") &&
           (!input.action?.endsWith("workflow") ||
             input.action === "run_workflow") &&
@@ -1754,6 +2288,8 @@ export class WorkspaceDO extends DurableObject<Env> {
                 : digest(input.data),
             );
           if (effects) this.storeRelated(effects.related, op);
+          if (templateNote) this.storeRelated([templateNote], op);
+          if (mergeTargets) this.storeRelated(mergeTargets, op);
           validateResources(this.list());
           this.sql.exec(
             "INSERT INTO mcp_receipts VALUES(?,?,?)",
@@ -1802,6 +2338,8 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.sendSequence(ws, this.last());
   }
   webSocketClose(ws: WebSocket, code: number, reason: string) {
-    ws.close(code, reason);
+    // Reserved WebSocket status codes cannot be sent in a close frame.
+    if ([1005, 1006, 1015].includes(code)) ws.close();
+    else ws.close(code, reason);
   }
 }

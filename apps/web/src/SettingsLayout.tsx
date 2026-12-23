@@ -1,3 +1,4 @@
+import { ScrollArea } from "./ui/scroll-area";
 import { BrandMark } from "./Brand";
 import { useRef, useState, type ReactNode } from "react";
 import {
@@ -229,7 +230,7 @@ export function SettingsLayout({ children }: { children: ReactNode }) {
             <kbd>{navigator.platform.includes("Mac") ? "⌘ K" : "Ctrl K"}</kbd>
           )}
         </div>
-        <div className="settings-links">
+        <ScrollArea rootClassName="flex-1" className="settings-links">
           {searching ? (
             <div className="settings-group">
               <h3 aria-live="polite">
@@ -279,7 +280,7 @@ export function SettingsLayout({ children }: { children: ReactNode }) {
               </div>
             ))
           )}
-        </div>
+        </ScrollArea>
       </nav>
       <div className="settings-body">
         <div className="settings-back">
@@ -292,7 +293,8 @@ export function SettingsLayout({ children }: { children: ReactNode }) {
             {tr("个人设置")}
           </Button>
         </div>
-        <div
+        <ScrollArea
+          rootClassName="flex-1"
           className="settings-scroll"
           ref={root}
           onScroll={track}
@@ -303,7 +305,7 @@ export function SettingsLayout({ children }: { children: ReactNode }) {
           }
         >
           {children}
-        </div>
+        </ScrollArea>
       </div>
     </div>
   );

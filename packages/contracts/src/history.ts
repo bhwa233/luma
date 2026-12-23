@@ -1,3 +1,11 @@
+import { mapStyle } from "./mapViews";
+import { scheduleSchema } from "./schedule";
+import { chartSchema } from "./charts";
+import { detailLayoutSchema } from "./detailLayout";
+import { container, pageStyle } from "./pages";
+import { recordScheduleSchema } from "./recordTemplates";
+import { assertConstraints, constraintSchema } from "./constraints";
+import { hierarchy } from "./hierarchy";
 import { reminderSchema } from "./reminders";
 import { formSchema } from "./forms";
 import { mapsIn } from "./maps";
@@ -174,6 +182,7 @@ const id = z
   .regex(/^[\w-]{1,160}$/)
   .refine((s) => !["constructor", "prototype", "__proto__"].includes(s));
 export const fieldSchema = z.looseObject({
+  constraints: constraintSchema.optional(),
   id,
   title: z.string(),
   type: z.enum([
@@ -216,6 +225,8 @@ export const fieldSchema = z.looseObject({
   colors: z.array(z.string()).optional(),
   single: z.boolean().optional(),
   inverse: id.optional(),
+  candidateView: id.optional(),
+  candidateLabel: id.optional(),
   aggregate: z
     .enum(["values", "sum", "count", "min", "max", "avg", "unique"])
     .optional(),
@@ -249,6 +260,9 @@ const conditionsSchema = z
   )
   .optional();
 export const viewSchema = z.looseObject({
+  tree: z.boolean().optional(),
+  treeMetric: id.optional(),
+  treeAverage: z.boolean().optional(),
   locked: z.boolean().optional(),
   readOnly: z.boolean().optional(),
   columnGroups: z
@@ -277,8 +291,23 @@ export const viewSchema = z.looseObject({
   id,
   title: z.string(),
   sort: z.boolean(),
+  map: mapStyle.optional(),
+  schedule: scheduleSchema.optional(),
+  charts: z.array(chartSchema).max(20).optional(),
   layout: z
-    .enum(["grid", "board", "calendar", "gallery", "list", "form"])
+    .enum([
+      "map",
+      "timeline",
+      "gantt",
+      "chart",
+      "dashboard",
+      "grid",
+      "board",
+      "calendar",
+      "gallery",
+      "list",
+      "form",
+    ])
     .optional(),
   layoutField: z.string().optional(),
   conditions: conditionsSchema,
@@ -286,6 +315,7 @@ export const viewSchema = z.looseObject({
   extraAny: z.boolean().optional(),
   eitherGroup: z.boolean().optional(),
   height: z.number().positive().optional(),
+  hideEmptyGroups: z.boolean().optional(),
   subgroup: z.string().optional(),
   stats: z.record(id, z.string()).optional(),
   matchAny: z.boolean().optional(),
@@ -300,6 +330,7 @@ export const viewSchema = z.looseObject({
 const base = {
   importPath: z.string().optional(),
   importBatch: id.optional(),
+  importRevision: z.number().int().nonnegative().optional(),
   reminders: z.array(reminderSchema).optional(),
   workflows: z.array(flowSchema).max(100).optional(),
   workflowRuns: z.array(runSchema).max(100).optional(),
@@ -319,6 +350,7 @@ export const resourceSchema = z.discriminatedUnion("kind", [
   z.looseObject({
     ...base,
     kind: z.literal("note"),
+    pageStyle: pageStyle.optional(),
     doc: z.looseObject({
       type: z.literal("doc"),
       content: z.array(z.unknown()).optional(),
@@ -367,10 +399,34 @@ export const resourceSchema = z.discriminatedUnion("kind", [
       )
       .max(100)
       .optional(),
+    recordTemplates: z
+      .array(
+        z.object({
+          id,
+          title: z.string().trim().min(1).max(500),
+          sourceTable: id,
+          schedule: recordScheduleSchema.optional(),
+          sourceId: id,
+          cells: z.record(id, z.string()),
+          types: z.record(id, z.string()),
+          dateFields: z.array(id),
+          doc: z
+            .looseObject({
+              type: z.literal("doc"),
+              content: z.array(z.unknown()).optional(),
+            })
+            .optional(),
+        }),
+      )
+      .max(100)
+      .optional(),
+    recordDefaults: z.record(z.string(), id).optional(),
+    detailLayout: detailLayoutSchema.optional(),
     detailMode: z.enum(["off", "auto", "on_demand"]).optional(),
     rows: z.array(
       z.object({
         id,
+        parentId: id.optional(),
         comments: z
           .array(
             z.object({
@@ -409,7 +465,9 @@ export function validateResources(items: Resource[]) {
         )
           throw Error("表格内部 ID 重复");
       }
+      if (item.rows.some((row) => row.parentId)) hierarchy(item.rows);
       readSheet(item);
+      assertConstraints(item);
       for (const list of [item.rows, item.fields ?? [], item.views ?? []])
         if (new Set(list.map((o) => o.id)).size !== list.length)
           throw Error("表格内部 ID 重复");
@@ -418,7 +476,7 @@ export function validateResources(items: Resource[]) {
     const seen = new Set([item.id]);
     while (p) {
       const parent = map.get(p);
-      if (!parent || parent.kind !== "folder" || seen.has(p))
+      if (!container(parent) || seen.has(p))
         throw Error("目录存在循环或失效的上级");
       seen.add(p);
       p = parent.parent;

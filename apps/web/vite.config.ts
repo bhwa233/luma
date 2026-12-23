@@ -14,12 +14,11 @@ import {
   Plus,
   Search,
   Bell,
+  Wrench,
+  LayoutDashboard,
   Star,
-  History,
-  Zap,
   Trash2,
-  Monitor,
-  ChevronsUpDown,
+  PanelLeft,
 } from "lucide-react";
 import { VitePWA } from "vite-plugin-pwa";
 import react from "@vitejs/plugin-react";
@@ -60,12 +59,11 @@ export default defineConfig({
           Plus,
           Search,
           Bell,
+          Wrench,
+          LayoutDashboard,
           Star,
-          History,
-          Zap,
           Trash2,
-          Monitor,
-          ChevronsUpDown,
+          PanelLeft,
         };
         const { outputFiles } = await build({
           entryPoints: [

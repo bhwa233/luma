@@ -89,7 +89,69 @@ export function restoreRemoved(
       if (cell !== undefined) r.cells[id] = cell;
     }
   }
+  if (next.kind === "table" && key === "rows") {
+    const row = next.rows.find((r) => r.id === id);
+    if (row?.parentId && !next.rows.some((r) => r.id === row.parentId))
+      delete row.parentId;
+  }
   if (!resourceSchema.safeParse(next).success) throw Error("资源不可用");
   if (next.kind === "table") readSheet(next);
   return next;
+}
+
+export function restoreBatch(
+  item: Resource,
+  log: Entry[],
+  targets: Pick<Removed, "key" | "id" | "event">[],
+): Resource {
+  if (!targets.length || targets.length > 200) throw Error("资源不可用");
+  const selected = new Set(
+    targets.map((t) => JSON.stringify([t.key, t.id, t.event])),
+  );
+  const matches = removedItems(item, log).filter((t) =>
+    selected.has(JSON.stringify([t.key, t.id, t.event])),
+  );
+  if (matches.length !== targets.length) throw Error("资源不可用");
+  const result = structuredClone(item);
+  const events = new Map<string, Resource>();
+  const restored = new Set<string>();
+  // Newest deletion first. Within one deletion, reinsert each item in its original order.
+  for (const t of matches) {
+    if (!events.has(t.event))
+      events.set(
+        t.event,
+        replay(log, log.findIndex((e) => e.id === t.event) - 1),
+      );
+    const prior = events.get(t.event)!;
+    const previous = collection(prior, t.key);
+    const index = previous.findIndex((x) => x.id === t.id);
+    const value = structuredClone(previous[index]);
+    if (!value || collection(result, t.key).some((x) => x.id === t.id))
+      throw Error("资源不可用");
+    if (t.key === "workflows" || t.key === "rules")
+      Object.assign(value, { enabled: false });
+    const list = [...collection(result, t.key)];
+    list.splice(index, 0, value);
+    Object.assign(result, { [t.key]: list });
+    if (t.key === "rows") restored.add(t.id);
+  }
+  if (result.kind === "table") {
+    for (const t of matches)
+      if (t.key === "fields") {
+        const prior = events.get(t.event)!;
+        if (prior.kind !== "table") throw Error("资源不可用");
+        const values = new Map(prior.rows.map((r) => [r.id, r.cells[t.id]]));
+        for (const row of result.rows) {
+          const v = values.get(row.id);
+          if (v !== undefined) row.cells[t.id] = v;
+        }
+      }
+    const ids = new Set(result.rows.map((r) => r.id));
+    for (const row of result.rows)
+      if (restored.has(row.id) && row.parentId && !ids.has(row.parentId))
+        delete row.parentId;
+    readSheet(result);
+  }
+  if (!resourceSchema.safeParse(result).success) throw Error("资源不可用");
+  return result;
 }

@@ -21,13 +21,23 @@ export function paintDirectory(
   }
   const menu = document.createElement("div");
   menu.className = "boot-menu";
+  const scroll = document.createElement("div");
+  scroll.className = "boot-scroll";
+  menu.appendChild(scroll);
   const tree = document.createElement("div");
   tree.className = "boot-tree";
-  function action(icon: string, zh: string, english: string) {
+  function action(
+    icon: string,
+    zh: string,
+    english: string,
+    parent: HTMLElement = scroll,
+  ) {
     const row = document.createElement("div");
     row.innerHTML = BOOT_ICONS[icon];
-    row.append(en ? english : zh);
-    menu.appendChild(row);
+    const caption = document.createElement("span");
+    caption.textContent = en ? english : zh;
+    row.appendChild(caption);
+    parent.appendChild(row);
     return row;
   }
   action("Plus", "新建", "New").insertAdjacentHTML(
@@ -37,32 +47,40 @@ export function paintDirectory(
   const key = document.createElement("kbd");
   key.textContent = navigator.platform.includes("Mac") ? "⌘K" : "Ctrl K";
   action("Search", "搜索", "Search").appendChild(key);
-  action("Bell", "收件箱", "Inbox");
-  action("note", "全部笔记", "All notes");
-  action("Star", "收藏", "Favorites");
-  action("History", "AI 变更记录", "AI changes");
-  action("Zap", "工作区自动化", "Workspace automations");
-  menu.appendChild(tree);
-  action("Trash2", "回收站", "Trash");
-  const account = document.createElement("footer");
-  account.className = "boot-account";
+  const shortcuts = document.createElement("section");
+  shortcuts.className = "rail-shortcuts";
+  scroll.appendChild(shortcuts);
+  action("LayoutDashboard", "工作台", "Desk", shortcuts);
+  action("Bell", "收件箱", "Inbox", shortcuts);
+  action("note", "全部", "All", shortcuts);
+  action("Star", "收藏", "Stars", shortcuts);
+  action("Trash2", "回收站", "Trash", shortcuts);
+  action("Wrench", "工具", "Tools", shortcuts);
+  scroll.appendChild(tree);
   const profile = JSON.parse(localStorage.getItem("luma-profile") || "null");
-  const avatar = document.createElement("span");
-  if (profile)
-    avatar.textContent = (profile.name || profile.email)
-      .slice(0, 1)
-      .toUpperCase();
-  else avatar.innerHTML = BOOT_ICONS.Monitor;
-  const text = document.createElement("div"),
+  const text = document.createElement("span"),
     secondary = document.createElement("small");
-  text.textContent =
-    profile?.name || profile?.email || (en ? "Local workspace" : "本地工作区");
-  secondary.textContent = profile?.email || (en ? "On this device" : "仅本机");
+  text.textContent = profile
+    ? en
+      ? "Personal workspace"
+      : "个人工作区"
+    : en
+      ? "Local workspace"
+      : "本地工作区";
+  secondary.textContent = profile
+    ? en
+      ? "Checking status…"
+      : "正在确认状态…"
+    : en
+      ? "On this device"
+      : "仅本机";
   text.appendChild(secondary);
-  account.appendChild(avatar);
-  account.appendChild(text);
-  account.insertAdjacentHTML("beforeend", BOOT_ICONS.ChevronsUpDown);
-  menu.appendChild(account);
+  const brand = rail.querySelector("b");
+  if (brand) {
+    text.className = "boot-account";
+    brand.querySelector("span")?.replaceWith(text);
+    brand.insertAdjacentHTML("beforeend", BOOT_ICONS.PanelLeft);
+  }
   const names = en
     ? { note: "Note", table: "Table", folder: "Folder", shortcut: "Shortcut" }
     : { note: "笔记", table: "表格", folder: "文件夹", shortcut: "快捷方式" };
@@ -74,7 +92,7 @@ export function paintDirectory(
       let row: HTMLDivElement | undefined;
       if (visible) {
         row = document.createElement("div");
-        row.style.marginLeft = depth * 16 + "px";
+        row.style.marginLeft = depth * 14 + "px";
         if (item.id === id) row.className = "selected";
         row.innerHTML =
           (folder ? BOOT_ICONS[open ? "ChevronDown" : "ChevronRight"] : "") +
@@ -85,10 +103,10 @@ export function paintDirectory(
         row.appendChild(title);
         tree.appendChild(row);
       }
-      if (folder) {
+      if (folder || groups.has(item.id)) {
         const total = visit(item.id, depth + 1, visible && open);
-        count += total;
-        if (row) {
+        count += total + (folder ? 0 : 1);
+        if (row && folder) {
           const badge = document.createElement("small");
           badge.textContent = String(total);
           row.appendChild(badge);
@@ -107,7 +125,10 @@ export function paintDirectory(
     "beforeend",
     BOOT_ICONS[collapsed ? "ChevronRight" : "ChevronDown"],
   );
-  recent.appendChild(heading);
+  const header = document.createElement("div");
+  header.className = "recent-header";
+  header.appendChild(heading);
+  recent.appendChild(header);
   if (!collapsed) {
     const byId = new Map(items.map((i) => [i.id, i]));
     for (const key of recentIds(prefix)) {
@@ -132,9 +153,25 @@ export function paintDirectory(
       recent.appendChild(empty);
     }
   }
-  tree.appendChild(recent);
+  if (!collapsed && recent.childElementCount > 4) {
+    const more = localStorage.getItem(prefix + "recent-more") === "1";
+    if (!more)
+      while (recent.childElementCount > 4) recent.lastElementChild?.remove();
+    const toggle = document.createElement("div");
+    toggle.className = "recent-more";
+    toggle.textContent = more
+      ? en
+        ? "Less"
+        : "收起"
+      : en
+        ? "Show more"
+        : "查看更多";
+    header.appendChild(toggle);
+  }
+  if (localStorage.getItem(prefix + "hide-recent") !== "1")
+    tree.appendChild(recent);
   visit(null, 0, true);
   rail.appendChild(menu);
-  tree.scrollTop = Number(sessionStorage.getItem(prefix + "tree-scroll"));
+  scroll.scrollTop = Number(sessionStorage.getItem(prefix + "sidebar-scroll"));
   return tree;
 }

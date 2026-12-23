@@ -75,21 +75,24 @@ export function GridGutter<T extends { id: string }>({
   header,
   children,
   className = "",
+  width = 36,
 }: {
   rows: T[];
   offset: number;
   height: number;
   header: ReactNode;
   className?: string;
+  width?: number;
   children: (row: T, index: number, style: CSSProperties) => ReactNode;
 }) {
   const first = Math.floor(offset / height);
   return (
     <div
       className={
-        "relative w-9 shrink-0 overflow-hidden text-xs text-muted-foreground " +
+        "relative shrink-0 overflow-hidden text-xs text-muted-foreground " +
         className
       }
+      style={{ width }}
     >
       <div className="relative z-10 grid h-9 place-items-center bg-[var(--bar)] border-b border-border">
         {header}

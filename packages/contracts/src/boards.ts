@@ -1,0 +1,295 @@
+import { z } from "zod";
+import type { Resource } from "./index";
+import { readSheet, initialFields } from "./cells";
+import { selectRows } from "./projection";
+import { placeSchema, type Place } from "./maps";
+const key = z.string().regex(/^[\w-]{1,160}$/);
+const label = z.string().max(120);
+export const roles = [
+  "title",
+  "date",
+  "status",
+  "group",
+  "category",
+  "value",
+  "place",
+] as const;
+const source = z.strictObject({
+  table: key,
+  view: key.optional(),
+  title: key.optional(),
+  date: key.optional(),
+  status: key.optional(),
+  group: key.optional(),
+  category: key.optional(),
+  value: key.optional(),
+  place: key.optional(),
+  done: label.optional(),
+  pending: label.optional(),
+});
+export const kinds = [
+  "metric",
+  "filter",
+  "tasks",
+  "calendar",
+  "map",
+  "list",
+  "bar",
+  "line",
+  "pie",
+  "rank",
+  "pivot",
+  "timeline",
+  "links",
+  "recent",
+  "favorites",
+  "inbox",
+  "quick",
+  "note",
+  "text",
+  "image",
+  "web",
+  "button",
+] as const;
+const tile = z.strictObject({
+  id: key,
+  type: z.enum(kinds),
+  title: label,
+  w: z.number().int().min(1).max(12),
+  h: z.number().int().min(1).max(24),
+  hidden: z.boolean().optional(),
+  public: z.boolean().optional(),
+  target: key.optional(),
+  flow: key.optional(),
+  block: key.optional(),
+  body: z.string().max(4000).optional(),
+  by: z.enum(["group", "category", "date", "status"]).optional(),
+  method: z
+    .enum([
+      "count",
+      "sum",
+      "avg",
+      "rate",
+      "today",
+      "late",
+      "done",
+      "notes",
+      "groups",
+      "categories",
+      "month",
+    ])
+    .optional(),
+  mobile: z.number().int().optional(),
+});
+export const boardSchema = z
+  .strictObject({
+    tiles: z.array(tile).max(40),
+    excluded: z.array(z.enum(roles)).max(7).optional(),
+    sources: z.array(source).max(10),
+    address: z.boolean().optional(),
+    notes: z.boolean().optional(),
+    navigation: z.boolean().optional(),
+    download: z.boolean().optional(),
+    details: z.boolean().optional(),
+  })
+  .refine(
+    (b) =>
+      new Set(b.tiles.map((x) => x.id)).size === b.tiles.length &&
+      new Set(b.sources.map((x) => x.table)).size === b.sources.length,
+  );
+export type Board = z.infer<typeof boardSchema>;
+export type Tile = z.infer<typeof tile>;
+export type Source = z.infer<typeof source>;
+export type BoardRow = {
+  id: string;
+  table: string;
+  origin: string;
+  title: string;
+  date: string;
+  status: string;
+  group: string;
+  category: string;
+  value: string;
+  done: boolean;
+  point?: Place;
+};
+export function boardRows(board: Board, items: Resource[], guest = false) {
+  const result: BoardRow[] = [];
+  for (const [i, s] of board.sources.entries()) {
+    const raw = items.find(
+      (r) => r.id === s.table && !r.deleted && !r.detailOf,
+    );
+    if (raw?.kind !== "table") continue;
+    const t = readSheet(raw),
+      fs = t.fields ?? initialFields,
+      v = t.views?.find((v) => v.id === s.view);
+    if (s.view && !v) continue;
+    const conditions = [
+      ...(v?.conditions ?? []),
+      ...(v?.extraConditions ?? []),
+    ];
+    // Fail closed when a saved filter requires a computed or linked value.
+    if (
+      conditions.some(
+        (c) =>
+          !fs.some(
+            (f) =>
+              f.id === c.field &&
+              !f.system &&
+              [
+                "text",
+                "number",
+                "choice",
+                "multi",
+                "check",
+                "date",
+                "url",
+                "location",
+              ].includes(f.type),
+          ),
+      )
+    )
+      continue;
+    const rows = v
+      ? selectRows(t.rows, fs, v, (r, k) => {
+          const value = r.cells[k] ?? "",
+            type = fs.find((f) => f.id === k)?.type;
+          if (type === "check")
+            return conditions.some(
+              (c) =>
+                c.field === k && ["Checked", "Unchecked"].includes(c.value),
+            )
+              ? value === "1"
+                ? "Checked"
+                : "Unchecked"
+              : value === "1"
+                ? "已勾选"
+                : "未勾选";
+          if (type === "location") {
+            try {
+              return placeSchema.parse(JSON.parse(value)).name;
+            } catch {
+              return "";
+            }
+          }
+          return value;
+        })
+      : t.rows;
+    const field = (k: (typeof roles)[number]) =>
+      fs.find(
+        (f) =>
+          f.id === s[k] &&
+          !f.system &&
+          !v?.hidden?.includes(f.id) &&
+          !v?.columnGroups?.some((g) => g.collapsed && g.fields.includes(f.id)),
+      );
+    for (const row of rows) {
+      const val = (k: (typeof roles)[number]) => {
+        const f = field(k);
+        return f &&
+          [
+            "text",
+            "date",
+            "check",
+            "choice",
+            "multi",
+            "number",
+            "url",
+          ].includes(f.type)
+          ? (row.cells[f.id] ?? "")
+          : "";
+      };
+      const loc = field("place");
+      let point: Place | undefined;
+      if (
+        loc?.type === "location" &&
+        (!guest || board.tiles.some((t) => t.type === "map"))
+      ) {
+        try {
+          const p = placeSchema.parse(JSON.parse(row.cells[loc.id]));
+          point = {
+            id: guest ? String(result.length) : t.id + "-" + row.id,
+            lat: p.lat,
+            lng: p.lng,
+            name:
+              guest &&
+              (board.excluded?.includes("title") ||
+                (s.title && !field("title")))
+                ? "#" + (result.length + 1)
+                : val("title") || p.name,
+            category:
+              guest &&
+              (board.excluded?.includes("category") ||
+                (s.category && !field("category")))
+                ? undefined
+                : val("category") || p.category,
+            address: !guest || board.address ? p.address : "",
+            note: !guest || board.notes ? p.note : "",
+          };
+        } catch {}
+      }
+      const status = val("status"),
+        check = field("status")?.type === "check";
+      result.push({
+        id: guest ? String(result.length) : row.id,
+        table: guest ? String(i) : t.id,
+        origin: guest ? "来源 " + (i + 1) : t.title,
+        title: val("title") || point?.name || "",
+        date: val("date").slice(0, 10),
+        status: check ? (status === "1" ? "已完成" : "未完成") : status,
+        group: val("group"),
+        category: val("category"),
+        value: val("value"),
+        done: check
+          ? status === "1"
+          : !!status && status === (s.done || "已完成"),
+        point,
+      });
+    }
+  }
+  return result;
+}
+export const shareable = (t: Tile) =>
+  [
+    "metric",
+    "map",
+    "filter",
+    "list",
+    "bar",
+    "line",
+    "pie",
+    "pivot",
+    "rank",
+    "timeline",
+    "calendar",
+    "text",
+  ].includes(t.type) && t.method !== "notes";
+export function publicBoard(b: Board) {
+  const tiles = b.tiles
+    .filter((t) => !t.hidden && t.public !== false && shareable(t))
+    .map((t, i) => ({
+      id: String(i),
+      type: t.type,
+      title: t.title,
+      w: t.w,
+      h: t.h,
+      mobile: t.mobile,
+      by: t.by,
+      method: t.method,
+      body: t.type === "text" ? t.body : undefined,
+    }));
+  return {
+    tiles,
+    excluded: b.excluded,
+    sources: b.sources.map((source) => {
+      const s = { ...source };
+      for (const k of b.excluded ?? []) delete s[k];
+      return s;
+    }),
+    notes: b.notes,
+    address: b.address,
+    navigation: b.navigation,
+    download: b.download,
+    details: b.details,
+  };
+}

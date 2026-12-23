@@ -48,7 +48,15 @@ export function mergeHistory(local: Backup, remote: Entry[]) {
     }
     if (r.kind === "shortcut") r.target = ref(r.target);
     if (r.kind === "note") block(r.doc);
-    if (r.kind === "table")
+    if (r.kind === "table") {
+      for (const t of r.recordTemplates ?? []) {
+        delete t.schedule;
+        t.sourceTable = ref(t.sourceTable);
+        if (t.doc) block(t.doc);
+        for (const [id, type] of Object.entries(t.types)) {
+          if (type === "note" && t.cells[id]) t.cells[id] = ref(t.cells[id]);
+        }
+      }
       for (const f of r.fields ?? initialFields) {
         if (f.targetTable) f.targetTable = ref(f.targetTable);
         if (f.type === "note") {
@@ -57,6 +65,7 @@ export function mergeHistory(local: Backup, remote: Entry[]) {
             if (row.cells[f.id]) row.cells[f.id] = ref(row.cells[f.id]);
         }
       }
+    }
     return r;
   }
   const prior = new Map<

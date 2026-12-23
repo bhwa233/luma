@@ -1,3 +1,5 @@
+import { Group, Cell } from "./BlockBatch";
+import { NoteWidget } from "./NoteWidget";
 import { PlaceMap } from "./PlaceMap";
 import { createBlockMarkdownSpec, Node, mergeAttributes } from "@tiptap/react";
 import { TableKit } from "@tiptap/extension-table";
@@ -90,6 +92,9 @@ contributions.install(
         showOnlyWhenEditable: true,
         showOnlyCurrent: true,
       }),
+      Group,
+      Cell,
+      NoteWidget,
       ResourceEmbed,
       CodeBlockLowlight.configure({ lowlight: createLowlight(common) }),
       TaskList,

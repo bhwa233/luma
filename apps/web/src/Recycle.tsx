@@ -1,6 +1,7 @@
 import { useContext, useState, useEffect } from "react";
 import {
   removedItems,
+  restoreBatch,
   restoreRemoved,
   type Entry,
   type Resource,
@@ -26,6 +27,7 @@ export function Recycle({
   flows?: boolean;
 }) {
   const { db, save, all } = useContext(Workspace);
+  const [selected, pick] = useState<number[]>([]);
   const [open, show] = useState(false),
     [history, set] = useState<{
       log: Entry[];
@@ -38,6 +40,7 @@ export function Recycle({
     if (!open || !item) return;
     let live = true;
     fail(false);
+    pick([]);
     set(undefined);
     db.history(item.id)
       .then(({ log }) => {
@@ -73,6 +76,43 @@ export function Recycle({
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 max-h-[60vh] overflow-auto">
         <strong>{title}</strong>
+        {history && item && history.items.length > 1 && (
+          <div className="flex gap-2 my-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                pick(
+                  selected.length
+                    ? []
+                    : history.items.slice(0, 200).map((_, i) => i),
+                )
+              }
+            >
+              {tr(selected.length ? "取消全选" : "全选")}
+            </Button>
+            <Button
+              size="sm"
+              disabled={!selected.length || selected.length > 200}
+              onClick={() => {
+                if (item.revision !== history.log.at(-1)?.revision) return;
+                try {
+                  const targets = selected.map((i) => history.items[i]);
+                  save(restoreBatch(item, history.log, targets), {
+                    op: "command",
+                    restoredFrom: targets[0].event,
+                    label: tr("批量恢复"),
+                  });
+                  show(false);
+                } catch {
+                  fail(true);
+                }
+              }}
+            >
+              {tr("批量恢复")} · {selected.length}
+            </Button>
+          </div>
+        )}
         {error ? (
           <p role="alert">{tr("资源不可用")}</p>
         ) : !history ? (
@@ -80,11 +120,25 @@ export function Recycle({
         ) : !history.items.length ? (
           <p>{tr("暂无内容")}</p>
         ) : (
-          history.items.map((r) => (
+          history.items.map((r, i) => (
             <div
               key={r.event + r.key + r.id}
               className="flex gap-2 items-center py-2 border-b border-border"
             >
+              {history.items.length > 1 && (
+                <input
+                  type="checkbox"
+                  aria-label={tr("选择恢复") + " " + r.title}
+                  checked={selected.includes(i)}
+                  onChange={(e) =>
+                    pick(
+                      e.target.checked
+                        ? [...selected, i]
+                        : selected.filter((j) => j !== i),
+                    )
+                  }
+                />
+              )}
               <div className="min-w-0 flex-1">
                 <p className="truncate">{r.title}</p>
                 <small>

@@ -1,6 +1,6 @@
-import { useContext, useState, useEffect, useRef } from "react";
+import { useMemo, useContext, useState, useEffect, useRef } from "react";
 import {
-  importSelection,
+  prepareImport,
   undoableImport,
   plainText,
   type Resource,
@@ -29,7 +29,8 @@ export default function ImportCenter({
     [format, changeFormat] = useState("xlsx");
   const [files, choose] = useState<File[]>([]),
     [parent, move] = useState(target),
-    [plan, set] = useState<Plan>(),
+    [raw, set] = useState<Plan>(),
+    [incremental, update] = useState(false),
     [error, warn] = useState(""),
     [busy, lock] = useState(false),
     [focus, inspect] = useState(""),
@@ -75,8 +76,13 @@ export default function ImportCenter({
     });
     return () => worker.terminate();
   }, [files, parent]);
-  const available = plan ? importSelection(plan.items, all) : [];
-  const rows = plan ? importSelection(plan.items, all, excluded) : [];
+  const plan = useMemo(
+    () =>
+      raw ? { ...raw, ...prepareImport(raw, all, incremental) } : undefined,
+    [raw, all, incremental],
+  );
+  const available = plan?.select() ?? [],
+    rows = plan?.select(excluded) ?? [];
   const selectedAssets =
     plan?.assets.filter((a) =>
       rows.some((r) => plan.references[r.id]?.includes(a.id)),
@@ -137,6 +143,11 @@ export default function ImportCenter({
         ))}
       </div>
       {error && <p role="alert">{error}</p>}
+      {error && files.length > 0 && !plan && (
+        <Button variant="outline" onClick={() => choose([...files])}>
+          {tr("重试")}
+        </Button>
+      )}
       {exporting ? (
         <>
           <p>{tr("导出 Markdown、表格和附件，不包含回收站和版本历史。")}</p>
@@ -246,10 +257,34 @@ export default function ImportCenter({
           {plan ? (
             <>
               <div className="text-sm flex gap-4 flex-wrap">
+                <label className="flex gap-2 items-center">
+                  <input
+                    type="checkbox"
+                    checked={incremental}
+                    onChange={(e) => {
+                      update(e.target.checked);
+                      skip([]);
+                      inspect("");
+                    }}
+                  />
+                  {tr("增量导入")}
+                </label>
+                {tr("更新已有内容")} ·{" "}
+                {rows.filter((r) => r.revision > 0).length}
                 {tr("预览与配置")} · {rows.length} {tr("跳过重复项")} ·{" "}
                 {plan.items.length - available.length} {tr("附件")} ·{" "}
                 {selectedAssets.length}
               </div>
+              {!!plan.conflicts.length && (
+                <details className="text-amber-600">
+                  <summary>
+                    {tr("跳过冲突项")} · {plan.conflicts.length}
+                  </summary>
+                  {plan.conflicts.map((p) => (
+                    <p key={p}>{p}</p>
+                  ))}
+                </details>
+              )}
               {!!plan.warnings.length && (
                 <details className="text-amber-600">
                   <summary>
@@ -314,7 +349,10 @@ export default function ImportCenter({
                             onClick={() => inspect(r.id)}
                           >
                             <Icon />
-                            <span className="truncate">{r.title}</span>
+                            <span className="truncate">
+                              {r.revision > 0 ? tr("更新已有内容") + " · " : ""}
+                              {r.title}
+                            </span>
                           </Button>
                         </div>
                       );
@@ -402,7 +440,10 @@ export default function ImportCenter({
                     items: rows,
                     assets: selectedAssets,
                   });
-                  localStorage.setItem(prefix + "last-import", plan.batch);
+                  try {
+                    localStorage.setItem(prefix + "last-import", plan.batch);
+                  } catch {}
+                  warn("");
                   remember(plan.batch);
                   finish(rows.length);
                   set(undefined);
@@ -414,7 +455,7 @@ export default function ImportCenter({
                 }
               }}
             >
-              {tr("确认导入")} · {rows.length}
+              {tr(error ? "重试" : "确认导入")} · {rows.length}
             </Button>
           </div>
         </>

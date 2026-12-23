@@ -1,7 +1,9 @@
+import { widgetText } from "./widgets";
 import { mapData, placeSummary } from "./maps";
 import type { Block, Resource } from "./index";
 export type NoteResource = Extract<Resource, { kind: "note" }>;
 export function plainText(node: Block): string {
+  if (node.type === "noteWidget") return widgetText(node.attrs?.widget);
   if (node.type === "placeMap") {
     const m = mapData.safeParse(node.attrs);
     return m.success
@@ -42,6 +44,9 @@ export function copyNote(
     parent,
     revision: 0,
     doc: cloneBlock(source.doc),
+    ...(source.pageStyle?.board
+      ? { pageStyle: structuredClone(source.pageStyle) }
+      : {}),
   };
 }
 export function documentReferences(doc: Block) {
@@ -49,7 +54,14 @@ export function documentReferences(doc: Block) {
   function visit(n: Block) {
     const a = n.attrs;
     if (n.type === "resourceEmbed" && a) {
-      const key = JSON.stringify([a.asset, a.target, a.view, a.record]);
+      const key = JSON.stringify([
+        a.asset,
+        a.target,
+        a.view,
+        a.record,
+        a.sourceBlock,
+        a.synced,
+      ]);
       links.set(key, String(a.title || a.asset || a.target || ""));
     }
     n.content?.forEach(visit);

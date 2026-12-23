@@ -575,7 +575,20 @@ export function nextDaily(
   }
   throw Error("zone");
 }
-export function nextScheduled(def: Definition, after: number, last?: number) {
+export function nextScheduled(
+  def: Pick<
+    Definition,
+    | "interval"
+    | "hour"
+    | "minute"
+    | "zone"
+    | "weekday"
+    | "monthday"
+    | "weekdaysOnly"
+  >,
+  after: number,
+  last?: number,
+) {
   if (def.interval) return after + def.interval * 60000;
   const zone = def.zone ?? "UTC";
   const next = (t: number) =>

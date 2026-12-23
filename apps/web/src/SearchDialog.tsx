@@ -1,3 +1,41 @@
+import { ScrollArea } from "./ui/scroll-area";
+import { type SearchArea, type SearchPart } from "@luma/contracts";
+import { prefix } from "./spaces";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
+const areas = {
+  all: "全部内容",
+  title: "标题",
+  body: "笔记正文",
+  cell: "单元格",
+  detail: "记录正文",
+  attachment: "附件名",
+};
+type Saved = {
+  text: string;
+  area: SearchArea;
+  within: string;
+  filter: keyof typeof types;
+  sort: keyof typeof sorts;
+};
+const storage = prefix + "saved-searches";
+function savedSearches(): Saved[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(storage) ?? "[]");
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (s) =>
+            s &&
+            typeof s.text === "string" &&
+            typeof s.within === "string" &&
+            Object.hasOwn(areas, s.area) &&
+            Object.hasOwn(types, s.filter) &&
+            Object.hasOwn(sorts, s.sort),
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
 import { askAI } from "./ai-client";
 import {
   Fragment,
@@ -178,6 +216,7 @@ function menu<T extends string>(
   );
 }
 type Props = {
+  details: Resource[];
   activeId?: string;
   items: Resource[];
   db: LocalRepository;
@@ -188,6 +227,7 @@ type Props = {
 };
 export function SearchDialog({
   activeId,
+  details,
   items,
   db,
   open,
@@ -208,7 +248,31 @@ export function SearchDialog({
   const input = useRef<HTMLInputElement>(null),
     results = useRef<HTMLDivElement>(null),
     article = useRef<HTMLDivElement>(null);
-  const index = useMemo(() => fullText(items), [items]);
+  const index = useMemo(() => fullText(items, details), [items, details]);
+  const [area, setArea] = useState<SearchArea>("all"),
+    [within, setWithin] = useState(""),
+    [saved, save] = useState(savedSearches),
+    [options, showOptions] = useState(false);
+  function persist(next: Saved[]) {
+    try {
+      localStorage.setItem(storage, JSON.stringify(next));
+      save(next);
+    } catch {
+      report(tr("保存失败"));
+    }
+  }
+  const scopeName = (id: string) =>
+    id ? (items.find((r) => r.id === id)?.title ?? tr("已删除")) : tr("工作区");
+  const settings = { area, within, text, sort, filter };
+  function apply(settings: Saved) {
+    setArea(settings.area);
+    setWithin(settings.within);
+    limit(settings.filter);
+    order(settings.sort);
+    setText(settings.text);
+    reset();
+    showOptions(false);
+  }
   useEffect(() => {
     let live = true;
     db.editTimes(items)
@@ -222,7 +286,8 @@ export function SearchDialog({
   }, [db, items]);
   const hits = useMemo(() => {
     const found = index
-      .find(q)
+      .find(q, area)
+      .filter((r) => !within || path(r).some((p) => p.id === within))
       .filter(
         (r) =>
           filter === "all" ||
@@ -239,7 +304,7 @@ export function SearchDialog({
     if (sort === "time")
       found.sort((a, b) => (times.get(b.id) ?? 0) - (times.get(a.id) ?? 0));
     return found;
-  }, [index, q, filter, sort, times, name, activeId]);
+  }, [index, q, filter, sort, times, name, activeId, area, within, path]);
   const current = Math.min(selected, hits.length - 1),
     item = hits[current];
   const target =
@@ -268,7 +333,7 @@ export function SearchDialog({
   function visit(tab = false) {
     if (!item) return;
     if (tab && link) window.open(link, "_blank", "noopener,noreferrer");
-    else open(item);
+    else go(item);
   }
   useLayoutEffect(() => {
     results.current
@@ -280,10 +345,10 @@ export function SearchDialog({
     const el = article.current;
     if (!el) return;
     el.scrollTop = 0;
-    const mark = el.querySelector("mark");
+    const mark = el.querySelector("button,mark");
     if (mark && (!narrow() || mobile))
       mark.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [item?.id, q, preview, mobile]);
+  }, [item?.id, q, preview, mobile, area]);
   useEffect(() => {
     if (!feedback) return;
     const t = setTimeout(() => report(""), 1800);
@@ -291,6 +356,23 @@ export function SearchDialog({
   }, [feedback]);
 
   const rows = target && index.tables.get(target.id);
+  const [shown, showMore] = useState(50);
+  useEffect(() => showMore(50), [item?.id, q, area]);
+  const locations =
+    item && q
+      ? index.matches(item, q, area).filter((p) => p.recordId || p.blockId)
+      : [];
+  function jump(r: Resource, hit?: SearchPart) {
+    if (hit?.recordId)
+      sessionStorage.setItem(prefix + "reminder-row:" + r.id, hit.recordId);
+    open(r);
+    if (hit?.recordId) window.dispatchEvent(new Event("luma-record"));
+    else if (hit?.blockId) location.hash = r.id + "/block/" + hit.blockId;
+  }
+  function go(r: Resource) {
+    const hit = q ? index.matches(r, q, area)[0] : undefined;
+    jump(r, hit?.area === "cell" ? undefined : hit);
+  }
   const documentPreview = useMemo(
     () => (preview && target?.kind === "note" ? block(target.doc, q) : null),
     [target, q, preview],
@@ -440,12 +522,106 @@ export function SearchDialog({
               {tr(filter === "all" ? "搜索结果" : types[filter])} ({hits.length}
               )
             </span>
+            <Popover open={options} onOpenChange={showOptions}>
+              <PopoverTrigger
+                render={
+                  <Button
+                    size="sm"
+                    variant={within || area !== "all" ? "secondary" : "ghost"}
+                    aria-label={tr("搜索范围和常用搜索")}
+                  />
+                }
+              >
+                {tr(area === "all" ? "范围" : areas[area])}
+                {within ? " · " + scopeName(within).slice(0, 8) : ""}
+              </PopoverTrigger>
+              <PopoverContent className="grid gap-3 w-72 max-h-[65dvh] overflow-auto text-sm">
+                <label className="grid gap-1">
+                  {tr("搜索范围")}
+                  <select
+                    className="border rounded-md p-2 w-full"
+                    value={within}
+                    onChange={(e) => {
+                      setWithin(e.target.value);
+                      reset();
+                    }}
+                  >
+                    <option value="">{tr("工作区")}</option>
+                    {items
+                      .filter((r) => r.kind !== "shortcut")
+                      .map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {path(r).map(name).join(" / ")}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label className="grid gap-1">
+                  {tr("匹配位置")}
+                  <select
+                    className="border rounded-md p-2 w-full"
+                    value={area}
+                    onChange={(e) => {
+                      setArea(e.target.value as SearchArea);
+                      reset();
+                    }}
+                  >
+                    {Object.entries(areas).map(([key, title]) => (
+                      <option key={key} value={key}>
+                        {tr(title)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={
+                    !q ||
+                    saved.some(
+                      (s) => JSON.stringify(s) === JSON.stringify(settings),
+                    )
+                  }
+                  onClick={() => persist([...saved, settings])}
+                >
+                  {tr("保存为常用搜索")}
+                </Button>
+                {saved.map((s, i) => (
+                  <div className="flex items-center gap-1" key={i}>
+                    <Button
+                      className="flex-1 min-w-0 h-auto justify-start text-left"
+                      variant="ghost"
+                      onClick={() => apply(s)}
+                    >
+                      <span className="truncate">
+                        {s.text}
+                        <br />
+                        <small>
+                          {scopeName(s.within)} · {tr(areas[s.area])} ·{" "}
+                          {tr(types[s.filter])}
+                        </small>
+                      </span>
+                    </Button>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={tr("删除常用搜索")}
+                      onClick={() => persist(saved.filter((v) => v !== s))}
+                    >
+                      <X />
+                    </Button>
+                  </div>
+                ))}
+              </PopoverContent>
+            </Popover>
             {menu("排序", sorts, sort, (v) => {
               order(v);
               reset();
             })}
           </div>
-          <div
+          <ScrollArea
+            rootClassName=""
+            horizontal
             className="finder-list"
             id="search-list"
             role="listbox"
@@ -454,7 +630,7 @@ export function SearchDialog({
           >
             {hits.map((r, i) => {
               const Icon = icons[r.kind],
-                snippet = index.snippet(r, q),
+                snippet = index.snippet(r, q, area),
                 time = times.get(r.id);
               return (
                 <Button
@@ -484,7 +660,7 @@ export function SearchDialog({
                       (r.kind === "note" || r.kind === "table")
                     )
                       window.open("#" + r.id, "_blank", "noopener,noreferrer");
-                    else open(r);
+                    else go(r);
                   }}
                 >
                   <Icon />
@@ -510,6 +686,8 @@ export function SearchDialog({
                   variant="ghost"
                   size="sm"
                   onClick={() => {
+                    setArea("all");
+                    setWithin("");
                     limit("all");
                     setText("");
                     reset();
@@ -520,7 +698,7 @@ export function SearchDialog({
                 </Button>
               </div>
             )}
-          </div>
+          </ScrollArea>
         </div>
         {preview && item && (
           <div
@@ -560,9 +738,46 @@ export function SearchDialog({
                 </>
               )}
             </div>
-            <div className="preview-page" ref={article} tabIndex={0}>
+            <ScrollArea
+              rootClassName=""
+              horizontal
+              className="preview-page"
+              ref={article}
+              tabIndex={0}
+            >
               <h2>{highlight(name(target ?? item), q)}</h2>
               {!target && tr("原资源已移入回收站，恢复后可以重新打开。")}
+              {locations.length > 0 && (
+                <div className="grid gap-1 my-2">
+                  {locations.slice(0, shown).map((hit, i) => (
+                    <Button
+                      key={i}
+                      size="sm"
+                      variant="outline"
+                      className="justify-start min-w-0 max-w-full overflow-hidden"
+                      onClick={() => jump(item, hit)}
+                    >
+                      {tr(areas[hit.area])}{" "}
+                      {hit.recordId && item.kind === "table"
+                        ? item.rows.findIndex(
+                            (row) => row.id === hit.recordId,
+                          ) + 1
+                        : ""}{" "}
+                      ↗{" "}
+                      <span className="truncate">{hit.text.slice(0, 120)}</span>
+                    </Button>
+                  ))}
+                </div>
+              )}
+              {locations.length > shown && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => showMore(shown + 50)}
+                >
+                  {tr("更多")} ({locations.length - shown})
+                </Button>
+              )}
               {documentPreview}
               {rows && (
                 <div className="search-grid sheet">
@@ -596,7 +811,7 @@ export function SearchDialog({
                       <span className="truncate">{name(r)}</span>
                     </Button>
                   ))}
-            </div>
+            </ScrollArea>
             <Button className="mobile-open" onClick={() => visit()}>
               {tr("打开")}
             </Button>

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Block } from "./index";
 
+export const mapLimit = 1000;
 export const mapName = z.string().trim().min(1).max(120);
 const id = z.string().regex(/^[\w-]{1,160}$/);
 export const coords = z.object({
@@ -8,6 +9,7 @@ export const coords = z.object({
   lng: z.number().min(-180).max(180),
 });
 export const placeData = coords.extend({
+  category: z.string().max(120).optional(),
   name: mapName,
   address: z.string().max(500).default(""),
   note: z.string().max(2000).default(""),
@@ -21,9 +23,10 @@ export type Place = z.infer<typeof placeSchema>;
 export const mapData = z.object({
   block_id: id,
   title: mapName,
+  cluster: z.boolean().nullish(),
   places: z
     .array(placeSchema)
-    .max(200)
+    .max(mapLimit)
     .refine((ps) => new Set(ps.map((p) => p.id)).size === ps.length),
 });
 export type NoteMap = z.infer<typeof mapData>;
@@ -39,7 +42,7 @@ export function mapsIn(doc: Block) {
   return maps;
 }
 export function placeSummary(p: Place) {
-  return [p.name, p.address, p.lat + ", " + p.lng, p.note, p.osm]
+  return [p.name, p.category, p.address, p.lat + ", " + p.lng, p.note, p.osm]
     .filter(Boolean)
     .join(" · ");
 }
@@ -86,6 +89,7 @@ export function editMap(
 }
 export const placePatch = z
   .object({
+    category: z.string().max(120).optional(),
     name: mapName.optional(),
     address: z.string().max(500).optional(),
     note: z.string().max(2000).optional(),

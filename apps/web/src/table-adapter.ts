@@ -28,7 +28,14 @@ export function gridTheme(host: HTMLElement, list = false) {
     },
   };
   return themes.DEFAULT.extends({
-    scrollStyle: { barToSide: !list },
+    scrollStyle: {
+      barToSide: !list,
+      width: 6,
+      visible: "scrolling",
+      scrollRailColor: "transparent",
+      scrollSliderColor: color("scroll-thumb"),
+      scrollSliderCornerRadius: 6,
+    },
     underlayBackgroundColor: paper,
     headerStyle: {
       ...common,
@@ -212,7 +219,7 @@ export function gridColumns(
         f,
         f.type === "button"
           ? (f.buttonColor ??
-            (() => document.documentElement.dataset.accent ?? "#8B5CF6"))
+              (() => document.documentElement.dataset.accent ?? "#8B5CF6"))
           : f.display === "hearts"
             ? "#e34b75"
             : f.display === "stars"

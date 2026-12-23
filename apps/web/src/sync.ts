@@ -78,7 +78,7 @@ async function retry<T>(operation: () => Promise<T>) {
     }
   }
 }
-async function files(ids: string[]) {
+export async function files(ids: string[]) {
   return Promise.all(
     ids.map(async (id) => {
       const asset = await api<Asset & { parts?: string[] }>("assets/" + id);

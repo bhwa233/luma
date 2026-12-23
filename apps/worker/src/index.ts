@@ -1,5 +1,13 @@
 /// <reference types="@cloudflare/workers-types" />
-import { mapName, placeData, placePatch, searchPlaces } from "@luma/contracts";
+import { projection, renderBoard } from "./shared-board";
+import { grantMaps, sharedMaps } from "./shared-maps";
+import {
+  searchAreas,
+  mapName,
+  placeData,
+  placePatch,
+  searchPlaces,
+} from "@luma/contracts";
 import { definitionSchema, readSheet, initialFields } from "@luma/contracts";
 import { audit, activity, changes } from "./activity";
 import { Hono } from "hono";
@@ -44,6 +52,14 @@ app.use("*", async (c, next) => {
   await next();
 });
 app.get("/api/health", (c) => c.json({ name: "Luma", storage: "workspace" }));
+const shareKey = (id: string, view?: string) =>
+  view ? id + ".map." + resourceId.parse(view) : id;
+function loader(env: Env) {
+  return async (id: string) => {
+    const res = await workspace(env, "/item?id=" + encodeURIComponent(id));
+    return res.ok ? res.json<Resource>() : undefined;
+  };
+}
 app.get("/s/:slug", async (c) => {
   const row = await c.env.DB.prepare(
     "SELECT resource,snapshot FROM shares WHERE slug=?",
@@ -53,24 +69,86 @@ app.get("/s/:slug", async (c) => {
   if (!row) return c.notFound();
   const res = await workspace(
     c.env,
-    "/item?id=" + encodeURIComponent(row.resource),
+    "/item?id=" + encodeURIComponent(row.resource.split(".map.")[0]),
   );
   if (!res.ok) return c.notFound();
   const item = (await res.json()) as Resource;
   if (item.kind === "table" && !row.snapshot) return c.notFound();
-  const r: Resource = item.kind === "table" ? JSON.parse(row.snapshot!) : item;
+  let policy = row.snapshot ? JSON.parse(row.snapshot) : undefined;
+  const load = loader(c.env);
+  // One existing link explicitly selected for the public map migration. Never store its bearer URL.
+  if (
+    !policy &&
+    item.kind === "note" &&
+    digest(c.req.param("slug")) ===
+      "9f5803a66725d64c0ea465d9d8ed6b776f486549d9c27d47bf8170436ecd85ec"
+  )
+    policy = JSON.parse(await grantMaps(item, {}, load, undefined, true));
+  const maps = await sharedMaps(
+    item,
+    policy,
+    load,
+    async (id, view, revision) => {
+      const response = await workspace(
+        c.env,
+        "/item?id=" +
+          encodeURIComponent(id) +
+          "&publicMap=" +
+          encodeURIComponent(view),
+      );
+      if (!response.ok) throw Error("map");
+      const data = await response.json<
+        ReturnType<typeof import("@luma/contracts").queryMap> & {
+          revision: number;
+        }
+      >();
+      if (data.revision !== revision) throw Error("revision");
+      return data;
+    },
+  );
+  let r: Resource = item;
+  if (item.kind === "table") {
+    if (policy?.liveMaps === 1) {
+      if (!maps.size) return c.notFound();
+      r = {
+        kind: "note",
+        id: item.id,
+        parent: null,
+        revision: 0,
+        title: item.title,
+        doc: {
+          type: "doc",
+          content: [
+            { type: "placeMap", attrs: { block_id: [...maps.keys()][0] } },
+          ],
+        },
+      };
+    } else r = policy;
+  }
   if (r.detailOf || r.kind === "folder" || r.kind === "shortcut")
     return c.notFound();
   c.header(
     "Content-Security-Policy",
-    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https://tile.openstreetmap.org data:; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
   );
   c.header("Referrer-Policy", "no-referrer");
   const english = (c.req.query("lang") ?? c.req.header("Accept-Language") ?? "")
     .toLowerCase()
     .startsWith("en");
   c.header("Vary", "Accept-Language");
-  return c.html(publicPage(r, english));
+  if (policy?.liveBoard || (r.kind === "note" && r.pageStyle?.board)) {
+    if (r.kind !== "note" || !r.pageStyle?.board || !policy?.liveBoard)
+      return c.notFound();
+    try {
+      const p = await projection(r.pageStyle.board, load);
+      if (p.signature !== policy.liveBoard) return c.notFound();
+      c.header("Cache-Control", "no-store");
+      return c.html(renderBoard(r.title, p));
+    } catch {
+      return c.notFound();
+    }
+  }
+  return c.html(publicPage(r, english, maps));
 });
 async function gateway(c: Context<AppEnv>) {
   const trace = c.get("trace");
@@ -147,10 +225,16 @@ async function gateway(c: Context<AppEnv>) {
   register(
     "search_resources",
     {
-      description: "按标题、笔记全文或表格单元格搜索",
-      inputSchema: { query: z.string().min(1).max(200) },
+      description: "在指定资源及下级搜索标题、正文、记录、附件名，返回命中位置",
+      inputSchema: {
+        query: z.string().trim().min(1).max(200),
+        area: z.enum(searchAreas).optional(),
+        within: resourceId.optional(),
+        favorite: z.boolean().optional(),
+        kind: z.enum(["table", "folder", "note", "shortcut"]).optional(),
+      },
     },
-    async ({ query }) => call("/list?q=" + encodeURIComponent(query)),
+    async (input) => call("/search", input),
   );
   register(
     "list_records",
@@ -452,6 +536,7 @@ async function gateway(c: Context<AppEnv>) {
           parent: cmd.parent,
           items,
           references: plan.references,
+          incremental: cmd.incremental,
         };
         if (cmd.action === "preview_import")
           return call("/query", { ...common, warnings, assets: assets.length });
@@ -465,6 +550,7 @@ async function gateway(c: Context<AppEnv>) {
           ...common,
           id: items[0].id,
           exclude: cmd.exclude,
+          token: cmd.token,
           mutationId: cmd.mutationId,
         });
       }
@@ -524,8 +610,14 @@ async function gateway(c: Context<AppEnv>) {
       }
       case "list_shares":
         return ok(
-          (await db.prepare("SELECT resource,slug,created FROM shares").all())
-            .results,
+          (
+            await db
+              .prepare("SELECT resource,slug,created FROM shares")
+              .all<{ resource: string; slug: string; created: number }>()
+          ).results.map((row) => {
+            const [resource, mapViewId] = row.resource.split(".map.");
+            return { ...row, resource, mapViewId };
+          }),
         );
       case "revoke_share":
       case "create_share": {
@@ -548,15 +640,20 @@ async function gateway(c: Context<AppEnv>) {
         if (r.revision !== cmd.expectedRevision) return fail(409, "版本冲突");
         if (r.detailOf || !(r.kind === "note" || r.kind === "table"))
           return fail(400, "不支持分享");
+        if (cmd.mapViewId && r.kind !== "table")
+          return fail(400, "地图视图不可用");
+        const shareId = shareKey(cmd.id, cmd.mapViewId);
         const slug = token();
         const snapshot =
-          cmd.action === "create_share" && r.kind === "table"
-            ? shareSnapshot(r, {
-                rows: cmd.rows,
-                fields: cmd.fields,
-                revision: cmd.expectedRevision,
-              })
-            : null;
+          cmd.action === "create_share" && (r.kind === "note" || cmd.mapViewId)
+            ? await grantMaps(r, cmd.maps, loader(c.env), cmd.mapViewId)
+            : cmd.action === "create_share" && r.kind === "table"
+              ? shareSnapshot(r, {
+                  rows: cmd.rows,
+                  fields: cmd.fields,
+                  revision: cmd.expectedRevision,
+                })
+              : null;
         const result = cmd.action === "create_share" ? { slug } : { ok: true };
         await db.batch([
           db
@@ -567,8 +664,8 @@ async function gateway(c: Context<AppEnv>) {
                 .prepare(
                   "INSERT OR REPLACE INTO shares(slug,resource,created,snapshot) VALUES(?,?,?,?)",
                 )
-                .bind(slug, cmd.id, Date.now(), snapshot)
-            : db.prepare("DELETE FROM shares WHERE resource=?").bind(cmd.id),
+                .bind(slug, shareId, Date.now(), snapshot)
+            : db.prepare("DELETE FROM shares WHERE resource=?").bind(shareId),
         ]);
         return ok(result);
       }
@@ -593,6 +690,8 @@ async function gateway(c: Context<AppEnv>) {
         const res = await workspace(c.env, "/item?id=" + cmd.id);
         if (!res.ok) return fail(404, "资源不存在");
         if (cmd.action === "complete_attachment") {
+          if (cmd.repairAssetId && cmd.repairAssetId !== cmd.assetId)
+            return fail(400, "附件校验失败");
           await complete(c.env, cmd);
           break;
         }
@@ -613,6 +712,8 @@ async function gateway(c: Context<AppEnv>) {
       case "upload_attachment": {
         const { name, data } = cmd;
         const id = digest(data);
+        if (cmd.repairAssetId && cmd.repairAssetId !== id)
+          return fail(400, "附件校验失败");
         await c.env.FILES.put(
           "assets/" + id,
           JSON.stringify({
@@ -871,16 +972,69 @@ async function detail(env: Env, seq: number) {
       }),
   );
 }
+app.get("/api/shares/:id", async (c) => {
+  const row = await c.env.DB.prepare(
+    "SELECT snapshot FROM shares WHERE resource=?",
+  )
+    .bind(shareKey(c.req.param("id"), c.req.query("mapViewId")))
+    .first<{ snapshot: string | null }>();
+  const policy = row?.snapshot ? JSON.parse(row.snapshot) : null;
+  return c.json({
+    maps:
+      policy?.liveMaps === 1
+        ? Object.fromEntries(
+            policy.grants.map((g: { key: string; options: unknown }) => [
+              g.key,
+              g.options,
+            ]),
+          )
+        : undefined,
+  });
+});
 app.post("/api/shares/:id", async (c) => {
   const id = c.req.param("id");
   const item = await workspace(c.env, "/item?id=" + encodeURIComponent(id));
   if (!item.ok) return c.notFound();
   const r = (await item.json()) as Resource;
   if (r.detailOf || !["table", "note"].includes(r.kind)) return c.notFound();
+  const raw = await c.req.text();
+  let input;
+  try {
+    input = z
+      .object({
+        mapViewId: resourceId.optional(),
+        revision: z.number().int().optional(),
+      })
+      .passthrough()
+      .parse(raw ? JSON.parse(raw) : {});
+  } catch {
+    return c.json({ error: "分享范围无效" }, 400);
+  }
+  if (input.mapViewId && r.kind !== "table")
+    return c.json({ error: "地图视图不可用" }, 400);
+  if (r.kind === "note" || input.mapViewId) {
+    if (input.revision !== undefined && input.revision !== r.revision)
+      return c.json({ error: "版本冲突" }, 409);
+    let snapshot: string;
+    try {
+      snapshot = await grantMaps(r, input.maps, loader(c.env), input.mapViewId);
+    } catch {
+      return c.json({ error: "地图视图不可用" }, 400);
+    }
+    const query =
+      r.kind === "note"
+        ? "INSERT INTO shares(slug,resource,created,snapshot) VALUES(?,?,?,?) ON CONFLICT(resource) DO UPDATE SET snapshot=excluded.snapshot RETURNING slug"
+        : "INSERT OR REPLACE INTO shares(slug,resource,created,snapshot) VALUES(?,?,?,?) RETURNING slug";
+    return c.json(
+      await c.env.DB.prepare(query)
+        .bind(token(), shareKey(id, input.mapViewId), Date.now(), snapshot)
+        .first(),
+    );
+  }
   if (r.kind === "table") {
     let snapshot: string;
     try {
-      snapshot = shareSnapshot(r, await c.req.json());
+      snapshot = shareSnapshot(r, input);
     } catch (e) {
       return c.json(
         { error: "无效分享范围" },
@@ -895,21 +1049,11 @@ app.post("/api/shares/:id", async (c) => {
       .run();
     return c.json({ slug });
   }
-  await c.env.DB.prepare(
-    "INSERT OR IGNORE INTO shares(slug,resource,created) VALUES(?,?,?)",
-  )
-    .bind(token(), id, Date.now())
-    .run();
-  const share = await c.env.DB.prepare(
-    "SELECT slug FROM shares WHERE resource=?",
-  )
-    .bind(id)
-    .first();
-  return c.json(share);
+  return c.notFound();
 });
 app.delete("/api/shares/:id", async (c) => {
   await c.env.DB.prepare("DELETE FROM shares WHERE resource=?")
-    .bind(c.req.param("id"))
+    .bind(shareKey(c.req.param("id"), c.req.query("mapViewId")))
     .run();
   return c.json({ ok: true });
 });

@@ -149,6 +149,13 @@ export async function operations(one, base, api) {
     change(n, { name: "text.txt", data: "data:text/plain;base64,SGk=" }),
   );
   expect((await tool("list_attachments", { id: a.id }))[0].id).toBe(a.assetId);
+  const assetSearch = { query: "text.txt", within: a.id, area: "attachment" };
+  expect((await rest("search_resources", assetSearch))[0].hits[0].area).toBe(
+    "attachment",
+  );
+  expect(await tool("search_resources", assetSearch)).toEqual(
+    await rest("search_resources", assetSearch),
+  );
   expect(
     (await rest("download_attachment", { id: a.id, assetId: a.assetId })).name,
   ).toBe("text.txt");
@@ -216,10 +223,582 @@ export async function operations(one, base, api) {
     type: "choice",
     options: ["alpha", "beta"],
   };
+  const layout = {
+    columns: 2,
+    mode: "side",
+    hideEmpty: true,
+    fields: [
+      { id: "task", section: "", pinned: true, related: false },
+      { id: "status", section: "Progress", pinned: false, related: false },
+    ],
+    collapsed: ["Progress"],
+  };
+  await rest("set_detail_layout", change(t, { layout }), 403);
   await rest("create_field", change(t, { field }), 403);
   token = await make("manage");
   n = await tool("remove_attachment", change(n, { assetId: a.assetId }));
   let table = await tool("create_field", change(t, { field }));
+  {
+    let grid = await rest("create_table", { ...right(), title: "Ranges" });
+    const to = await tool("create_table", { ...right(), title: "Destination" });
+    const recordIds = ["r1", "r2"];
+    grid = await tool(
+      "batch_records",
+      change(grid, {
+        changes: recordIds.map((recordId) => ({
+          op: "insert",
+          recordId,
+          cells: { task: "A" },
+        })),
+      }),
+    );
+    for (const operation of [
+      { kind: "set", values: { task: "Label" } },
+      {
+        kind: "replace",
+        find: "Label",
+        replacement: "Beta",
+        matchCase: false,
+        exact: true,
+      },
+      {
+        kind: "paste",
+        matrix: [["Task A"], ["Task B"]],
+        transpose: false,
+        skipEmpty: false,
+        headers: false,
+        append: false,
+      },
+      { kind: "sequence", start: "ID009", step: 1 },
+    ]) {
+      const args = { recordIds, fieldIds: ["task"], operation };
+      const preview = { id: grid.id, ...args };
+      const plan = await tool("preview_range", preview);
+      expect(plan.count).toBe(2);
+      expect(await rest("preview_range", preview)).toEqual(plan);
+      const write = change(grid, args);
+      grid = await rest("edit_range", write);
+      expect(await tool("edit_range", write)).toEqual(grid);
+    }
+    const findCell = { query: "ID009", within: grid.id, area: "cell" };
+    expect((await rest("search_resources", findCell))[0].hits[0]).toEqual({
+      area: "cell",
+      fieldId: "task",
+      recordId: recordIds[0],
+    });
+    expect(
+      await tool("search_resources", { ...findCell, area: "title" }),
+    ).toEqual([]);
+    const copy = { id: grid.id, recordIds, fieldIds: ["task"], format: "csv" };
+    expect((await rest("copy_range", copy)).text).toBe("ID009\r\nID010");
+    expect(await tool("copy_range", copy)).toEqual(
+      await rest("copy_range", copy),
+    );
+    const move = {
+      id: grid.id,
+      destination: to.id,
+      recordIds,
+      mapping: { task: "task" },
+    };
+    const preview = await rest("preview_record_transfer", move);
+    expect(await tool("preview_record_transfer", move)).toEqual(preview);
+    await rest(
+      "transfer_records",
+      change(grid, { ...move, token: "stale" }),
+      409,
+    );
+    const commit = change(grid, { ...move, token: preview.token });
+    grid = await tool("transfer_records", commit);
+    expect(await rest("transfer_records", commit)).toEqual(grid);
+    expect((await rest("copy_range", { ...copy, id: to.id })).text).toBe(
+      "ID009\r\nID010",
+    );
+    const gone = await tool("list_removed", { id: grid.id });
+    const recover = change(grid, {
+      targets: gone.items.map(({ key, id, event }) => ({ key, id, event })),
+    });
+    expect(recover.targets).toHaveLength(2);
+    expect(await rest("restore_removed_batch", recover)).toEqual(
+      await tool("restore_removed_batch", recover),
+    );
+    expect((await rest("copy_range", copy)).text).toBe("ID009\r\nID010");
+  }
+  {
+    let sheet = await rest("create_table", { ...right(), title: "Reporting" });
+    sheet = await tool(
+      "batch_records",
+      change(sheet, {
+        changes: ["2026-02-02", "2026-02-12", "2026-03-20"].map((due, i) => ({
+          op: "insert",
+          recordId: "item" + i,
+          cells: { due, task: "Task " + i },
+        })),
+      }),
+    );
+    const view = {
+      id: "stats",
+      title: "Monthly",
+      layout: "dashboard",
+      charts: [
+        {
+          id: "volume",
+          title: "Tasks",
+          type: "column",
+          group: "due",
+          bucket: "month",
+          aggregate: "count",
+        },
+      ],
+    };
+    const args = change(sheet, { view });
+    sheet = await tool("create_view", args);
+    expect(await rest("create_view", args)).toEqual(sheet);
+    const request = { id: sheet.id, viewId: "stats", chartId: "volume" };
+    const result = await rest("query_chart", request);
+    expect(await tool("query_chart", request)).toEqual(result);
+    expect(result.data.map((g) => g.value)).toEqual([2, 1]);
+    const filtered = {
+      ...request,
+      filters: [{ field: "due", bucket: "month", label: "2026-02" }],
+    };
+    expect((await tool("query_chart", filtered)).data[0].ids).toEqual([
+      "item0",
+      "item1",
+    ]);
+    expect((await rest("query_chart", filtered)).total).toBe(2);
+    const gantt = {
+      id: "roadmap",
+      title: "Roadmap",
+      layout: "gantt",
+      schedule: { endField: "due", holidays: ["2026-03-23"] },
+    };
+    sheet = await rest("create_view", change(sheet, { view: gantt }));
+    const task = {
+      id: "item1",
+      predecessors: ["item2"],
+      progress: 40,
+      milestone: true,
+      start: "2026-02-12",
+      end: "2026-02-12",
+    };
+    const edit = change(sheet, { viewId: "roadmap", task });
+    sheet = await tool("schedule_task", edit);
+    expect(await rest("schedule_task", edit)).toEqual(sheet);
+    const query = { id: sheet.id, viewId: "roadmap" };
+    const state = await rest("query_schedule", query);
+    expect(await tool("query_schedule", query)).toEqual(state);
+    expect(state.tasks[1]).toMatchObject({
+      id: "item1",
+      end: "2026-03-24",
+      progress: 40,
+    });
+    await tool(
+      "schedule_task",
+      change(sheet, {
+        viewId: "roadmap",
+        task: { ...task, id: "item2", predecessors: ["item1"] },
+      }),
+      true,
+    );
+    expect(await rest("query_schedule", query)).toEqual(state);
+    const refresh = change(sheet, { viewId: "roadmap" });
+    expect(await rest("reschedule_tasks", refresh)).toEqual(
+      await tool("reschedule_tasks", refresh),
+    );
+  }
+  {
+    const args = change(table, { layout });
+    table = await tool("set_detail_layout", args);
+    expect(await rest("set_detail_layout", args)).toEqual(table);
+    const query = { id: table.id };
+    const result = await rest("list_fields", query);
+    expect(await tool("list_fields", query)).toEqual(result);
+    expect(result.detailLayout.fields.slice(0, 2)).toEqual(layout.fields);
+    expect(result.detailLayout.mode).toBe("side");
+  }
+  {
+    let doc = await tool("create_note", {
+      ...right(),
+      title: "Columns",
+      text: "One\nTwo\nThree",
+    });
+    const ids = (await rest("list_blocks", { id: doc.id })).blocks.map(
+      (b) => b.blockId,
+    );
+    for (const operation of [
+      "columns",
+      "unstack",
+      "bottom",
+      "top",
+      "duplicate",
+      "delete",
+    ]) {
+      const input = change(doc, {
+        operation,
+        blockIds: operation === "unstack" ? [doc.blockIds[0]] : ids.slice(0, 2),
+      });
+      doc = await rest("batch_blocks", input);
+      expect(await tool("batch_blocks", input)).toEqual(doc);
+    }
+    const result = (await tool("list_blocks", { id: doc.id })).blocks;
+    expect(result.map((b) => b.node.content[0].text)).toEqual([
+      "One",
+      "Two",
+      "Three",
+    ]);
+    expect(result[0].blockId).not.toEqual(ids[0]);
+  }
+  {
+    const note = await rest("create_note", {
+      ...right(),
+      title: "Images",
+      text: "",
+    });
+    const uploaded = await tool(
+      "upload_attachment",
+      change(note, { name: "first.png", data: "data:image/png;base64,SGk=" }),
+    );
+    const blockId = (await rest("list_blocks", { id: note.id })).blocks.at(
+      -1,
+    ).blockId;
+    const style = { caption: "Example", width: 40, align: "right" };
+    const config = change(uploaded, { blockId, style });
+    const styled = await rest("set_image_style", config);
+    expect(await tool("set_image_style", config)).toEqual(styled);
+    const replace = change(styled, {
+      name: "next.png",
+      data: "data:image/png;base64,SGVsbG8=",
+      replaceBlockId: blockId,
+    });
+    const updated = await tool("upload_attachment", replace);
+    expect(await rest("upload_attachment", replace)).toEqual(updated);
+    const repair = change(updated, {
+      name: replace.name,
+      data: replace.data,
+      repairAssetId: updated.assetId,
+    });
+    await rest(
+      "upload_attachment",
+      { ...repair, data: "data:image/png;base64,SGk=" },
+      400,
+    );
+    expect(await tool("upload_attachment", repair)).toEqual(
+      await rest("upload_attachment", repair),
+    );
+    const blocks = (await tool("list_blocks", { id: note.id })).blocks;
+    expect(blocks).toHaveLength(2);
+    expect(blocks.at(-1).node.attrs).toMatchObject({
+      block_id: blockId,
+      imageStyle: style,
+      asset: updated.assetId,
+      title: "next.png",
+    });
+  }
+  {
+    let parent = await rest("create_note", {
+      ...right(),
+      title: "Parent",
+      text: "Start",
+    });
+    const style = change(parent, {
+      style: { icon: "📙", cover: "forest", fullWidth: true },
+    });
+    parent = await tool("set_page_style", style);
+    expect(await rest("set_page_style", style)).toEqual(parent);
+    const blockId = (await rest("list_blocks", { id: parent.id })).blocks[0]
+      .blockId;
+    const split = change(parent, { blockId });
+    parent = await rest("block_to_page", split);
+    expect(await tool("block_to_page", split)).toEqual(parent);
+    const child = { id: parent.childId, revision: parent.childRevision };
+    const sourceBlock = (await tool("list_blocks", { id: child.id })).blocks[0]
+      .blockId;
+    const ref = change(parent, { sourceBlock, target: child.id, synced: true });
+    parent = await tool("insert_block_reference", ref);
+    expect(await rest("insert_block_reference", ref)).toEqual(parent);
+    const lookup = { id: child.id, blockId: sourceBlock };
+    expect((await rest("list_block_references", lookup)).total).toBe(1);
+    const changed = await tool(
+      "update_block",
+      change(child, { blockId: sourceBlock, text: "Revised" }),
+    );
+    await rest(
+      "detach_block_reference",
+      change(parent, {
+        blockId: parent.blockId,
+        sourceRevision: child.revision,
+      }),
+      409,
+    );
+    const detach = change(parent, {
+      blockId: parent.blockId,
+      sourceRevision: changed.revision,
+    });
+    parent = await rest("detach_block_reference", detach);
+    expect(await tool("detach_block_reference", detach)).toEqual(parent);
+    expect((await tool("list_block_references", lookup)).total).toBe(0);
+    await rest(
+      "page_to_blocks",
+      change(parent, { childId: child.id, childRevision: child.revision }),
+      409,
+    );
+    const join = change(parent, {
+      childId: child.id,
+      childRevision: changed.revision,
+    });
+    expect(await tool("page_to_blocks", join)).toEqual(
+      await rest("page_to_blocks", join),
+    );
+    expect(
+      (await rest("list_blocks", { id: parent.id })).blocks.at(-1).node
+        .content[0].text,
+    ).toBe("Revised");
+  }
+  {
+    const dest = await rest("create_table", { ...right(), title: "Projects" });
+    await rest(
+      "batch_records",
+      change(dest, {
+        changes: [
+          { op: "insert", recordId: "project", cells: { task: "Luma" } },
+        ],
+      }),
+    );
+    let source = await tool("create_table", { ...right(), title: "Tasks" });
+    source = await rest(
+      "create_field",
+      change(source, {
+        field: {
+          id: "project",
+          title: "Project",
+          type: "relation",
+          targetTable: dest.id,
+          candidateLabel: "status",
+        },
+      }),
+    );
+    expect(
+      (await tool("list_fields", { id: source.id })).fields.find(
+        (f) => f.id === "project",
+      ).candidateLabel,
+    ).toBe("status");
+    source = await tool(
+      "batch_records",
+      change(source, {
+        changes: [{ op: "insert", recordId: "job", cells: { task: "Work" } }],
+      }),
+    );
+    const args = {
+      fieldId: "project",
+      targetRecordId: "project",
+      sourceIds: ["job"],
+    };
+    await rest(
+      "set_inverse_links",
+      change(source, { ...args, sourceIds: ["job", "missing"] }),
+      400,
+    );
+    const input = change(source, args);
+    const linked = await tool("set_inverse_links", input);
+    expect(await rest("set_inverse_links", input)).toEqual(linked);
+    expect(
+      JSON.stringify(
+        (await rest("read_record", { id: source.id, recordId: "job" })).row
+          .cells.project,
+      ),
+    ).toContain("project");
+    const clear = change(linked, { ...args, sourceIds: [] });
+    expect(await rest("set_inverse_links", clear)).toEqual(
+      await tool("set_inverse_links", clear),
+    );
+    expect(
+      (await tool("read_record", { id: source.id, recordId: "job" })).row.cells
+        .project || "",
+    ).toBe("");
+    const before = await tool("set_inverse_links", clear);
+    const save = change(before, {
+      recordId: "job",
+      title: "Review",
+      dateFields: ["due"],
+    });
+    const tpl = await tool("save_record_template", save);
+    expect(await rest("save_record_template", save)).toEqual(tpl);
+    const templateId = tpl.templateId;
+    const renamed = await rest(
+      "rename_record_template",
+      change(tpl, { templateId, title: "Weekly" }),
+    );
+    const assigned = await tool(
+      "default_record_template",
+      change(renamed, { templateId }),
+    );
+    const templates = await rest("list_record_templates", { id: source.id });
+    expect(templates).toEqual(
+      await tool("list_record_templates", { id: source.id }),
+    );
+    expect(templates.defaults.table).toBe(templateId);
+    expect(templates.templates[0].title).toBe("Weekly");
+    const apply = change(assigned, {
+      templateId,
+      today: "2030-01-02",
+      cells: { task: "Specific" },
+    });
+    const created = await rest("apply_record_template", apply);
+    expect(await tool("apply_record_template", apply)).toEqual(created);
+    expect(
+      (await tool("read_record", { id: source.id, recordId: created.recordId }))
+        .row.cells,
+    ).toMatchObject({ due: "2030-01-02", task: "Specific" });
+    const remove = change(created, { templateId });
+    expect(await tool("delete_record_template", remove)).toEqual(
+      await rest("delete_record_template", remove),
+    );
+    expect(
+      (await rest("list_record_templates", { id: source.id })).defaults,
+    ).toEqual({});
+  }
+  {
+    let tree = await rest("create_table", { ...right(), title: "Tree" });
+    tree = await tool(
+      "batch_records",
+      change(tree, {
+        changes: [
+          { op: "insert", recordId: "root", cells: { task: "Project" } },
+        ],
+      }),
+    );
+    const args = change(tree, { parentId: "root", cells: { task: "Child" } });
+    const child = await rest("create_child_record", args);
+    expect(await tool("create_child_record", args)).toEqual(child);
+    await rest(
+      "set_record_parent",
+      change(child, { recordId: "root", parentId: child.recordId }),
+      400,
+    );
+    const view = await rest(
+      "create_view",
+      change(child, { view: { id: "tree", title: "Tree", tree: true } }),
+    );
+    const query = {
+      id: tree.id,
+      viewId: "tree",
+      conditions: [{ field: "task", op: "is", value: "Child" }],
+    };
+    const data = await tool("query_records", query);
+    expect(data).toEqual(await rest("query_records", query));
+    expect(data.rows.map((r) => r.id)).toEqual(["root", child.recordId]);
+    expect(data.treeStats.root.descendants).toBe(1);
+    const lift = change(view, { recordId: child.recordId, parentId: null });
+    const top = await tool("set_record_parent", lift);
+    expect(await rest("set_record_parent", lift)).toEqual(top);
+    expect((await rest("query_records", query)).total).toBe(1);
+    const moved = await rest(
+      "set_record_parent",
+      change(top, { recordId: child.recordId, parentId: "root" }),
+    );
+    await tool("delete_record", change(moved, { recordId: "root" }));
+    expect(
+      (await rest("read_record", { id: tree.id, recordId: child.recordId })).row
+        .parentId,
+    ).toBeUndefined();
+  }
+  {
+    let constrained = await rest("create_table", {
+      ...right(),
+      title: "Rules",
+    });
+    const field = {
+      id: "code",
+      type: "text",
+      title: "Code",
+      constraints: { unique: true, required: true, pattern: "[A-Z]{3}" },
+    };
+    constrained = await tool("create_field", change(constrained, { field }));
+    const invalid = change(constrained, {
+      changes: [
+        { op: "insert", cells: { task: "First", code: "ABC" } },
+        { op: "insert", cells: { task: "Second", code: "ABC" } },
+      ],
+    });
+    await rest("batch_records", invalid, 400);
+    await tool("batch_records", invalid, true);
+    await rest(
+      "create_record",
+      change(constrained, { cells: { task: "Missing" } }),
+      400,
+    );
+    await rest(
+      "create_record",
+      change(constrained, { cells: { task: "Invalid", code: "xxx" } }),
+      400,
+    );
+    expect((await tool("list_records", { id: constrained.id })).total).toBe(0);
+    constrained = await rest(
+      "batch_records",
+      change(constrained, {
+        changes: [
+          { op: "insert", cells: { task: "Repeated", code: "ABC" } },
+          { op: "insert", cells: { task: "Repeated", code: "XYZ" } },
+        ],
+      }),
+    );
+    const query = { id: constrained.id, fieldId: "task" };
+    const groups = await tool("find_duplicate_records", query);
+    expect(await rest("find_duplicate_records", query)).toEqual(groups);
+    expect(groups.groups[0].ids).toHaveLength(2);
+    const [keepId, other] = groups.groups[0].ids;
+    const selection = { ...query, keepId, removeIds: [other] };
+    const preview = await rest("preview_record_merge", selection);
+    expect(await tool("preview_record_merge", selection)).toEqual(preview);
+    expect(preview.conflicts).toContain("Code");
+    let related = await tool("create_table", {
+      ...right(),
+      title: "References",
+    });
+    related = await rest(
+      "create_field",
+      change(related, {
+        field: {
+          id: "links",
+          title: "Links",
+          type: "relation",
+          targetTable: constrained.id,
+        },
+      }),
+    );
+    related = await rest(
+      "batch_records",
+      change(related, {
+        changes: [{ op: "insert", recordId: "row", cells: { task: "ref" } }],
+      }),
+    );
+    await rest(
+      "set_links",
+      change(related, {
+        recordId: "row",
+        fieldId: "links",
+        targets: [other, keepId],
+      }),
+    );
+    await rest(
+      "merge_records",
+      change(constrained, { ...selection, token: preview.token }),
+      409,
+    );
+    const latest = await tool("preview_record_merge", selection);
+    expect(latest.related).toContain(related.id);
+    const request = change(constrained, { ...selection, token: latest.token });
+    expect(await tool("merge_records", request)).toEqual(
+      await rest("merge_records", request),
+    );
+    expect((await rest("list_records", { id: constrained.id })).total).toBe(1);
+    expect(
+      JSON.parse(
+        (await rest("read_record", { id: related.id, recordId: "row" })).row
+          .cells.links,
+      ),
+    ).toEqual([keepId]);
+  }
   const tags = {
     id: "tags",
     title: "Tags",
@@ -462,7 +1041,63 @@ export async function operations(one, base, api) {
   n = await tool("draft_workflow", flow);
   const fid = { flowId: flow.mutationId };
   await rest("publish_workflow", change(n, fid), 403);
+  let repeats = await rest("create_table", { ...right(), title: "Recurring" });
+  repeats = await rest(
+    "batch_records",
+    change(repeats, {
+      changes: [{ op: "insert", recordId: "seed", cells: { task: "Daily" } }],
+    }),
+  );
+  repeats = await rest(
+    "save_record_template",
+    change(repeats, {
+      recordId: "seed",
+      title: "Morning",
+      dateFields: ["due"],
+    }),
+  );
+  const recurrence = {
+    templateId: repeats.templateId,
+    schedule: { hour: 9, minute: 0, zone: "UTC" },
+  };
+  await rest("schedule_record_template", change(repeats, recurrence), 403);
   token = await make("manage", ["publish", "share", "purge"]);
+  {
+    const due = new Date(Date.now() + 70000);
+    recurrence.schedule.hour = due.getUTCHours();
+    recurrence.schedule.minute = due.getUTCMinutes();
+    const args = change(repeats, recurrence);
+    const scheduled = await tool("schedule_record_template", args);
+    expect(await rest("schedule_record_template", args)).toEqual(scheduled);
+    if (process.env.LUMA_REPEAT_ALARM) {
+      await expect
+        .poll(
+          async () => (await rest("list_records", { id: repeats.id })).total,
+          { timeout: 95000, intervals: [1500, 3000] },
+        )
+        .toBe(2);
+      const items = await rest("list_records", { id: repeats.id });
+      expect(items.rows.find((r) => r.id !== "seed").cells.due).toBe(
+        due.toISOString().slice(0, 10),
+      );
+      console.log("Recurring template alarm generated its dated record");
+    }
+    const state = await rest("list_record_templates", { id: repeats.id });
+    const stop = change(
+      { id: repeats.id, revision: state.revision },
+      { templateId: recurrence.templateId, schedule: null },
+    );
+    const stopped = await rest("schedule_record_template", stop);
+    expect(stopped).toEqual(await tool("schedule_record_template", stop));
+    await rest(
+      "restore_version",
+      change(stopped, { revision: scheduled.revision }),
+    );
+    expect(
+      (await tool("list_record_templates", { id: repeats.id })).templates[0]
+        .schedule,
+    ).toBeUndefined();
+  }
   {
     expect(await tool("preview_http_request", httpTest)).toEqual({
       error: "symbol",
@@ -525,6 +1160,58 @@ export async function operations(one, base, api) {
     ).toBeGreaterThanOrEqual(2);
     expect(await rest("commit_import", params)).toEqual(batch);
     expect((await rest("preview_import", { files })).skipped).toBe(2);
+    {
+      const changed = {
+        incremental: true,
+        files: [
+          {
+            path: "transfer/Project.md",
+            data: Buffer.from("# updated").toString("base64"),
+          },
+        ],
+      };
+      const refresh = await tool("preview_import", changed);
+      expect(refresh.items).toHaveLength(1);
+      expect(refresh.items[0].id).toBe(batch.items[1].id);
+      const update = {
+        ...changed,
+        token: refresh.token,
+        batch: refresh.batch,
+        ...right(),
+      };
+      await rest("commit_import", { ...update, token: "stale" }, 409);
+      const updated = await rest("commit_import", update);
+      expect(await tool("commit_import", update)).toEqual(updated);
+      expect(updated.items[0].revision).toBe(1);
+      expect((await rest("preview_import", changed)).items).toHaveLength(0);
+      await rest("commit_import", { ...update, ...right() }, 409);
+      const linked = {
+        files: [
+          {
+            path: "Data.csv",
+            data: Buffer.from("Name,Num\nAlpha,5").toString("base64"),
+          },
+          {
+            path: "Data/Alpha.md",
+            data: Buffer.from("find-detail-123").toString("base64"),
+          },
+        ],
+      };
+      const info = await rest("preview_import", linked);
+      const saved = await tool("commit_import", {
+        ...linked,
+        batch: info.batch,
+        ...right(),
+      });
+      const search = {
+        within: saved.items[0].id,
+        query: "find-detail-123",
+        area: "detail",
+      };
+      const hits = await rest("search_resources", search);
+      expect(hits[0].hits[0].recordId).toBeTruthy();
+      expect(await tool("search_resources", search)).toEqual(hits);
+    }
     const exportArgs = { root: batch.items[0].id };
     expect(
       (await tool("export_workspace", exportArgs)).data.startsWith("UEs"),
@@ -672,10 +1359,204 @@ export async function operations(one, base, api) {
     await rest("purge_resources", purge),
   );
   n = await rest("publish_workflow", change(n, fid));
+  {
+    const invalid = change(n, {
+      widget: { kind: "embed", title: "bad", url: "javascript:alert(1)" },
+    });
+    await rest("write_note_widget", invalid, 400);
+    await tool("write_note_widget", invalid, true);
+    const widgets = [
+      { kind: "date", due: Date.now(), title: "deadline" },
+      { kind: "embed", title: "Embed", url: "https://example.org/" },
+      { kind: "bookmark", title: "Example", url: "https://example.org/" },
+      { kind: "math", latex: "x^2" },
+      { kind: "toc" },
+      { kind: "button", title: "Run", flow: fid.flowId },
+    ];
+    for (const widget of widgets) {
+      const args = change(n, { widget });
+      n = await tool("write_note_widget", args);
+      expect(await rest("write_note_widget", args)).toEqual(n);
+    }
+    const listed = await rest("list_blocks", { id: n.id });
+    expect(listed.blocks.slice(-6).map((b) => b.node.attrs.widget)).toEqual(
+      widgets,
+    );
+    const edit = change(n, {
+      widget: { ...widgets.at(-1), title: "Execute" },
+      blockId: n.blockId,
+    });
+    n = await rest("write_note_widget", edit);
+    expect(await tool("write_note_widget", edit)).toEqual(n);
+  }
   n = await tool("run_workflow", change(n, fid));
   expect(
     JSON.stringify((await rest("read_resource", { id: target.id })).doc),
   ).toContain("triggered");
+  {
+    const owner = await rest("create_note", {
+      ...right(),
+      title: "Dining",
+      text: "Hello",
+    });
+    const map = await tool("create_map", change(owner, { title: "Food map" }));
+    const mapId = map.mapId;
+    const cluster = change(map, { mapId, cluster: true });
+    const clustered = await rest("set_map_cluster", cluster);
+    expect(await tool("set_map_cluster", cluster)).toEqual(clustered);
+    const input = change(clustered, {
+      mapId,
+      places: [
+        {
+          name: "Noodles",
+          lat: 30,
+          lng: 120,
+          address: "Lake",
+          category: "Dinner",
+          note: "hidden-note",
+        },
+        { name: "Rice", lat: 30.0002, lng: 120 },
+        ...Array.from({ length: 997 }, (_, i) => ({
+          name: "Cafe " + i,
+          lat: 31 + i / 1000,
+          lng: 121,
+        })),
+      ],
+    });
+    const imported = await rest("import_places", input);
+    expect(await tool("import_places", input)).toEqual(imported);
+    const options = { maps: { [mapId]: { note: false, address: false } } };
+    const scope = change(imported, options);
+    const shared = await rest("create_share", scope);
+    expect(await tool("create_share", scope)).toEqual(shared);
+    const url = base + "/s/" + shared.slug;
+    const html = await (await fetch(url)).text();
+    expect(html).toContain("Noodles");
+    expect(html).not.toMatch(/hidden-note|Lake/);
+    const guest = await one
+      .context()
+      .browser()
+      .newPage({ viewport: { width: 390, height: 800 }, locale: "zh-CN" });
+    await guest.route("https://tile.openstreetmap.org/**", (route) =>
+      route.abort(),
+    );
+    await guest.goto(url);
+    await expect(guest.locator(".place-row")).toHaveCount(16);
+    await guest.getByText("全屏", { exact: true }).click();
+    await guest.getByPlaceholder("搜索地点、地址、备注").fill("noodles");
+    await expect(guest.locator(".place-row")).toHaveCount(1);
+    await guest.locator(".place-row").click();
+    await expect(guest.getByText("复制坐标")).toBeVisible();
+    await guest.close();
+    const added = await rest(
+      "add_place",
+      change(imported, { mapId, place: { name: "Cake", lat: 29, lng: 119 } }),
+    );
+    expect(await (await fetch(url)).text()).toContain("Cake");
+    const move = change(added, { mapId });
+    const converted = await tool("convert_map", move);
+    expect(await rest("convert_map", move)).toEqual(converted);
+    const query = { id: converted.tableId, viewId: "map" };
+    const view = await rest("query_map", query);
+    expect(await tool("query_map", query)).toEqual(view);
+    expect(view.total).toBe(1000);
+    const home = await rest("create_note", {
+      ...right(),
+      title: "Dashboard",
+      text: "private-body",
+    });
+    const config = {
+      sources: [
+        {
+          table: query.id,
+          title: "name",
+          category: "category",
+          place: "point",
+        },
+      ],
+      excluded: ["category"],
+      tiles: ["map", "list", "recent"].map((type, i) => ({
+        id: "tile" + i,
+        type,
+        title: type,
+        w: 12,
+        h: 10,
+      })),
+    };
+    const setup = change(home, { style: { board: config } });
+    const dashboard = await tool("set_page_style", setup);
+    expect(await rest("set_page_style", setup)).toEqual(dashboard);
+    const req = { id: home.id, limit: 2 };
+    const result = await rest("query_board", req);
+    expect(await tool("query_board", req)).toEqual(result);
+    expect(result.total).toBe(1000);
+    const shareBoard = await rest("create_share", change(dashboard));
+    const link = base + "/s/" + shareBoard.slug;
+    const markup = await (await fetch(link)).text();
+    expect(markup).toContain("Noodles");
+    expect(markup).not.toMatch(/private-body|hidden-note|Lake|recent|Dinner/);
+    const visitor = await one
+      .context()
+      .browser()
+      .newPage({ viewport: { width: 390, height: 800 } });
+    await visitor.route("https://tile.openstreetmap.org/**", (r) => r.abort());
+    await visitor.goto(link);
+    await expect(visitor.locator(".wb-tile")).toHaveCount(2);
+    await expect(visitor.locator(".leaflet-container")).toBeVisible();
+    await visitor.close();
+    const updated = await rest(
+      "set_page_style",
+      change(dashboard, { style: { board: { ...config, notes: true } } }),
+    );
+    expect((await fetch(link)).status).toBe(404);
+    await tool("revoke_share", change(updated));
+
+    const grant = await rest(
+      "create_share",
+      change(
+        { id: query.id, revision: view.revision },
+        { mapViewId: "map", maps: { map: { note: false } } },
+      ),
+    );
+    const sharedTable = await (await fetch(base + "/s/" + grant.slug)).text();
+    expect(sharedTable).toContain("Noodles");
+    expect(sharedTable).not.toContain("hidden-note");
+    expect(await (await fetch(url)).text()).toContain("Noodles");
+    const tableRef = { id: query.id, revision: view.revision };
+    const mapFilter = {
+      ...view.view,
+      id: "dinner",
+      title: "Dinner",
+      conditions: [{ field: "category", op: "is", value: "Dinner" }],
+    };
+    const viewArgs = change(tableRef, { view: mapFilter });
+    const edited = await rest("create_view", viewArgs);
+    expect(await tool("create_view", viewArgs)).toEqual(edited);
+    const second = await tool(
+      "create_share",
+      change(edited, { mapViewId: "dinner" }),
+    );
+    const page = await (await fetch(base + "/s/" + second.slug)).text();
+    expect(page).toContain("Noodles");
+    expect(page).not.toContain("Cake");
+    expect((await fetch(base + "/s/" + grant.slug)).ok).toBe(true);
+    await rest("revoke_share", change(edited, { mapViewId: "dinner" }));
+    expect((await fetch(base + "/s/" + second.slug)).status).toBe(404);
+    expect((await fetch(base + "/s/" + grant.slug)).ok).toBe(true);
+    await tool("revoke_share", change(edited, { mapViewId: "map" }));
+    const renewed = await (
+      await api("shares/" + owner.id, "POST", {
+        revision: converted.revision,
+        ...options,
+      })
+    ).json();
+    expect(renewed.slug).toBe(shared.slug);
+    const linked = await (await fetch(url)).text();
+    expect(linked).toContain("Cake");
+    expect(linked).not.toContain("hidden-note");
+    await rest("revoke_share", change(converted));
+    expect((await fetch(url)).status).toBe(404);
+  }
   const slug = (await tool("create_share", change(n))).slug;
   expect((await fetch(base + "/s/" + slug)).ok).toBeTruthy();
   await rest("revoke_share", change(n));

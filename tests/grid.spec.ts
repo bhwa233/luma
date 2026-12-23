@@ -170,12 +170,17 @@ test("看板拖动、月历和画册共用记录并记住布局", async ({ page:
     await saved(p);
   }
   await create("默认视图", "看板");
+  const empty = p.locator('[data-lane=""]');
+  await expect(empty).toHaveCount(1);
+  await p.getByLabel("隐藏没有记录的分组").check();
+  await expect(empty).toHaveCount(0);
   const card = p.getByText("完成多维表视图切换交互", { exact: true });
   const lane = p.locator('[data-lane="进行中"]');
   await card.dragTo(lane);
   await expect(lane).toContainText("完成多维表");
   await saved(p);
   await p.reload();
+  await expect(p.getByLabel("隐藏没有记录的分组")).toBeChecked();
   await expect(lane).toContainText("完成多维表");
   await p.clock.setFixedTime(new Date("2025-05-12T12:00:00"));
   await create("看板", "月历");
@@ -310,7 +315,7 @@ test("六列空表宽屏铺满，窄屏横向滚动条留在表体", async ({ pa
     .toBeLessThan(800);
   await grid.hover({ position: { x: 40, y: 18 } });
   await p.mouse.wheel(2000, 0);
-  // The first long, light horizontal stripe on a dark canvas is the scroll thumb.
+  // The translucent thumb blends to ~88 red over dark paper, above grid lines.
   await expect
     .poll(() =>
       grid.evaluate((canvas: HTMLCanvasElement) => {
@@ -321,7 +326,7 @@ test("六列空表宽屏铺满，窄屏横向滚动条留在表体", async ({ pa
         for (let y = 0; y < height; y++) {
           let bright = 0;
           for (let x = 0; x < width; x++)
-            if (pixels[(y * width + x) * 4] > 140) bright++;
+            if (pixels[(y * width + x) * 4] > 70) bright++;
           if (bright > width / 2) return y / height;
         }
         return 0;

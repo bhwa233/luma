@@ -26,13 +26,19 @@
 
 1. 在已忽略的 `apps/worker/.dev.vars` 中设置 `BETTER_AUTH_SECRET`，使用密码管理器生成独立的高熵随机值，至少 32 个字符。同时设置独立的 `LUMA_TOKEN_KEY`，用 32 个随机字节编码成 64 个十六进制字符。两者仅服务端使用。
 2. 运行 `pnpm build` 和 `pnpm --filter @luma/worker exec wrangler d1 migrations apply luma --local`。
-3. 运行 `pnpm preview:worker --port 8788`，打开 http://localhost:8788 ，从左下角工作区菜单进入登录同步或个人设置。新实例首位注册者成为管理员，随后关闭注册。首次注册应在受控网络完成。其他设备用同一邮箱和密码登录。开发服务器也可代理至 8788。
+3. 运行 `pnpm preview:worker --port 8788`，打开 http://localhost:8788 ，从左上角工作区菜单进入登录同步或个人设置。新实例首位注册者成为管理员，随后关闭注册。首次注册应在受控网络完成。其他设备用同一邮箱和密码登录。开发服务器也可代理至 8788。
 
 一个实例对应一个所有者。分享链接可匿名访问，撤销前持有者均能读取分享内容。
 
+## 侧栏与工作区状态
+
+搜索框下方依次是工作台、收件箱、全部笔记、收藏、回收站和工作区工具。窄侧栏只显示图标，悬停可查看完整名称。点击「工具」可打开 AI 变更记录或工作区自动化。最近编辑标题右侧的「查看更多」可展开至 5 条，点击标题可折叠整个分组。
+
+顶部 Luma 标志旁显示工作区名称、账号、网络与同步状态。在线或离线跟随浏览器的网络提示，云端同步结果单独显示。「仅本机」表示数据留在本地工作区。点击工作区名称可查看详情、切换最近编辑的显示状态。已登录时还可查看最近成功同步时间并手动同步。登录失效时，重新登录可恢复同步。
+
 ## 最近编辑
 
-左侧目录上方显示最近 5 篇新建、修改标题或修改正文的笔记，可折叠。浏览、收藏和移动不改变顺序，回收站、表格及记录详情不显示。MCP 和 HTTP API 可调用 `list_recent_notes` 查询已同步的笔记，`limit` 默认为 5，最多为 100，`editedAt` 使用毫秒时间戳。
+左侧目录上方默认显示最近 3 篇新建、修改标题或修改正文的笔记，可展开至 5 篇，也可折叠或隐藏。浏览、收藏和移动不改变顺序，回收站、表格及记录详情不显示。MCP 和 HTTP API 可调用 `list_recent_notes` 查询已同步的笔记，`limit` 默认为 5，最多为 100，`editedAt` 使用毫秒时间戳。
 
 ## MCP 与 HTTP API 本地测试
 
@@ -110,20 +116,46 @@ Cloudflare Workers Builds 的 Luma Production 监听 bhwa233/luma 的 main 分�
 
 在表格里新增「公式」字段，点「编辑公式」使用补全、模板和三行预览。工作流条件使用相同表达式，结果必须是布尔值。界面用字段名，MCP 公式用字段 ID。
 
-从侧栏「工作区自动化」或表格「自动化 → 工作流」进入。编辑时从左侧步骤列表选择触发器或动作，窄屏使用顶部横向步骤栏。可在底部保存草稿或模拟执行，修改配置后需重新模拟。可试用「完成时填写日期」，先模拟，再确认发布。模拟以当前记录为样本，跳过真实触发时机，不写数据、不调用外部服务。每步的条件和公式读取触发时的记录。复用会复制当前绑定，发布前请核对目标。原有快捷规则继续单独运行。
+从侧栏「工具 → 工作区自动化」或表格「自动化 → 工作流」进入。编辑时从左侧步骤列表选择触发器或动作，窄屏使用顶部横向步骤栏。可在底部保存草稿或模拟执行，修改配置后需重新模拟。可试用「完成时填写日期」，先模拟，再确认发布。模拟以当前记录为样本，跳过真实触发时机，不写数据、不调用外部服务。每步的条件和公式读取触发时的记录。复用会复制当前绑定，发布前请核对目标。原有快捷规则继续单独运行。
 
 - 本地支持记录新增、字段变化、首次满足条件、笔记变化与手动触发。动作包括更新当前字段、向另一张表新增一条单字段记录、创建笔记和向另一篇笔记追加段落。联动默认关闭，最多向下四层。跨资源操作分别保留版本，同时清空当前撤销和重做栈。
 - 每日整点任务和 Webhook 需要连接云端。部署者可在 Worker 上设置 HTTPS 地址 LUMA_WEBHOOK_URL。禁止重定向。接收端应按 Idempotency-Key 去重。未配置时不会发送，结果不明时不会自动重发。请避免把敏感内容写入发送值。
 - MCP 提供 preview_formula、draft_formula、list_workflows、simulate_workflow、draft_workflow。草稿写入需要编辑授权、expectedRevision 和 mutationId。应用公式需要管理权限，发布或运行工作流还需单独的自动化授权。list_workflows 返回最近运行和投递状态。单个来源最多保存 100 次运行摘要，每次最多展示 100 项变化，单值截取前 500 个字符。
 
+## 工作台
+
+在侧边栏点击「工作台」进入默认首页，也可访问 `#/desk`。第一次点「编辑布局」并完成时，Luma 会把默认首页保存为独立页面。也可以从「新建工作台」选择个人首页、项目管理、数据分析、美食地图、旅行计划、知识管理或空白模板。首次创建的工作台成为这台设备的启动页，可改选其他工作台或「恢复上次页面」。访问明确的页面链接优先。未使用过工作台的设备保留原有启动流程。
+
+- 点击「编辑布局」，拖动卡片标题或使用前移、后移。拖动右下角调整宽高，也可在「设置」输入尺寸与手机顺序。组件支持复制、隐藏、全屏和删除。编辑期间可撤销、重做，点「完成」保存。取消或离开页面会放弃布局草稿。已保存的工作台沿用笔记的收藏、复制、版本历史、回收站和完整备份。
+- 在「数据源」选择原表和已保存视图，按列映射标题、日期、状态、分组、分类、数值和位置。最多 10 张表、40 个组件。一个工作台共用这些来源。数据按行合并，不会复制原记录。勾选任务会写回原表，单选状态需检查完成和取消时的目标值。只读视图不能写回。日期统计按本地日期和映射的日期字段计算。
+- 餐厅地图示例：先将笔记地图转换为表格，再新建美食地图工作台。分组选择城市，分类选择菜系，位置选择地理位置，日期选择推荐日期。点击城市可同时筛选图表、列表和地图。点击列表中的餐厅定位地图，点「详情」打开原记录。地图展示筛选后的前 1,000 个有效地点。
+- 公开前先在「编辑布局 → 公开范围」排除私密字段和组件，点「完成」后检查「访客预览」，再点页面顶栏「分享」。公开数据组件需要浏览器按行联动，访客可读取所有获准的映射值，即使只显示统计卡、关闭摘要或关闭下载。地图公开坐标，默认隐藏地址和备注。个人组件禁止公开。更改公开布局、授权、映射或源视图配置会使已有授权失效，需要重新保存分享。原表增删改记录可在访客刷新后看到。
+- 「AI 添加组件」需先配置模型。确认发送后仅把建议组件加入草稿，默认不公开。模型输入包含需求、已有组件标题及尺寸、映射角色，不会自动发送表格记录。
+
+### 工作台 HTTP v1 与 MCP
+
+两套入口共用以下操作和权限。先用 create_note 创建空白页，再通过 set_page_style 写入 style.board 和 style.fullWidth。该编辑操作替换整份工作台配置，写入需要 id、expectedRevision 和 UUID mutationId。query_board 只读，接受 id、offset 和 limit，返回 revision、board、total 和合并后的 rows。记录增改通过原表的记录操作，使用原表 revision。create_share 和 revoke_share 单独要求分享权限，创建布局不会自动公开。
+
+| 配置项 | 内容 |
+| --- | --- |
+| sources | 每项指定 table 和可选 view。title、date、status、group、category、value、place 对应原字段 ID，done 和 pending 是状态标签 |
+| tiles | 每项指定唯一 id、type、title、w 和 h。w 为 1 到 12 列，h 为 1 到 24 格。数组顺序决定桌面排列，mobile 指定手机顺序 |
+| 数据组件 | metric、filter、tasks、calendar、map、list、bar、line、pie、rank、pivot、timeline。by 控制分组，method 控制统计 |
+| 其他组件 | links、recent、favorites、inbox、quick、note、text、image、web、button。可选 target、flow、block 和 body |
+| 公开范围 | excluded 记录不公开的映射角色。组件 hidden 为真或 public 为假时不公开。address、notes、navigation、download 和 details 控制地点展示和操作 |
+
 ## 笔记地图与 POI
 
 在笔记空行输入 `/地图` 或 `/map` 选择地图块。点击标题重命名。在搜索框输入公开地点名称并按回车，选择候选位置后点「添加地点」，填写名称和备注再保存。也可以输入 WGS84 坐标，如 `30.246, 120.142`（纬度在前），或选择「标点」后点击地图。标点模式下可拖动图钉，确认保存后生效。点击编号列表中的地点跳转，箭头在 Google 地图打开该坐标。
 
-- 每个地图块最多 200 个地点。坐标、地址、备注随笔记保存和同步，公开分享仅显示私有地图占位。Markdown 导出包含地点明文及坐标，重新导入不会还原交互地图。完整迁移使用 Luma 备份。
+- 每个地图块最多 1,000 个地点。支持标点聚合、分类筛选、列表搜索、全屏和复制坐标。导入 CSV 或 XLSX 首张表时，首行需要「名称」「纬度」「经度」，也可带「地址」「分类」「备注」。每次最多 1,000 行，同名且地址相同或相距约 20 米以内的地点会跳过，可在确认前查看数量。
+- 多维表格新建地图视图要先有地理位置字段。可选择名称和分类字段、图标、详情字段及默认范围。在地图中编辑会更新对应记录，移除地点会清空位置。视图按筛选结果展示前 1,000 个有效地点。笔记地图可原位转换为关联的表格地图，保留原有地点。
+- 新建笔记分享时默认公开已有地图，名称、地址、备注和导航默认开启，下载默认关闭。公开地图会提供坐标，关闭下载仍可复制。可按地图关闭展示。表格地图可独立分享和撤销，也可在笔记中嵌入明确选定的已保存视图。分享页刷新后读取最新数据和已保存的筛选条件，新增地图或扩大展示字段范围需重新保存分享设置。除指定兼容链接外，旧分享继续隐藏地图。
+- 坐标、地址、备注随笔记保存和同步。Markdown 导出包含地点明文及坐标，重新导入不会还原交互地图。完整迁移使用 Luma 备份。
 - 无需地图 API 密钥。打开地图时浏览器向 OpenStreetMap 请求可视区域瓦片。地点搜索会将查询词发送给 Photon，禁止提交隐私内容。公共服务仅适合个人偶发使用，不保证可用性。网络不可用时仍可查看已保存的列表和按坐标增改地点，未提供离线底图包。
 - [Photon 公共实例说明](https://github.com/komoot/photon#demo-server)和 [OSM 瓦片政策](https://operations.osmfoundation.org/policies/tiles/)限制批量请求及瓦片预下载。面向较大规模使用，请换用自托管实例。在构建 Web 前设置 VITE_PHOTON_URL 为 Photon 搜索接口、VITE_MAP_TILES 为兼容 OSM 署名的瓦片模板（含 `{z}/{x}/{y}`）。在 Worker 设置 LUMA_PHOTON_URL 供 MCP 使用。默认底图及 POI 数据来自 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，ODbL。
 - MCP 操作面向已同步的工作区。用 list_maps 查询笔记 id 对应的地图、地点和 revision，search_places 按用户要求查询一次 POI。若没有地图，先用 create_map 追加地图，再将选定的候选地点作为 place 交给 add_place。update_place 使用 changes 部分更新，移动时同时给出 lat 和 lng。delete_place 删除指定地点。mapId 对应地图的 block_id，placeId 对应地点 id。写入需要编辑令牌、当前 expectedRevision 和 UUID mutationId，每次使用响应里的最新 revision，重复请求复用相同参数。操作可在 AI 操作记录里核对。
+- HTTP v1 和 MCP 支持 import_places 批量写入、set_map_cluster 设置聚合、convert_map 转换为表格（管理权限）和 query_map 按 viewId 查询。create_share 的 maps 按地图块 ID 或视图 ID 设置 show、name、address、note、navigation、download。分享笔记中的表格地图时显式传入嵌入块 ID。直接分享或撤销表格地图视图时传 mapViewId。
 
 ## 许可证
 
@@ -206,7 +238,7 @@ Luma 使用 [GNU Affero General Public License v3.0](./LICENSE)（AGPL-3.0-only�
 
 ### AI 变更记录与操作审计
 
-侧栏「AI 变更记录」汇总已同步的 MCP/API 资源变更、本机应用的 AI 提案、当前资源中保留的自动化写入。只读、失败、拒绝、重试、未应用提案与无变更请求不显示。后续步骤失败时仍展示已经写入的部分。旧快照可能只记录日期，新快照记下各字段实际变化。自动化沿用运行记录的数量和文本长度上限。搜索覆盖已加载的变更，点击「加载更早的变更」继续查找。
+侧栏「工具 → AI 变更记录」汇总已同步的 MCP/API 资源变更、本机应用的 AI 提案、当前资源中保留的自动化写入。只读、失败、拒绝、重试、未应用提案与无变更请求不显示。后续步骤失败时仍展示已经写入的部分。旧快照可能只记录日期，新快照记下各字段实际变化。自动化沿用运行记录的数量和文本长度上限。搜索覆盖已加载的变更，点击「加载更早的变更」继续查找。
 
 在「个人设置 → 开发者 → 操作审计」查看完整调用、AI 回合和运行日志。未连接云同步时仍可看本地历史。审计和变更均只读，查看详情不会自动回滚。
 
@@ -291,3 +323,119 @@ simulate_workflow、draft_workflow、update_workflow 共用定义。下面的 da
   }]
 }
 ```
+
+### 从两边编辑跨表关联
+
+先在任务表建立「所属项目」关联字段，目标表选项目表。再在项目表建立「任务」关联字段，目标表选任务表，关联方向选「反向关联 · 所属项目」。在项目的网格或记录详情中勾选任务并保存，变更会记入任务表历史。已有单选关联改派前需确认。旧反向字段可直接使用，无需迁移。
+
+字段设置中可选候选视图和辅助显示字段。搜索匹配主字段和辅助字段。已关联但不在视图内的记录仍可解除关联。视图删除后需重新选择范围。候选范围只控制选择器展示，不提供访问控制。不限视图时，在搜索框输入新主字段值即可立即创建目标记录并选中。新记录独立保存，关闭选择器不会撤销创建，点「保存关联」写入关系。
+
+MCP 与 HTTP v1 共用以下操作。
+
+- 用 create_field 或 update_field 传入 relation 字段，可选 candidateView（目标视图 ID）和 candidateLabel（目标辅助字段 ID）。通过 list_fields 读取配置，query_records 按目标表和 viewId 查询候选。用 batch_records 新建目标记录。
+- 正向用 set_links。反向用 set_inverse_links，id 和 expectedRevision 指向来源表，fieldId 为正向关联字段，targetRecordId 为目标记录，sourceIds 为完整来源记录 ID 列表（最多 200 个，空数组解除全部）。需要 edit 和唯一 mutationId。单选改派需显式传 allowReassign 为 true。操作原子写入来源表，保留多选中其他目标。
+
+### 记录模板与重复创建
+
+打开记录详情，选择「存为记录模板」。可以保留详情正文，或只保存字段，还可以指定哪些日期字段始终使用创建当天。已保存的记录模板属于当前表，随表同步和备份。整页模板仍按「从模板创建」一节的方式管理。
+
+- 在表格工具栏点「记录模板」选择模板或空白记录。点模板右侧的设置图标可重命名、删除、指定全表默认或当前视图默认。视图默认优先。表单、批量导入和普通 API 新建不自动套用模板。
+- 通过记录详情再次保存，可选择更新已有模板。新记录拥有独立的正文和块 ID，引用来源记录的嵌入块改为引用新记录，其他嵌入和附件继续引用原资源。公式、系统值、反向关联及备注不复制。
+- 开启云同步后，在模板设置点「定时创建」，选每天、每周或每月，设置时间和时区，再点「启用定时创建」。没有指定日期的月份会跳过，同一模板在同一当地日期最多执行一次。隐藏在回收站中的表格或关闭详情正文的含正文模板会跳过本次执行。更新内容和删除模板前需先停止计划。
+
+MCP 与 HTTP v1 的记录模板操作均以表 ID 为 id，写入需 expectedRevision 和 mutationId。每表最多 100 个模板。
+
+| 操作 | 授权 | 参数 |
+|---|---|---|
+| list_record_templates | read | 返回模板快照、默认设置和表版本 |
+| save_record_template | manage | recordId、title，可选 includeBody、dateFields 和覆盖更新的 templateId |
+| rename_record_template | manage | templateId、title |
+| default_record_template | manage | templateId，传 null 取消，指定 viewId 时只改该视图 |
+| delete_record_template | manage | templateId，关联的默认配置一并删除 |
+| apply_record_template | edit | templateId，可选 cells 覆盖普通字段、today 指定日期，省略时按 UTC 计算 |
+| schedule_record_template | publish | templateId、schedule，计划含 zone、hour、minute，可选 weekday（0 至 6，周日为 0）或 monthday（1 至 31），传 null 停止 |
+
+运行 LUMA_REPEAT_ALARM=1 pnpm test:operations 可在本地 Worker 等待一次实际定时创建。该测试使用独立的临时工作区。
+
+### 树形记录与子记录汇总
+
+在未分组的表格视图中打开「视图样式 → 树形记录」。每个视图独立选择平铺或树形，同一表内共享父子关系。点行号可新建子记录、缩进、提升一级或移至顶层。把行号拖到目标行可更换父记录。详情中可修改父记录、打开父记录和直接子记录。删除记录时，其子记录自动提升到最近保留的祖先。回收站恢复时保留仍然有效的父级。
+
+搜索和筛选保留命中记录的祖先。展开和折叠只影响当前展示。默认显示所有后代的数量，也可在视图样式中选择数值或公式字段，对整棵子树中的末级记录求和或计算平均值，跳过空白和非数值。汇总不随折叠或筛选改变。
+
+- MCP、HTTP v1 的 create_child_record 和 set_record_parent 均需 edit、表 id、expectedRevision 和 mutationId。前者传 parentId 和 cells，后者传 recordId 和 parentId，父级为 null 时移至顶层。
+- create_view 和 update_view 支持 tree、treeMetric、treeAverage。query_records 按树形视图返回含父级上下文的记录及当前页 treeStats，read_record 可查看行的 parentId。
+
+### 字段校验与合并重复记录
+
+在字段编辑器的「字段校验」设置约束。已有记录必须先符合新规则。支持普通文本、网址、数值、日期、单选、多选和复选框。必填的复选框必须勾选。新增行时如果默认值未满足约束，会打开填写窗口。批量写入中任一条校验失败，整批拒绝。
+
+- create_field 和 update_field 可传 constraints。required 控制必填，when 的 field 和 equals 指定另一字段等于给定显示值时必填。unique 对去除首尾空白后的非空值查重，区分大小写，按 Unicode NFC 规范化。多选忽略选项顺序。min 和 max 约束数值，minLength 和 maxLength 约束字符数，pattern 使用 RE2JS 全串匹配，最长 256 个字符。
+- 点「查找重复值」查看重复组，选择主记录，确认冲突和关联资源后合并。普通字段先补空值，冲突时保留主记录中的值。多选、附件、多条关联去重合并，单选关联发生冲突时保留主记录的关联。追加详情正文和备注，更新指向被合并行的记录关联、笔记嵌入和提醒。确认前请核对冲突字段。跨资源修改各自保留历史。
+- find_duplicate_records 使用表 id、fieldId、offset 和 limit 分页，返回重复组和记录 ID。preview_record_merge 传 id、fieldId、keepId、removeIds，返回冲突字段、关联资源 ID 与 token。merge_records 需 manage、原预览参数、token、expectedRevision、mutationId。每次最多合并 200 条到主记录，相关资源变化后请重新预览。
+
+## 页面与正文块
+
+- 普通笔记可以作为父页面。在侧栏菜单里选择「新建子页面」，或在正文输入 `/subpage`。页面菜单提供侧边预览、新标签页、图标、四款渐变封面、全宽和锁定。锁定防止编辑器误改，工作区权限保持不变。
+- 块菜单的「转为子页面」会把正文块移入新页面，原位置留下页面引用。在父页面下方点击「转为正文块」并确认，子页内容会并入原位置，没有引用时追加到末尾。原页进入回收站，仍有下级内容时须先移出。
+- 在普通笔记顶层正文块菜单复制块链接，粘贴到笔记中生成动态引用。原块菜单可以反查引用页。转为同步块后可编辑源内容，解除同步会保留独立副本。源块被删除时显示引用不可用。
+- 将块拖到另一块左侧或右侧的中段即可并排。工具栏「多选块」可勾选不连续的块，批量复制、删除、移到开头或末尾，把二至四块并排或取消分栏。窄屏按栏顺序阅读。
+- 输入 `/math` 写 LaTeX 公式，`/toc` 跟踪正文标题，`/bookmark` 或 `/embed` 插入 HTTP(S) 链接。点击「加载网页」后才访问嵌入内容。第三方禁止嵌入时可以打开原链接。图片设置支持对齐、10% 至 100% 宽度、说明和保留原位置替换文件。
+- `/date` 插入日期，点击「添加提醒」后收件箱单独管理这条提醒。改动日期块不会改动已有提醒。`/button` 绑定当前笔记启用的手动工作流，点击并确认后运行。公开快照仅显示文本。
+
+### MCP 与 HTTP v1
+
+所有操作共用注册表，写入沿用 mutationId 和 expectedRevision。创建子页面用 create_note 的 parent。set_page_style 增量更新 style。block_to_page 接收 blockId，page_to_blocks 另需 manage 权限、childId 和 childRevision。list_blocks 返回块标识和页面设置。insert_block_reference 传 target、sourceBlock 和 synced，list_block_references 按源页及 blockId 反查，update_block 修改源块，detach_block_reference 以 sourceRevision 校验独立副本的来源。
+
+write_note_widget 接收 widget，kind 支持 math、toc、date、button、bookmark 和 embed，更新时传 blockId。提醒和手动运行分别调用 change_reminder 和 run_workflow。set_image_style 按 blockId 设置 style 的 align、width、caption。upload_attachment 或 complete_attachment 指定 replaceBlockId 时原位替换。batch_blocks 对 blockIds 按文档顺序执行 duplicate、delete、top、bottom、columns 或 unstack，一次写入一个版本。
+
+## 记录详情布局
+
+打开一条记录，点击「详情布局」。相同分区名的字段排在一起，分区可以默认收起。置顶字段优先显示，隐藏空值后可以临时展开补录。选择双栏时，窄屏自动改成单栏。关联字段勾选「关联表格」后会列出关联记录，点击主字段打开目标详情。表级默认打开方式可设为居中弹窗、侧边或全屏，查看时也可以临时切换。
+
+MCP 和 HTTP v1 的 list_fields 返回 detailLayout。用 set_detail_layout 提交 layout、id、expectedRevision 和 mutationId，需要 manage 权限。布局按字段 ID 保存，包含 mode、columns、hideEmpty、fields 和 collapsed。fields 中每项包含 id、section、pinned 和 related。默认使用单栏居中弹窗。
+
+## 图表与仪表盘
+
+新建视图时可以选择「图表」或「仪表盘」。后者把同一张表的多个图表放在一起，最多 20 张。点击图形、榜单或透视表的数值查看明细，点击记录打开详情。选择「联动筛选」让其他图表一起缩小范围，顶部可以逐项移除条件。联动条件临时生效。笔记中通过「多维表格」选择相应视图即可嵌入。
+
+图表设置支持指标卡、柱状图、条形图、折线图、面积图、饼图、环形图、透视表和排行榜。日期可按日、周一开始的周、月、季度和年分组。数值聚合忽略空值，去重计数忽略空字符串。透视表合计从全部筛选结果计算，显示前几组不会改变总计。占比图按可见分组计算，要求非负且合计大于零。
+
+MCP 与 HTTP v1 共用 create_view 和 update_view，layout 取 chart 或 dashboard，charts 记录各图表的 id、title、type、group、aggregate 和可选 value、bucket、split、order、limit。query_chart 传表 id 和 viewId，可指定 chartId 和临时 filters。结果包含 total、count、分组、透视列与各组来源记录 ID。
+
+## 时间线和甘特图
+
+有日期字段的表可以新建时间线和甘特图视图。拖动任务条调整日期，拖动左右边缘调整工期，点击任务条或进度设置里程碑、前置任务、颜色和进度。标题打开详情。排期设置可映射开始、结束、进度和颜色字段。只映射结束日期时开始日期跟随视图。父任务时间范围来自子任务，进度按末级任务工作日数加权。
+
+启用顺延后，安排任务或保存排期设置时会检查整表，前置任务结束后的下一工作日为后续任务最早开始时间。已经满足约束的任务保持原日期。直接在网格里编辑日期后点击「按依赖顺延」。默认周一到周五工作，可输入逗号分隔的日期指定节假日和调休工作日。嵌入的排期视图可查看，修改排期需打开原表。
+
+MCP 与 HTTP v1 通过 create_view、update_view 配置 timeline 或 gantt 的 schedule。query_schedule 按 id、viewId、offset、limit 返回任务。schedule_task 接收 task 的 id、start、end 和可选 progress、predecessors、color、milestone。reschedule_tasks 重新检查依赖。写入沿用版本校验和幂等键。
+
+## 表格选区和跨表移动
+
+通过工具栏、字段或记录右键菜单打开选区工具。在网格内按 Ctrl 或 Cmd 加 H 查找替换。可以定位记录、按列批改、填充序列，按顺序或表头粘贴数据，复制带表头的 TSV、CSV 或 JSON。批量提交前检查预览。快速筛选只在当前界面生效。分组表格可隐藏分组字段为空的记录。看板可隐藏没有记录的列，两者使用视图设置 hideEmptyGroups。
+
+移动记录时确认目标表与字段映射。未映射内容归入目标记录正文，已有正文随记录复制，源表历史保留。存在入站关联时先解除或调整关联。回收站可以勾选多个历史项目一并恢复。
+
+MCP 和 HTTP v1 的 preview_range、edit_range 和 copy_range 使用 recordIds 和 fieldIds 指定顺序。写入操作 operation.kind 支持 replace、set、sequence 和 paste。preview_record_transfer 接收 id、destination、recordIds 和 mapping，transfer_records 还需预览 token、版本和幂等键。restore_removed_batch 按 targets 中的 key、id、event 批量恢复。
+
+## 全局搜索
+
+Ctrl 或 Cmd 加 K 打开搜索。在「范围」中指定文件夹、页面或表，限定标题、笔记正文、单元格、记录正文或附件名。常用搜索在本机按工作区保存关键词、范围、类型与排序。点击命中位置跳转到正文块或记录。回车打开表格，记录正文命中则直接打开对应详情。仅检索附件名，文件内容不参与搜索。
+
+MCP 与 HTTP v1 的 search_resources 接收 query 和可选的 within、area、kind、favorite。area 支持 all、title、body、cell、detail、attachment。每个结果的 hits 最多返回 50 个位置，按来源提供 blockId、recordId 和 fieldId。接口基于存储值，浏览器还索引表格的显示值。
+
+## 迁移与再次导入
+
+Notion 的 Markdown 和 CSV 放在同一导出包内时，匹配同名目录与页面，将其还原为父子页面。表格目录下与首列唯一标题匹配的 Markdown 或导出表内 Record details 指向的文件会成为记录正文。相对链接和可识别的 Notion 页面 ID 用于还原笔记链接和同一目标表内的记录关联。只有显示名称或混合指向多个表的列保留原文。导入前检查预览，无法唯一识别的内容需要手工核对。
+
+再次导入同一来源时可勾选「增量导入」。按导入位置、路径和类型匹配资源，首列唯一非空值用于识别记录。保留原资源 ID，跳过相同内容和本地修改。重名、表内记录无法稳定识别、源文件删行、已有字段名称或类型变化均可能触发冲突。此时保留原数据，检查冲突列表后整理来源重试。增量更新可从版本历史恢复，撤销导入只会移走该批新建且未经修改的项目。失败后可使用当前选择重试。
+
+MCP 与 HTTP v1 先调用 preview_import，传 files、parent 和 incremental。增量模式的 commit_import 要求同样的输入、预览返回的 batch、token 和唯一 mutationId，可用 exclude 排除资源。conflicts 列出跳过路径，items 中 revision 大于零表示更新。遇到版本冲突重新预览。请求结果丢失时用相同参数和 mutationId 重试。
+
+## 本机保护与附件修复
+
+- 笔记、记录正文和表格保存期间，在当前工作区的浏览器存储里暂存草稿。写入完成后清除对应草稿。意外退出后可恢复为独立副本、导出 JSON 或确认丢弃。表格草稿只恢复该表，记录正文单独保存，副本不运行原表的自动化计划。草稿受浏览器存储配额限制，超大内容或空间不足时可能无法暂存。仍有待保存内容、错误或冲突时浏览器会收到离开提示请求。
+- 在「个人设置 → 存储与备份」创建本机备份或启用每日、每周检查。默认关闭。工作区打开期间检查是否到期，错过时下次打开补做。手动和自动快照合计保留最新五份，可预览、下载和删除。账号空间可下载后切到本地空间恢复。清除站点或账号本地数据会同时清除该空间的快照，请将重要备份下载到独立位置。
+- 通过「附件管理」检查缺少文件的引用。从云端补回或选择原文件，校验一致才会放回。同步遇到问题时查看「云同步」中的待发送数和状态。可以立即重试，登录失效时重新登录。表格冲突可以保留两份再继续。删除的表格字段、记录、视图等可在表内回收站按历史事件恢复。
+- MCP 与 HTTP v1 的 attachment_inventory 会标出 missing。对已有引用补传时，upload_attachment 或 complete_attachment 指定 repairAssetId、原资源版本和幂等键，文件 ID 必须与原引用相同，补传不增加重复引用。浏览器草稿、自动备份策略和本机快照仅属于该浏览器的对应空间，业务密钥无法访问。

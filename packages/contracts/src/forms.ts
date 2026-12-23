@@ -63,7 +63,16 @@ export function formDefinition(table: SheetResource, view: TableView) {
     if (!field) throw Error("表单字段已变更");
     const { id, title, type, options, multiline } = field;
     if (c.value) scalar(field, c.value);
-    return { ...c, id, title, type, options, multiline };
+    return {
+      ...c,
+      required:
+        c.required || (!!field.constraints?.required && !field.defaultValue),
+      id,
+      title,
+      type,
+      options,
+      multiline,
+    };
   });
   return { ...config, fields };
 }

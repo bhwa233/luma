@@ -1,4 +1,11 @@
+import { MapPinned } from "lucide-react";
+import { defaultSchedule } from "@luma/contracts";
+import { ChartGantt, CalendarRange } from "lucide-react";
+import { ChartColumn, LayoutDashboard } from "lucide-react";
 import "./field-editor.css";
+import { validationMessage } from "./validation";
+import { FieldRules } from "./FieldRules";
+import { canConstrain, writeSheet } from "@luma/contracts";
 import {
   ChoiceDefault,
   DefaultValue,
@@ -164,6 +171,7 @@ export function FieldEditor({
   ) => void;
 }) {
   const [open, setOpen] = useState(!!field);
+  const [problem, report] = useState("");
   const [name, setName] = useState(field?.title ?? "");
   const [type, setType] = useState<Field["type"]>(field?.type ?? "text");
   const tables = useContext(Workspace).items.filter(
@@ -285,6 +293,8 @@ export function FieldEditor({
     repeated;
   const draft: Field = {
     description: config.description,
+    constraints:
+      config.system || config.inverse ? undefined : config.constraints,
     ...(type === "button"
       ? {
           flowId: config.flowId,
@@ -317,6 +327,8 @@ export function FieldEditor({
           targetTable: dest?.id,
           single: config.single,
           inverse: config.inverse,
+          candidateView: config.candidateView,
+          candidateLabel: config.candidateLabel,
         }
       : type === "lookup"
         ? {
@@ -376,6 +388,7 @@ export function FieldEditor({
   function dismiss() {
     setOpen(false);
     setName("");
+    report("");
     setType("text");
     setItems([]);
     describe(false);
@@ -422,11 +435,30 @@ export function FieldEditor({
           onSubmit={(e) => {
             e.preventDefault();
             if (invalid) return;
-            save(
-              { ...draft, id: field?.id ?? crypto.randomUUID() },
-              edits,
-              renames,
-            );
+            const after = { ...draft, id: field?.id ?? crypto.randomUUID() };
+            if (after.constraints) {
+              const changes = new Map(edits.map((e) => [e.recordId, e.after]));
+              const raw = writeSheet(
+                {
+                  ...previewTable,
+                  fields: field
+                    ? fields.map((f) => (f.id === field.id ? after : f))
+                    : [...fields, after],
+                  rows: rows.map((r) =>
+                    changes.has(r.id)
+                      ? {
+                          ...r,
+                          cells: { ...r.cells, [after.id]: changes.get(r.id)! },
+                        }
+                      : r,
+                  ),
+                },
+                { op: "command", label: "" },
+              )[0];
+              const issue = validationMessage(raw);
+              if (issue) return report(issue);
+            }
+            save(after, edits, renames);
             dismiss();
           }}
         >
@@ -534,7 +566,11 @@ export function FieldEditor({
                   <Setting label={tr("按钮颜色")}>
                     <input
                       type="color"
-                      value={config.buttonColor ?? document.documentElement.dataset.accent??"#8B5CF6"}
+                      value={
+                        config.buttonColor ??
+                        document.documentElement.dataset.accent ??
+                        "#8B5CF6"
+                      }
                       onChange={(e) =>
                         configure({ ...config, buttonColor: e.target.value })
                       }
@@ -678,7 +714,32 @@ export function FieldEditor({
               {type === "relation" && dest && (
                 <>
                   {picker(tr("目标表"), tables, dest.id, (targetTable) =>
-                    configure({ ...config, targetTable, inverse: undefined }),
+                    configure({
+                      ...config,
+                      targetTable,
+                      inverse: undefined,
+                      candidateView: undefined,
+                      candidateLabel: undefined,
+                    }),
+                  )}
+                  {picker(
+                    tr("候选记录范围"),
+                    [{ id: "", title: tr("全部记录") }, ...(dest.views ?? [])],
+                    config.candidateView ?? "",
+                    (id) =>
+                      configure({ ...config, candidateView: id || undefined }),
+                  )}
+                  {picker(
+                    tr("辅助显示字段"),
+                    [
+                      { id: "", title: tr("不显示") },
+                      ...outputs.filter(
+                        (f) => !["attachment", "button"].includes(f.type),
+                      ),
+                    ],
+                    config.candidateLabel ?? "",
+                    (id) =>
+                      configure({ ...config, candidateLabel: id || undefined }),
                   )}
                   {(sources.length > 0 || config.inverse) && (
                     <SettingPicker
@@ -902,6 +963,23 @@ export function FieldEditor({
               )}
             </div>
             <div className="field-extra">
+              {canConstrain(draft) && (
+                <FieldRules
+                  close={dismiss}
+                  field={draft}
+                  fields={fields}
+                  table={previewTable}
+                  change={(constraints) => {
+                    report("");
+                    configure({ ...config, constraints });
+                  }}
+                />
+              )}
+              {problem && (
+                <small role="alert" className="text-destructive">
+                  {problem}
+                </small>
+              )}
               {isChoice ? (
                 <ChoiceDefault
                   items={items}
@@ -969,6 +1047,11 @@ export function FieldEditor({
   );
 }
 const layouts = {
+  map: { title: tr("地图"), icon: MapPinned },
+  timeline: { title: tr("时间线"), icon: CalendarRange },
+  gantt: { title: tr("甘特图"), icon: ChartGantt },
+  chart: { title: tr("图表"), icon: ChartColumn },
+  dashboard: { title: tr("仪表盘"), icon: LayoutDashboard },
   grid: { title: tr("表格"), icon: Table2 },
   board: { title: tr("看板"), icon: Columns3 },
   calendar: { title: tr("月历"), icon: CalendarDays },
@@ -1013,14 +1096,22 @@ export function Views({
       el.scrollLeft += diff + current.offsetWidth - el.clientWidth;
   }, [view.id, views]);
   const choices = fields.filter((f) =>
-    layout === "board"
-      ? f.type === "choice"
-      : layout === "calendar"
-        ? f.type === "date"
-        : false,
+    layout === "map"
+      ? f.type === "location"
+      : layout === "board"
+        ? f.type === "choice"
+        : layout === "calendar"
+          ? f.type === "date"
+          : false,
   );
   const layoutField = (choices.find((f) => f.id === key) ?? choices[0])?.id;
-  const invalid = ["calendar", "board"].includes(layout) && !layoutField;
+  const scheduled = layout === "timeline" || layout === "gantt";
+  const schedule = scheduled
+    ? (view.schedule ?? defaultSchedule(fields))
+    : undefined;
+  const invalid = scheduled
+    ? !schedule
+    : ["calendar", "map", "board"].includes(layout) && !layoutField;
   const duplicate = views.some(
     (v) => v.title === title && (mode === "new" || v.id !== view.id),
   );
@@ -1160,10 +1251,11 @@ export function Views({
                       title,
                       layout,
                       layoutField,
+                      schedule: scheduled ? defaultSchedule(fields) : undefined,
                       filter: "",
                       sort: false,
                     }
-                  : { ...view, title, layout, layoutField },
+                  : { ...view, title, layout, layoutField, schedule },
               );
               setOpen(false);
             }}
@@ -1197,9 +1289,11 @@ export function Views({
             )}
             {invalid && (
               <small role="alert">
-                {layout === "board"
-                  ? tr("请先添加单选字段")
-                  : tr("请先添加日期字段")}
+                {layout === "map"
+                  ? tr("请先添加地理位置字段")
+                  : layout === "board"
+                    ? tr("请先添加单选字段")
+                    : tr("请先添加日期字段")}
               </small>
             )}
             {duplicate && <small role="alert">{tr("视图名称已存在")}</small>}

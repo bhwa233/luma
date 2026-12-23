@@ -1,6 +1,8 @@
+import { container } from "@luma/contracts";
 import {
   isNoteEdit,
   validateResources,
+  assertConstraints,
   digest,
   entry,
   clean,
@@ -191,6 +193,8 @@ export class LocalRepository implements Repository {
     imported?: Asset[],
   ) {
     next = clean(next);
+    for (const t of [next, ...related])
+      if (t.kind === "table") assertConstraints(t);
     const tx = (await this.db).transaction(
       [
         "resources",
@@ -218,8 +222,7 @@ export class LocalRepository implements Repository {
       if (imported) {
         if (next.parent) {
           const folder = await store.get(next.parent);
-          if (folder?.kind !== "folder" || folder.deleted)
-            throw Error("资源不可用");
+          if (!container(folder) || folder.deleted) throw Error("资源不可用");
         }
         for (const a of imported) await tx.objectStore("assets").put(a);
       }
@@ -411,7 +414,7 @@ export class LocalRepository implements Repository {
   async assetIds() {
     return (await this.db).getAllKeys("assets");
   }
-  async putAsset(file: File) {
+  async putAsset(file: File, expectedId?: string) {
     if (file.size > assetLimit) throw Error("单个附件不能超过 200 MB");
     const chunks: string[] = [];
     const step = (partLength * 3) / 4;
@@ -432,6 +435,13 @@ export class LocalRepository implements Repository {
       type: file.type,
       name: file.name,
     };
+    if (expectedId && expectedId !== asset.id) {
+      const url =
+        "data:" + (file.type || "application/octet-stream") + ";base64," + data;
+      if (digest(url) !== expectedId) throw Error("附件校验失败");
+      asset.data = url;
+      asset.id = expectedId;
+    }
     await (await this.db).put("assets", asset);
     return asset;
   }
@@ -560,6 +570,49 @@ export class LocalRepository implements Repository {
     }
   }
 
+  async snapshots() {
+    return (await this.db).getAllKeys(
+      "control",
+      IDBKeyRange.bound("snapshot:", "snapshot:\uffff"),
+    );
+  }
+  async snapshot(key: string, remove = false) {
+    if (!/^snapshot:\d+$/.test(key)) throw Error("备份不存在");
+    const db = await this.db;
+    if (remove) {
+      await db.delete("control", key);
+      return "";
+    }
+    const raw = await db.get("control", key);
+    if (!raw) throw Error("备份不存在");
+    return raw;
+  }
+  async capture(interval = 0) {
+    const now = Date.now();
+    const due = (keys: string[]) =>
+      !interval || now - Number(keys.at(-1)?.slice(9) ?? 0) >= interval;
+    if (!due(await this.snapshots())) return;
+    const raw = await this.backup();
+    readBackup(raw);
+    const tx = (await this.db).transaction("control", "readwrite");
+    const keys = await tx.store.getAllKeys(
+      IDBKeyRange.bound("snapshot:", "snapshot:\uffff"),
+    );
+    if (due(keys) && ((await tx.store.get("epoch")) ?? "") === this.epoch) {
+      await tx.store.put(raw, "snapshot:" + now);
+      for (const old of keys.slice(0, -4)) await tx.store.delete(old);
+    }
+    await tx.done;
+  }
+  async repairAsset(asset: Asset) {
+    if (
+      (asset.data.startsWith("data:")
+        ? digest(asset.data)
+        : assetHash(asset.data)) !== asset.id
+    )
+      throw Error("附件校验失败");
+    await (await this.db).put("assets", asset);
+  }
   async backup() {
     const tx = (await this.db).transaction([
       "resources",

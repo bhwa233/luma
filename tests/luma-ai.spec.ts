@@ -382,6 +382,12 @@ test("定时行情配置模拟、确认发布及重载", async ({ page: p }) => 
     r.fulfill({ json: [{ id: "quotes", method: "GET", params: ["symbol"] }] }),
   );
   await p.goto("/#plan");
+  if (
+    (await p
+      .getByRole("button", { name: "工作区工具" })
+      .getAttribute("aria-expanded")) === "false"
+  )
+    await p.getByRole("button", { name: "工作区工具" }).click();
   await p.getByText("工作区自动化").click();
   await p.getByText("新建工作流").click();
   await p.getByLabel("工作流名称").fill("定时行情");
@@ -408,6 +414,12 @@ test("定时行情配置模拟、确认发布及重载", async ({ page: p }) => 
     "已保存到本地",
   );
   await p.reload();
+  if (
+    (await p
+      .getByRole("button", { name: "工作区工具" })
+      .getAttribute("aria-expanded")) === "false"
+  )
+    await p.getByRole("button", { name: "工作区工具" }).click();
   await p.getByText("工作区自动化").click();
   await p.getByRole("button", { name: "编辑工作流" }).click();
   await expect(p.getByLabel("间隔分钟（60 为每小时）")).toHaveValue("45");
@@ -640,6 +652,12 @@ test("行情请求确认、响应映射、多步骤与管理页筛选", async ({
     });
   });
   await p.goto("/#plan");
+  if (
+    (await p
+      .getByRole("button", { name: "工作区工具" })
+      .getAttribute("aria-expanded")) === "false"
+  )
+    await p.getByRole("button", { name: "工作区工具" }).click();
   await p.getByText("工作区自动化").click();
   await p.getByText("新建工作流").click();
   await p.getByLabel("工作流名称").fill("自动更新股票");

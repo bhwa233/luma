@@ -119,9 +119,12 @@ export function fieldUsers(
     const fields = table.fields ?? initialFields;
     for (const f of fields) {
       if (
-        (f.targetTable === sheet.id && f.inverse === id) ||
+        (f.targetTable === sheet.id &&
+          (f.inverse === id || f.candidateLabel === id)) ||
         (table.id === sheet.id &&
-          (f.dependencies?.includes(id) || f.relation === id)) ||
+          (f.dependencies?.includes(id) ||
+            f.relation === id ||
+            f.constraints?.when?.field === id)) ||
         (f.type === "lookup" &&
           f.targetField === id &&
           fields.find((l) => l.id === f.relation)?.targetTable === sheet.id)
@@ -132,7 +135,21 @@ export function fieldUsers(
   for (const rule of sheet.rules ?? [])
     if (rule.watch === id || rule.target === id) users.add(rule.name);
   for (const v of sheet.views ?? [])
-    if (v.layoutField === id) users.add(v.title);
+    if (
+      v.layoutField === id ||
+      v.map?.name === id ||
+      v.map?.category === id ||
+      v.map?.details?.includes(id) ||
+      v.treeMetric === id ||
+      [
+        v.schedule?.startField,
+        v.schedule?.endField,
+        v.schedule?.progressField,
+        v.schedule?.colorField,
+      ].includes(id) ||
+      v.charts?.some((c) => [c.group, c.value, c.split].includes(id))
+    )
+      users.add(v.title);
   return [...users];
 }
 export type Rule = {
@@ -249,4 +266,60 @@ export function applyRules(
   if (runs.size)
     next.runs = [...runs.values(), ...(table.runs ?? [])].slice(0, 100);
   return { ...next, rows };
+}
+
+// Inverse cells are projections. Only the source records have stored links.
+function linksOf(field: Field, value = ""): string[] {
+  return JSON.parse(cellText(field, value) || "[]");
+}
+export function incomingIds(
+  source: SheetResource,
+  field: Field,
+  targetId: string,
+) {
+  return source.rows
+    .filter((row) => linksOf(field, row.cells[field.id]).includes(targetId))
+    .map((row) => row.id);
+}
+export function replaceIncoming(
+  source: SheetResource,
+  fieldId: string,
+  destination: SheetResource,
+  targetId: string,
+  selected: string[],
+  allowReassign = false,
+): SheetResource {
+  const field = source.fields?.find((f) => f.id === fieldId);
+  const wanted = new Set(selected);
+  if (
+    source.deleted ||
+    destination.deleted ||
+    field?.type !== "relation" ||
+    field.inverse ||
+    field.targetTable !== destination.id ||
+    !destination.rows.some((r) => r.id === targetId) ||
+    wanted.size !== selected.length
+  )
+    throw Error("Invalid relation");
+  const rows = source.rows.map((row) => {
+    const links = linksOf(field, row.cells[fieldId]);
+    const include = wanted.delete(row.id);
+    if (links.includes(targetId) === include) return row;
+    if (include && field.single && links.length && !allowReassign)
+      throw Error("Reassignment required");
+    const next = include
+      ? field.single
+        ? [targetId]
+        : [...links, targetId]
+      : links.filter((id) => id !== targetId);
+    return {
+      ...row,
+      cells: {
+        ...row.cells,
+        [fieldId]: next.length ? cellWire(field, JSON.stringify(next)) : "",
+      },
+    };
+  });
+  if (wanted.size) throw Error("Unknown record");
+  return { ...source, rows };
 }

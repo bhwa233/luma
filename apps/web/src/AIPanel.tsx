@@ -1,3 +1,4 @@
+import { ScrollArea } from "./ui/scroll-area";
 import { api } from "./sync";
 import { useConsent } from "./AIConsent";
 import { lazy, Suspense, useEffect, useContext, useState, useRef } from "react";
@@ -502,7 +503,7 @@ export default function AIPanel({
           <X />
         </Button>
       </div>
-      <div className="flex-1 overflow-auto p-4">
+      <ScrollArea rootClassName="flex-1" className="p-4">
         <div className="mx-auto max-w-3xl grid gap-5">
           {listing ? (
             [
@@ -724,7 +725,7 @@ export default function AIPanel({
             </>
           )}
         </div>
-      </div>
+      </ScrollArea>
       <div className="ai-composer p-3 w-full max-w-3xl mx-auto">
         <div className="rounded-xl border border-border p-2 shadow-sm">
           <div className="flex flex-wrap gap-1">

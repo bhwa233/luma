@@ -14,13 +14,22 @@ export function project(
   view: TableView,
   notes: Resource[],
   query: string,
+  collapsed?: ReadonlySet<string>,
 ) {
   const byId = new Map(fields.map((f) => [f.id, f]));
   function cell(r: Row, id: string) {
     const f = byId.get(id);
     return f ? displayValue(f, r.cells[id] ?? "", notes) : "";
   }
-  const visible = selectRows(rows, fields, view, cell, query, locale);
+  const visible = selectRows(
+    rows,
+    fields,
+    view,
+    cell,
+    query,
+    locale,
+    collapsed,
+  );
   return visible.map((r) => ({
     ...r.cells,
     id: r.id,

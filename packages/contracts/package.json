@@ -14,6 +14,7 @@
     "jsondiffpatch": "^0.7.7",
     "marked": "17.0.6",
     "papaparse": "^5.7.2",
+    "re2js": "^2.11.0",
     "read-excel-file": "^9.3.31",
     "write-excel-file": "^4.1.21",
     "zod": "^4.6.7"

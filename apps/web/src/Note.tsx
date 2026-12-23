@@ -1,3 +1,7 @@
+import { BlockBatch } from "./BlockBatch";
+import { columns } from "@luma/contracts";
+import { widgetNames } from "./NoteWidget";
+import { referencesTo, sourceNode } from "@luma/contracts";
 import { askAI } from "./ai-client";
 import { prefix } from "./spaces";
 import { EmbedPicker } from "./EmbedPicker";
@@ -40,6 +44,8 @@ type Props = {
   item: Extract<Resource, { kind: "note" }>;
   save: (r: Resource, c: Change) => void;
   compact?: boolean;
+  createChild?: () => void;
+  convert?: (id: string) => void;
 };
 type Command = { title: string; aliases?: string; run: () => void };
 const slashRange = (editor: Editor) => {
@@ -55,8 +61,16 @@ const slashRange = (editor: Editor) => {
       query: match[1].slice(1),
     };
 };
-export function Note({ item, save, compact = false }: Props) {
+export function Note({
+  item,
+  save,
+  compact = false,
+  createChild,
+  convert,
+}: Props) {
   const { db, items, open, save: saveResource } = useContext(Workspace);
+  const resources = useRef(items);
+  resources.current = items;
   const latest = useRef(item);
   latest.current = item;
   const [isNarrowScreen, setNarrow] = useState(
@@ -95,93 +109,158 @@ export function Note({ item, save, compact = false }: Props) {
     });
     highlight(0);
   }
-  const editor = useEditor({
-    extensions,
-    content: item.doc,
-    editorProps: {
-      attributes: { "aria-label": tr("笔记正文"), role: "textbox" },
-      handleKeyDown: (_, e) => handler.current(e),
-      handlePaste: (_, e) => {
-        const f = e.clipboardData?.files;
-        if (!f?.length) return false;
-        attach.current(Array.from(f));
-        return true;
-      },
-      handleDrop: (view, e) => {
-        const from = dragging.current;
-        if (from !== undefined) {
-          dragging.current = undefined;
-          const { doc, tr } = view.state;
-          const src = doc.nodeAt(from);
-          if (!src) return false;
-          let dest = doc.content.size;
-          // Snap to a top-level block boundary even when the pointer is inside text.
-          doc.forEach((_, pos) => {
-            const el = view.nodeDOM(pos);
-            if (el instanceof HTMLElement) {
-              const rect = el.getBoundingClientRect();
-              if (e.clientY < rect.top + rect.height / 2)
-                dest = Math.min(dest, pos);
-            }
-          });
-          if (dest !== from && dest !== from + src.nodeSize) {
-            tr.delete(from, from + src.nodeSize);
-            view.dispatch(
-              tr.insert(tr.mapping.map(dest), src).setMeta("luma-batch", true),
-            );
-          }
-          return true;
-        }
-
-        const f = e.dataTransfer?.files;
-        if (!f?.length) return false;
-        e.preventDefault();
-        attach.current(Array.from(f));
-        return true;
-      },
-    },
-    onCreate({ editor }) {
-      const pos = Number(sessionStorage.getItem(prefix + "cursor:" + item.id));
-      if (pos > 0)
-        editor.commands.setTextSelection(
-          Math.min(pos, editor.state.doc.content.size),
-        );
-    },
-    onBlur() {
-      set(undefined);
-    },
-    onSelectionUpdate({ editor }) {
-      sessionStorage.setItem(
-        prefix + "cursor:" + item.id,
-        String(editor.state.selection.from),
-      );
-      update(editor);
-    },
-    onUpdate({ editor, transaction, appendedTransactions }) {
-      save(
-        { ...latest.current, doc: editor.getJSON() },
-        {
-          op: "document",
-          format: "prosemirror-steps",
-          imported: !!transaction.getMeta("luma-import"),
-          paste:
-            transaction.getMeta("uiEvent") === "paste" ||
-            transaction.getMeta("luma-batch"),
-          steps: [transaction, ...appendedTransactions].flatMap((t) =>
-            t.steps.map((s) => s.toJSON()),
-          ),
+  const editor = useEditor(
+    {
+      extensions,
+      editable: !item.pageStyle?.locked,
+      content: item.doc,
+      editorProps: {
+        attributes: {
+          "data-note": item.id,
+          "aria-label": tr("笔记正文"),
+          role: "textbox",
         },
-      );
-      update(editor);
+        handleKeyDown: (_, e) => handler.current(e),
+        handlePaste: (view, e) => {
+          const text = e.clipboardData?.getData("text/plain").trim();
+          if (text?.startsWith(location.href.split("#")[0] + "#")) {
+            const m = text.match(/#([\w-]+)\/block\/([\w-]+)$/);
+            const target = resources.current.find((r) => r.id === m?.[1]);
+            if (m && target && sourceNode(target, m[2])) {
+              view.dispatch(
+                view.state.tr
+                  .replaceSelectionWith(
+                    view.state.schema.nodes.resourceEmbed.create({
+                      target: target.id,
+                      title: target.title,
+                      sourceBlock: m[2],
+                      block_id: crypto.randomUUID(),
+                    }),
+                  )
+                  .scrollIntoView(),
+              );
+              return true;
+            }
+          }
+          const f = e.clipboardData?.files;
+          if (!f?.length) return false;
+          attach.current(Array.from(f));
+          return true;
+        },
+        handleDrop: (view, e) => {
+          const from = dragging.current;
+          if (from !== undefined) {
+            dragging.current = undefined;
+            const { doc, tr } = view.state;
+            const src = doc.nodeAt(from);
+            if (!src) return false;
+            let dest = doc.content.size;
+            let side = -1,
+              left = false;
+            // Snap to a top-level block boundary even when the pointer is inside text.
+            doc.forEach((_, pos) => {
+              const el = view.nodeDOM(pos);
+              if (el instanceof HTMLElement) {
+                const rect = el.getBoundingClientRect();
+                const y = (e.clientY - rect.top) / rect.height,
+                  x = (e.clientX - rect.left) / rect.width;
+                if (
+                  pos !== from &&
+                  y > 0.2 &&
+                  y < 0.8 &&
+                  x >= 0 &&
+                  x <= 1 &&
+                  (x < 0.18 || x > 0.82) &&
+                  src.type.name !== "columnGroup" &&
+                  doc.nodeAt(pos)?.type.name !== "columnGroup"
+                ) {
+                  side = pos;
+                  left = x < 0.5;
+                }
+                if (e.clientY < rect.top + rect.height / 2)
+                  dest = Math.min(dest, pos);
+              }
+            });
+            if (side >= 0) {
+              const target = doc.nodeAt(side)!;
+              const pair = [src.toJSON(), target.toJSON()];
+              const group = view.state.schema.nodeFromJSON(
+                columns(left ? pair : pair.reverse()),
+              );
+              tr.delete(from, from + src.nodeSize);
+              const start = tr.mapping.map(side);
+              view.dispatch(
+                tr
+                  .replaceWith(start, start + target.nodeSize, group)
+                  .setMeta("luma-batch", true),
+              );
+              return true;
+            }
+            if (dest !== from && dest !== from + src.nodeSize) {
+              tr.delete(from, from + src.nodeSize);
+              view.dispatch(
+                tr
+                  .insert(tr.mapping.map(dest), src)
+                  .setMeta("luma-batch", true),
+              );
+            }
+            return true;
+          }
+
+          const f = e.dataTransfer?.files;
+          if (!f?.length) return false;
+          e.preventDefault();
+          attach.current(Array.from(f));
+          return true;
+        },
+      },
+      onCreate({ editor }) {
+        const pos = Number(
+          sessionStorage.getItem(prefix + "cursor:" + item.id),
+        );
+        if (pos > 0)
+          editor.commands.setTextSelection(
+            Math.min(pos, editor.state.doc.content.size),
+          );
+      },
+      onBlur() {
+        set(undefined);
+      },
+      onSelectionUpdate({ editor }) {
+        sessionStorage.setItem(
+          prefix + "cursor:" + item.id,
+          String(editor.state.selection.from),
+        );
+        update(editor);
+      },
+      onUpdate({ editor, transaction, appendedTransactions }) {
+        if (latest.current.pageStyle?.locked) return;
+        save(
+          { ...latest.current, doc: editor.getJSON() },
+          {
+            op: "document",
+            format: "prosemirror-steps",
+            imported: !!transaction.getMeta("luma-import"),
+            paste:
+              transaction.getMeta("uiEvent") === "paste" ||
+              transaction.getMeta("luma-batch"),
+            steps: [transaction, ...appendedTransactions].flatMap((t) =>
+              t.steps.map((s) => s.toJSON()),
+            ),
+          },
+        );
+        update(editor);
+      },
     },
-  });
+    [!!item.pageStyle?.locked],
+  );
   useEffect(() => {
     const hide = () => set(undefined);
     window.addEventListener("resize", hide);
     return () => window.removeEventListener("resize", hide);
   }, []);
   useEffect(() => {
-    if (!editor) return;
+    if (!editor || item.pageStyle?.locked) return;
     const key = (e: KeyboardEvent) => {
       if (
         e.isComposing ||
@@ -203,8 +282,42 @@ export function Note({ item, save, compact = false }: Props) {
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [editor, panel]);
+  }, [editor, panel, item.pageStyle?.locked]);
+
+  useEffect(() => {
+    if (!editor || compact) return;
+    let frame = 0;
+    const jump = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (editor.isDestroyed) return;
+        const [target, id] = location.hash.slice(1).split("/block/");
+        if (target !== item.id || !id) return;
+        editor.state.doc.descendants((node, pos) => {
+          if (node.attrs.block_id !== id) return;
+          const el = editor.view.nodeDOM(pos);
+          if (el instanceof HTMLElement) {
+            el.scrollIntoView({ block: "center" });
+            el.animate(
+              [
+                { backgroundColor: "#e4ba5255" },
+                { backgroundColor: "transparent" },
+              ],
+              { duration: 2200 },
+            );
+          }
+        });
+      });
+    };
+    jump();
+    window.addEventListener("hashchange", jump);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("hashchange", jump);
+    };
+  }, [editor, item.id, compact]);
   if (!editor) return null;
+  if (item.pageStyle?.locked) return <EditorContent editor={editor} />;
   function embed(attrs: Record<string, string>) {
     editor!
       .chain()
@@ -372,7 +485,35 @@ export function Note({ item, save, compact = false }: Props) {
   ];
   const commands: Command[] = [
     { title: "AI", aliases: "ai", run: () => askAI({ id: item.id }) },
+    ...(createChild
+      ? [
+          {
+            title: tr("子页面"),
+            aliases: "page subpage",
+            run: () => {
+              chain().run();
+              createChild();
+            },
+          },
+        ]
+      : []),
     ...formats,
+    ...Object.entries(widgetNames)
+      .filter(([k]) => !compact || !["date", "button"].includes(k))
+      .map(([kind, name]) => ({
+        title: tr(name),
+        aliases: kind,
+        run: () =>
+          chain()
+            .insertContent([
+              {
+                type: "noteWidget",
+                attrs: { block_id: crypto.randomUUID(), widget: { kind } },
+              },
+              { type: "paragraph" },
+            ])
+            .run(),
+      })),
     ...(!editor.isActive("table")
       ? [
           {
@@ -539,6 +680,7 @@ export function Note({ item, save, compact = false }: Props) {
           <Search />
           <span className="hidden sm:inline">{tr("查找替换")}</span>
         </Button>
+        <BlockBatch editor={editor} />
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -798,6 +940,56 @@ export function Note({ item, save, compact = false }: Props) {
                   >
                     {tr("复制块文本")}
                   </Button>
+                  {activeBlock?.attrs.block_id && !item.detailOf && (
+                    <>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          navigator.clipboard.writeText(
+                            location.href.split("#")[0] +
+                              "#" +
+                              item.id +
+                              "/block/" +
+                              activeBlock.attrs.block_id,
+                          );
+                          show("");
+                        }}
+                      >
+                        {tr("复制块链接")}
+                      </Button>
+                      {referencesTo(
+                        items,
+                        item.id,
+                        activeBlock.attrs.block_id,
+                      ).map((ref) => (
+                        <Button
+                          key={ref.id + String(ref.blockId)}
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            show("");
+                            location.hash = ref.id + "/block/" + ref.blockId;
+                          }}
+                        >
+                          {tr("引用自")} {ref.title || tr("未命名")}
+                        </Button>
+                      ))}
+                    </>
+                  )}
+                  {convert && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        const id = editor.state.doc.nodeAt(block.current)?.attrs
+                          .block_id;
+                        if (id) convert(id);
+                      }}
+                    >
+                      {tr("转为子页面")}
+                    </Button>
+                  )}
                   <Button variant="ghost" size="sm" onClick={() => action(0)}>
                     {tr("删除块")}
                   </Button>

@@ -1,3 +1,25 @@
+import { TransferRecords } from "./TransferRecords";
+import { TableCellsSplit } from "lucide-react";
+import { sequence, dayNumber } from "@luma/contracts";
+import RangeTools, { type RangeTarget } from "./RangeTools";
+import { lazy as lazyView, Suspense as ViewLoader } from "react";
+const MapView = lazyView(() => import("./MapView"));
+const Timeline = lazyView(() => import("./Timeline"));
+const Charts = lazyView(() => import("./Charts"));
+import { RequiredRecord, checkNewRow } from "./FieldRules";
+import type { Row } from "@luma/contracts";
+import { TreeGutter } from "./TreeGutter";
+import {
+  hierarchy,
+  treeEnabled,
+  treeStats,
+  setParent,
+  removeRows,
+} from "@luma/contracts";
+import { IndentIncrease, IndentDecrease, CornerDownRight } from "lucide-react";
+import { format } from "date-fns";
+import { RecordTemplates } from "./RecordTemplates";
+import { recordFromTemplate } from "@luma/contracts";
 import type { Intent } from "./ai-client";
 import { ViewStyle } from "./ViewStyle";
 import { RichCell } from "./RichFields";
@@ -101,12 +123,17 @@ function SheetGrid(props: Props) {
   );
   const [opened, showDetail] = useState<string>();
   useLayoutEffect(() => {
-    const key = prefix + "reminder-row:" + table.id;
-    const row = sessionStorage.getItem(key);
-    if (row && !props.embedded) {
-      showDetail(row);
-      sessionStorage.removeItem(key);
+    function consume() {
+      const key = prefix + "reminder-row:" + table.id;
+      const row = sessionStorage.getItem(key);
+      if (row && !props.embedded) {
+        showDetail(row);
+        sessionStorage.removeItem(key);
+      }
     }
+    consume();
+    window.addEventListener("luma-record", consume);
+    return () => window.removeEventListener("luma-record", consume);
   }, [table.id, props.embedded]);
   const record = table.rows.find((r) => r.id === opened);
   const [mount] = useState(() => document.createElement("div"));
@@ -170,10 +197,13 @@ function SheetGrid(props: Props) {
     [key, choose] = useState(""),
     [value, input] = useState("");
   const [stats, showStats] = useState("");
+  const [moving, transfer] = useState<string[]>();
+  const [rangeTarget, rangeDialog] = useState<RangeTarget>();
+  const [temporary, quick] = useState<{ field: string; value: string }>();
   const [warning, warn] = useState("");
   const [menu, setMenu] = useState<
     { left: number; top: number } & (
-      { field: Field; anchor: Target["anchor"] } | { id: string }
+      { field: Field; anchor: Target["anchor"] } | { id: string; cell?: Field }
     )
   >();
   function closeMenu() {
@@ -271,6 +301,7 @@ function SheetGrid(props: Props) {
     if (action === "copy")
       list.splice(from + 1, 0, {
         id: crypto.randomUUID(),
+        parentId: list[from].parentId,
         cells: { ...list[from].cells },
       });
     if (action === "move") {
@@ -294,7 +325,11 @@ function SheetGrid(props: Props) {
     }
     setMenu(undefined);
     save(
-      { ...table, rows: list },
+      {
+        ...table,
+        rows:
+          action === "delete" ? removeRows(table.rows, new Set([id])) : list,
+      },
       {
         op: "command",
         copyFrom: action === "copy" ? id : undefined,
@@ -312,6 +347,8 @@ function SheetGrid(props: Props) {
   function select(id: string) {
     localStorage.setItem(viewKey, id);
     setActive(id);
+    quick(undefined);
+    rangeDialog(undefined);
     setBatch(false);
     pick([]);
     search("");
@@ -483,10 +520,102 @@ function SheetGrid(props: Props) {
   const [query, search] = useState("");
   const [mode, setMode] = useState("");
 
-  const rows = useMemo(
-    () => project(projected, fields, view, props.notes, query),
-    [projected, fields, view, props.notes, query],
+  const tree = treeEnabled(view) && !asList;
+  const graph = useMemo(() => hierarchy(table.rows), [table.rows]);
+  const summaries = useMemo(
+    () =>
+      tree
+        ? treeStats(projected, view.treeMetric, view.treeAverage)
+        : new Map(),
+    [tree, projected, view.treeMetric, view.treeAverage],
   );
+  const [folded, fold] = useState(new Set<string>());
+  useLayoutEffect(
+    () => fold(new Set()),
+    [view.id, query, view.filter, view.conditions, view.extraConditions],
+  );
+  function reparent(id: string, parentId: string | null) {
+    if (view.readOnly) return;
+    setMenu(undefined);
+    try {
+      const next = setParent(table.rows, id, parentId);
+      if (parentId)
+        fold((previous) => {
+          const result = new Set(previous);
+          result.delete(parentId);
+          return result;
+        });
+      save(
+        { ...table, rows: next },
+        { op: "command", label: tr("调整记录层级") },
+      );
+      warn("");
+    } catch {
+      warn(tr("不能将记录移至自身或子记录下"));
+    }
+  }
+  const rows = useMemo(
+    () =>
+      project(
+        temporary
+          ? projected.filter(
+              (r) => (r.cells[temporary.field] ?? "") === temporary.value,
+            )
+          : projected,
+        fields,
+        view,
+        props.notes,
+        query,
+        tree ? folded : undefined,
+      ),
+    [temporary, projected, fields, view, props.notes, query, tree, folded],
+  );
+  function treeActions(id: string) {
+    const parent = graph.byId.get(id)?.parentId;
+    const previous = rows[rows.findIndex((r) => r.id === id) - 1];
+    let sibling = previous ? graph.byId.get(previous.id) : undefined;
+    while (sibling?.parentId && sibling.parentId !== parent)
+      sibling = graph.byId.get(sibling.parentId);
+    if (sibling?.parentId !== parent) sibling = undefined;
+    return [
+      {
+        label: tr("新建子记录"),
+        icon: CornerDownRight,
+        disabled: view.readOnly,
+        run: () => {
+          setMenu(undefined);
+          fold((old) => {
+            const next = new Set(old);
+            next.delete(id);
+            return next;
+          });
+          add({}, undefined, undefined, id);
+        },
+      },
+      {
+        label: tr("缩进为子记录"),
+        icon: IndentIncrease,
+        disabled: view.readOnly || !sibling,
+        run: () => {
+          if (sibling) reparent(id, sibling.id);
+        },
+      },
+      {
+        label: tr("提升一级"),
+        icon: IndentDecrease,
+        disabled: view.readOnly || !parent,
+        run: () => {
+          if (parent) reparent(id, graph.byId.get(parent)?.parentId ?? null);
+        },
+      },
+      {
+        label: tr("移至顶层"),
+        icon: Layers,
+        disabled: view.readOnly || !parent,
+        run: () => reparent(id, null),
+      },
+    ];
+  }
   const grouped = view.group
     ? new Set(rows.map((r) => r.__group)).size +
       (view.subgroup
@@ -520,7 +649,7 @@ function SheetGrid(props: Props) {
     }
     const ids = new Set(checked);
     const rows = remove
-      ? table.rows.filter((r) => !ids.has(r.id))
+      ? removeRows(table.rows, ids)
       : table.rows.map((r) =>
           !ids.has(r.id)
             ? r
@@ -637,6 +766,32 @@ function SheetGrid(props: Props) {
                 r = wrap(y, fill.start.row, fill.end.row);
               raw =
                 instance.getCellOriginRecord(col, r)?.[columns[col].id] ?? "";
+              if (
+                col === x &&
+                fill.end.row === fill.start.row + 1 &&
+                ["date", "number", "text"].includes(f.type)
+              ) {
+                const a =
+                  instance.getCellOriginRecord(col, fill.start.row)?.[f.id] ??
+                  "";
+                const b =
+                  instance.getCellOriginRecord(col, fill.end.row)?.[f.id] ?? "";
+                const amount = (s: string) =>
+                  f.type === "date"
+                    ? dayNumber(s)
+                    : f.type === "text"
+                      ? Number(/\d+$/.exec(s)?.[0])
+                      : Number(s);
+                const step = amount(b) - amount(a);
+                if (a && b && Number.isFinite(step)) {
+                  try {
+                    if (sequence(f, a, step, 1) === b)
+                      raw = sequence(f, a, step, y - fill.start.row);
+                  } catch {
+                    /* keep repeated seeds */
+                  }
+                }
+              }
             }
             const parsed = parseValue(f, raw, latest.current.notes);
             if (parsed === undefined)
@@ -712,7 +867,7 @@ function SheetGrid(props: Props) {
           setMenu({ ...point, field, anchor: { left, top, width, height } });
         else {
           const id = instance.getCellOriginRecord(col, row)?.id;
-          if (id) setMenu({ ...point, id });
+          if (id) setMenu({ ...point, id, cell: field });
         }
       }
       instance.on(TABLE_EVENT_TYPE.CONTEXTMENU_CELL, ({ col, row, event }) => {
@@ -884,7 +1039,7 @@ function SheetGrid(props: Props) {
             if (!event || event.detail <= 1) runButton(field, record.id);
             return true;
           }
-          if (field.system || field.inverse) return true;
+          if (field.system) return true;
           if (field.multiline) {
             showDetail(record.id);
             return true;
@@ -919,6 +1074,16 @@ function SheetGrid(props: Props) {
         showCell(col, row, event as MouseEvent),
       );
       function key(e: KeyboardEvent) {
+        if (
+          (e.ctrlKey || e.metaKey) &&
+          e.key.toLowerCase() === "h" &&
+          !e.isComposing
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          rangeLauncher.current("replace");
+          return;
+        }
         if (
           (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) &&
           !e.isComposing &&
@@ -1123,21 +1288,61 @@ function SheetGrid(props: Props) {
       }
     }
   }, [rows, columns, view.layout]);
+  const [pendingRow, requestRow] = useState<{
+    row: Row;
+    templateId: string | null;
+    draftFields?: Map<string, Field>;
+  }>();
   function add(
     extra: Record<string, string> = {},
     draftFields?: Map<string, Field>,
+    templateId: string | null = view.layout === "form"
+      ? null
+      : (table.recordDefaults?.["view-" + view.id] ??
+        table.recordDefaults?.table ??
+        null),
+    parentId?: string,
   ) {
     search("");
+    const id = crypto.randomUUID();
+    const template = table.recordTemplates?.find((t) => t.id === templateId);
+    if (template?.doc && table.detailMode === "off")
+      return warn(tr("请先开启详情正文"));
+    const seeded = template
+      ? readSheet({
+          ...table,
+          views: [],
+          rows: [
+            recordFromTemplate(
+              table,
+              template.id,
+              id,
+              format(new Date(), "yyyy-MM-dd"),
+            ),
+          ],
+        }).rows[0].cells
+      : {};
 
     const row = {
-      id: crypto.randomUUID(),
+      id,
+      parentId,
       cells: {
         [primary.id]: "",
         ...(states.length ? { status: filter || states[0] } : {}),
+        ...seeded,
         ...extra,
       },
     };
-    if (view.layout === "form") inserted.current = undefined;
+    if (
+      fields.some((f) => f.constraints) &&
+      !draftFields?.size &&
+      checkNewRow(table, row)
+    ) {
+      requestRow({ row, templateId, draftFields });
+      return;
+    }
+    if (template || parentId) showDetail(row.id);
+    else if (view.layout === "form") inserted.current = undefined;
     else if (asList || (view.layout && view.layout !== "grid"))
       showDetail(row.id);
     else inserted.current = row.id;
@@ -1149,8 +1354,74 @@ function SheetGrid(props: Props) {
           : {}),
         rows: [...latest.current.table.rows, row],
       },
-      { op: "insert", row },
+      template
+        ? {
+            op: "command",
+            label: tr("从记录模板新建"),
+            recordTemplateId: template.id,
+            templateRowId: row.id,
+          }
+        : { op: "insert", row },
     );
+  }
+  const rangeLauncher = useRef(launchRange);
+  rangeLauncher.current = launchRange;
+  function launchRange(kind: RangeTarget["kind"], row?: string, field?: Field) {
+    const instance = grid.current;
+    const range = instance?.getSelectedCellRanges()[0];
+    let ids: string[] = [],
+      selectedFields: string[] = [];
+    if (range && instance && range.start.row > 0 && range.end.row > 0) {
+      for (
+        let y = Math.min(range.start.row, range.end.row);
+        y <= Math.max(range.start.row, range.end.row);
+        y++
+      ) {
+        const id = instance.getCellOriginRecord(0, y)?.id;
+        if (id) ids.push(id);
+      }
+      selectedFields = columns
+        .slice(
+          Math.min(range.start.col, range.end.col),
+          Math.max(range.start.col, range.end.col) + 1,
+        )
+        .map((f) => f.id);
+    }
+    if (ids.length === 1 && selectedFields.length === 1 && !row) {
+      ids = [];
+      selectedFields = [];
+    }
+    if (checked.length && (!row || checked.includes(row))) ids = checked;
+    if (
+      row &&
+      (!ids.includes(row) || (field && !selectedFields.includes(field.id)))
+    ) {
+      ids = checked.includes(row) ? checked : [row];
+      selectedFields = field ? [field.id] : [];
+    }
+    if (!row && field) {
+      ids = checked;
+      selectedFields = [field.id];
+    }
+    rangeDialog({
+      kind: view.readOnly && kind !== "copy" ? "locate" : kind,
+      ids,
+      fields: selectedFields,
+    });
+    setMenu(undefined);
+  }
+  function locate(id: string, field: string) {
+    rangeDialog(undefined);
+    const instance = grid.current,
+      col = columns.findIndex((f) => f.id === field);
+    if (!instance || col < 0) return;
+    for (let row = 1; row < instance.rowCount; row++)
+      if (instance.getCellOriginRecord(0, row)?.id === id) {
+        instance.scrollToCell({ row, col });
+        instance.selectCell(col, row);
+        instance.getElement().focus();
+        break;
+      }
   }
   const gridView = !view.layout || view.layout === "grid";
   const addField = (
@@ -1182,13 +1453,65 @@ function SheetGrid(props: Props) {
   );
   return (
     <>
+      {moving && (
+        <TransferRecords
+          source={table.id}
+          ids={moving}
+          close={() => {
+            transfer(undefined);
+            pick([]);
+          }}
+        />
+      )}
+      {rangeTarget && (
+        <RangeTools
+          initial={rangeTarget}
+          readOnly={view.readOnly}
+          table={table}
+          columns={columns}
+          rows={rows.map((r) => ({
+            id: r.id,
+            cells: r as Record<string, string>,
+          }))}
+          close={() => rangeDialog(undefined)}
+          locate={locate}
+          apply={(next, label) => {
+            save(next, { op: "command", label });
+            rangeDialog(undefined);
+            pick([]);
+          }}
+        />
+      )}
+      {pendingRow && (
+        <RequiredRecord
+          table={table}
+          row={pendingRow.row}
+          close={() => requestRow(undefined)}
+          create={(cells) => {
+            requestRow(undefined);
+            add(
+              cells,
+              pendingRow.draftFields,
+              pendingRow.templateId,
+              pendingRow.row.parentId,
+            );
+          }}
+        />
+      )}
       {record && (
         <RecordDetail
+          key={record.id}
           table={table}
           fields={fields}
           row={projected.find((r) => r.id === record.id)!}
           readOnly={view.readOnly}
           runButton={(f) => runButton(f, record.id)}
+          parentChange={
+            tree || record.parentId || graph.children.has(record.id)
+              ? (id) => reparent(record.id, id)
+              : undefined
+          }
+          navigate={showDetail}
           comment={(comments) =>
             save(
               {
@@ -1273,6 +1596,14 @@ function SheetGrid(props: Props) {
           />
         )}
         <span />
+        {!view.readOnly && view.layout !== "form" && (
+          <RecordTemplates
+            key={"templates-" + view.id}
+            table={table}
+            viewId={view.id}
+            add={(id) => add({}, undefined, id)}
+          />
+        )}
         <ViewStyle
           key={view.id}
           fields={fields}
@@ -1336,6 +1667,17 @@ function SheetGrid(props: Props) {
             />
           </>
         )}
+        {gridView && !asList && (
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            title={tr("选区工具")}
+            aria-label={tr("选区工具")}
+            onClick={() => launchRange("replace")}
+          >
+            <TableCellsSplit />
+          </Button>
+        )}
         <Button
           size="icon-sm"
           variant="ghost"
@@ -1368,6 +1710,31 @@ function SheetGrid(props: Props) {
               {g.collapsed ? "▸" : "▾"} {g.title} · {g.fields.length}
             </Button>
           ))}
+        </div>
+      )}
+      {temporary && (
+        <div className="tools">
+          <Button variant="outline" size="sm" onClick={() => quick(undefined)}>
+            {tr("临时筛选")} ·{" "}
+            {fields.find((f) => f.id === temporary.field)?.title} ·{" "}
+            {temporary.value || tr("未填写")} ×
+          </Button>
+        </div>
+      )}
+      {(view.group || view.layout === "board") && !locked && (
+        <div className="tools">
+          <label>
+            <input
+              type="checkbox"
+              checked={!!view.hideEmptyGroups}
+              onChange={(e) =>
+                saveView({ ...view, hideEmptyGroups: e.target.checked })
+              }
+            />{" "}
+            {tr(
+              view.layout === "board" ? "隐藏没有记录的分组" : "隐藏空值分组",
+            )}
+          </label>
         </div>
       )}
       {(mode || query || filter) && (
@@ -1463,6 +1830,16 @@ function SheetGrid(props: Props) {
           >
             {tr("选择当前结果")} ({checked.length})
           </Button>
+          {!view.readOnly && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!checked.length}
+              onClick={() => transfer(checked)}
+            >
+              {tr("跨表移动")}
+            </Button>
+          )}
           {batchField && (
             <>
               <div>
@@ -1514,7 +1891,52 @@ function SheetGrid(props: Props) {
         </div>
       )}
       <div className="scroll">
-        {asList || (view.layout && view.layout !== "grid") ? (
+        {view.layout === "map" ? (
+          <ViewLoader fallback={null}>
+            <MapView
+              key={view.id}
+              table={table}
+              view={view}
+              ids={rows.map((r) => r.id)}
+              saveView={saveView}
+              save={(next) =>
+                save(next, { op: "command", label: tr("编辑地点") })
+              }
+              open={showDetail}
+              add={add}
+              embedded={!!props.embedded}
+            />
+          </ViewLoader>
+        ) : view.layout === "timeline" || view.layout === "gantt" ? (
+          <ViewLoader fallback={null}>
+            <Timeline
+              key={view.id}
+              table={table}
+              view={view}
+              rows={rows as Record<string, string>[]}
+              primary={primary}
+              open={showDetail}
+              save={(next, label) => save(next, { op: "command", label })}
+              embedded={!!props.embedded}
+              saveView={saveView}
+            />
+          </ViewLoader>
+        ) : view.layout === "chart" || view.layout === "dashboard" ? (
+          <ViewLoader fallback={null}>
+            <Charts
+              key={view.id}
+              view={view}
+              fields={fields}
+              primary={primary}
+              open={showDetail}
+              rows={rows.map((r) => ({
+                id: r.id,
+                cells: r as Record<string, string>,
+              }))}
+              save={saveView}
+            />
+          </ViewLoader>
+        ) : asList || (view.layout && view.layout !== "grid") ? (
           <Layouts
             primary={primary}
             table={table}
@@ -1543,14 +1965,19 @@ function SheetGrid(props: Props) {
                       className="absolute w-full border-b border-border rounded-none px-0 group"
                       style={style}
                       aria-label={tr("第 ") + (index + 1) + tr(" 行操作")}
-                      draggable={canMove}
+                      draggable={tree ? !view.readOnly : canMove}
                       onDragStart={(e) =>
                         e.dataTransfer.setData("application/x-luma-row", r.id)
                       }
                       onDragOver={(e) => e.preventDefault()}
                       onDrop={(e) => {
                         e.preventDefault();
-                        if (canMove)
+                        if (tree && !view.readOnly) {
+                          const source = e.dataTransfer.getData(
+                            "application/x-luma-row",
+                          );
+                          if (source) reparent(source, r.id);
+                        } else if (canMove)
                           rowAction(
                             "move",
                             e.dataTransfer.getData("application/x-luma-row"),
@@ -1586,6 +2013,23 @@ function SheetGrid(props: Props) {
                   )}
                 </GridGutter>
               )}
+              {tree && (
+                <TreeGutter
+                  {...{
+                    rows,
+                    stats: summaries,
+                    tree: graph,
+                    folded,
+                    fold,
+                    offset,
+                    height: rowHeight,
+                    move: reparent,
+                    readOnly: view.readOnly,
+                    metric: fields.find((f) => f.id === view.treeMetric)?.title,
+                    average: view.treeAverage,
+                  }}
+                />
+              )}
               <div className="relative flex-1 min-w-0">
                 <div
                   ref={host}
@@ -1610,7 +2054,9 @@ function SheetGrid(props: Props) {
                     className="pointer-events-none absolute inset-x-0 bottom-0 grid place-items-center text-muted-foreground"
                     style={{ top: headerHeight }}
                   >
-                    {table.rows.length ? tr("没有符合条件的记录") : tr("暂无记录")}
+                    {table.rows.length
+                      ? tr("没有符合条件的记录")
+                      : tr("暂无记录")}
                   </p>
                 )}
                 {menu &&
@@ -1661,6 +2107,12 @@ function SheetGrid(props: Props) {
                         [
                           {
                             icon: Layers,
+                            label: tr("选区工具"),
+                            run: () =>
+                              launchRange("replace", undefined, menu.field),
+                          },
+                          {
+                            icon: Layers,
                             label: tr("按此字段分组"),
                             run: () => {
                               saveView({
@@ -1702,6 +2154,55 @@ function SheetGrid(props: Props) {
                               run: () => rowAction("copy", menu.id),
                             },
                           ],
+                          [
+                            {
+                              icon: Copy,
+                              label: tr("复制选项"),
+                              run: () =>
+                                launchRange("copy", menu.id, menu.cell),
+                            },
+                            {
+                              icon: TableCellsSplit,
+                              label: tr("选区工具"),
+                              run: () =>
+                                launchRange("replace", menu.id, menu.cell),
+                            },
+                            ...(menu.cell
+                              ? [
+                                  {
+                                    icon: Filter,
+                                    label: tr("只看相同值"),
+                                    run: () => {
+                                      const field = menu.cell!.id;
+                                      quick({
+                                        field,
+                                        value:
+                                          projected.find(
+                                            (r) => r.id === menu.id,
+                                          )?.cells[field] ?? "",
+                                      });
+                                      setMenu(undefined);
+                                    },
+                                  },
+                                ]
+                              : []),
+                          ],
+                          [
+                            {
+                              icon: SquareArrowOutUpRight,
+                              label: tr("跨表移动"),
+                              disabled: view.readOnly,
+                              run: () => {
+                                transfer(
+                                  checked.includes(menu.id)
+                                    ? checked
+                                    : [menu.id],
+                                );
+                                setMenu(undefined);
+                              },
+                            },
+                          ],
+                          tree ? treeActions(menu.id) : [],
                           [-1, 1].map((dir) => ({
                             icon: dir > 0 ? PanelBottomClose : PanelTopClose,
                             label: tr(dir > 0 ? "下方插入行" : "上方插入行"),
@@ -1709,6 +2210,9 @@ function SheetGrid(props: Props) {
                             run: () => {
                               const row = {
                                 id: crypto.randomUUID(),
+                                parentId: tree
+                                  ? graph.byId.get(menu.id)?.parentId
+                                  : undefined,
                                 cells: {},
                               };
                               const list = [...table.rows];
@@ -1755,6 +2259,8 @@ function SheetGrid(props: Props) {
                     />
                   ) : target.recordId && special(target.field) ? (
                     <LinkedCell
+                      recordId={target.recordId}
+                      tableId={table.id}
                       key={target.recordId + target.field.id}
                       field={target.field}
                       value={

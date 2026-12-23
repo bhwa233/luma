@@ -80,13 +80,14 @@
       }
       .boot > div:first-child {
         background: var(--rail);
-        padding: 0 14px;
+        container: rail / inline-size;
+        padding: 0 12px;
       }
       .boot b {
         display: flex;
         align-items: center;
         gap: 8px;
-        height: 64px;
+        height: 58px;
         font-weight: 600;
       }
       .boot b svg {
@@ -133,7 +134,7 @@
       .boot > div:first-child {
         display: flex;
         flex-direction: column;
-        padding-bottom: 16px;
+        padding-bottom: 12px;
         min-height: 0;
         min-width: 0;
       }
@@ -156,69 +157,52 @@
         flex: 1;
         min-height: 0;
       }
-      .boot-menu > div:not(.boot-tree),
+      .boot-menu > div:not(.boot-scroll),
+      .boot-scroll > div:not(.boot-tree),
       .boot-tree > div {
         display: flex;
         align-items: center;
         gap: 10px;
         padding: 0 8px;
-        height: 34px;
+        height: 28px;
         border-radius: 6px;
         box-sizing: border-box;
       }
-      .boot-menu > div:first-child {
-        height: 36px;
+      .boot-scroll > div:first-child {
+        height: 30px;
         background: var(--ink, #171717);
         color: var(--paper, white);
-        margin-bottom: 16px;
+        margin-bottom: 8px;
         justify-content: center;
         gap: 5px;
         position: relative;
         padding-right: 40px;
       }
-      .boot-menu > div:first-child svg:last-child {
+      .boot-scroll > div:first-child svg:last-child {
         position: absolute;
         right: 8px;
       }
-      .boot-menu > div:nth-child(2) {
+      .boot-scroll > div:nth-child(2) {
         background: var(--hover, #ebebeb);
-        margin-bottom: 14px;
+        height: 30px;
+        margin-bottom: 6px;
       }
       .boot-account {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding: 8px;
-        margin-top: 8px;
-        min-height: 56px;
-        border-top: 1px solid var(--line, #8883);
-        box-sizing: border-box;
-      }
-      .boot-account > span {
-        display: grid;
-        place-items: center;
-        flex: none;
-        width: 28px;
-        height: 28px;
-        border-radius: 8px;
-        background: var(--hover, #8882);
-      }
-      .boot-account div,
-      .boot-account small {
-        white-space: nowrap;
-        text-overflow: ellipsis;
-        overflow: hidden;
-        line-height: 18px;
-      }
-      .boot-account div {
         flex: 1;
         font-size: 13px;
-        font-weight: 500;
+        letter-spacing: normal;
+        line-height: 18px;
       }
       .boot-account small {
         display: block;
         font-size: 11px;
         font-weight: 400;
+        color: var(--muted);
+      }
+      .boot b svg:last-child {
+        width: 16px;
+        height: 16px;
+        margin-right: 8px;
       }
       .boot-menu kbd {
         margin-left: auto;
@@ -227,17 +211,72 @@
         font: 11px monospace;
         padding: 1px 5px;
       }
-      .boot-menu .boot-tree {
+      .boot-scroll {
         flex: 1;
+        min-height: 0;
         overflow: hidden;
-        margin: 20px 0;
+        margin-bottom: 8px;
+      }
+      .boot-scroll {
+        margin-inline: -5px;
+        padding-inline: 5px;
+      }
+      .rail-shortcuts {
+        margin-inline: -5px;
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+      }
+      .rail-shortcuts > div,
+      .rail-shortcuts > button.nav {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        gap: 3px;
+        height: 48px;
+        min-width: 0;
+        padding: 0;
+        font-size: 12px;
+        line-height: 16px;
+      }
+      @container rail (max-width: 235px) {
+        .rail-shortcuts > div,
+        .rail-shortcuts > button.nav {
+          font-size: 11px;
+        }
+      }
+      @container rail (max-width: 215px) {
+        .rail-shortcuts > div,
+        .rail-shortcuts > button.nav {
+          height: 32px;
+        }
+        .rail-shortcuts > div span,
+        .rail-shortcuts > button.nav span:not(.tool-alert) {
+          display: none;
+        }
+      }
+      .boot-menu .boot-tree {
+        padding-top: 12px;
+      }
+      .recent-header {
+        display: flex;
+        align-items: center;
+      }
+      .recent-header .recent-heading {
+        flex: 1;
+        min-width: 0;
+      }
+      .recent-notes .recent-header .recent-more {
+        width: auto;
+        flex: none;
       }
       .recent-notes {
-        padding-bottom: 10px;
-        margin-bottom: 10px;
+        padding-bottom: 6px;
+        margin-bottom: 6px;
         border-bottom: 1px solid var(--line, #80808030);
       }
-      .recent-notes :is(.recent-heading, .recent-link, small) {
+      .recent-notes :is(.recent-heading, .recent-more, .recent-link, small) {
         display: flex;
         align-items: center;
         justify-content: flex-start;
@@ -245,8 +284,8 @@
         width: 100%;
         padding: 0 8px;
         box-sizing: border-box;
-        height: 30px;
-        border-radius: 6px;
+        height: 26px;
+        border-radius: 5px;
         color: var(--muted, inherit);
         font-size: 12px;
         font-weight: 500;
@@ -257,7 +296,7 @@
         height: 13px;
       }
       .recent-notes .recent-link {
-        height: 34px;
+        height: 28px;
         font-size: 14px;
         font-weight: 400;
       }
@@ -283,7 +322,11 @@
       }
       .boot-tree .selected,
       .boot-tree .recent-link[aria-current] {
-        background: color-mix(in srgb, var(--blue, #8b5cf6) 10%, var(--paper, white));
+        background: color-mix(
+          in srgb,
+          var(--blue, #8b5cf6) 10%,
+          var(--paper, white)
+        );
         font-weight: 500;
         color: var(--ink, #171717);
       }
@@ -300,6 +343,14 @@
       }
       .boot-tree svg:first-child:not(:last-of-type) {
         width: 12px;
+      }
+      @media (max-width: 760px) {
+        .recent-notes :is(.recent-heading, .recent-more, .recent-link, small) {
+          height: 34px;
+        }
+        .rail-shortcuts > button.nav {
+          height: 48px;
+        }
       }
       .boot-viewport {
         grid-area: 1/2;
@@ -399,6 +450,8 @@
         overflow: hidden;
       }
       @media (max-width: 760px) {
+        .boot b .boot-account,
+        .boot b svg:last-child,
         .boot .boot-menu {
           display: none;
         }
@@ -441,7 +494,7 @@
         <div>
           <b
             ><svg viewBox="34 34 188 188"><use href="/icon.svg#mark"></use></svg
-            >Luma</b
+            ><span>Luma</span></b
           >
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { Snapshots } from "./Recovery";
 import { AISettings } from "./AISettings";
 import { AttachmentManager } from "./Attachment";
 import { profile } from "./spaces";
@@ -231,6 +232,7 @@ export function Settings({
               </label>
             </div>
           </div>
+          <Snapshots db={db} disabled={busy || disabled} preview={inspect} />
           {profile && (
             <p className="settings-copy">
               {tr("请先切换到本地工作区再导入备份。")}

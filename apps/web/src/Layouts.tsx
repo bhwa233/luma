@@ -251,6 +251,7 @@ export function Layouts({
   if (!field) return <p role="alert">{tr("布局字段不可用，请编辑当前视图")}</p>;
   function lane(key: string, day?: Date, index = 0) {
     const list = rows.filter((r) => (r[field!.id] || "") === key);
+    if (!calendar && view.hideEmptyGroups && !list.length) return null;
     return (
       <section
         key={key}
