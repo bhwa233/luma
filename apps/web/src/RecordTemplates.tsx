@@ -54,7 +54,7 @@ export function SaveRecordTemplate({
         <Files />
         {tr("存为记录模板")}
       </PopoverTrigger>
-      <PopoverContent className="max-h-80 overflow-auto">
+      <PopoverContent className="template-options max-h-96 overflow-auto">
         {table.recordTemplates?.some((t) => !t.schedule) && (
           <Picker
             label={tr("保存方式")}
@@ -176,7 +176,10 @@ export function RecordTemplates({
         <Files />
         {tr("记录模板")}
       </PopoverTrigger>
-      <PopoverContent className="max-h-96 overflow-auto" align="end">
+      <PopoverContent
+        className="template-options max-h-96 overflow-auto"
+        align="end"
+      >
         {selected ? (
           <>
             <Input

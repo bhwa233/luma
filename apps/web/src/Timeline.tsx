@@ -1,3 +1,4 @@
+import { FieldSelect } from "./BoardSelect";
 import { useState, useId, useMemo, useRef } from "react";
 import {
   calendar,
@@ -161,7 +162,7 @@ export default function Timeline({
     });
   });
   return (
-    <section className="min-w-0 w-full text-sm">
+    <section className="schedule-board min-w-0 w-full text-sm">
       <div className="flex flex-wrap gap-1 py-2 items-center">
         <Button
           size="icon-sm"
@@ -192,12 +193,12 @@ export default function Timeline({
         >
           {tr("项目起点")}
         </Button>
-        <select
+        <FieldSelect
           aria-label={tr("时间缩放")}
           value={zoom}
           className="border rounded-lg p-1"
-          onChange={(e) => {
-            const v = e.target.value as keyof typeof zooms;
+          change={(nextValue) => {
+            const v = nextValue as keyof typeof zooms;
             resize(v);
             if (!locked) saveView({ ...view, schedule: { ...s, zoom: v } });
           }}
@@ -207,7 +208,7 @@ export default function Timeline({
               {tr(["日", "周", "月", "季度"][i])}
             </option>
           ))}
-        </select>
+        </FieldSelect>
         {!locked && (
           <>
             <Button variant="outline" size="sm" onClick={() => configure(true)}>
@@ -306,6 +307,7 @@ export default function Timeline({
               {gantt && (
                 <svg
                   data-dependencies=""
+                  style={{ width, height: height * visible.length }}
                   width={width}
                   height={height * visible.length}
                   className="absolute pointer-events-none text-muted-foreground"

@@ -122,7 +122,7 @@ export default function PdfReader({
   if (thumb)
     return <canvas className="w-10 max-h-12 object-contain" ref={canvas} />;
   return (
-    <div className="grid gap-2 min-w-0">
+    <div className="pdf-desk grid gap-2 min-w-0">
       <div className="flex items-center justify-center gap-2 flex-wrap">
         <Button
           size="xs"

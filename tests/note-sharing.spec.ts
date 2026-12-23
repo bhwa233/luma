@@ -186,6 +186,18 @@ test("分享笔记桌面分页、过滤、详情和手机列表，品牌不换�
   await grid.getByLabel("搜索记录").fill("餐厅 462");
   await grid.getByText("餐厅 462", { exact: true }).last().click();
   await expect(p.getByRole("dialog")).toContainText("示例街道 461 号");
+  const sheet = p.getByRole("dialog");
+  await expect(sheet.getByRole("heading")).toHaveText("餐厅 462");
+  expect(
+    await sheet.evaluate((el) => el.getBoundingClientRect().bottom),
+  ).toBeCloseTo(840, 0);
+  if (process.env.LUMA_SHARE_DIR)
+    await p.screenshot({
+      path: process.env.LUMA_SHARE_DIR + "/luma-visitor-review.png",
+    });
+  await sheet.getByText("← 返回列表").click();
+  await expect(sheet).toBeHidden();
+  await expect(grid.getByLabel("搜索记录")).toHaveValue("餐厅 462");
 });
 test("分享设置沿用链接，下载默认关闭，单次切换即可撤销", async ({
   page: p,
@@ -254,11 +266,9 @@ test("分享设置沿用链接，下载默认关闭，单次切换即可撤销",
   const allow = p.getByRole("switch", { name: "允许访客下载数据" });
   await expect(allow).not.toBeChecked();
   if (process.env.LUMA_SHARE_DIR)
-    await p
-      .getByRole("dialog")
-      .screenshot({
-        path: process.env.LUMA_SHARE_DIR + "/Luma-share-settings.png",
-      });
+    await p.getByRole("dialog").screenshot({
+      path: process.env.LUMA_SHARE_DIR + "/Luma-share-settings.png",
+    });
   await allow.click();
   await expect(allow).toBeChecked();
   await expect(link).toHaveValue(/\/s\/example/);

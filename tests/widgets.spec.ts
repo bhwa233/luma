@@ -1,3 +1,4 @@
+import { pickOption } from "./pick-option";
 import { test, expect, type Page } from "@playwright/test";
 async function start(p: Page) {
   await p.goto("/");
@@ -114,7 +115,7 @@ test("更换图片并保存对齐、宽度和说明", async ({ page: p }) => {
   };
   await p.getByLabel("选择附件").setInputFiles(file);
   await p.getByText("图片设置").click();
-  await p.getByLabel("图片对齐").selectOption("right");
+  await pickOption(p.getByLabel("图片对齐"), "right");
   await p.getByLabel("图片宽度 (%)").fill("60");
   await p.getByLabel("图片说明").fill("样本示意");
   await p.getByLabel("替换图片").setInputFiles({

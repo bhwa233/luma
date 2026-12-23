@@ -234,8 +234,10 @@ export function Layouts({
   if (gallery)
     return (
       <div
-        className="grid gap-3 p-3"
-        style={{ gridTemplateColumns: "repeat(auto-fill,minmax(210px,1fr))" }}
+        className="gallery-view grid gap-3 p-3"
+        style={{
+          gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,220px),1fr))",
+        }}
       >
         {rows.map(card)}
         <Button
@@ -255,6 +257,9 @@ export function Layouts({
     return (
       <section
         key={key}
+        data-today={
+          day?.toDateString() === new Date().toDateString() || undefined
+        }
         data-lane={key}
         className={
           "flex flex-col gap-1 border-border p-2 " +
@@ -335,7 +340,7 @@ export function Layouts({
       </div>
     );
   return (
-    <div className="min-w-[720px] p-2">
+    <div className="month-view min-w-[720px] p-2">
       <div className="flex gap-2 items-center mb-2 text-sm">
         {format(month, tr("yyyy 年 M 月"))}
         <Button size="sm" variant="outline" onClick={() => weekly(!week)}>

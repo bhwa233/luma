@@ -5,7 +5,7 @@ import { tr, locale } from "./i18n";
 type Result = ReturnType<typeof aggregateChart>;
 type Group = Result["data"][number];
 const colors = [
-  "#4474d7",
+  "var(--blue, #4474d7)",
   "#159486",
   "#de8c35",
   "#9870cf",
@@ -224,7 +224,7 @@ export default function Plot({
         ) : (
           <svg
             viewBox="0 0 220 220"
-            className="w-52 mx-auto"
+            className="plot-ring mx-auto"
             role="img"
             aria-label={chart.title || tr("占比")}
           >
@@ -274,7 +274,7 @@ export default function Plot({
         aria-label={chart.title || tr("图表")}
         viewBox={"0 0 " + width + " 254"}
         style={{ minWidth: width, maxHeight: 380 }}
-        className="w-full"
+        className="plot-series w-full"
       >
         {[0, 1, 2, 3, 4].map((i) => {
           const v = min + (range * i) / 4;

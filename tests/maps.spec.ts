@@ -1,3 +1,4 @@
+import { pickOption } from "./pick-option";
 import { expect, test, type Page } from "@playwright/test";
 import { publicNote } from "../apps/worker/src/public-note";
 import { mapsIn, editMap, type Block } from "../packages/contracts/src/index";
@@ -296,9 +297,9 @@ test("原表新建地图视图、配置范围、地图新增记录和刷新", as
   await p.getByRole("option", { name: "地图", exact: true }).click();
   await p.getByText("创建视图", { exact: true }).click();
   await p.getByText("地图设置", { exact: true }).click();
-  await p.getByLabel("标记名称").selectOption("name");
-  await p.getByLabel("分类颜色").selectOption("category");
-  await p.getByRole("combobox", { name: "图标" }).selectOption("star");
+  await pickOption(p.getByLabel("标记名称"), "name");
+  await pickOption(p.getByLabel("分类颜色"), "category");
+  await pickOption(p.getByRole("combobox", { name: "图标" }), "star");
   await p.getByText("设为默认范围").click();
   const q = p.getByLabel("地点名称或坐标");
   await q.fill("30.4,120.2");

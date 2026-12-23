@@ -223,8 +223,8 @@ function AboutContent() {
     }
   }
   return (
-    <DialogContent>
-      <div className="grid gap-1">
+    <DialogContent className="studio update-panel sm:max-w-lg max-h-[90dvh] overflow-auto">
+      <div className="grid gap-1 update-meta">
         <DialogTitle>{tr("关于 Luma")}</DialogTitle>
         <DialogDescription>
           v{version}{" "}

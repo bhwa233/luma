@@ -42,3 +42,30 @@ test("手机从底栏打开 AI，沿用当前笔记和表格视图，放宽窗�
   await expect(header).toBeVisible();
   await expect(ai).toHaveCount(0);
 });
+
+test("窄屏表格选项从底部打开，取消保留原状态", async ({ page: p }) => {
+  await p.goto("/#plan");
+  const canvas = p.locator(".vgrid canvas");
+  await p
+    .locator(".vgrid canvas")
+    .or(p.getByText("切换到网格", { exact: true }))
+    .first()
+    .waitFor();
+  if (await p.getByText("切换到网格", { exact: true }).isVisible())
+    await p.getByText("切换到网格", { exact: true }).tap();
+  await canvas.click({ position: { x: 75, y: 56 } });
+  await p.keyboard.press("ArrowRight");
+  await p.keyboard.press("Enter");
+  const sheet = p.locator(".choice-sheet");
+  await expect(sheet).toBeVisible();
+  await expect
+    .poll(() =>
+      sheet.evaluate((el) => Math.round(el.getBoundingClientRect().bottom)),
+    )
+    .toEqual(800);
+  await expect(sheet.getByRole("option", { selected: true })).toHaveText(
+    "已完成",
+  );
+  await sheet.getByText("取消", { exact: true }).tap();
+  await expect(sheet).toHaveCount(0);
+});

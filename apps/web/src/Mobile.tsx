@@ -252,7 +252,7 @@ export function MobileNav({
               localStorage.setItem(prefix + "quick-folder", v);
             }}
           />
-          <div className="grid grid-cols-3 gap-2">
+          <div className="quick-actions grid grid-cols-3 gap-2">
             {(
               [
                 [FileText, "新建笔记", "note"],

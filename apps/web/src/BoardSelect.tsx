@@ -1,6 +1,7 @@
+import "./picker.css";
+import { Children, isValidElement, useState, type ReactNode } from "react";
 import { Combobox } from "@base-ui/react/combobox";
 import { Check, ChevronDown } from "lucide-react";
-import { tr } from "./i18n";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { ScrollArea } from "./ui/scroll-area";
@@ -12,19 +13,35 @@ import {
   SelectItem,
 } from "./ui/select";
 
-type Option = { value: string; label: string };
+type Option = { value: string; label: string; disabled?: boolean };
 type Props = {
-  label: string;
+  label?: string;
+  name?: string;
+  required?: boolean;
+  className?: string;
   value: string;
   options: Option[];
   change: (value: string) => void;
 };
 
-export function BoardSelect({ label, value, options, change }: Props) {
+export function BoardSelect({
+  label,
+  value,
+  options,
+  change,
+  name,
+  required,
+  className = "wb-picker",
+}: Props) {
+  const english = document.documentElement.lang.startsWith("en");
+  const searchLabel = english ? "Search" : "搜索";
   const current = options.find((o) => o.value === value) ?? options[0];
   if (options.length > 8) {
     return (
       <Combobox.Root
+        name={name}
+        required={required}
+        itemToStringValue={(o) => o.value}
         items={options}
         value={current}
         isItemEqualToValue={(a, b) => a.value === b.value}
@@ -34,10 +51,10 @@ export function BoardSelect({ label, value, options, change }: Props) {
       >
         <Combobox.Trigger
           aria-label={label}
-          className="wb-picker"
+          className={className}
           render={<Button variant="outline" />}
         >
-          <span>{current.label}</span>
+          <span>{current?.label}</span>
           <ChevronDown size={15} />
         </Combobox.Trigger>
         <Combobox.Portal>
@@ -49,17 +66,19 @@ export function BoardSelect({ label, value, options, change }: Props) {
             <Combobox.Popup className="wb-options">
               <Combobox.Input
                 render={<Input />}
-                aria-label={tr("搜索") + " " + label}
-                placeholder={tr("搜索")}
+                aria-label={searchLabel + " " + (label ?? "")}
+                placeholder={searchLabel}
               />
               <Combobox.Empty className="wb-empty">
-                {tr("暂无匹配记录")}
+                {english ? "No matching records" : "暂无匹配记录"}
               </Combobox.Empty>
               <ScrollArea className="wb-results">
                 <Combobox.List>
                   {(o: Option) => (
                     <Combobox.Item
                       key={o.value}
+                      disabled={o.disabled}
+                      data-value={o.value}
                       value={o}
                       className="wb-option"
                     >
@@ -79,13 +98,19 @@ export function BoardSelect({ label, value, options, change }: Props) {
   }
   return (
     <Select
+      name={name}
+      required={required}
       items={options}
-      value={current.value}
+      value={current?.value ?? null}
       onValueChange={(v) => {
         if (v !== null) change(v);
       }}
     >
-      <SelectTrigger className="wb-picker" aria-label={label}>
+      <SelectTrigger
+        disabled={!options.length}
+        className={className}
+        aria-label={label}
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent
@@ -94,11 +119,68 @@ export function BoardSelect({ label, value, options, change }: Props) {
         className="wb-options"
       >
         {options.map((o) => (
-          <SelectItem key={o.value} value={o.value}>
+          <SelectItem
+            key={o.value}
+            disabled={o.disabled}
+            data-value={o.value}
+            value={o.value}
+          >
             {o.label}
           </SelectItem>
         ))}
       </SelectContent>
     </Select>
+  );
+}
+
+// Option elements are data only. Render a single shadcn control and keep
+// uncontrolled forms (including required schedule fields) in sync.
+export function FieldSelect({
+  children,
+  value,
+  defaultValue,
+  change,
+  name,
+  required,
+  className,
+  "aria-label": label,
+}: {
+  children: ReactNode;
+  value?: string;
+  defaultValue?: string;
+  change?: (value: string) => void;
+  name?: string;
+  required?: boolean;
+  className?: string;
+  "aria-label"?: string;
+}) {
+  const options: Option[] = [];
+  Children.forEach(children, (child) => {
+    if (
+      isValidElement<{ value: string; disabled?: boolean; children?: string }>(
+        child,
+      )
+    ) {
+      const { value, children, disabled } = child.props;
+      options.push({ value, label: children ?? "", disabled });
+    }
+  });
+  const [local, set] = useState(defaultValue);
+  const selected =
+    options.find((o) => o.value === (value ?? local)) ??
+    options.find((o) => !o.disabled);
+  return (
+    <BoardSelect
+      name={name}
+      required={required}
+      label={label}
+      className={"field-picker " + (className ?? "")}
+      options={options}
+      value={selected?.value ?? ""}
+      change={(v) => {
+        set(v);
+        change?.(v);
+      }}
+    />
   );
 }

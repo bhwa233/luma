@@ -198,6 +198,17 @@ function enhanceArticle() {
 function recordDetails() {
   const dialog = document.createElement("dialog");
   dialog.ariaLabel = t("记录详情");
+  dialog.className = "visitor-record";
+  const back = document.createElement("button");
+  back.className = "visitor-back";
+  back.textContent =
+    document.documentElement.lang === "en" ? "← Back to list" : "← 返回列表";
+  back.onclick = () => dialog.close();
+  const footer = document.createElement("button");
+  footer.className = "visitor-close";
+  footer.textContent = close;
+  footer.onclick = () => dialog.close();
+  const title = document.createElement("h2");
   document.body.appendChild(dialog);
   const dismiss = document.createElement("button");
   dismiss.ariaLabel = close;
@@ -207,7 +218,17 @@ function recordDetails() {
     if (e.target === dialog) dialog.close();
   };
   return (list: HTMLElement) => {
-    dialog.replaceChildren(dismiss, list);
+    const first = list.querySelector("dd");
+    const heading = first?.textContent?.trim();
+    const promote =
+      !!heading &&
+      heading !== "—" &&
+      !first?.childElementCount &&
+      heading.length <= 90;
+    title.textContent = promote ? heading : t("记录详情");
+    list.classList.toggle("record-title-promoted", promote);
+    dialog.replaceChildren(dismiss, back, title, list, footer);
+    dialog.scrollTop = 0;
     dialog.showModal();
   };
 }

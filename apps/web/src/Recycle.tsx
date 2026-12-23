@@ -74,7 +74,10 @@ export function Recycle({
       >
         <Trash2 />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 max-h-[60vh] overflow-auto">
+      <PopoverContent
+        align="end"
+        className="recycle-panel w-[min(420px,92vw)] max-h-[70vh] overflow-auto"
+      >
         <strong>{title}</strong>
         {history && item && history.items.length > 1 && (
           <div className="flex gap-2 my-2">

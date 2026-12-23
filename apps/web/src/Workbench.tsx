@@ -345,7 +345,11 @@ export default function Workbench({
           <>
             <Button onClick={() => dialog("add")}>{tr("＋ 添加组件")}</Button>
             <button onClick={() => dialog("sources")}>{tr("数据源")}</button>
-            <BoardAI board={board} apply={change} />
+            <BoardAI
+              title={page?.title || tr("默认首页")}
+              board={board}
+              apply={change}
+            />
             <button
               disabled={!back.length}
               onClick={() => {

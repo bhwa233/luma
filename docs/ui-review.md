@@ -1,0 +1,146 @@
+# Luma 复杂界面审查
+
+基于提交 `792bb15` 的静态审查。按业务流程核对 `apps/web/src` 下 89 个顶层 TSX 文件，归入 34 组。表内省略文件扩展名。另检查了公开页的服务端模板 `public-page.ts`、`shared-board.ts`。9 个通用 UI 封装随使用场景核对，未按独立页面计数。
+
+[Google Stitch 项目](https://stitch.withgoogle.com/projects/240401153725006838) · [本轮 37 张补稿的节点](#stitch-原稿)
+
+## 本轮采用范围
+
+本轮依据 37 张 Stitch 稿调整现有入口。沿用已确认的侧栏方向 A、单行快捷入口、当前强调色和中英文文案。各稿仅用于对应业务区域。没有新增发送权限、访问范围、存储行为或自动化步骤。下方表格按入口关联设计稿，代号与文末节点一一对应。
+
+| 采用区域 | 实现与取舍 |
+| --- | --- |
+| 图表、时间线、树形记录 | 仪表盘使用分组卡片，下钻保留现有独立弹窗。设置采用单图稿的字段与真实数据预览双栏，窄屏纵排。排期与详情布局在桌面右侧打开。图表及依赖线独立设置 SVG 尺寸。 |
+| 地图、日历与画册 | 展开的地图配置在宽屏右侧、窄屏上方。地点导入按名称与坐标分列。日历聚焦当天和事件，画册强化封面。沿用聚合、限额、筛选和原表操作。 |
+| 选区、校验、转移与交换 | 改动前后值分列，重复项选择保留记录，目标字段与导入样例并列。保留现有确认步骤和冲突校验。 |
+| 笔记、引用与模板 | 调整块多选、同步编辑、嵌入搜索、组件、模板库、模板配置和 PDF 阅读区域。PDF 继续使用已有阅读和搜索能力。 |
+| 工作区、记录与自动化 | 调整目录选择、视图选项、关联记录、备注、回收站、恢复及通知。工作流保留步骤与检查面板，AI 组件草稿显示目标工作台。恢复、权限与公开状态均来自原有逻辑。 |
+| 手机与访客 | 单选与多选、默认记录详情采用底部面板，显式全屏与侧边打开仍有效。访客记录支持返回原列表，搜索条件保留。公开页沿用既有原生 dialog，以兼容独立入口和浏览器模态焦点管理。手机编辑栏反馈格式状态。表单区分填写、成功、关闭和错误。 |
+
+验收以 Chrome 业务回归和关键入口截图为依据，未对所有主题、语言与状态逐像素比对。新状态若无对应设计，仍需交由 Stitch 补稿。
+
+## 工作区与导航
+
+| 流程 | 组件 | 原图 | 核对重点 |
+| --- | --- | --- | --- |
+| 侧栏、面包屑、最近编辑 | `main`、`Brand`、`Breadcrumbs`、`RecentNotes`、`SidebarStatus` | [workspace](design/Luma-workspace.png) · [local-switch](design/Luma-local-switch.png) · [补稿 · navigation](design/review/navigation.png) | 以已选方向 A 为准。保持横排快捷入口和迷你侧栏可恢复。 |
+| 搜索与查找替换 | `SearchDialog`、`FindText` | [search](design/Luma-search.png) · [note-tools](design/Luma-note-tools.png) | 检查排序选择器及键盘切换。 |
+| 全部笔记、收藏与回收站 | `ResourceLibrary`、`Recycle` | [workspace](design/Luma-workspace.png) · [补稿 · recycle](design/review/recycle.png) · [补稿 · movepage](design/review/movepage.png) | 基础系统视图另见 DESIGN.md。区分工作区内容与表内已删数据。 |
+| 收件箱与通知 | `Inbox`、`Channels` | [notify](design/Luma-notify.png) · [补稿 · channels](design/review/channels.png) | 区分设备权限和邮件投递。 |
+| 手机首页、快速记录 | `Mobile` | [pwa](design/Luma-pwa.png) · [补稿 · phonenote](design/review/phonenote.png) · [补稿 · phonedark](design/review/phonedark.png) · [补稿 · phonegrid](design/review/phonegrid.png) | 首页稿不能代替编辑稿。 |
+
+## 账号与数据
+
+| 流程 | 组件 | 原图 | 核对重点 |
+| --- | --- | --- | --- |
+| 账号、登录与同步 | `Account`、`Cloud` | [owner-login](design/Luma-owner-login.png) · [owner-register](design/Luma-owner-register.png) · [owner-sync](design/Luma-owner-sync.png) · [owner-settings](design/Luma-owner-settings.png) · [owner-signout](design/Luma-owner-signout.png) · [cloud](design/Luma-cloud.png) | 保留本地与云端工作区身份。 |
+| 设置与外观 | `SettingsLayout`、`Appearance` | [settings](design/Luma-settings.png) · [settings-all](design/Luma-settings-all.png) · [settings-find](design/Luma-settings-find.png) · [appearance](design/Luma-appearance.png) | 检查明暗主题及选中色。 |
+| 版本更新 | `UpdateNotice` | [补稿 · updates](design/review/updates.png) | 版本与更新失败提示。 |
+| 密钥管理 | `Keys` | [keys](design/Luma-keys.png) · [new-key](design/Luma-new-key.png) · [key-preview](design/Luma-key-preview.png) | 敏感值只临时展示。 |
+| 存储、迁移与恢复 | `Storage`、`ImportCenter`、`Recovery` | [backup](design/Luma-backup.png) · [migrate](design/Luma-migrate.png) · [补稿 · recovery](design/review/recovery.png) | 恢复为副本与覆盖操作必须区分。 |
+| 附件与阅读 | `Attachment`、`PdfReader` | [attachments](design/Luma-attachments.png) · [补稿 · pdf](design/review/pdf.png) | 阅读器和附件管理分别验收。 |
+
+## 笔记与分享
+
+| 流程 | 组件 | 原图 | 核对重点 |
+| --- | --- | --- | --- |
+| 正文、块与普通表格 | `Note`、`BlockBatch`、`NoteTable` | [writing](design/Luma-writing.png) · [blocks](design/Luma-blocks.png) · [table-editors](design/Luma-table-editors.png) · [补稿 · blocks](design/review/blocks.png) | 核对多选、分栏和行列操作。 |
+| 引用与嵌入 | `References`、`EmbedPicker`、`SyncEditor` | [note-tools](design/Luma-note-tools.png) · [补稿 · embed](design/review/embed.png) · [补稿 · blocks](design/review/blocks.png) | 区分原块修改和只读引用。 |
+| 笔记组件 | `NoteWidget`、`WidgetPanel` | [补稿 · widgets](design/review/widgets.png) | 正文目录、提醒、公式与按钮各自使用相应配置。 |
+| 页面与记录模板 | `Templates`、`RecordTemplates` | [补稿 · templates](design/review/templates.png) | 区分模板创建和覆盖。 |
+| 地图与地点导入 | `MapPanel`、`ImportPoints`、`MapActions`、`PlaceMap`、`mapLayer` | [map-Stitch](design/Luma-map-Stitch.png) · [补稿 · map](design/review/map.png) | 保留点击激活滚轮、移出恢复正文滚动。 |
+| 笔记分享与访客阅读 | `NoteShare`、`share`、`share-map` | [Stitch-share-simple](design/Luma-Stitch-share-simple.png) · [Stitch-share-simple-mobile](design/Luma-Stitch-share-simple-mobile.png) · [Stitch-share-simple-wide](design/Luma-Stitch-share-simple-wide.png) · [share-grid](design/Luma-share-grid.png) · [share-mgrid](design/Luma-share-mgrid.png) · [补稿 · phonerecord](design/review/phonerecord.png) | 嵌表默认随笔记只读展示，手机品牌不折行。 |
+| 变更、历史与差异 | `Activity`、`ChangeFeed`、`Versions`、`TextDiff` | [activity](design/Luma-activity.png) · [history](design/Luma-history.png) · [changes-0](design/Luma-changes-0.png) · [changes-1](design/Luma-changes-1.png) · [changes-2](design/Luma-changes-2.png) · [mcp-history](design/Luma-mcp-history.png) · [补稿 · recovery](design/review/recovery.png) | 区分来源和恢复范围。 |
+
+## 表格
+
+| 流程 | 组件 | 原图 | 核对重点 |
+| --- | --- | --- | --- |
+| 表格主视图与菜单 | `Grid`、`CanvasGrid`、`GridTools`、`GridMenu`、`TableControls` | [grid](design/Luma-grid.png) · [grid-dark](design/Luma-grid-dark.png) · [grid-tools](design/Luma-grid-tools.png) · [tables](design/Luma-tables.png) · [补稿 · viewtools](design/review/viewtools.png) | 画布与工具栏分别检查焦点。 |
+| 字段设置与校验 | `FieldSettings`、`FieldRules`、`RichFields` | [field](design/Luma-field.png) · [rich-fields](design/Luma-rich-fields.png) · [补稿 · validate](design/review/validate.png) · [补稿 · range](design/review/range.png) | 检查必填、唯一值和合并冲突。 |
+| 选项、日期与关联 | `ChoicePicker`、`OptionColor`、`SortableOptions`、`DateCell`、`LinkedCell` | [table-editors](design/Luma-table-editors.png) · [rich-fields](design/Luma-rich-fields.png) · [field](design/Luma-field.png) · [补稿 · link](design/review/link.png) | 复用现有编辑器和选择器。 |
+| 公式和派生字段 | `FormulaEditor` | [derived](design/Luma-derived.png) · [补稿 · formula](design/review/formula.png) | 试算和错误定位。 |
+| 视图与样式 | `Layouts`、`ViewStyle` | [views](design/Luma-views.png) · [view-style](design/Luma-view-style.png) · [补稿 · calendar](design/review/calendar.png) · [补稿 · gallery](design/review/gallery.png) | 检查日历、看板、画册、分组和着色。 |
+| 时间线 | `Timeline`、`ScheduleSettings` | [补稿 · timeline](design/review/timeline.png) | 排期设置与依赖。 |
+| 图表 | `Charts`、`Plot` | [补稿 · charts](design/review/charts.png) · [补稿 · chartsettings](design/review/chartsettings.png) | 检查指标、分组与下钻。 |
+| 树形记录与详情 | `TreeGutter`、`DetailLayout`、`RecordDetail`、`RecordComments` | [record](design/Luma-record.png) · [补稿 · tree](design/review/tree.png) · [补稿 · comments](design/review/comments.png) | 区分行层级和详情配置。 |
+| 地图视图 | `MapView` | [补稿 · mapview](design/review/mapview.png) | 字段配置独立于笔记地图。 |
+| 批量操作 | `RangeTools` | [补稿 · paste](design/review/paste.png) · [补稿 · range](design/review/range.png) | 粘贴与查找替换预览，合并见字段规则。 |
+| 数据交换与跨表转移 | `Exchange`、`TransferRecords` | [补稿 · exchange](design/review/exchange.png) · [补稿 · transfer](design/review/transfer.png) | 导入新表与转移已有记录分开验收。 |
+| 表单 | `FormStudio` | [forms](design/Luma-forms.png) · [补稿 · publicform](design/review/publicform.png) | 核对发布和访客填写。 |
+
+## 工作流、AI 与工作台
+
+| 流程 | 组件 | 原图 | 核对重点 |
+| --- | --- | --- | --- |
+| 规则、工作流与运行管理 | `Automation`、`AutomationManager`、`Flows`、`ExternalStep` | [workflow-editor](design/Luma-workflow-editor.png) · [ai-flow](design/Luma-ai-flow.png) · [补稿 · automation](design/review/automation.png) · [补稿 · flow](design/review/flow.png) | 管理、草稿、试运行与实际发送分开核对。 |
+| AI 会话与授权 | `AIPanel`、`AIMessage`、`AIConsent`、`AISettings`、`AIActivity` | [ai-panel](design/Luma-ai-panel.png) · [ai-settings](design/Luma-ai-settings.png) · [ai-activity](design/Luma-ai-activity.png) · [补稿 · consent](design/review/consent.png) | 不得从稿件推断新增授权。 |
+| 工作台编辑与数据映射 | `Workbench`、`BoardCanvas`、`BoardSelect`、`BoardSettings`、`BoardAI` | [board/01-compact](design/board/01-compact.png) · [board/02-edit](design/board/02-edit.png) · [board/03-widgets](design/board/03-widgets.png) · [board/04-mapping](design/board/04-mapping.png) · [board/05-food](design/board/05-food.png) · [补稿 · boardai](design/review/boardai.png) | AI 生成只追加到布局草稿。 |
+| 工作台分享 | `share-board` | [board/06-share](design/board/06-share.png) · [board/07-guest](design/board/07-guest.png) · [board/08-phone](design/board/08-phone.png) | 与笔记分享分别验收。 |
+
+## 已迁移的原生下拉框
+
+下表行号基于改动前的 `792bb15`，共 13 个文件、23 处。现通过 `FieldSelect` 复用工作台 shadcn Select 与可搜索的 Combobox。8 个选项以内使用普通选择器，更多选项支持搜索。原有 option 仅作为数据，页面不再渲染原生 select。
+
+| 文件 | 行号 | 数量 |
+| --- | --- | --- |
+| `Attachment.tsx` | 285 | 1 |
+| `Charts.tsx` | 79、100、113、136、151、179、197 | 7 |
+| `DetailLayout.tsx` | 47 | 1 |
+| `MapView.tsx` | 103、127 | 2 |
+| `RangeTools.tsx` | 305、366 | 2 |
+| `RecordDetail.tsx` | 310 | 1 |
+| `Recovery.tsx` | 245 | 1 |
+| `ScheduleSettings.tsx` | 37 | 1 |
+| `SearchDialog.tsx` | 541、561 | 2 |
+| `Timeline.tsx` | 195 | 1 |
+| `TransferRecords.tsx` | 58、78 | 2 |
+| `WidgetPanel.tsx` | 146 | 1 |
+| `share-map.tsx` | 168 | 1 |
+
+## Stitch 原稿
+
+以下节点包含本轮采用的补稿和已采用的三张笔记分享稿。工作台原图另存于 design/board。
+
+| 代号 | Stitch 节点 |
+| --- | --- |
+| automation | [Luma 工作台 - 工作区自动化管理（深色版）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=3e52ce09324a4f54b4bf5ecb7560861f) |
+| blocks | [Luma 笔记工作台 - 多块分栏、同步块冲突与反向链接（深色桌面端）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=3be391177edb4bba84594f72f30533f7) |
+| boardai | [Luma 工作台编辑布局 - AI 添加组件（深色版）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=6e206afd672243469de3cee1aebfe1a8) |
+| calendar | [Luma 多维表格 - 日历月视图（未排期记录与同日多条记录）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=cc7fabbe5a464de7946e3493c4b80ce9) |
+| channels | [Luma 工作台 - 收件箱通知设置（深色版）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=fd110cabea144786a7a6b941f1b6fc11) |
+| charts | [Luma 多维表仪表盘 - 图表配置与下钻记录（深色版）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=eef0b94ce4b84906baf160a77f99ef07) |
+| chartsettings | [Luma 多维表格 - 单个图表设置浮层（深色版）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=2408c1e5b2514c5c8d07dffc01ffda6b) |
+| comments | [Luma 多维表格 - 记录详情侧栏（备注编辑与附件上传状态）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=8b27f9929cd04257a6bda6de151ae6c9) |
+| consent | [Luma 工作台 - AI 发送前确认弹窗（深色版）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=fc41a96a272246ad98a5070d667affad) |
+| embed | [Luma 笔记工作台 - 关联已有多维表格选择器（深色版）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=88ffded0f2174947bf066e88e405210b) |
+| exchange | [Luma 多维表 - 数据交换（Excel 导入预览与导出）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=25ef467fa58048fbabaabf7e3b5b0e44) |
+| flow | [Luma 多维表工作流编辑器（触发器、试运行预览与外部发送确认）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=e0bf6572132548309d6495d2bb9a3dd4) |
+| formula | [Luma 多维表 - 公式编辑器（深色模式 · 字段引用/校验报错/试算）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=c1017e133cea4be190a941a699f30a57) |
+| gallery | [Luma 多维表格 - 画册视图与封面设置（深色桌面端）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=ba61fcc6cf364ba4aa8a8e23da794011) |
+| link | [Luma 多维表 - 关联记录选择器（搜索/新建/反向关联/单选替换）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=3e21a7303ebb43b08eeaaf5a51ef6f44) |
+| map | [Luma 笔记工作台 - 地图块高级操作（聚合、导入校验与转为多维表格）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=b555ef382af6464995c8da4a0f04a50a) |
+| mapview | [Luma 多维表格 - 地图视图设置（深色桌面端）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=431b730e80714f5ab3e465b380f84fd4) |
+| movepage | [Luma 笔记工作台 - 移动目录选择器（深色版）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=4a19d33b525546278da4bdf89c9a3859) |
+| navigation | [Luma 方向 A 导航交互稿（面包屑同级搜索浮层与迷你侧栏）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=9436e070ada24bb8855cca6662c9244d) |
+| paste | [Luma 多维表 - 选区粘贴预览与批量查找替换（深色版）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=856395bb4dbb4b4c9da7aec06020c63e) |
+| pdf | [Luma 笔记附件 - PDF 阅读器（深色版）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=0ec2e9efb76544698e72b9619f26bb35) |
+| phonedark | [Luma 手机端笔记编辑器（深色 · 正文选区工具与块菜单）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=57a43eb0d1f8460a961cf0522808cdb8) |
+| phonegrid | [Luma 手机端 - 多维表格编辑（记录列表、视图切换与字段编辑）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=db4e609df50648469ae3a9d2c73be88b) |
+| phonenote | [Luma 手机端笔记编辑器（深色 · 块操作与快速记录）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=be9980625a534df2921276d8a3ad4652) |
+| phonerecord | [Luma 公开只读笔记 - 餐厅记录纯文本详情（移动端深色）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=91fb8429e2a946a6830200232711ed3d) |
+| publicform | [Luma 公开只读站点 - 访客表单填写与多状态（深色版）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=eb74893a912d4b1abe5a23c2cbf48db6) |
+| range | [Luma 多维表 - 批量选区与重复记录合并冲突处理（深色桌面端）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=fb2a67595a6644238beba3d314be4c07) |
+| recovery | [Luma 工作台 - 安全恢复中心（深色版）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=a7d0c653fcd84ea9a2573d5b30c6ed6f) |
+| recycle | [Luma 工作区回收站 - 批量恢复与预览（深色版）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=88f7dc17f23644fbaf5ae504ba68ded9) |
+| share-simple | [Luma 笔记工作台 - 简化版分享设置（深色桌面端）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=bf81fa5e65034346903978726cb6edae) |
+| share-simple-mobile | [Luma 公开只读笔记 - 全国美食交流群友推荐餐厅地图（移动端深色）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=cbe0229e0e63478da158c41166faf363) |
+| share-simple-wide | [Luma 公开只读分享页 - 全国美食交流群友推荐餐厅地图（电脑端深色修订版）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=4a258002699f49049c746801ca8b588e) |
+| templates | [Luma 页面模板库与记录模板保存（深色双状态）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=74fd169af0a0492aa5cde32997baa80c) |
+| timeline | [Luma 多维表 - 时间线甘特视图、任务依赖与排期设置（深色版）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=006f95c01d5a466fbb64ce5ec3866bf9) |
+| transfer | [Luma 多维表 - 跨表转移记录（字段映射与预览）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=3af1ee0f668b4faf87a9d2ff27f7729f) |
+| tree | [Luma 多维表格 - 树形分级记录、父子汇总与详情页布局配置（深色版）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=5de7d9ffdcc94f5fbd420321f318b447) |
+| updates | [Luma 个人设置 - 关于 Luma 与检查更新（深色多状态）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=d57395d1df494d2dab974fa1d0d511fe) |
+| validate | [Luma 多维表 - 字段规则面板与新建记录校验失败（深色版）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=a82170588ca34b358b41f3460e3593d7) |
+| viewtools | [Luma 多维表格视图设置（筛选条件组、排序分组与字段显隐多浮层）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=11b394968ff2454d83c69d1e0b8a3e3e) |
+| widgets | [Luma 笔记工作台 - 笔记组件设置（按钮手动自动化与网页加载确认）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=d29897abf0c248819eb2f3ff8b9d6da3) |

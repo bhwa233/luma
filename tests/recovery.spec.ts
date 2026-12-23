@@ -1,3 +1,4 @@
+import { pickOption } from "./pick-option";
 import { test, expect, type Page } from "@playwright/test";
 async function settings(p: Page) {
   await p.getByLabel("切换工作区").click();
@@ -7,7 +8,7 @@ async function settings(p: Page) {
 test("定期备份到期补做，预览、下载和删除", async ({ page: p }) => {
   await p.goto("/");
   await settings(p);
-  await p.getByRole("combobox", { name: "本机自动备份" }).selectOption("1");
+  await pickOption(p.getByRole("combobox", { name: "本机自动备份" }), "1");
   const preview = p.getByText("预览恢复", { exact: true });
   await expect(preview).toHaveCount(1);
   await p.reload();

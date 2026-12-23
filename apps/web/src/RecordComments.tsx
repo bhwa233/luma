@@ -17,7 +17,7 @@ export function RecordComments({
     set("");
   }
   return (
-    <div className="grid gap-3 border-t border-border pt-3">
+    <div className="record-thread grid gap-3 border-t border-border pt-3">
       <strong>
         {tr("记录备注")} · {comments.length}
       </strong>

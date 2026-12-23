@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { api } from "./sync";
-import { Button } from "./ui/button";
+import { Switch } from "./ui/switch";
 import { tr } from "./i18n";
 
 type Settings = { key?: string; push: boolean; mail: boolean; email: boolean };
@@ -57,28 +57,30 @@ export default function Channels() {
     }
   }
   return (
-    <div className="flex gap-2 flex-wrap mb-2">
+    <div className="channel-settings flex gap-2 flex-wrap mb-2">
       {settings?.key && supported && (
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={busy}
-          onClick={() => toggle(true)}
-        >
+        <label>
           {tr(settings.push ? "关闭本机推送" : "开启本机推送")}
-        </Button>
+          <Switch
+            checked={settings.push}
+            disabled={busy}
+            onCheckedChange={() => toggle(true)}
+          />
+        </label>
       )}
       {settings?.mail && (
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={busy}
-          onClick={() => toggle(false)}
-        >
+        <label>
           {tr(settings.email ? "关闭邮件提醒" : "开启邮件提醒")}
-        </Button>
+          <Switch
+            checked={settings.email}
+            disabled={busy}
+            onCheckedChange={() => toggle(false)}
+          />
+        </label>
       )}
-      {error && <small>{tr("通知设置失败，请检查网络和设备权限")}</small>}
+      {error && (
+        <small role="alert">{tr("通知设置失败，请检查网络和设备权限")}</small>
+      )}
     </div>
   );
 }

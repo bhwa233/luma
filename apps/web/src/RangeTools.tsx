@@ -1,3 +1,4 @@
+import { FieldSelect } from "./BoardSelect";
 import { useMemo, useState } from "react";
 import Papa from "papaparse";
 import {
@@ -163,14 +164,15 @@ export default function RangeTools({
         if (!v) close();
       }}
     >
-      <DialogContent className="sm:max-w-2xl grid-cols-[minmax(0,1fr)] max-h-[88dvh] overflow-auto [&_select]:border [&_select]:p-1.5 [&_select]:rounded-md">
+      <DialogContent className="studio range-config sm:max-w-3xl grid-cols-[minmax(0,1fr)] max-h-[88dvh] overflow-auto">
         <DialogTitle>{tr("选区工具")}</DialogTitle>
         <div className="flex flex-wrap gap-1">
           {(Object.keys(tools) as (keyof typeof tools)[]).map((k) => (
             <Button
               key={k}
               size="sm"
-              variant={kind === k ? "default" : "outline"}
+              aria-pressed={kind === k}
+              variant="ghost"
               onClick={() => {
                 choose(k);
                 report("");
@@ -302,13 +304,13 @@ export default function RangeTools({
         {(kind === "sequence" || (kind === "paste" && !headers)) && (
           <label>
             {tr("起始字段")}{" "}
-            <select value={key} onChange={(e) => field(e.target.value)}>
+            <FieldSelect value={key} change={(nextValue) => field(nextValue)}>
               {columns.map((f) => (
                 <option key={f.id} disabled={!writableCell(f)} value={f.id}>
                   {f.title}
                 </option>
               ))}
-            </select>
+            </FieldSelect>
           </label>
         )}
         {kind === "sequence" && (
@@ -363,15 +365,15 @@ export default function RangeTools({
         {kind === "copy" && (
           <>
             <div className="flex items-center gap-3">
-              <select
+              <FieldSelect
                 aria-label={tr("复制格式")}
                 value={format}
-                onChange={(e) => setFormat(e.target.value as typeof format)}
+                change={(nextValue) => setFormat(nextValue as typeof format)}
               >
                 <option value="tsv">TSV</option>
                 <option value="csv">CSV</option>
                 <option value="json">JSON</option>
-              </select>
+              </FieldSelect>
               <label>
                 <input
                   type="checkbox"
@@ -407,7 +409,7 @@ export default function RangeTools({
               {tr("变更单元格")} · {plan.changes.length}　{tr("新增行")} ·{" "}
               {plan.added.length}
             </p>
-            <div className="max-h-52 overflow-auto grid gap-1">
+            <div className="change-preview max-h-52 overflow-auto grid gap-1">
               {plan.changes.slice(0, 100).map((c, i) => (
                 <Button
                   key={i}
@@ -419,8 +421,14 @@ export default function RangeTools({
                 >
                   <span className="truncate">
                     {positions.get(c.recordId) ?? "+"} · {labels.get(c.fieldId)}
-                    　{c.before || "—"} → {c.after || "—"}
                   </span>
+                  <del className="truncate" title={c.before}>
+                    {c.before || "—"}
+                  </del>
+                  <span>→</span>
+                  <strong className="truncate" title={c.after}>
+                    {c.after || "—"}
+                  </strong>
                 </Button>
               ))}
             </div>

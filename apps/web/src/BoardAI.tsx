@@ -6,9 +6,11 @@ import { boardSchema, type Board } from "@luma/contracts";
 import { Dialog, DialogTitle, DialogContent } from "./ui/dialog";
 import { Button } from "./ui/button";
 export default function BoardAI({
+  title,
   board,
   apply,
 }: {
+  title: string;
   board: Board;
   apply: (b: Board) => void;
 }) {
@@ -109,8 +111,12 @@ export default function BoardAI({
             show(false);
           }}
         >
-          <DialogContent className="wb-dialog">
+          <DialogContent className="studio board-prompt wb-dialog">
             <DialogTitle>{tr("AI 添加组件")}</DialogTitle>
+            <div className="prompt-scope">
+              <span>{tr("工作台")}</span>
+              <strong>{title}</strong>
+            </div>
             <textarea
               placeholder={tr("例如，加一张全宽地图和城市排行榜")}
               value={query}

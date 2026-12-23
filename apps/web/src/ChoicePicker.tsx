@@ -85,9 +85,15 @@ export function ChoicePicker({
       <PopoverContent
         align="start"
         data-slot="select-content"
-        className="w-56 gap-1 max-h-[min(360px,var(--available-height))] p-1 overflow-hidden"
+        className="choice-sheet w-56 gap-1 max-h-[min(360px,var(--available-height))] p-1 overflow-hidden"
         initialFocus={input}
       >
+        <div className="choice-title">
+          <strong>{field.title}</strong>
+          <Button size="sm" variant="ghost" onClick={close}>
+            {tr("取消")}
+          </Button>
+        </div>
         <div className="flex items-center gap-2 px-2 border-b border-border pb-1">
           <Search className="size-3.5 shrink-0 text-muted-foreground" />
           <Input

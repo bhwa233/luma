@@ -46,7 +46,7 @@ export function TreeGutter({
       height={height}
       offset={offset}
       width={metric ? 128 : 90}
-      className="border-r border-border"
+      className="tree-gutter border-r border-border"
       header={
         <Button
           size="xs"

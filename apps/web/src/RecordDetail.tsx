@@ -1,3 +1,4 @@
+import { FieldSelect } from "./BoardSelect";
 import { DetailFields, LayoutSettings, modes } from "./DetailLayout";
 import { SaveRecordTemplate } from "./RecordTemplates";
 import { RecordComments } from "./RecordComments";
@@ -275,6 +276,7 @@ export function RecordDetail({
       }}
     >
       <DialogContent
+        data-mode={display}
         className={
           "mobile-detail content-start grid-cols-[minmax(0,1fr)] overflow-auto p-6 " +
           (display === "full"
@@ -307,17 +309,17 @@ export function RecordDetail({
               {t}
             </Button>
           ))}
-          <select
+          <FieldSelect
             aria-label={tr("打开方式")}
             value={display}
-            onChange={(e) => choose(e.target.value as keyof typeof modes)}
+            change={(nextValue) => choose(nextValue as keyof typeof modes)}
           >
             {Object.entries(modes).map(([key, label]) => (
               <option key={key} value={key}>
                 {tr(label)}
               </option>
             ))}
-          </select>
+          </FieldSelect>
           {!readOnly && (
             <Button variant="ghost" size="sm" onClick={() => configure(true)}>
               {tr("详情布局")}
@@ -387,7 +389,7 @@ export function RecordDetail({
               row={row}
               navigate={navigate}
               render={(f) => (
-                <div className="contents" key={f.id}>
+                <div className="record-field contents" key={f.id}>
                   <span className="text-muted-foreground truncate">
                     {f.title}
                   </span>

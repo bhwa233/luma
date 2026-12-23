@@ -46,13 +46,13 @@ export function Answer({ data, token }: { data: Published; token?: string }) {
   }, [siteKey, token]);
   if (done)
     return (
-      <p role="status" className="text-center py-16">
+      <p role="status" className="form-complete text-center py-16">
         {form.success || tr("提交成功")}
       </p>
     );
   return (
     <form
-      className="grid gap-5"
+      className="answer-fields grid gap-5"
       onSubmit={async (e) => {
         e.preventDefault();
         if (busy) return;
@@ -212,10 +212,12 @@ export function Respond({ token }: { token: string }) {
       .catch(() => fail(true));
   }, [token]);
   return (
-    <main className="h-dvh">
+    <main className="public-answer h-dvh">
       <div className="max-w-lg mx-auto p-6 py-12">
         {error ? (
-          tr("表单已关闭或链接失效")
+          <p className="form-closed" role="alert">
+            {tr("表单已关闭或链接失效")}
+          </p>
         ) : data ? (
           <Answer data={data} token={token} />
         ) : (

@@ -204,7 +204,7 @@ export function Exchange({
         <span>{tr("导入导出")}</span>
       </Button>
       <Dialog open={visible} onOpenChange={toggle}>
-        <DialogContent>
+        <DialogContent className="studio exchange-config sm:max-w-2xl overflow-auto max-h-[88dvh]">
           <DialogTitle>{tr("数据交换")}</DialogTitle>
           {[false, true].map((full) => (
             <div key={String(full)} className="flex gap-2 items-center">
@@ -278,7 +278,7 @@ export function Exchange({
                 ]}
                 change={(v) => create(v === "new")}
               />
-              <div className="max-h-56 overflow-auto">
+              <div className="exchange-preview max-h-72 overflow-auto">
                 {data[0].map((h, i) => (
                   <div className="grid grid-cols-3 gap-2 py-1" key={i}>
                     <b>{h}</b>

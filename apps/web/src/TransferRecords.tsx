@@ -1,3 +1,4 @@
+import { FieldSelect } from "./BoardSelect";
 import { useContext, useState, useMemo } from "react";
 import { Workspace } from "./References";
 import {
@@ -49,17 +50,17 @@ export function TransferRecords({
         if (!v) close();
       }}
     >
-      <DialogContent className="sm:max-w-xl max-h-[85vh] overflow-auto">
+      <DialogContent className="studio transfer-config sm:max-w-2xl max-h-[85vh] overflow-auto">
         <DialogTitle>
           {tr("跨表移动")} · {ids.length}
         </DialogTitle>
         <label>
           {tr("目标表")}{" "}
-          <select
+          <FieldSelect
             className="border p-2 rounded-lg"
             value={id}
-            onChange={(e) => {
-              select(e.target.value);
+            change={(nextValue) => {
+              select(nextValue);
               change(undefined);
               warn("");
             }}
@@ -69,19 +70,19 @@ export function TransferRecords({
                 {t.title || tr("未命名")}
               </option>
             ))}
-          </select>
+          </FieldSelect>
         </label>
         {to &&
           (from.fields ?? initialFields).filter(transferable).map((f) => (
             <label className="grid grid-cols-2 gap-2 items-center" key={f.id}>
               {f.title}
-              <select
+              <FieldSelect
                 className="border p-2 rounded-lg"
                 aria-label={tr("映射") + " " + f.title}
                 value={mapping[f.id] ?? ""}
-                onChange={(e) => {
+                change={(nextValue) => {
                   const next = { ...mapping };
-                  if (e.target.value) next[f.id] = e.target.value;
+                  if (nextValue) next[f.id] = nextValue;
                   else delete next[f.id];
                   change(next);
                   warn("");
@@ -95,11 +96,11 @@ export function TransferRecords({
                       {t.title}
                     </option>
                   ))}
-              </select>
+              </FieldSelect>
             </label>
           ))}
         {preview && (
-          <div className="grid gap-2">
+          <div className="transfer-summary grid gap-2">
             <p>{tr("将从来源表移除记录，保留历史版本。")}</p>
             <p>
               {tr("记录正文")} · {preview.details}

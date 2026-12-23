@@ -29,7 +29,7 @@ export default function SyncEditor({
         if (!v) close();
       }}
     >
-      <DialogContent className="sm:max-w-xl max-h-[85dvh] overflow-auto">
+      <DialogContent className="studio sync-editor sm:max-w-xl max-h-[85dvh] overflow-auto">
         <DialogTitle>{tr("编辑同步块")}</DialogTitle>
         <EditorContent editor={editor} className="border rounded-md p-3" />
         {error && <p role="alert">{error}</p>}

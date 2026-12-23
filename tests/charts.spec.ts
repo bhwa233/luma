@@ -1,3 +1,4 @@
+import { pickOption } from "./pick-option";
 import { test, expect, type Page } from "@playwright/test";
 import {
   aggregateChart,
@@ -64,8 +65,8 @@ test("仪表盘联动、下钻与正文嵌入", async ({ page: p }) => {
   await p.getByText("清除联动").click();
   await expect(metric).toContainText("8");
   await p.getByText("添加图表").click();
-  await p.getByLabel("图表类型").selectOption("pivot");
-  await p.getByLabel("列字段").selectOption("priority");
+  await pickOption(p.getByLabel("图表类型"), "pivot");
+  await pickOption(p.getByLabel("列字段"), "priority");
   await p.getByText("保存图表").click();
   await expect(p.locator("article table")).toContainText("P0");
   await expect(p.getByRole("status")).toHaveText("已保存到本地");
@@ -97,10 +98,17 @@ test("切换九种图表与日期粒度", async ({ page: p }) => {
     metric: "button",
   })) {
     await p.getByText("图表设置", { exact: true }).click();
-    await p.getByLabel("图表类型").selectOption(type);
+    await pickOption(p.getByLabel("图表类型"), type);
     if (type === "column") {
-      await p.getByLabel("分组字段").selectOption("due");
-      await p.getByLabel("日期粒度").selectOption("month");
+      await pickOption(p.getByLabel("分组字段"), "due");
+      await pickOption(p.getByLabel("日期粒度"), "month");
+      await expect
+        .poll(() =>
+          p
+            .locator(".chart-preview svg.plot-series")
+            .evaluate((el) => el.getBoundingClientRect().height),
+        )
+        .toBeGreaterThan(150);
     }
     await p.getByText("保存图表").click();
     await expect(p.locator("article " + selector).first()).toBeVisible();

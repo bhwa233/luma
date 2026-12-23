@@ -99,7 +99,7 @@ export function FieldRules({
     />
   );
   return (
-    <details className="py-2">
+    <details className="field-validation py-2">
       <summary className="cursor-pointer text-sm">
         {tr("字段校验")}
         {field.constraints ? " · " + tr("已启用") : ""}
@@ -186,9 +186,11 @@ export function FieldRules({
             {failure && <small role="alert">{failure}</small>}
             {groups.length
               ? groups.map((g) => (
-                  <div className="break-all py-1" key={g.value}>
-                    {g.value} · {tr("行号")}{" "}
-                    {g.ids.map((id) => indices.get(id)).join(", ")}
+                  <div className="duplicate-set break-all py-1" key={g.value}>
+                    <div>
+                      {g.value} · {tr("行号")}{" "}
+                      {g.ids.map((id) => indices.get(id)).join(", ")}
+                    </div>
                     <Picker
                       label={tr("保留记录")}
                       options={g.ids.map((id) => ({
@@ -266,7 +268,7 @@ export function RequiredRecord({
         if (!v) close();
       }}
     >
-      <DialogContent className="sm:max-w-md max-h-[85dvh] overflow-auto">
+      <DialogContent className="studio validation-form sm:max-w-md max-h-[85dvh] overflow-auto">
         <DialogTitle>{tr("填写新记录")}</DialogTitle>
         {fields.map((f) => (
           <div key={f.id} className="grid gap-1">

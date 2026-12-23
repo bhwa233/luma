@@ -52,6 +52,7 @@ const Button = forwardRef<
     <ButtonPrimitive
       ref={ref}
       data-slot="button"
+      data-variant={variant}
       className={
         variant === "plain"
           ? cn("focus-visible:ring-2 focus-visible:ring-ring", className)

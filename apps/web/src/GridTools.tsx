@@ -77,7 +77,7 @@ export function Rules({
       <PopoverContent
         aria-label={sort ? tr("排序规则") : tr("筛选条件")}
         align="end"
-        className="w-[min(440px,94vw)] max-h-[70vh] overflow-auto p-3"
+        className="view-options w-[min(480px,94vw)] max-h-[70vh] overflow-auto p-3"
       >
         {sort ? (
           <strong>{tr("依次按以下字段排序")}</strong>
@@ -291,7 +291,7 @@ export function ColumnTools({
         <PopoverContent
           align="end"
           aria-label={tr("视图设置")}
-          className="max-h-[70vh] overflow-y-auto"
+          className="view-options max-h-[70vh] overflow-y-auto"
         >
           <small>{tr("主字段")}</small>
           <Picker

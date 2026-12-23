@@ -1,3 +1,4 @@
+import { pickOption } from "./pick-option";
 import { test, expect, type Page } from "@playwright/test";
 import {
   changeSchedule,
@@ -119,15 +120,25 @@ test("甘特图依赖顺延、里程碑、日历和缩放重载", async ({ page:
   await p.getByText("保存任务").click();
   await expect(first).toHaveText("40%");
   await expect(p.locator("[data-dependencies] > path")).toHaveCount(1);
+  expect(
+    await p
+      .locator("[data-dependencies]")
+      .evaluate((el) => el.getBoundingClientRect().width),
+  ).toBeGreaterThan(100);
   await expect(p.locator("[data-task]").first()).toHaveAttribute(
     "aria-label",
     /2025-05-20 2025-05-20/,
   );
-  await p.getByLabel("时间缩放").selectOption("month");
+  await pickOption(p.getByLabel("时间缩放"), "month");
   await expect(p.getByRole("status")).toHaveText("已保存到本地");
   await p.reload();
-  await expect(p.getByLabel("时间缩放")).toHaveValue("month");
+  await expect(p.getByLabel("时间缩放")).toContainText("月");
   await expect(p.locator("[data-dependencies] > path")).toHaveCount(1);
+  expect(
+    await p
+      .locator("[data-dependencies]")
+      .evaluate((el) => el.getBoundingClientRect().width),
+  ).toBeGreaterThan(100);
   await expect(first).toHaveText("40%");
   await p.getByLabel("安排任务 优化编辑器大纲快捷键响应").click();
   await p

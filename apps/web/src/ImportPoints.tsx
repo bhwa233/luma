@@ -102,7 +102,7 @@ export function ImportPoints({
           if (!open) set(undefined);
         }}
       >
-        <DialogContent>
+        <DialogContent className="studio points-config sm:max-w-lg max-h-[88dvh] overflow-auto">
           <DialogTitle>{tr("导入地点")}</DialogTitle>
           {preview && (
             <>
@@ -110,10 +110,13 @@ export function ImportPoints({
                 {tr("新增")} {preview.places.length - places.length} ·{" "}
                 {tr("跳过重复项")} {preview.skipped}
               </div>
-              <div className="max-h-60 overflow-auto">
+              <div className="point-preview max-h-60 overflow-auto">
                 {preview.places.slice(places.length).map((p) => (
                   <div key={p.id}>
-                    {p.name} · {p.lat}, {p.lng}
+                    <span>{p.name}</span>
+                    <small>
+                      {p.lat}, {p.lng}
+                    </small>
                   </div>
                 ))}
               </div>

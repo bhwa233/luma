@@ -1,3 +1,4 @@
+import { FieldSelect } from "./BoardSelect";
 import { useContext, useState } from "react";
 import { useEditorState, type NodeViewProps } from "@tiptap/react";
 import { changeReminder, widgetSchema } from "@luma/contracts";
@@ -71,7 +72,7 @@ export default function WidgetPanel({
   if ((!data || edit) && editor.isEditable)
     return (
       <form
-        className="grid gap-2 p-3 border rounded-xl text-sm"
+        className="note-widget grid gap-2 p-3 border rounded-xl text-sm"
         onSubmit={(e) => {
           e.preventDefault();
           const fields = Object.fromEntries(new FormData(e.currentTarget));
@@ -143,7 +144,7 @@ export default function WidgetPanel({
         )}
         {kind === "button" &&
           (flows.length ? (
-            <select
+            <FieldSelect
               name="flow"
               aria-label={tr("手动运行")}
               defaultValue={data?.kind === "button" ? data.flow : undefined}
@@ -153,7 +154,7 @@ export default function WidgetPanel({
                   {f.live?.name}
                 </option>
               ))}
-            </select>
+            </FieldSelect>
           ) : (
             <p>{tr("请先为此页面发布手动自动化")}</p>
           ))}

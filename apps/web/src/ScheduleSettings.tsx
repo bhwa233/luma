@@ -1,3 +1,4 @@
+import { FieldSelect } from "./BoardSelect";
 import { useState } from "react";
 import {
   scheduleSchema,
@@ -34,7 +35,7 @@ export function Settings({
   ) => (
     <label className="grid gap-1">
       {tr(title)}
-      <select
+      <FieldSelect
         className="p-2 rounded-lg border"
         name={name}
         required={required}
@@ -46,7 +47,7 @@ export function Settings({
             {f.title}
           </option>
         ))}
-      </select>
+      </FieldSelect>
     </label>
   );
   return (
@@ -56,7 +57,7 @@ export function Settings({
         if (!v) close();
       }}
     >
-      <DialogContent className="max-h-[90dvh] overflow-auto sm:max-w-lg">
+      <DialogContent className="studio config-rail max-h-[90dvh] overflow-auto sm:max-w-lg">
         <DialogTitle>{tr("排期设置")}</DialogTitle>
         <form
           className="grid gap-4"

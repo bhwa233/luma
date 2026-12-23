@@ -192,7 +192,7 @@ export function AutomationManager({
       ? ((r.fields ?? initialFields).find((c) => c.id === id)?.title ?? id)
       : id;
   return (
-    <div className="min-w-0">
+    <div className="automation-hub min-w-0">
       <div className="flex items-center gap-1 flex-wrap border-t border-border py-3">
         <div className="relative flex-1 min-w-40 mr-2">
           <Search className="absolute left-2 top-2 size-4 text-muted-foreground" />

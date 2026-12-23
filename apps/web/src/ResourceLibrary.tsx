@@ -798,7 +798,7 @@ export default function ResourceLibrary({
                   <div>{actions(modal.items)}</div>
                 </>
               ) : modal.action === "move" ? (
-                <div className="max-h-[50vh] overflow-auto">
+                <div className="folder-destinations max-h-[50vh] overflow-auto">
                   {[null, ...active.filter(container)].map((f) => (
                     <Button
                       className="w-full justify-start"

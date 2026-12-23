@@ -57,7 +57,7 @@ test("页面设置、锁定和正文创建子页", async ({ page: p }) => {
   await expect(p.getByLabel("标题", { exact: true })).toHaveValue("");
   await expect(p.locator(".row.selected")).toHaveCSS(
     "margin-left",
-    indent + 16 + "px",
+    indent + 14 + "px",
   );
 });
 test("块链接、反向引用、跨页同步和独立副本", async ({ page: p, context }) => {

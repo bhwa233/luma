@@ -280,7 +280,7 @@ export default function Flows({
       }),
     ];
     return (
-      <div className="flow-editor">
+      <div className="flow-editor flow-studio">
         {dialog}
         <div className="flow-top">
           <Button

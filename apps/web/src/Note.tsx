@@ -1001,7 +1001,7 @@ export function Note({
       </DragHandle>
       <EditorContent editor={editor} />
       {!compact && isNarrowScreen && (
-        <div className="mobile-format">
+        <div className="mobile-format" role="toolbar" aria-label={tr("格式")}>
           {(
             [
               [Bold, "粗体", () => chain().toggleBold().run()],
@@ -1014,6 +1014,15 @@ export function Note({
               variant="ghost"
               key={label}
               aria-label={tr(label)}
+              aria-pressed={editor.isActive(
+                Icon === Bold
+                  ? "bold"
+                  : Icon === Italic
+                    ? "italic"
+                    : Icon === Underline
+                      ? "underline"
+                      : "highlight",
+              )}
               onMouseDown={(e) => e.preventDefault()}
               onClick={action}
             >

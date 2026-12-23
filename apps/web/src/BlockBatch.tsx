@@ -78,7 +78,7 @@ export function BlockBatch({ editor }: { editor: Editor }) {
           if (!v) pick(undefined);
         }}
       >
-        <DialogContent className="sm:max-w-xl">
+        <DialogContent className="studio block-list sm:max-w-xl">
           <DialogTitle>
             {tr("多选块")} · {picked?.length}
           </DialogTitle>

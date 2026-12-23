@@ -254,6 +254,7 @@ const messages: Record<string, string> = {
   "跳过空值": "Skip blanks",
   "允许追加新行": "Allow new rows",
   "复制格式": "Copy format",
+  "格式":"Formatting",
   "包含字段名": "Include field names",
   "请手动复制": "Copy manually",
   "复制选区": "Copy selection",

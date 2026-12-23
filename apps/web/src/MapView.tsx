@@ -1,3 +1,4 @@
+import { FieldSelect } from "./BoardSelect";
 import { useState } from "react";
 import {
   mapPoints,
@@ -92,18 +93,18 @@ export default function MapView({
   }
   const options = fields.filter((f) => !f.system && visible(f.id));
   return (
-    <div className="p-2 w-full min-w-0">
+    <div className="map-workspace p-2 w-full min-w-0">
       {configurable && (
-        <details className="mb-2 text-sm">
+        <details className="map-config mb-2 text-sm">
           <summary className="cursor-pointer">{tr("地图设置")}</summary>
           <div className="place-filters flex flex-wrap gap-3 py-2">
             {(["name", "category"] as const).map((k) => (
               <label key={k}>
                 {tr(k === "name" ? "标记名称" : "分类颜色")}
-                <select
+                <FieldSelect
                   value={style[k] ?? ""}
-                  onChange={(e) =>
-                    configure({ [k]: e.target.value || undefined })
+                  change={(nextValue) =>
+                    configure({ [k]: nextValue || undefined })
                   }
                 >
                   <option value="">{tr("跟随地点")}</option>
@@ -119,21 +120,21 @@ export default function MapView({
                         {f.title}
                       </option>
                     ))}
-                </select>
+                </FieldSelect>
               </label>
             ))}
             <label>
               {tr("图标")}
-              <select
+              <FieldSelect
                 value={style.icon ?? "number"}
-                onChange={(e) =>
-                  configure({ icon: e.target.value as MapStyle["icon"] })
+                change={(nextValue) =>
+                  configure({ icon: nextValue as MapStyle["icon"] })
                 }
               >
                 <option value="number">{tr("编号")}</option>
                 <option value="dot">●</option>
                 <option value="star">★</option>
-              </select>
+              </FieldSelect>
             </label>
             <label>
               <input
@@ -144,7 +145,7 @@ export default function MapView({
               {tr("聚合")}
             </label>
           </div>
-          <div className="flex flex-wrap gap-3 pb-2">
+          <div className="map-fields flex flex-wrap gap-3 pb-2">
             {tr("详情卡片")}
             {options
               .filter(

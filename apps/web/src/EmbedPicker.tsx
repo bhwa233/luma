@@ -112,7 +112,7 @@ export function EmbedPicker({
       )}
       <div
         key={selected ?? kind}
-        className="min-h-0 overflow-y-auto overscroll-contain -mx-1 px-1"
+        className="embed-results min-h-0 overflow-y-auto overscroll-contain -mx-1 px-1"
       >
         {table ? (
           <>

@@ -149,7 +149,10 @@ export function Templates({
   function row(item: TemplatePage, index?: number) {
     if (item.deleted)
       return (
-        <div key={item.id} className="flex justify-between items-center p-2">
+        <div
+          key={item.id}
+          className="template-entry flex justify-between items-center p-2"
+        >
           <span>{item.title}</span>
           <Button
             variant="outline"
@@ -226,7 +229,7 @@ export function Templates({
     );
   }
   return (
-    <div className="min-w-0 max-h-[65dvh] overflow-y-auto">
+    <div className="template-library min-w-0 max-h-[65dvh] overflow-y-auto">
       <DialogDescription className="px-2 text-xs">
         {tr("内置模板")}
       </DialogDescription>

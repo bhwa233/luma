@@ -1,3 +1,4 @@
+import { FieldSelect } from "./BoardSelect";
 import { imageStyleSchema } from "@luma/contracts";
 import { useEffect, useState, useContext, lazy, Suspense } from "react";
 import { Eye, Paperclip, ChevronLeft, ChevronRight } from "lucide-react";
@@ -282,7 +283,7 @@ export function AssetLink({
               >
                 <label>
                   {tr("图片对齐")}
-                  <select
+                  <FieldSelect
                     className="ml-3"
                     name="align"
                     defaultValue={style?.align ?? "center"}
@@ -292,7 +293,7 @@ export function AssetLink({
                         {tr(["左对齐", "居中", "右对齐"][i])}
                       </option>
                     ))}
-                  </select>
+                  </FieldSelect>
                 </label>
                 <label>
                   {tr("图片宽度 (%)")}

@@ -21,7 +21,7 @@ export function useConsent() {
         if (!v) finish(false);
       }}
     >
-      <DialogContent className="sm:max-w-lg max-h-[85dvh] overflow-y-auto break-words">
+      <DialogContent className="studio consent-panel sm:max-w-lg max-h-[85dvh] overflow-y-auto break-words">
         <DialogTitle>{tr("发送前确认")}</DialogTitle>
         <div className="whitespace-pre-wrap">{request.message}</div>
         {request.payload && (

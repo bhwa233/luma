@@ -255,7 +255,7 @@ export default function FormulaEditor({
       }}
     >
       <DialogContent
-        className="sm:max-w-2xl max-h-[90dvh] overflow-auto grid-cols-[minmax(0,1fr)]"
+        className="studio formula-config sm:max-w-2xl max-h-[90dvh] overflow-auto grid-cols-[minmax(0,1fr)]"
         onKeyDown={(e) => e.stopPropagation()}
       >
         {dialog} <DialogTitle>{tr("编辑公式")}</DialogTitle>

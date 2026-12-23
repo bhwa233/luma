@@ -180,7 +180,7 @@ export function LinkedCell({
           }
         }}
         align="start"
-        className="grid gap-2 max-h-80 overflow-auto"
+        className="relation-picker grid gap-2 max-h-80 overflow-auto"
       >
         {file ? (
           <>

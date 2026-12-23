@@ -1,3 +1,4 @@
+import { FieldSelect } from "./BoardSelect";
 import { useEffect, useState } from "react";
 import {
   type Resource,
@@ -113,7 +114,10 @@ export function Drafts({
     warn("");
   }
   return (
-    <div role="alert" className="flex gap-2 flex-wrap items-center text-sm">
+    <div
+      role="alert"
+      className="draft-recovery flex gap-2 flex-wrap items-center text-sm"
+    >
       <span>
         {tr("发现未保存草稿")} · {item.title} ({drafts.length})
       </span>
@@ -238,22 +242,22 @@ export function Snapshots({
     }
   }
   return (
-    <div className="grid gap-2 py-3 text-sm">
+    <div className="backup-history grid gap-2 py-3 text-sm">
       <div className="flex gap-3 items-center flex-wrap">
         <label>
           {tr("本机自动备份")}{" "}
-          <select
+          <FieldSelect
             className="border p-1 rounded-md"
             defaultValue={localStorage.getItem(frequency) ?? "0"}
-            onChange={(e) => {
-              localStorage.setItem(frequency, e.target.value);
+            change={(nextValue) => {
+              localStorage.setItem(frequency, nextValue);
               window.dispatchEvent(new Event("luma-schedule"));
             }}
           >
             <option value="0">{tr("关闭")}</option>
             <option value="1">{tr("每天")}</option>
             <option value="7">{tr("每周")}</option>
-          </select>
+          </FieldSelect>
         </label>
         <Button
           size="sm"

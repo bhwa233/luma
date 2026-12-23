@@ -122,6 +122,7 @@ import {
 } from "./ui/dropdown-menu";
 import "@fontsource-variable/geist";
 import "./style.css";
+import "./studio.css";
 
 const kinds = {
   shortcut: tr("快捷方式"),
@@ -2210,7 +2211,7 @@ function App({
                   value={query}
                   onChange={(e) => search(e.target.value)}
                 />
-                <div className="grid gap-1 max-h-64 overflow-auto">
+                <div className="folder-destinations grid gap-1 max-h-64 overflow-auto">
                   <Button
                     variant="ghost"
                     aria-pressed={!directory}

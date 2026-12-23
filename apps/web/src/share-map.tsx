@@ -1,3 +1,4 @@
+import { FieldSelect } from "./BoardSelect";
 import { createRoot } from "react-dom/client";
 import { useEffect, useRef, useState, useMemo } from "react";
 import L from "leaflet";
@@ -165,16 +166,18 @@ export function SharedMap({
               pick,
             )
           ) : (
-            <select
+            <FieldSelect
               aria-label={en ? "Category" : "分类"}
               value={category}
-              onChange={(e) => pick(e.target.value)}
+              change={(nextValue) => pick(nextValue)}
             >
               <option value="">{en ? "All" : "全部分类"}</option>
               {categories.map((c) => (
-                <option key={c}>{c}</option>
+                <option key={c} value={c}>
+                  {c}
+                </option>
               ))}
-            </select>
+            </FieldSelect>
           ))}
       </div>
       <div

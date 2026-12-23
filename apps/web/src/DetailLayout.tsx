@@ -1,3 +1,4 @@
+import { FieldSelect } from "./BoardSelect";
 import { useState, useContext, type ReactNode } from "react";
 import {
   detailLayout,
@@ -41,14 +42,14 @@ export function LayoutSettings({
         if (!v) done();
       }}
     >
-      <DialogContent className="sm:max-w-xl max-h-[90dvh] overflow-auto">
+      <DialogContent className="studio config-rail max-h-[90dvh] overflow-auto">
         <DialogTitle>{tr("详情布局")}</DialogTitle>
         <div className="flex flex-wrap gap-4">
-          <select
+          <FieldSelect
             aria-label={tr("打开方式")}
             value={draft.mode}
-            onChange={(e) =>
-              change({ ...draft, mode: e.target.value as keyof typeof modes })
+            change={(nextValue) =>
+              change({ ...draft, mode: nextValue as keyof typeof modes })
             }
           >
             {Object.entries(modes).map(([key, label]) => (
@@ -56,7 +57,7 @@ export function LayoutSettings({
                 {tr(label)}
               </option>
             ))}
-          </select>
+          </FieldSelect>
           <label>
             <input
               type="checkbox"

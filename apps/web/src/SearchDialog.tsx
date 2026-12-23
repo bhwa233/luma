@@ -1,3 +1,4 @@
+import { FieldSelect } from "./BoardSelect";
 import { ScrollArea } from "./ui/scroll-area";
 import { type SearchArea, type SearchPart } from "@luma/contracts";
 import { prefix } from "./spaces";
@@ -538,11 +539,11 @@ export function SearchDialog({
               <PopoverContent className="grid gap-3 w-72 max-h-[65dvh] overflow-auto text-sm">
                 <label className="grid gap-1">
                   {tr("搜索范围")}
-                  <select
+                  <FieldSelect
                     className="border rounded-md p-2 w-full"
                     value={within}
-                    onChange={(e) => {
-                      setWithin(e.target.value);
+                    change={(nextValue) => {
+                      setWithin(nextValue);
                       reset();
                     }}
                   >
@@ -554,15 +555,15 @@ export function SearchDialog({
                           {path(r).map(name).join(" / ")}
                         </option>
                       ))}
-                  </select>
+                  </FieldSelect>
                 </label>
                 <label className="grid gap-1">
                   {tr("匹配位置")}
-                  <select
+                  <FieldSelect
                     className="border rounded-md p-2 w-full"
                     value={area}
-                    onChange={(e) => {
-                      setArea(e.target.value as SearchArea);
+                    change={(nextValue) => {
+                      setArea(nextValue as SearchArea);
                       reset();
                     }}
                   >
@@ -571,7 +572,7 @@ export function SearchDialog({
                         {tr(title)}
                       </option>
                     ))}
-                  </select>
+                  </FieldSelect>
                 </label>
                 <Button
                   variant="outline"
