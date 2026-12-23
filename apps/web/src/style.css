@@ -683,11 +683,8 @@ form.table-form input {
 .inline-grid-host .tools {
   flex-wrap: wrap;
 }
-.inline-grid-host .scroll {
-  max-height: 460px;
-}
 .inline-grid-host {
-  margin-top: 14px;
+  margin-top: 6px;
 }
 
 .theme-picker {
@@ -834,6 +831,18 @@ form.table-form input {
 .preferences .settings-search input {
   padding: 0 49px 0 30px;
   font-size: 13px;
+}
+.preferences input[data-slot="input"] {
+  box-shadow: none;
+}
+.preferences input[data-slot="input"]:is(:focus-visible, [data-located]) {
+  border-color: var(--accent-focus);
+  box-shadow: 0 0 0 1px var(--accent-focus);
+  outline: 2px solid transparent;
+  outline-offset: 0;
+}
+.preferences input[data-slot="input"][aria-invalid="true"] {
+  --accent-focus: var(--destructive);
 }
 .preferences input:focus-visible,
 .backup-picker:focus-within,
@@ -1546,4 +1555,30 @@ button[role="checkbox"][aria-checked="true"] > span:first-child {
   .share-sample :is(th, td):nth-child(n + 4) {
     display: none;
   }
+}
+
+.inline-grid-host .view-tools {
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+  box-shadow: none;
+}
+.inline-grid-host .vgrid {
+  max-height: var(--inline-height);
+}
+.inline-resize {
+  display: grid;
+  height: 18px;
+  place-items: center;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.inline-resize::after {
+  content: "";
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.inline-resize:is(:hover, :focus-visible)::after {
+  background: var(--muted);
 }

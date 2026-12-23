@@ -69,7 +69,11 @@ type Target = {
 type TableData = Extract<Resource, { kind: "table" }>;
 type Props = {
   onContext?: (value: Intent) => void;
-  embedded?: { view: TableView; save: (view: TableView) => void };
+  embedded?: {
+    picker: React.ReactNode;
+    view: TableView;
+    save: (view: TableView) => void;
+  };
   table: TableData;
   notes: Resource[];
   save: (t: TableData, c: Change) => void;
@@ -1251,7 +1255,7 @@ function SheetGrid(props: Props) {
           </Button>
         )}
         {props.embedded ? (
-          <strong>{view.title}</strong>
+          props.embedded.picker
         ) : (
           <Views
             fields={fields}

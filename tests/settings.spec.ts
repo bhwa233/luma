@@ -22,6 +22,8 @@ test("设置面板切换保持尺寸，密码默认隐藏，窄屏可操作", as
   await expect(key).toHaveAttribute("type", "password");
   await expect(page.getByText("登录并连接")).toBeVisible();
   await key.fill("sample");
+  await expect(key).toHaveCSS("outline-offset", "0px");
+  await expect(key).toHaveCSS("box-shadow", /0px 0px 0px 1px/);
   await page.getByLabel("显示密码").click();
   await expect(key).toHaveAttribute("type", "text");
   await page.getByLabel("隐藏密码").click();
@@ -70,6 +72,8 @@ test("窄屏从纵向设置目录进入详情，返回后清空密码", async ({
   await page.getByText("Connect account").click();
   const key = page.locator("#password");
   await key.fill("sample");
+  await expect(key).toHaveCSS("outline-offset", "0px");
+  await expect(key).toHaveCSS("box-shadow", /0px 0px 0px 1px/);
   await page.getByText("Continue locally").click();
   await dialog.getByLabel("Back to settings").click();
   await cloud.click();

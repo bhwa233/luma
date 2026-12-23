@@ -15,7 +15,21 @@ import {
 import type { Resource, Block } from "@luma/contracts";
 import type { LocalRepository } from "@luma/repository";
 import { Button } from "./ui/button";
-import { FileText, Table2 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
+import {
+  FileText,
+  Table2,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Maximize2,
+  ChevronDown,
+  Check,
+} from "lucide-react";
 export const Workspace = createContext<{
   db: LocalRepository;
   items: Resource[];
@@ -35,34 +49,56 @@ import { AssetLink, fileRefsFromDoc } from "./Attachment";
 export { AssetLink };
 const EmbeddedGrid = lazy(() => import("./Grid"));
 function Embed({ editor, node, updateAttributes }: NodeViewProps) {
-  const [editing, edit] = useState(false);
+  const [compact, setCompact] = useState(false);
+  const [height, resize] = useState(360);
+  const [savedViews] = useState(
+    () => new Map<string, import("@luma/contracts").TableView>(),
+  );
+  const adjust = (n: number) => resize(Math.min(900, Math.max(120, n)));
   const { items, open, save, ready } = useContext(Workspace);
   const { target, title, asset, record } = node.attrs;
   const r = items.find((v) => v.id === target);
-  const table = r?.kind === "table" ? readSheet(r) : undefined;
+  const inline = r?.kind === "table" && !record;
+  const expanded = inline && !compact;
+  const table = r?.kind === "table" ? (expanded ? r : readSheet(r)) : undefined;
   const view =
     (node.attrs.localView as import("@luma/contracts").TableView | null) ??
-    table?.views?.find((v) => v.id === node.attrs.view);
+    (node.attrs.view
+      ? table?.views?.find((v) => v.id === node.attrs.view)
+      : record
+        ? undefined
+        : table?.views?.[0]);
+  const current = view ?? {
+    id: "default",
+    title: tr("默认视图"),
+    filter: "",
+    sort: false,
+  };
   const all = table?.fields ?? initialFields;
   const ids = [...new Set([...(view?.order ?? []), ...all.map((f) => f.id)])];
   const fields = ids.flatMap((k) =>
     all.filter((f) => f.id === k && !view?.hidden?.includes(f.id)),
   );
-  const rows: Record<string, string>[] = table
-    ? project(
-        calculate(table, items),
-        all,
-        view ?? { title: "", id: "default", filter: "", sort: false },
-        items,
-        "",
-      )
-    : [];
+  const rows: Record<string, string>[] =
+    table && !expanded
+      ? project(
+          calculate(table, items),
+          all,
+          view ?? { title: "", id: "default", filter: "", sort: false },
+          items,
+          "",
+        )
+      : [];
   const missing =
     (node.attrs.view && !view) ||
     (record && !rows.some((row) => row.id === record));
   return (
     <NodeViewWrapper
-      className="my-2 rounded-lg border border-border p-3 text-sm"
+      className={
+        inline
+          ? "my-4 min-w-0 text-sm"
+          : "my-2 rounded-lg border border-border p-3 text-sm"
+      }
       contentEditable={false}
       data-drag-handle=""
     >
@@ -81,48 +117,147 @@ function Embed({ editor, node, updateAttributes }: NodeViewProps) {
         </span>
       ) : (
         <>
-          <Button variant="ghost" size="sm" onClick={() => open(r)}>
-            {r.kind === "note" ? <FileText /> : <Table2 />}
-            {r.title || tr("未命名")}
-            {view ? " · " + view.title : ""}
-          </Button>
+          <div className="flex items-center gap-1 min-w-0">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="min-w-0 font-semibold px-1"
+              onClick={() => open(r)}
+            >
+              {r.kind === "note" ? <FileText /> : <Table2 />}
+              <span className="truncate">
+                {r.title || tr("未命名")}
+                {compact ? " · " + current.title : ""}
+              </span>
+            </Button>
+            {inline && (
+              <>
+                <div className="flex-1" />
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-muted-foreground"
+                  aria-label={tr(compact ? "展开表格" : "紧凑预览")}
+                  title={tr(compact ? "展开表格" : "紧凑预览")}
+                  onClick={() => setCompact(!compact)}
+                >
+                  {compact ? <ChevronsUpDown /> : <ChevronsDownUp />}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-muted-foreground"
+                  aria-label={tr("打开原表")}
+                  title={tr("打开原表")}
+                  onClick={() => open(r)}
+                >
+                  <Maximize2 />
+                </Button>
+              </>
+            )}
+          </div>
           {r.kind === "note" && (
             <p className="truncate text-muted-foreground">
               {plain(r.doc).slice(0, 160)}
             </p>
           )}
-          {r.kind === "table" && !record && (
-            <Button
-              variant="outline"
-              size="sm"
-              aria-pressed={editing}
-              onClick={() => edit(!editing)}
-            >
-              {tr(editing ? "收起表格" : "编辑嵌入表格")}
-            </Button>
-          )}
-          {r.kind === "table" && editing ? (
+          {expanded ? (
             <div
               className="inline-grid-host"
+              style={
+                { "--inline-height": height + "px" } as React.CSSProperties
+              }
               onMouseDown={(e) => e.stopPropagation()}
             >
               <Suspense fallback={tr("正在加载表格…")}>
                 <EmbeddedGrid
+                  key={current.id}
                   table={r}
                   open={open}
                   notes={items.filter((n) => n.kind === "note")}
                   save={save}
                   embedded={{
-                    view: view ?? {
-                      id: "default",
-                      title: tr("默认视图"),
-                      sort: false,
-                      filter: "",
-                    },
+                    view: current,
+                    picker: (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              aria-label={tr("切换视图")}
+                              className="max-w-full text-foreground"
+                            />
+                          }
+                        >
+                          <Table2 />
+                          <span className="truncate">{current.title}</span>
+                          <ChevronDown />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start">
+                          {(r.views?.length ? r.views : [current]).map((v) => (
+                            <DropdownMenuItem
+                              key={v.id}
+                              onClick={() => {
+                                if (v.id === current.id) return;
+                                if (node.attrs.localView)
+                                  savedViews.set(current.id, current);
+                                updateAttributes({
+                                  view: v.id,
+                                  localView: savedViews.get(v.id) ?? null,
+                                  title: r.title + " · " + v.title,
+                                });
+                              }}
+                            >
+                              <Table2 />
+                              {v.title}
+                              {v.id === current.id && (
+                                <Check className="ml-auto" />
+                              )}
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    ),
                     save: (localView) => updateAttributes({ localView }),
                   }}
                 />
               </Suspense>
+              {(!current.layout || current.layout === "grid") && (
+                <div
+                  role="separator"
+                  aria-label={tr("调整表格高度")}
+                  tabIndex={0}
+                  aria-valuemin={120}
+                  aria-valuemax={900}
+                  aria-valuenow={height}
+                  className="inline-resize"
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      adjust(height + (e.key === "ArrowUp" ? -32 : 32));
+                    }
+                  }}
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    const actual =
+                      e.currentTarget.parentElement?.querySelector(
+                        ".vgrid",
+                      )?.clientHeight;
+                    e.currentTarget.dataset.origin = String(
+                      e.clientY - (actual || height),
+                    );
+                  }}
+                  onPointerMove={(e) => {
+                    if (e.currentTarget.hasPointerCapture(e.pointerId))
+                      adjust(
+                        e.clientY - Number(e.currentTarget.dataset.origin),
+                      );
+                  }}
+                />
+              )}
             </div>
           ) : (
             r.kind === "table" && (

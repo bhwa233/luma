@@ -158,13 +158,14 @@ test("笔记内编辑表格同步至源表", async ({ page: p }) => {
   await p.getByLabel("笔记操作").click();
   await p.getByRole("menuitem", { name: "嵌入资源" }).click();
   await p.getByRole("dialog").getByText("迭代计划", { exact: true }).click();
-  await p.getByText("编辑嵌入表格").click();
+  await expect(p.locator(".inline-grid-host canvas")).toBeVisible();
   await p.locator(".vgrid canvas").dblclick({ position: { x: 75, y: 55 } });
   const edit = p.getByRole("textbox", { name: "任务", exact: true });
   await edit.fill("从笔记修改");
   await edit.press("Enter");
   await expect(p.getByRole("status")).toHaveText("已保存到本地");
   await p.reload();
+  await p.getByRole("button", { name: "紧凑预览" }).click();
   await expect(p.locator(".tiptap table")).toContainText("从笔记修改");
   await p.goto("/#plan");
   await p.locator(".vgrid canvas").dblclick({ position: { x: 75, y: 55 } });
@@ -300,4 +301,45 @@ test("窄屏英文右键菜单避让右边界，切换至记录菜单", async ({
   ).toBeFocused();
   await p.mouse.click(12, 90);
   await expect(menu).toBeHidden();
+});
+
+test("内联表格可从斜杠选择视图、切换、调整高度和打开源表", async ({
+  page: p,
+}) => {
+  await p.goto("/#plan");
+  await p.getByRole("button", { name: "新建视图", exact: true }).click();
+  await p.getByLabel("视图名称").fill("本周任务");
+  await p.getByText("创建视图", { exact: true }).click();
+  await p.getByRole("button", { name: "新建", exact: true }).click();
+  await p.locator(".tiptap").click();
+  await p.keyboard.insertText("/多维表格");
+  await p.keyboard.press("Enter");
+  const modal = p.getByRole("dialog");
+  await modal.getByLabel("搜索多维表格").fill("迭代");
+  await modal.getByLabel("选择视图或记录 · 迭代计划").click();
+  await modal.getByText("本周任务", { exact: true }).click();
+  const switcher = p.getByLabel("切换视图", { exact: true });
+  await expect(switcher).toHaveText("本周任务");
+  await switcher.click();
+  await p.getByRole("menuitem", { name: "默认视图" }).click();
+  await expect(switcher).toHaveText("默认视图");
+  await p.locator(".inline-grid-host .sort-controls button").first().click();
+  await expect(p.getByText("日期升序", { exact: true })).toBeVisible();
+  const grip = p.getByRole("separator", { name: "调整表格高度" });
+  await grip.press("ArrowUp");
+  await expect(p.locator(".inline-grid-host .vgrid")).toHaveCSS(
+    "max-height",
+    "328px",
+  );
+  await expect(p.getByRole("status")).toHaveText("已保存到本地");
+  await p.reload();
+  await expect(switcher).toHaveText("默认视图");
+  await expect(p.getByText("日期升序", { exact: true })).toBeVisible();
+  await p.getByLabel("打开原表").click();
+  await expect(p).toHaveURL(/#plan$/);
+  await p.getByRole("button", { name: "默认视图", exact: true }).click();
+  await expect(p.locator(".sort-controls button").first()).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
 });

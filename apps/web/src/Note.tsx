@@ -1,6 +1,6 @@
 import { askAI } from "./ai-client";
 import { prefix } from "./spaces";
-import { primaryField } from "@luma/contracts";
+import { EmbedPicker } from "./EmbedPicker";
 import { NoteTable } from "./NoteTable";
 import { FindText } from "./FindText";
 import { cloneBlock } from "@luma/contracts";
@@ -68,8 +68,7 @@ export function Note({ item, save, compact = false }: Props) {
     screen.addEventListener("change", resize);
     return () => screen.removeEventListener("change", resize);
   }, []);
-  const [finding, find] = useState(false),
-    [filter, narrow] = useState("");
+  const [finding, find] = useState(false);
   const [panel, show] = useState(""),
     [outline, toggle] = useState(false),
     [link, url] = useState(""),
@@ -213,7 +212,7 @@ export function Note({ item, save, compact = false }: Props) {
       .insertContent([{ type: "resourceEmbed", attrs }, { type: "paragraph" }])
       .setMeta("luma-batch", true)
       .run();
-    narrow("");
+
     show("");
   }
   attach.current = async (f) => {
@@ -406,6 +405,11 @@ export function Note({ item, save, compact = false }: Props) {
     },
     { title: tr("分隔线"), run: () => chain().setHorizontalRule().run() },
     { title: tr("图片与附件"), run: () => file.current?.click() },
+    {
+      title: tr("多维表格"),
+      aliases: "database linked table",
+      run: () => show(tr("嵌入资源")),
+    },
     { title: tr("嵌入笔记或表格"), run: () => show(tr("嵌入资源")) },
   ];
   const results = commands.filter((c) =>
@@ -866,12 +870,17 @@ export function Note({ item, save, compact = false }: Props) {
         open={!!panel && panel !== "block" && panel !== "convert"}
         onOpenChange={(v) => {
           if (!v) {
-            narrow("");
             show("");
           }
         }}
       >
-        <DialogContent>
+        <DialogContent
+          className={
+            panel === tr("嵌入资源")
+              ? "sm:max-w-[500px] gap-3 max-h-[80dvh] flex flex-col"
+              : undefined
+          }
+        >
           <DialogTitle>{panel}</DialogTitle>
           {panel === tr("编辑链接") ? (
             <form
@@ -911,82 +920,15 @@ export function Note({ item, save, compact = false }: Props) {
               )}
             </form>
           ) : (
-            <div className="grid max-h-80 overflow-y-auto">
-              <Input
-                autoFocus
-                aria-label={tr("搜索笔记或表格")}
-                placeholder={tr("搜索笔记或表格")}
-                value={filter}
-                onChange={(e) => narrow(e.target.value)}
-              />
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  const table = create(
-                    "table",
-                    item.parent,
-                    filter.trim() || tr("未命名"),
-                  );
-                  saveResource(table, { op: "create", initial: table });
-                  embed({ target: table.id, title: table.title });
-                }}
-              >
-                <Plus />
-                {tr("创建并嵌入表格")}
-              </Button>
-              {items
-                .filter((r) =>
-                  r.title.toLowerCase().includes(filter.toLowerCase()),
-                )
-                .filter((r) => r.id !== item.id && r.kind !== "folder")
-                .map((r) => (
-                  <div key={r.id}>
-                    <Button
-                      variant="ghost"
-                      onClick={() => embed({ title: r.title, target: r.id })}
-                    >
-                      {r.title || tr("未命名")}
-                    </Button>
-                    {r.kind === "table" &&
-                      r.views?.map((view) => (
-                        <Button
-                          variant="ghost"
-                          key={view.id}
-                          onClick={() =>
-                            embed({
-                              target: r.id,
-                              view: view.id,
-                              title: r.title + " · " + view.title,
-                            })
-                          }
-                        >
-                          {view.title}
-                        </Button>
-                      ))}
-                    {r.kind === "table" && (
-                      <details>
-                        <summary>{tr("选择记录")}</summary>
-                        {r.rows.map((row) => (
-                          <Button
-                            variant="ghost"
-                            key={row.id}
-                            onClick={() =>
-                              embed({
-                                target: r.id,
-                                title:
-                                  row.cells[primaryField(r).id] || tr("记录"),
-                                record: row.id,
-                              })
-                            }
-                          >
-                            {row.cells[primaryField(r).id] || tr("未命名")}
-                          </Button>
-                        ))}
-                      </details>
-                    )}
-                  </div>
-                ))}
-            </div>
+            <EmbedPicker
+              items={items.filter((r) => r.id !== item.id)}
+              insert={embed}
+              createTable={(title) => {
+                const table = create("table", item.parent, title);
+                saveResource(table, { op: "create", initial: table });
+                embed({ target: table.id, title: table.title });
+              }}
+            />
           )}
         </DialogContent>
       </Dialog>
