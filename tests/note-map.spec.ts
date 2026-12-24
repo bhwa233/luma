@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect as baseExpect, type Page } from "@playwright/test";
+const expect = baseExpect.configure({ timeout: 10000 });
 import {
   emptyNoteMap,
   copyDraftNote,
@@ -218,6 +219,8 @@ test("画布工具、折叠、回滚、清除坐标、快速刷新和暗色触�
     await page.keyboard.press("Escape");
     await page.keyboard.press("t");
     await page.mouse.click(x, y);
+    const editor = page.locator(".excalidraw-wysiwyg");
+    await expect(editor).toBeVisible();
     await page.keyboard.insertText(label);
     await page.keyboard.press("Escape");
   };

@@ -297,3 +297,5 @@ PageFind 复用 shadcn 输入框与按钮。右上角单行显示查询词、计
 ## 笔记地图（功能分支）
 
 [桌面 Stitch 原稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=af5c2a498d124745b8a673e15b5a9fd2) · [原图](design/Luma-note-map-desktop.png)；[手机 Stitch 原稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=e93e59244a4e4e00959b614eba94d7a3) · [原图](design/Luma-note-map-mobile.png)。保留方向 A 与现有目录选择器，Excalidraw 原生工具，不另造手绘操作。画布坐标与目录修改分离。手机沿用同一份持久化坐标而非独立目录结构，选中操作放在底部。
+
+Chrome 已核对 1440px 桌面与 390px 手机，浅色/暗色、目录卡片、父子线、定位和选中操作按稿实现；差异是原页头保留同步状态，原生 Excalidraw 工具栏和网格位置保持组件默认响应式行为，手机不复制独立坐标或重做工具栏。缩放总览时文字变小，定位后可打开原资源。详细验收见 [笔记地图架构](note-map.md)。
