@@ -277,7 +277,7 @@ Luma 使用 [GNU Affero General Public License v3.0](./LICENSE)（AGPL-3.0-only�
 
 在字段编辑器中选择「数字 → 数字格式」设置进度条、进度环、星级、爱心、百分比或货币。进度按 0–100 输入，评分为整数，满分可设 1–10。百分比按比率存储，0.25 显示为 25%。「文本 → 字段用途」可选只读的创建人和修改人。「高级」中的地理位置复用地图选点，按钮绑定本表已发布并启用的手动工作流。按钮限定触发行，工作流内配置的跨资源动作仍会执行。
 
-「视图样式」可创建命名列组，折叠后保留数据。条件格式支持整行或单列、文字颜色或背景色、多条件且或关系。文字与背景各自采用首条匹配规则。例如选「文字颜色」和「涨跌幅」列，添加大于 0 为绿色、小于 0 为红色两条规则，零值与空值保持原色。锁定保护视图配置，仍可写记录。只读同时阻止从该视图编辑记录。两者都可在原处解除，作用范围仅限当前视图。记录详情支持新增、修改、删除单人备注。
+「视图样式」可创建命名列组，折叠后保留数据。条件格式支持整行或单列、文字颜色或背景色、多条件且或关系。文字与背景各自采用首条匹配规则。数字列可选择「色阶」，在当前筛选结果中按符合规则的数值从低到高着色。空值和非有限数值跳过，相同数值使用相同颜色，只有一种数值时使用中间色。例如选「文字颜色」和「涨跌幅」列，添加大于 0 为绿色、小于 0 为红色两条规则，零值与空值保持原色。锁定保护视图配置，仍可写记录。只读同时阻止从该视图编辑记录。两者都可在原处解除，作用范围仅限当前视图。记录详情支持新增、修改、删除单人备注。
 
 公式沿用字段 ID 和受限表达式。示例使用 API 中的字段 ID，界面中可插入字段名称。
 
@@ -305,7 +305,7 @@ Luma 使用 [GNU Affero General Public License v3.0](./LICENSE)（AGPL-3.0-only�
 | list_activity | read | 默认返回请求审计数组，可选 tool、before。传 changesOnly=true 返回实际资源变更 {items, before}，按 seq 降序，每页最多 25 项，使用返回的 before 继续，null 表示末尾。每项含 count 与可空 operation_group_id |
 | activity_detail | read | 传 seq，按版本历史返回资源、记录及字段或段落前后值。重试指向原始变更 |
 | create_field、update_field | manage | field 的 display 可取 progress、ring、stars、hearts，另有 ratingMax、currency、system、flowId、buttonLabel、buttonColor、buttonIcon。位置使用 location 类型与序列化的 Place |
-| create_view、update_view | manage | view 中保存 locked、readOnly、columnGroups、widths 和 highlights。widths 将字段 ID 映射到像素宽度，省略某个字段即可恢复其默认宽度。每条规则含 conditions、color，可选 any、目标列 target 和 mode（text 或 background，省略时为 background） |
+| create_view、update_view | manage | view 中保存 locked、readOnly、columnGroups、widths 和 highlights。widths 将字段 ID 映射到像素宽度，省略某个字段即可恢复其默认宽度。每条规则含 conditions、color，可选 any、目标列 target 和 mode（text、background 或 scale，省略时为 background）。scale 必须指定数字字段 target |
 | comment_record | edit | recordId 和 text 新增备注，带 commentId 修改，带 commentId 和 remove=true 删除。read_record 返回 row.comments |
 | run_workflow | publish | flowId 和可选 recordId。省略记录 ID 仍按整表运行 |
 | attachment_inventory | read | offset、limit、unused，返回文件元数据和引用资源 refs |

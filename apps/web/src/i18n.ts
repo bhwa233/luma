@@ -806,6 +806,8 @@ const messages: Record<string, string> = {
   添加规则: "Add rule",
   上移: "Move up",
   删除规则: "Remove rule",
+  色阶: "Color scale",
+  按当前筛选结果从低到高着色: "Shade filtered values from low to high",
   着色方式: "Color style",
   背景色: "Background color",
   文字颜色: "Text color",

@@ -17,19 +17,36 @@ export function useCanvasGrid(
   dependencies: DependencyList,
   rows: { id: string }[],
   fit: boolean,
+  emptyText: string,
   list = false,
   recreateOnResize = false,
 ) {
+  const message = rows.length ? undefined : emptyText;
   const host = useRef<HTMLDivElement>(null);
   const grid = useRef<ListTable | null>(null);
   useLayoutEffect(() => {
     const el = host.current;
     if (!el) return;
+    const emptyTip = (): ListTableConstructorOptions["emptyTip"] =>
+      message
+        ? {
+            displayMode: "basedOnContainer",
+            text: message,
+            textStyle: {
+              fontSize: 14,
+              color: getComputedStyle(el).getPropertyValue("--muted").trim(),
+            },
+            icon: { width: 0, height: 0, image: "" },
+            spaceBetweenTextAndIcon: 0,
+          }
+        : undefined;
     const instance = new ListTable(el, {
       records: [],
       widthMode: "standard",
       defaultHeaderRowHeight: headerHeight,
       theme: gridTheme(el, list),
+      // Text-only to fit the existing single-row empty state.
+      emptyTip: emptyTip(),
       ...configure(el),
     });
     grid.current = instance;
@@ -51,9 +68,17 @@ export function useCanvasGrid(
       }
     });
     if (fit) resize.observe(el);
-    const theme = new MutationObserver(() =>
-      instance.updateTheme(gridTheme(el, list)),
-    );
+    const theme = new MutationObserver(() => {
+      const theme = gridTheme(el, list);
+      // updateTheme does not refresh the color saved in an empty tip.
+      if (message)
+        void instance.updateOption({
+          ...instance.options,
+          theme,
+          emptyTip: emptyTip(),
+        });
+      else instance.updateTheme(theme);
+    });
     theme.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-theme", "data-accent"],
@@ -65,10 +90,10 @@ export function useCanvasGrid(
       instance.release();
       grid.current = null;
     };
-  }, dependencies);
+  }, [message, ...dependencies]);
   useLayoutEffect(() => {
     grid.current?.setRecords(rows);
-  }, [rows, ...dependencies]);
+  }, [rows, message, ...dependencies]);
   return { host, grid };
 }
 

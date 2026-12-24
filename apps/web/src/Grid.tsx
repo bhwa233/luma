@@ -97,6 +97,7 @@ import { parseValue, displayValue } from "./field-values";
 import {
   initialFields,
   gridColumns,
+  conditionalStyle,
   headerHeight,
   rowHeight as defaultHeight,
 } from "./table-adapter";
@@ -809,8 +810,42 @@ function SheetGrid(props: Props) {
         : undefined,
     [guest, columns, table.id],
   );
+  const styles = useMemo(
+    () => conditionalStyle(rows, fields, view.highlights),
+    [rows, fields, view.highlights],
+  );
+  const styleRef = useRef(styles);
+  styleRef.current = styles;
+  const emptyText = table.rows.length
+    ? tr("没有符合条件的记录")
+    : tr("暂无记录");
   const { host, grid } = useCanvasGrid(
     () => ({
+      ...(styles
+        ? {
+            customCellStyle: [
+              {
+                id: "luma-rules",
+                style: (args) => styleRef.current?.(args) ?? {},
+              },
+            ],
+            // Include up to two grouping levels per record and grouped headers.
+            customCellStyleArrangement: [
+              {
+                customStyleId: "luma-rules",
+                cellPosition: {
+                  range: {
+                    start: { col: 0, row: 1 },
+                    end: {
+                      col: columns.length - 1,
+                      row: table.rows.length * 3 + 2,
+                    },
+                  },
+                },
+              },
+            ],
+          }
+        : {}),
       columns: headerGroups(
         gridColumns(
           columns,
@@ -1605,6 +1640,7 @@ function SheetGrid(props: Props) {
       view.readOnly,
       view.locked,
       view.highlights,
+      styles ? table.rows.length : 0,
       view.subgroup,
       view.group,
       view.frozen,
@@ -1620,6 +1656,7 @@ function SheetGrid(props: Props) {
     ],
     rows,
     automaticWidths,
+    emptyText,
     false,
     columns.some(
       (f) =>
@@ -2685,16 +2722,9 @@ function SheetGrid(props: Props) {
                     if (e.nativeEvent.isComposing) e.stopPropagation();
                   }}
                 />
-                {/* Keep the empty message inside the canvas footprint so its
-                    horizontal scrollbar stays below the column headers. */}
                 {!rows.length && (
-                  <p
-                    className="pointer-events-none absolute inset-x-0 bottom-0 grid place-items-center text-muted-foreground"
-                    style={{ top: layout?.header ?? headerHeight }}
-                  >
-                    {table.rows.length
-                      ? tr("没有符合条件的记录")
-                      : tr("暂无记录")}
+                  <p className="sr-only" aria-live="polite">
+                    {emptyText}
                   </p>
                 )}
                 {fillMenu && (

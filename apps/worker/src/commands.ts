@@ -118,6 +118,9 @@ function validateView(v: TableView, fields: Field[]) {
   if (v.layout === "timeline" || v.layout === "gantt")
     check(v.schedule || defaultSchedule(fields));
   if (v.charts) validateCharts(v.charts, fields);
+  for (const rule of v.highlights ?? [])
+    if (rule.mode === "scale")
+      check(fields.some((f) => f.id === rule.target && f.type === "number"));
   if (v.treeMetric)
     check(
       fields.some(

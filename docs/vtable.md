@@ -36,6 +36,8 @@
 ## 后续评估
 
 - Charts 的透视表由 Plot 按需加载 @visactor/react-vtable 1.26.9 的 PivotTable。官方组件管理实例、重绘和卸载。行列树使用内部序号，headerFormat 显示标签，防止用户字段名与合计或对象属性冲突。指标保留原值，dataConfig 采用 NONE。Sheet 独立评估。
+- Grid 和资源列表使用 ListTable 的 emptyTip 绘制纯文字提示，保留读屏副本。1.26.9 的 updateTheme 不更新空态文字颜色，空表时使用公开的 updateOption。回归工作区和分享页空表、宽度、主题切换和恢复数据。
+- 条件格式通过 customCellStyle 与 customCellStyleArrangement 将匹配结果应用到画布。每次投影按规则调用共享 selectRows 一次，按记录和字段 ID 取色，覆盖两层分组和表头。数字色阶仅计算当前投影内匹配的有限数字，文字和背景各取第一条命中规则。共享链接继续使用字段白名单，排除工作区条件表达式。回归 tests/cell-style.spec.ts 和 tests/live-table.spec.ts 的编辑、撤销、筛选、持久化及权限。
 - Timeline 按需加载 ScheduleGrid，使用 @visactor/vtable-gantt 1.26.9 的 Gantt 替换手写时间轴、任务条拖动和 SVG 依赖线。只传可见任务的展示副本。工作日、调休、父任务汇总、循环依赖、撤销和权限由 Luma 共享排期层负责。ExportGanttPlugin 导出完整当前画布，超限提示缩小范围。
 - 1.26.9 会把 ISO 日期按 UTC 解析，且调整工期时把恰好落在右边界的终点算到下一天。适配层使用本地日历字符串，按指针位移与滚动距离校正右端日期，平移时保留日历天数。升级需用 tests/schedule.spec.ts 回归负时区拖动、边缘调整、撤销、里程碑连线、月缩放、窄屏和 PNG。
 

@@ -22,6 +22,7 @@ import { Rules } from "./GridTools";
 
 type Props = { view: TableView; fields: Field[]; save: (v: TableView) => void };
 export function ViewStyle({ view, fields, save }: Props) {
+  const numeric = fields.filter((f) => f.type === "number");
   const rules = view.highlights ?? [],
     groups = view.columnGroups ?? [];
   const [name, setName] = useState(""),
@@ -223,26 +224,42 @@ export function ViewStyle({ view, fields, save }: Props) {
                     options={[
                       { value: "background", label: tr("背景色") },
                       { value: "text", label: tr("文字颜色") },
+                      ...(numeric.length
+                        ? [{ value: "scale", label: tr("色阶") }]
+                        : []),
                     ]}
                     change={(mode) =>
-                      patch(i, {
-                        mode: mode === "text" ? "text" : "background",
-                      })
+                      patch(
+                        i,
+                        mode === "scale"
+                          ? {
+                              mode,
+                              target:
+                                numeric.find((f) => f.id === r.target)?.id ??
+                                numeric[0].id,
+                            }
+                          : { mode: mode === "text" ? "text" : "background" },
+                      )
                     }
                   />
                   <Picker
                     label={tr("着色范围")}
                     value={r.target ?? ""}
                     options={[
-                      { value: "", label: tr("整行") },
-                      ...fields.map((f) => ({ value: f.id, label: f.title })),
+                      ...(r.mode === "scale"
+                        ? []
+                        : [{ value: "", label: tr("整行") }]),
+                      ...(r.mode === "scale" ? numeric : fields).map((f) => ({
+                        value: f.id,
+                        label: f.title,
+                      })),
                     ]}
                     change={(target) =>
                       patch(i, { target: target || undefined })
                     }
                   />
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap justify-between gap-1">
                   {colors.map((color) => (
                     <Button
                       key={color}
@@ -258,6 +275,25 @@ export function ViewStyle({ view, fields, save }: Props) {
                     </Button>
                   ))}
                 </div>
+                {r.mode === "scale" && (
+                  <>
+                    <div
+                      aria-hidden
+                      className="h-2 rounded-full"
+                      style={{
+                        backgroundImage:
+                          "linear-gradient(to right," +
+                          r.color +
+                          "14," +
+                          r.color +
+                          "66)",
+                      }}
+                    />
+                    <small className="text-muted-foreground">
+                      {tr("按当前筛选结果从低到高着色")}
+                    </small>
+                  </>
+                )}
               </div>
             ))}
             <strong className="pt-2 border-t border-border">

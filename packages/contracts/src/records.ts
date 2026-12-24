@@ -144,7 +144,11 @@ export function fieldUsers(
       v.sorts?.some((s) => s.field === id) ||
       v.conditions?.some((c) => c.field === id) ||
       v.extraConditions?.some((c) => c.field === id) ||
-      v.highlights?.some((h) => h.conditions.some((c) => c.field === id)) ||
+      v.highlights?.some(
+        (h) =>
+          (mode === "convert" && h.mode === "scale" && h.target === id) ||
+          h.conditions.some((c) => c.field === id),
+      ) ||
       (mode === "delete" &&
         ((id === "status" && !!v.filter) || (id === "due" && v.sort))) ||
       v.layoutField === id ||

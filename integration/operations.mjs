@@ -848,6 +848,30 @@ export async function operations(one, base, api) {
       ),
     ).toEqual([keepId]);
   }
+  {
+    let grid = await rest("create_table", { ...right(), title: "Color scale" });
+    grid = await tool("create_field", change(grid, {
+      field: { id: "hours", title: "Hours", type: "number" },
+    }));
+    const rule = {
+      mode: "scale", target: "hours", color: "#3b82f6",
+      conditions: [{ field: "hours", op: "filled", value: "" }],
+    };
+    const view = { id: "scale", title: "Scale", layout: "grid", highlights: [rule] };
+    const create = change(grid, { view });
+    grid = await rest("create_view", create);
+    expect(await tool("create_view", create)).toEqual(grid);
+    for (const target of ["task", undefined]) {
+      const invalid = change(grid, { view: { ...view, highlights: [{ ...rule, target }] } });
+      await rest("update_view", invalid, 400);
+      await tool("update_view", invalid, true);
+    }
+    const update = change(grid, { view: { ...view, highlights: [{ ...rule, color: "#22a65a" }] } });
+    const updated = await tool("update_view", update);
+    expect(await rest("update_view", update)).toEqual(updated);
+    const data = await rest("list_views", { id: grid.id });
+    expect(data.views.find((v) => v.id === "scale").highlights).toEqual(update.view.highlights);
+  }
   const tags = {
     id: "tags",
     title: "Tags",

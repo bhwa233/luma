@@ -57,7 +57,16 @@ test("真实 Canvas 编辑、键盘、新行与历史前后值", async ({ page: 
   await grid.dblclick({ position: { x: 76, y: 54 } });
   await expect(input).toHaveValue("整理版本清单");
   await input.press("Escape");
-  await grid.dblclick({ position: { x: 76, y: 394 } });
+  // The ninth row can be clipped by the viewport and the horizontal scrollbar.
+  const last = p.getByLabel("第 9 行操作", { exact: true });
+  await grid.hover({ position: { x: 76, y: 200 } });
+  await p.mouse.wheel(0, 160);
+  await expect(last).toBeInViewport({ ratio: 1 });
+  const box = (await last.boundingBox())!;
+  await p.mouse.dblclick(
+    (await grid.boundingBox())!.x + 76,
+    box.y + box.height / 2,
+  );
   await expect(input).toHaveValue("验收");
 });
 test("目录、新建、搜索、收藏和回收站", async ({ page: p }) => {

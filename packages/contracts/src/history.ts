@@ -281,7 +281,7 @@ export const viewSchema = z.looseObject({
   highlights: z
     .array(
       z.object({
-        mode: z.enum(["background", "text"]).optional(),
+        mode: z.enum(["background", "text", "scale"]).optional(),
         conditions: conditionsSchema.unwrap().min(1).max(20),
         any: z.boolean().optional(),
         target: id.optional(),

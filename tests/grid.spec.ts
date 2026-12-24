@@ -1,3 +1,4 @@
+import { emptyGrid } from "./empty-grid";
 import { test, expect, type Page } from "@playwright/test";
 async function saved(p: Page) {
   const status = p.getByRole("status");
@@ -301,6 +302,7 @@ test("六列空表宽屏铺满，窄屏横向滚动条留在表体", async ({ pa
   await p.getByLabel("新建类型").click();
   await p.getByText("新建表格").click();
   await expect(p.getByText("暂无记录")).toBeVisible();
+  await emptyGrid(p);
   for (const name of ["股票代码", "股票名称", "最新价", "涨跌幅", "成交量"]) {
     await p.getByLabel("新增字段").click();
     await p.getByLabel("字段名称").fill(name);
@@ -321,6 +323,7 @@ test("六列空表宽屏铺满，窄屏横向滚动条留在表体", async ({ pa
   await expect
     .poll(async () => (await grid.boundingBox())!.width)
     .toBeLessThan(800);
+  await emptyGrid(p);
   await grid.hover({ position: { x: 40, y: 18 } });
   await p.mouse.wheel(2000, 0);
   // The translucent thumb blends to ~88 red over dark paper, above grid lines.
@@ -579,4 +582,13 @@ test("选项搜索和日期校验保留取消与持久化", async ({ page: p }) 
   await expect(
     p.getByRole("option", { name: "进行中", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
+});
+test("筛选空结果与恢复数据", async ({ page: p }) => {
+  await p.getByLabel("搜索任务").click();
+  const input = p.getByPlaceholder("搜索任务");
+  await input.fill("NO_MATCH__EMPTY");
+  await emptyGrid(p, "没有符合条件的记录");
+  await input.clear();
+  await expect(p.locator(".grid-summary")).toContainText(/共\s*8\s*条记录/);
+  await expect(p.getByText("没有符合条件的记录")).toHaveCount(0);
 });

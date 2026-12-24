@@ -102,7 +102,7 @@ export type Condition = {
 };
 export type SortRule = { field: string; desc: boolean };
 export type HighlightRule = {
-  mode?: "background" | "text";
+  mode?: "background" | "text" | "scale";
   conditions: Condition[];
   any?: boolean;
   target?: string;

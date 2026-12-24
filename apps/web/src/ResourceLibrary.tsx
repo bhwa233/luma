@@ -347,6 +347,7 @@ export default function ResourceLibrary({
       },
     }));
   }, [fields, mobile, view]);
+  const emptyText = tr(times ? "暂无内容" : "加载中…");
   const { host, grid } = useCanvasGrid(
     () => ({
       columns,
@@ -395,6 +396,7 @@ export default function ResourceLibrary({
     [columns, height],
     rows,
     !view.widths || mobile,
+    emptyText,
     true,
   );
   useLayoutEffect(() => {
@@ -715,8 +717,8 @@ export default function ResourceLibrary({
           <div className="min-w-0 flex-1 relative">
             <div ref={host} className="h-full w-full" aria-label={title} />
             {!rows.length && (
-              <p className="absolute top-20 w-full text-center text-muted-foreground">
-                {tr(times ? "暂无内容" : "加载中…")}
+              <p className="sr-only" aria-live="polite">
+                {emptyText}
               </p>
             )}
           </div>

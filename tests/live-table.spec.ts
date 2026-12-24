@@ -1,3 +1,4 @@
+import { emptyGrid } from "./empty-grid";
 import { publicLinkHtml } from "../apps/worker/src/public-link-html";
 import { test, expect } from "@playwright/test";
 for (const [width, mode] of [
@@ -317,6 +318,16 @@ test("共享列重排仅调整公开字段，校验权限、重复列与私有�
     filter: "",
     sort: false,
     order: ["a", "private", "b"],
+    highlights: [
+      {
+        mode: "scale" as const,
+        target: "b",
+        color: "#3399ff",
+        conditions: [
+          { field: "private", op: "filled" as const, value: "private" },
+        ],
+      },
+    ],
     autoRowHeight: true,
     rowHeights: { private: 96, one: 104 },
     columnGroups: [
@@ -334,7 +345,7 @@ test("共享列重排仅调整公开字段，校验权限、重复列与私有�
     fields: [
       { id: "a", title: "A", type: "text" },
       { id: "private", title: "隐藏", type: "attachment" },
-      { id: "b", title: "B", type: "text" },
+      { id: "b", title: "B", type: "number" },
     ],
     views: [v],
     rows: [{ id: "one", cells: { a: "1" } }],
@@ -616,4 +627,36 @@ test("分享表格按数字步长填充只发送一次批量请求", async ({ pa
       ],
     },
   ]);
+});
+test("可编辑分享页空表引导", async ({ page: p }) => {
+  const payload = {
+    live: true,
+    title: "项目清单",
+    mode: "edit",
+    keyField: "label",
+    revision: 0,
+    fields: [{ id: "label", title: "任务", type: "text" }],
+    rows: [],
+  };
+  await p.route("**/s/links/example", (r) =>
+    r.fulfill({ contentType: "text/html", body: publicLinkHtml(payload) }),
+  );
+  await p.route("**/api/public/links/example", (r) =>
+    r.fulfill({ json: payload }),
+  );
+  await p.goto("/s/links/example");
+  await expect(p.locator(".vgrid canvas")).toBeVisible();
+  await emptyGrid(p);
+  await p.evaluate(() => (document.documentElement.dataset.theme = "dark"));
+  await expect
+    .poll(() =>
+      p
+        .locator(".vgrid canvas")
+        .evaluate(
+          (el: HTMLCanvasElement) =>
+            el.getContext("2d")!.getImageData(16, 58, 1, 1).data[0],
+        ),
+    )
+    .toBeLessThan(65);
+  await emptyGrid(p);
 });

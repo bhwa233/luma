@@ -68,71 +68,77 @@ function editor(field: Field, mount: HTMLDivElement) {
     }
   })();
 }
-function conditionalStyle(
-  field: Field,
-  base: string | (() => string) | undefined,
-  view: TableView | undefined,
-  all: Field[],
+// Evaluate each rule once per projected row set. Native rendering and column
+// moves look up the result by record and field IDs, never visual row indices.
+export function conditionalStyle(
+  rows: (Record<string, string> & { id: string })[],
+  fields: Field[],
+  rules: TableView["highlights"],
 ) {
-  const rules =
-    view?.highlights?.filter(
-      (rule) => !rule.target || rule.target === field.id,
-    ) ?? [];
-  const background = rules.filter((rule) => rule.mode !== "text");
-  const text = rules.filter((rule) => rule.mode === "text");
-  function match(
-    { table, col, row }: TYPES.StylePropertyFunctionArg,
-    list: typeof rules,
-  ) {
-    const data = table.getCellOriginRecord(col, row);
-    if (!data?.id) return;
-    return list.find(
-      (rule) =>
-        selectRows(
-          [{ id: data.id, cells: data }],
-          all,
-          {
-            id: "",
-            title: "",
-            filter: "",
-            sort: false,
-            conditions: rule.conditions,
-            matchAny: rule.any,
-          },
-          (_, key) => data[key] ?? "",
-        ).length,
-    )?.color;
-  }
-  const theme = (key: string) =>
-    getComputedStyle(document.body).getPropertyValue(key).trim();
-  return {
-    color: text.length
-      ? (args: TYPES.StylePropertyFunctionArg) =>
-          match(args, text) ??
-          (typeof base === "function" ? base() : base) ??
-          theme("--ink")
-      : base,
-    ...(background.length
-      ? {
-          bgColor: (args: TYPES.StylePropertyFunctionArg) => {
-            const color = match(args, background);
-            if (!color) return theme("--paper");
-            const bg =
-              document.documentElement.dataset.theme === "dark" ? 28 : 255;
-            return (
-              "rgb(" +
-              [1, 3, 5]
-                .map((i) =>
-                  Math.round(
-                    bg * 0.8 + parseInt(color.slice(i, i + 2), 16) * 0.2,
-                  ),
-                )
-                .join(",") +
-              ")"
-            );
-          },
+  if (!rules?.length) return;
+  const records = rows.map((cells) => ({ id: cells.id, cells }));
+  const compiled = rules.map((rule) => {
+    const matches = selectRows(
+      records,
+      fields,
+      {
+        id: "",
+        title: "",
+        filter: "",
+        sort: false,
+        conditions: rule.conditions,
+        matchAny: rule.any,
+      },
+      (r, key) => r.cells[key] ?? "",
+    );
+    const ids = new Set<string>();
+    let min = Infinity,
+      max = -Infinity;
+    for (const { id, cells } of matches) {
+      if (rule.mode === "scale") {
+        const raw = rule.target && cells[rule.target];
+        if (!raw?.trim() || !Number.isFinite(Number(raw))) continue;
+        min = Math.min(min, Number(raw));
+        max = Math.max(max, Number(raw));
+      }
+      ids.add(id);
+    }
+    return { rule, ids, min, max };
+  });
+  return ({ col, row, table }: TYPES.StylePropertyFunctionArg) => {
+    if (row < table.columnHeaderLevelCount) return {};
+    const record = table.getCellOriginRecord(col, row);
+    if (!record?.id || record.vtableMerge) return {};
+    const field = table.getHeaderField(col, table.columnHeaderLevelCount - 1);
+    if (typeof field !== "string") return {};
+    const style: { color?: string; bgColor?: string } = {};
+    for (const { rule, ids, min, max } of compiled) {
+      if ((rule.target && rule.target !== field) || !ids.has(record.id))
+        continue;
+      if (rule.mode === "text") style.color ??= rule.color;
+      else if (!style.bgColor) {
+        const bg = document.documentElement.dataset.theme === "dark" ? 28 : 255;
+        let alpha = 0.2;
+        if (rule.mode === "scale") {
+          const ratio =
+            max === min ? 0.5 : (Number(record[field]) - min) / (max - min);
+          alpha = 0.08 + ratio * 0.32;
         }
-      : {}),
+        style.bgColor =
+          "rgb(" +
+          [1, 3, 5]
+            .map((i) =>
+              Math.round(
+                bg * (1 - alpha) +
+                  parseInt(rule.color.slice(i, i + 2), 16) * alpha,
+              ),
+            )
+            .join(",") +
+          ")";
+      }
+      if (style.color && style.bgColor) break;
+    }
+    return style;
   };
 }
 // Keep ordinary text visible when the whole value is not a numeric series.
@@ -276,19 +282,15 @@ export function gridColumns(
           }
         : {}),
       ...(view?.autoRowHeight ? { lineHeight: 20 } : {}),
-      ...conditionalStyle(
-        f,
+      color:
         f.type === "button"
           ? (f.buttonColor ??
-              (() => document.documentElement.dataset.accent ?? "#8B5CF6"))
+            (() => document.documentElement.dataset.accent ?? "#8B5CF6"))
           : f.display === "hearts"
             ? "#e34b75"
             : f.display === "stars"
               ? "#de920b"
               : undefined,
-        view,
-        all,
-      ),
     },
     icon: ({ dataValue, table, col, row }) => {
       const record = view?.group
