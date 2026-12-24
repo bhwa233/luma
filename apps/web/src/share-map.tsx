@@ -51,6 +51,9 @@ export function SharedMap({
     () => filterPlaces(places, text, category),
     [places, text, category],
   );
+  useEffect(() => {
+    if (category && !places.some((p) => p.category === category)) pick("");
+  }, [category, places]);
   function jump(p: MapPoint, fromList = false) {
     listOnly(false);
     ui.dismissGroup();
@@ -58,8 +61,10 @@ export function SharedMap({
     if (p.id !== focus) onPick?.(p);
     if (fromList)
       requestAnimationFrame(() => {
-        if (ref.current && host.current)
+        if (ref.current && host.current) {
+          ref.current.invalidateSize({ animate: false, pan: false });
           focusPlace(ref.current, p, visible, style);
+        }
       });
   }
   useEffect(() => {

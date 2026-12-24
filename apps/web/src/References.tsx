@@ -37,6 +37,10 @@ export const Workspace = createContext<{
   items: Resource[];
   all: Resource[];
   ready: boolean;
+  saveLinked: (
+    source: import("@luma/contracts").SheetResource,
+    target: import("@luma/contracts").SheetResource,
+  ) => Promise<boolean | void> | undefined;
   convertMap: (noteId: string, mapId: string) => void;
   transfer: (
     id: string,

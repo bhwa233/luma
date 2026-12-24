@@ -42,21 +42,32 @@ export function Recycle({
     fail(false);
     pick([]);
     set(undefined);
-    db.history(item.id)
-      .then(({ log }) => {
-        if (live && log.at(-1)?.revision === item.revision)
-          set({
-            log,
-            items: removedItems(item, log).filter(
-              (r) => flows === (r.key === "workflows" || r.key === "rules"),
-            ),
-          });
-        else if (live) fail(true);
-      })
-      .catch(() => {
-        if (live) fail(true);
-      });
+    let timer: ReturnType<typeof setTimeout>;
+    const load = (attempt: number) =>
+      db
+        .history(item.id)
+        .then(({ log }) => {
+          if (live && log.at(-1)?.revision === item.revision)
+            set({
+              log,
+              items: removedItems(item, log).filter(
+                (r) => flows === (r.key === "workflows" || r.key === "rules"),
+              ),
+            });
+          else if (
+            live &&
+            attempt < 5 &&
+            (log.at(-1)?.revision ?? -1) < item.revision
+          )
+            timer = setTimeout(() => load(attempt + 1), 100 * (attempt + 1));
+          else if (live) fail(true);
+        })
+        .catch(() => {
+          if (live) fail(true);
+        });
+    void load(0);
     return () => {
+      clearTimeout(timer);
       live = false;
     };
   }, [open, item, db, flows]);
@@ -86,13 +97,17 @@ export function Recycle({
               variant="outline"
               onClick={() =>
                 pick(
-                  selected.length
+                  selected.length === Math.min(200, history.items.length)
                     ? []
                     : history.items.slice(0, 200).map((_, i) => i),
                 )
               }
             >
-              {tr(selected.length ? "取消全选" : "全选")}
+              {tr(
+                selected.length === Math.min(200, history.items.length)
+                  ? "取消全选"
+                  : "全选",
+              )}
             </Button>
             <Button
               size="sm"

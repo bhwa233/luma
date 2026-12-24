@@ -1,3 +1,4 @@
+import { copySheetData } from "./copySheet";
 import { useState, useContext } from "react";
 import { ArrowLeftRight } from "lucide-react";
 import Papa from "papaparse";
@@ -127,22 +128,18 @@ export function Exchange({
     open(item);
   }
   function duplicate(full: boolean) {
-    const { id, parent, title, fields, primary, views, detailMode, counters } =
-      table;
+    const { parent, title, primary, views, detailMode, counters } = table;
     const newId = crypto.randomUUID();
     make({
       id: newId,
       parent,
       kind: "table",
       title: title + tr("（副本）"),
-      fields,
+      ...copySheetData(table, newId, full),
       primary,
       views,
       detailMode,
       counters: full ? counters : undefined,
-      rows: full
-        ? table.rows.map((r) => ({ ...r, id: crypto.randomUUID() }))
-        : [],
       revision: 0,
     });
   }

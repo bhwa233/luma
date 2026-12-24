@@ -38,6 +38,10 @@ export function AISettings() {
         return;
       }
       const s = await settings(body);
+      if (body.action === "test") {
+        report(tr("连接成功"));
+        return;
+      }
       set(s);
       window.dispatchEvent(new CustomEvent("ai-config", { detail: s }));
       url(s.bases[0] ?? "");
@@ -47,8 +51,7 @@ export function AISettings() {
         name("");
         toggle(false);
       }
-      if (body.action !== "status")
-        report(tr(body.action === "test" ? "连接成功" : "已保存"));
+      if (body.action !== "status") report(tr("已保存"));
     } catch (e) {
       report(problem(e));
     } finally {
@@ -230,6 +233,7 @@ export function AISettings() {
           }))}
           change={(v) => {
             localStorage.setItem(policyKey, v);
+            window.dispatchEvent(new Event("ai-policy"));
             choose(v);
           }}
         />

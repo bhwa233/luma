@@ -245,16 +245,16 @@ export function plan(
   if (!world.has(source.id)) return { item: source, related: [], runs: [] };
   const changed = new Map<string, Resource>();
   const runs: FlowRun[] = [];
-  function process(before: Resource, current: Resource, chain: string[]) {
+  function process(before: Resource, initial: Resource, chain: string[]) {
     if (
       runs.length >= 100 ||
-      current.deleted ||
-      !current.workflows?.length ||
-      !(current.kind === "note" || current.kind === "table")
+      initial.deleted ||
+      !initial.workflows?.length ||
+      !(initial.kind === "note" || initial.kind === "table")
     )
       return;
     const prefix = chain.length === 0 ? trigger.flow : undefined;
-    const list = current.workflows.filter(
+    const list = initial.workflows.filter(
       (f) =>
         f.enabled &&
         f.live &&
@@ -262,18 +262,20 @@ export function plan(
         !chain.includes(f.id),
     );
     if (!list.length) return;
-    const sheet = current.kind === "table" ? current : undefined;
-    const rows = sheet
-      ? sheet.rows
-      : [{ id: current.id, cells: { title: current.title } }];
     const prior = new Map(
       (before.kind === "table"
         ? before.rows
         : [{ id: before.id, cells: { title: before.title } }]
       ).map((r) => [r.id, r]),
     );
-    const cols = fields(current);
     for (const flow of list) {
+      const current = world.get(initial.id) ?? initial;
+      const cols = fields(current);
+      const sheet = current.kind === "table" ? current : undefined;
+      const rows = sheet
+        ? sheet.rows
+        : [{ id: current.id, cells: { title: current.title } }];
+
       if (runs.length >= 100) return;
       const def = flow.live!;
       const preview = trigger.origin === "preview" && !chain.length;

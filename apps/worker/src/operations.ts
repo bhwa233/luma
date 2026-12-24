@@ -127,10 +127,11 @@ export const extraTools = {
     groups: z.array(group).min(1).max(1000),
   }),
   directory_status: op("share", "读取关联清单配置与协作历史", { id }),
-  set_directory: op("share", "设置关联清单链接，null 撤销", {
+  set_directory: op("share", "设置关联清单链接，keepLink 保留同一来源的现有链接及标注，null 撤销", {
     ...write,
     version: revision,
     config: config.nullable(),
+    keepLink: z.boolean().optional(),
   }),
   review_directory: op("manage", "审核、撤销关联操作或解决标注", {
     ...write,
@@ -321,7 +322,7 @@ export const extraTools = {
     {
       ...write,
       templateId: id,
-      cells: z.record(id, z.string()).optional(),
+      cells: z.record(id, z.string().max(100000)).optional(),
       today: z.iso.date().optional(),
     },
   ),

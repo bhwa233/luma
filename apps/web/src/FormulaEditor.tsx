@@ -20,14 +20,18 @@ import {
 } from "@codemirror/view";
 import {
   autocompletion,
+  insertCompletionText,
+  type Completion,
   closeBrackets,
   closeBracketsKeymap,
 } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { formulaOffset } from "@luma/formula";
 import { linter } from "@codemirror/lint";
-import { type Field, type Resource } from "@luma/contracts";
+import { initialFields, type Field, type Resource } from "@luma/contracts";
 import {
   functions,
+  displayFormula,
   encodeFormula,
   inspectFormula,
   refName,
@@ -80,7 +84,7 @@ export default function FormulaEditor({
   close: () => void;
 }) {
   const { confirm, dialog } = useConsent();
-  const fields = table.fields ?? [];
+  const fields = table.fields ?? initialFields;
   const [value, set] = useState(initial);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const editor = useRef<EditorView>();
@@ -91,7 +95,14 @@ export default function FormulaEditor({
   useEffect(() => {
     if (!host) return;
     const options = [
-      ...available.map((f) => ({ label: refName(f), type: "variable" })),
+      ...available.map((f): Completion => ({
+        label: refName(f),
+        type: "variable",
+        apply(view, c, from, to) {
+          const end = view.state.sliceDoc(to, to + 1) === "}" ? to + 1 : to;
+          view.dispatch(insertCompletionText(view.state, c.label, from, end));
+        },
+      })),
       ...Object.entries(functions).map(([name, args]) => ({
         label: name,
         type: "function",
@@ -122,7 +133,7 @@ export default function FormulaEditor({
         linter((view) => {
           const raw = view.state.doc.toString(),
             result = inspectFormula(encodeFormula(raw, fields), fields, self);
-          const from = Math.max(0, Math.min(result.position, raw.length));
+          const from = result.error ? formulaOffset(raw, fields, self) : 0;
           return result.error
             ? [
                 {
@@ -205,7 +216,10 @@ export default function FormulaEditor({
           cancel.current.signal,
           (t) => (answer += t),
         );
-        const text = unfence(answer).replace(/^=/, "");
+        const raw = unfence(answer).replace(/^=/, "");
+        const text = inspectFormula(raw, fields, self).error
+          ? raw
+          : displayFormula(raw, fields);
         if (inspectFormula(encodeFormula(text, fields), fields, self).error)
           throw Error();
         insert(text, true);
@@ -268,7 +282,7 @@ export default function FormulaEditor({
             />
             <Button
               variant="outline"
-              disabled={!question.trim()}
+              disabled={!busy && !question.trim()}
               onClick={() => (busy ? cancel.current?.abort() : writeFormula())}
             >
               {tr(busy ? "停止" : "用 AI 写公式")}

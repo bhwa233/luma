@@ -1,5 +1,9 @@
+import { stageAsset, commitAsset } from "./asset-inventory";
+import { encodeFile } from "./exchange";
+import { complete } from "./asset-parts";
 import { noteEmbeds, type NotePolicy } from "./shared-note";
 import {
+  cellText,
   assignOptionColors,
   queryMap,
   convertMap,
@@ -51,7 +55,7 @@ import {
   digest,
   changeDetail,
   assignRecord,
-  preserveRecordSchedules,
+  preserveAutomation,
   changeRecordTemplates,
   recordFromTemplate,
   templateDetail,
@@ -110,6 +114,7 @@ export class WorkspaceDO extends DurableObject<Env> {
  CREATE TABLE IF NOT EXISTS ops_log(seq INTEGER PRIMARY KEY AUTOINCREMENT,mid TEXT NOT NULL UNIQUE,resource TEXT NOT NULL,revision INTEGER NOT NULL,data TEXT NOT NULL,UNIQUE(resource,revision));
  CREATE TABLE IF NOT EXISTS annotations(id TEXT PRIMARY KEY,body TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS attachments(id TEXT PRIMARY KEY);
+ CREATE TABLE IF NOT EXISTS pending_attachments(id TEXT PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS templates(id TEXT PRIMARY KEY,body TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS mcp_receipts(mid TEXT PRIMARY KEY, fingerprint TEXT, result TEXT);
  CREATE TABLE IF NOT EXISTS deliveries(id TEXT PRIMARY KEY,body TEXT NOT NULL,status TEXT NOT NULL);
@@ -132,7 +137,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     (before, after, mid) => {
       (after.reminders ??= []).push({
         id: mid,
-        title: after.title || "Luma",
+        title: after.title.trim().slice(0, 500) || "Luma",
         row: "form-" + mid,
         due: Date.now(),
       });
@@ -217,6 +222,8 @@ export class WorkspaceDO extends DurableObject<Env> {
       return;
     const prev = this.head(e.resourceId);
     if (prev?.item.purged) throw new Conflict(e.resourceId);
+    let related: Resource[] = [];
+    let rebase: Mutation | undefined;
     let next: Resource;
     if (!prev) {
       if (!e.snapshot || e.parent !== null || e.beforeHash !== "")
@@ -237,29 +244,46 @@ export class WorkspaceDO extends DurableObject<Env> {
       !prev.item.deleted
     ) {
       const row = prev.item.rows.find((r) => r.id === change.recordId);
-      if (
-        !row ||
-        (row.cells[change.fieldId] ?? "") !== change.before ||
-        (prev.item.fields &&
-          !prev.item.fields.some((f) => f.id === change.fieldId))
-      )
+      const field = (prev.item.fields ?? initialFields).find(
+        (f) => f.id === change.fieldId,
+      );
+      if (!row || !field || (row.cells[change.fieldId] ?? "") !== change.before)
         throw new Conflict(e.resourceId);
-      next = structuredClone(prev.item);
-      next.rows.find((r) => r.id === row.id)!.cells[change.fieldId] =
-        change.after;
-      next.revision++;
-      e = entry(next, prev.item, prev.event, {
+      const updated = structuredClone(prev.item);
+      try {
+        assignRecord(
+          updated,
+          row.id,
+          { [field.id]: cellText(field, change.after) },
+          false,
+        );
+      } catch {
+        throw new Conflict(e.resourceId);
+      }
+      updated.revision++;
+      rebase = {
         mutationId: e.id,
         actorId: "owner",
         source: "web",
         clientId: e.clientId,
         baseRevision: prev.item.revision,
-        resourceId: next.id,
+        resourceId: updated.id,
         workspaceId: "personal",
         occurredAt: new Date().toISOString(),
         change,
         schemaVersion: 1,
-      });
+      };
+      const ruled = applyRules(prev.item, updated, "web", rebase.occurredAt);
+      const effects = ruled.workflows?.length
+        ? plan(prev.item, ruled, this.list(), {
+            origin: "web",
+            event: e.id,
+            now: rebase.occurredAt,
+          })
+        : undefined;
+      next = effects?.item ?? ruled;
+      related = effects?.related ?? [];
+      e = entry(next, prev.item, prev.event, rebase);
     } else throw new Conflict(e.resourceId);
     if (
       !resourceSchema.safeParse(next).success ||
@@ -272,6 +296,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (next.kind === "table") assertConstraints(next);
     this.store(next, e);
     this.notifications.schedule(next, prev?.item);
+    if (rebase && related.length) this.storeRelated(related, rebase);
     if (next.kind === "table") {
       const prior =
         prev?.item.kind === "table" ? (prev.item.recordTemplates ?? []) : [];
@@ -712,8 +737,8 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
   async alarm() {
     const jobs = this.sql
-      .exec<{ id: string; due: number }>(
-        "SELECT id,due FROM jobs WHERE due<=? ORDER BY due LIMIT 16",
+      .exec<{ id: string; due: number; attempt: number }>(
+        "SELECT id,due,attempt FROM jobs WHERE due<=? ORDER BY due LIMIT 16",
         Date.now(),
       )
       .toArray();
@@ -738,7 +763,11 @@ export class WorkspaceDO extends DurableObject<Env> {
         } catch {
           this.sql.exec(
             "UPDATE jobs SET due=?,attempt=attempt+1 WHERE id=?",
-            Date.now() + 300000,
+            Date.now() +
+              300000 *
+                (/^(daily:|template:|archive$)/.test(job.id)
+                  ? 2 ** Math.min(8, job.attempt ?? 0)
+                  : 1),
             job.id,
           );
         }
@@ -825,7 +854,9 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (
       (events.at(-1)?.op === "create" &&
         events.at(-1)?.snapshot?.importBatch) ||
-      ["batch_resources", "purge_resources"].includes(events.at(-1)!.summary)
+      ["batch_resources", "purge_resources", "增量导入"].includes(
+        events.at(-1)!.summary,
+      )
     ) {
       const receipt = this.sql
         .exec<{ result: string }>(
@@ -964,7 +995,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (path === "/automations") {
       const jobs = new Map(
         this.sql
-          .exec<{ id: string; due: number }>(
+          .exec<{ id: string; due: number; attempt: number }>(
             "SELECT id,due FROM jobs WHERE id LIKE 'daily:%'",
           )
           .toArray()
@@ -1080,7 +1111,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           const target = this.head(key)?.item;
           return target && this.visible(target) ? target : undefined;
         },
-        () => (all ??= this.list()),
+        () => (all ??= this.list().filter((r) => this.visible(r))),
       );
       return Response.json(
         summary
@@ -1101,6 +1132,12 @@ export class WorkspaceDO extends DurableObject<Env> {
     }
     if (path === "/item") {
       const r = this.head(url.searchParams.get("id") ?? "")?.item;
+      if (url.searchParams.has("revoke") && r && !r.purged)
+        return Response.json({
+          revision: r.revision,
+          kind: r.kind,
+          detailOf: r.detailOf,
+        });
       if (!r || r.deleted) return new Response(null, { status: 404 });
       let parent = r.parent;
       while (parent) {
@@ -1111,7 +1148,10 @@ export class WorkspaceDO extends DurableObject<Env> {
       if (url.searchParams.has("publicMap") && r.kind === "table") {
         const viewId = url.searchParams.get("publicMap")!;
         const { points, view } = queryMap(r, viewId, (t) =>
-          calculate(t, this.list()),
+          calculate(
+            t,
+            this.list().filter((r) => this.visible(r)),
+          ),
         );
         return Response.json({
           points: points.slice(0, 1000),
@@ -1337,7 +1377,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           }
           const ids = this.sql
             .exec<{ id: string }>(
-              "SELECT id FROM attachments ORDER BY rowid DESC",
+              "SELECT id FROM (SELECT id, rowid AS position, 0 AS pending FROM attachments UNION ALL SELECT id,rowid,1 FROM pending_attachments) ORDER BY pending DESC,position DESC",
             )
             .toArray()
             .map((r) => r.id)
@@ -1477,7 +1517,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         if (q.action === "list_trash")
           return Response.json(
             this.list()
-              .filter((v) => v.deleted && !v.purged)
+              .filter((v) => v.deleted && !v.purged && !v.detailOf)
               .slice(q.offset, q.offset + q.limit)
               .map(({ id, title, kind, parent, revision }) => ({
                 id,
@@ -1490,6 +1530,14 @@ export class WorkspaceDO extends DurableObject<Env> {
         const item = this.head(input.id)?.item;
         if (!item || !this.visible(item))
           return new Response(null, { status: 404 });
+        if (q.action === "export_resource")
+          return Response.json(
+            await encodeFile(
+              item,
+              q.format,
+              this.list().filter((r) => this.visible(r)),
+            ),
+          );
         if (item.kind === "table") {
           if (q.action === "list_record_templates")
             return Response.json({
@@ -1775,32 +1823,66 @@ export class WorkspaceDO extends DurableObject<Env> {
         const id = create
           ? "mcp-" + mutationId
           : (input.id ?? input.templateId ?? input.targets?.[0]?.id);
+        const { channel, importAssets, ...args } = input;
+        const fingerprint = digest({ path, input: args });
+        const replayReceipt = () => {
+          const receipt = this.sql
+            .exec<{ fingerprint: string; result: string }>(
+              "SELECT fingerprint,result FROM mcp_receipts WHERE mid=?",
+              mutationId,
+            )
+            .toArray()[0];
+          if (receipt) {
+            if (receipt.fingerprint !== fingerprint) throw new Conflict(id);
+            return Response.json(JSON.parse(receipt.result), {
+              headers: { "X-Replay": "1" },
+            });
+          }
+        };
+        const replayed = replayReceipt();
+        if (replayed) return replayed;
         if (
           input.action === "upload_attachment" ||
           input.action === "complete_attachment"
         ) {
+          const head = this.head(id)?.item;
+          if (
+            !head ||
+            !this.visible(head) ||
+            head.revision !== input.expectedRevision
+          )
+            throw new Conflict(id);
+          if (
+            head.kind === "note" &&
+            head.pageStyle?.locked &&
+            !input.repairAssetId
+          )
+            throw Error("locked");
           const assetId =
             input.action === "complete_attachment"
               ? input.assetId
               : digest(input.data);
-          if (!(await this.env.FILES.head("assets/" + assetId)))
-            throw Error("missing asset");
+          if (input.repairAssetId && input.repairAssetId !== assetId)
+            throw Error("asset");
+          modify(structuredClone(head), input, this.list());
+          if (input.action === "complete_attachment")
+            await complete(this.env, input);
+          else
+            await this.env.FILES.put(
+              "assets/" + assetId,
+              JSON.stringify({
+                name: input.name,
+                data: input.data,
+                id: assetId,
+                type: input.data.slice(5, input.data.indexOf(";")),
+              }),
+              { onlyIf: { etagDoesNotMatch: "*" } },
+            );
+          stageAsset(this.sql, assetId);
+          const result = replayReceipt();
+          if (result) return result;
         }
         const prev = this.head(id);
-        const { channel, ...args } = input;
-        const fingerprint = digest({ path, input: args });
-        const receipt = this.sql
-          .exec<{ fingerprint: string; result: string }>(
-            "SELECT fingerprint,result FROM mcp_receipts WHERE mid=?",
-            mutationId,
-          )
-          .toArray()[0];
-        if (receipt) {
-          if (receipt.fingerprint !== fingerprint) throw new Conflict(id);
-          return Response.json(JSON.parse(receipt.result), {
-            headers: { "X-Replay": "1" },
-          });
-        }
         if (
           this.sql
             .exec("SELECT 1 FROM ops_log WHERE mid=?", mutationId)
@@ -1817,6 +1899,22 @@ export class WorkspaceDO extends DurableObject<Env> {
           if (input.incremental && input.token !== plan.token)
             throw new Conflict(id);
           const pending = plan.select(input.exclude);
+          if (importAssets?.length) {
+            const referenced = new Set(
+              pending.flatMap((r) => plan.references[r.id] ?? []),
+            );
+            const seq = this.last();
+            for (const a of importAssets) {
+              if (!referenced.has(a.id)) continue;
+              await this.env.FILES.put("assets/" + a.id, JSON.stringify(a), {
+                onlyIf: { etagDoesNotMatch: "*" },
+              });
+              stageAsset(this.sql, a.id);
+            }
+            const replayed = replayReceipt();
+            if (replayed) return replayed;
+            if (seq !== this.last()) throw new Conflict(id);
+          }
           const result = {
             batch: input.batch,
             revision: pending[0]?.revision,
@@ -1845,10 +1943,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             for (const asset of new Set<string>(
               pending.flatMap((r) => plan.references[r.id] ?? []),
             ))
-              this.sql.exec(
-                "INSERT OR IGNORE INTO attachments VALUES(?)",
-                asset,
-              );
+              commitAsset(this.sql, asset);
             validateResources(this.list());
             this.sql.exec(
               "INSERT INTO mcp_receipts VALUES(?,?,?)",
@@ -2070,6 +2165,33 @@ export class WorkspaceDO extends DurableObject<Env> {
         let recordId: string | undefined;
         if (!create) {
           item.revision++;
+          if (input.action === "update_resource" && input.parent) {
+            const parent = this.head(input.parent)?.item;
+            if (!parent || !this.visible(parent)) throw Error("parent");
+          }
+          if (
+            item.kind === "note" &&
+            item.pageStyle?.locked &&
+            [
+              "replace_note",
+              "append_note",
+              "insert_block",
+              "update_block",
+              "delete_block",
+              "move_block",
+              "create_map",
+              "add_place",
+              "update_place",
+              "delete_place",
+              "write_note_widget",
+              "remove_attachment",
+              "block_to_page",
+              "page_to_blocks",
+              "insert_block_reference",
+              "detach_block_reference",
+            ].includes(input.action)
+          )
+            throw Error("locked");
           if (input.action === "embed_table") {
             const table = this.head(input.tableId)?.item;
             if (
@@ -2086,7 +2208,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             const view = input.viewId ?? table.views?.[0]?.id;
             if (
               index > nodes.length ||
-              (view && !table.views?.some((v) => v.id === view))
+              (view && !views(table).some((v) => v.id === view))
             )
               throw Error("table view");
             const blockId = crypto.randomUUID();
@@ -2335,14 +2457,11 @@ export class WorkspaceDO extends DurableObject<Env> {
           } else if (input.action === "restore_version") {
             const past = replay(this.log(id), input.revision);
             if (past.kind !== item.kind) throw Error("kind");
-            if (item.kind === "table" && past.kind === "table")
-              preserveRecordSchedules(item, past);
+            preserveAutomation(item, past);
             const restored = {
               ...past,
               revision: item.revision,
               deleted: false,
-              workflows: item.workflows,
-              workflowRuns: item.workflowRuns,
             };
             for (const key of Object.keys(item))
               Reflect.deleteProperty(item, key);
@@ -2382,9 +2501,11 @@ export class WorkspaceDO extends DurableObject<Env> {
           item.kind === "table" &&
           prev?.item.kind === "table" &&
           !input.repairAssetId &&
-          !["restore_removed", "restore_removed_batch"].includes(
-            input.action,
-          ) &&
+          ![
+            "restore_version",
+            "restore_removed",
+            "restore_removed_batch",
+          ].includes(input.action) &&
           !item.deleted
         )
           Object.assign(item, applyRules(prev.item, item, channel ?? "mcp"));
@@ -2404,20 +2525,24 @@ export class WorkspaceDO extends DurableObject<Env> {
                 op: "command",
                 label: input.action,
                 restoredFrom:
-                  input.action === "restore_removed"
-                    ? input.event
-                    : input.action === "restore_removed_batch"
-                      ? input.targets[0].event
-                      : undefined,
+                  input.action === "restore_version"
+                    ? this.log(id)[input.revision].id
+                    : input.action === "restore_removed"
+                      ? input.event
+                      : input.action === "restore_removed_batch"
+                        ? input.targets[0].event
+                        : undefined,
               },
         };
         const effects =
           prev &&
           item.workflows?.length &&
           !input.repairAssetId &&
-          !["restore_removed", "restore_removed_batch"].includes(
-            input.action,
-          ) &&
+          ![
+            "restore_version",
+            "restore_removed",
+            "restore_removed_batch",
+          ].includes(input.action) &&
           !mergeTargets &&
           !input.action?.startsWith("draft_") &&
           (!input.action?.endsWith("workflow") ||
@@ -2447,8 +2572,8 @@ export class WorkspaceDO extends DurableObject<Env> {
             input.action === "upload_attachment" ||
             input.action === "complete_attachment"
           )
-            this.sql.exec(
-              "INSERT OR IGNORE INTO attachments VALUES(?)",
+            commitAsset(
+              this.sql,
               input.action === "complete_attachment"
                 ? input.assetId
                 : digest(input.data),
@@ -2483,8 +2608,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             m.id,
             JSON.stringify(m),
           );
-        for (const id of data.assets)
-          this.sql.exec("INSERT OR IGNORE INTO attachments VALUES(?)", id);
+        for (const id of data.assets) commitAsset(this.sql, id);
         validateResources(this.list());
       });
       await this.notify();

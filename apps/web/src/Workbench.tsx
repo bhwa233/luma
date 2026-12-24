@@ -113,7 +113,7 @@ export default function Workbench({
   const boards = items.filter((r) => r.kind === "note" && r.pageStyle?.board);
   const base = useMemo(
     () => page?.pageStyle?.board ?? template(0, tables),
-    [page, ready],
+    [page, ready, items],
   );
   const [draft, set] = useState<Board>(),
     [back, undo] = useState<Board[]>([]),

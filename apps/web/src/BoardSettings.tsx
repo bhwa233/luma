@@ -272,7 +272,9 @@ export default function Settings({
                 />
                 <div className="wb-tools">
                   {kinds
-                    .filter((k) => names[k].includes(q))
+                    .filter((k) =>
+                      names[k].toLowerCase().includes(q.trim().toLowerCase()),
+                    )
                     .map((k) => (
                       <button
                         aria-pressed={t.type === k}
@@ -310,7 +312,7 @@ export default function Settings({
                     type="number"
                     min={i === 2 ? 0 : 2}
                     max={[12, 24, 40][i]}
-                    value={t[k] ?? b.tiles.indexOf(t) + 1}
+                    value={t[k] ?? b.tiles.findIndex((v) => v.id === t.id) + 1}
                     onChange={(e) =>
                       patch({
                         [k]: Math.min(
@@ -375,11 +377,16 @@ export default function Settings({
                     { value: "", label: tr("选择目标") },
                     ...items
                       .filter((r) =>
-                        t.type === "note"
-                          ? r.kind === "note"
-                          : t.type === "button"
-                            ? r.kind === "table"
-                            : true,
+                        t.type === "quick"
+                          ? r.kind === "table" ||
+                            (r.kind === "note" &&
+                              !r.pageStyle?.locked &&
+                              !r.pageStyle?.board)
+                          : t.type === "note"
+                            ? r.kind === "note"
+                            : t.type === "button"
+                              ? r.kind === "table"
+                              : true,
                       )
                       .map((r) => ({ value: r.id, label: r.title })),
                   ]}

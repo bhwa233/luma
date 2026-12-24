@@ -33,7 +33,13 @@ export function LinkedCell({
   anchor?: CSSProperties;
   close?: () => void;
 }) {
-  const { items, db, open: openTable, save: commit } = useContext(Workspace);
+  const {
+    items,
+    db,
+    open: openTable,
+    save: commit,
+    saveLinked,
+  } = useContext(Workspace);
   const target = items.find(
     (t): t is Sheet => t.kind === "table" && t.id === field.targetTable,
   );
@@ -52,14 +58,24 @@ export function LinkedCell({
   const [open, toggle] = useState(!!anchor);
   const [query, search] = useState("");
   const [error, warn] = useState("");
-  function done(v: string) {
+  const [created, stage] = useState<Sheet["rows"]>([]);
+  const [original, baseline] = useState(value);
+  async function done(v: string) {
+    const additions = created.filter((r) => ids(v).includes(r.id));
+    if (original !== value) return warn(tr("关联表已变化，请重新打开"));
+    if (
+      additions.length &&
+      (!target || version !== target.revision || !destination || !recordId)
+    )
+      return warn(tr("关联表已变化，请重新打开"));
+
     if (field.inverse) {
       if (!target || !destination || !recordId || version !== target.revision)
         return warn(tr("关联表已变化，请重新打开"));
       try {
         const apply = (allow = false) =>
           replaceIncoming(
-            target,
+            { ...target, rows: [...target.rows, ...additions] },
             field.inverse!,
             destination,
             recordId,
@@ -81,7 +97,22 @@ export function LinkedCell({
       } catch {
         return warn(tr("关联表已变化，请重新打开"));
       }
+    } else if (additions.length && destination && target && recordId) {
+      try {
+        const linked = { ...target, rows: [...target.rows, ...additions] };
+        const source = structuredClone(
+          target.id === destination.id ? linked : destination,
+        );
+        assignRecord(source, recordId, { [field.id]: v }, false);
+        const ok = await (target.id === source.id
+          ? commit(source, { op: "command", label: tr("新建关联记录") })
+          : saveLinked(source, linked));
+        if (!ok) return warn(tr("关联表已变化，请重新打开"));
+      } catch {
+        return warn(tr("关联表已变化，请重新打开"));
+      }
     } else save(v);
+    stage([]);
     toggle(false);
     close?.();
   }
@@ -105,7 +136,7 @@ export function LinkedCell({
     if (!target || !open || file) return [];
     const sheet = readSheet(target);
     const rows = calculate(sheet, items);
-    if (!field.candidateView) return rows;
+    if (!field.candidateView) return [...rows, ...created];
     const view = sheet.views?.find((v) => v.id === field.candidateView);
     const visible = view
       ? selectRows(
@@ -121,7 +152,7 @@ export function LinkedCell({
       ...visible,
       ...rows.filter((r) => existing.has(r.id) && !allowed.has(r.id)),
     ];
-  }, [target, open, file, items, field, value, recordId]);
+  }, [target, open, file, items, field, value, recordId, created]);
   function createCandidate() {
     if (!target || target.revision !== version)
       return warn(tr("关联表已变化，请重新打开"));
@@ -129,8 +160,7 @@ export function LinkedCell({
       const next = { ...target, rows: [...target.rows] };
       const id = crypto.randomUUID();
       assignRecord(next, id, { [title]: query.trim() }, true);
-      commit(next, { op: "insert", row: next.rows.at(-1)! });
-      remember(version! + 1);
+      stage([...created, next.rows.at(-1)!]);
       set(field.single && !field.inverse ? [id] : [...selected, id]);
       search("");
       warn("");
@@ -141,9 +171,20 @@ export function LinkedCell({
   return (
     <Popover
       open={open}
-      onOpenChange={(o) => {
+      onOpenChange={(o, details) => {
+        if (
+          !o &&
+          !file &&
+          details.reason === "outside-press" &&
+          JSON.stringify(selected) !== JSON.stringify(current())
+        ) {
+          void done(selected.length ? JSON.stringify(selected) : "");
+          return;
+        }
         toggle(o);
         if (o) {
+          stage([]);
+          baseline(value);
           set(current());
           remember(target?.revision);
           warn("");

@@ -55,6 +55,7 @@ export function DetailValue({
       <textarea
         className="border border-border rounded-lg p-2 min-h-28"
         aria-label={f.title}
+        key={value}
         defaultValue={value}
         onBlur={(e) => update(e.target.value)}
       />
@@ -130,6 +131,7 @@ export function DetailValue({
     <div>
       <Input
         aria-label={f.title}
+        key={value}
         defaultValue={value}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.nativeEvent.isComposing)
@@ -234,6 +236,16 @@ export function RecordDetail({
 }) {
   const { all, save, db } = useContext(Workspace);
   const [draft] = useState(() => detail(table.id, row.id));
+  const children = new Map<string, string[]>();
+  if (parentChange)
+    for (const r of table.rows)
+      if (r.parentId) {
+        if (!children.has(r.parentId)) children.set(r.parentId, []);
+        children.get(r.parentId)!.push(r.id);
+      }
+  const excludedParents = new Set([row.id]);
+  for (const id of excludedParents)
+    for (const child of children.get(id) ?? []) excludedParents.add(child);
   function attachments(field: Field) {
     const files = ids(
       table.rows.find((r) => r.id === row.id)?.cells[field.id] ?? "",
@@ -256,6 +268,16 @@ export function RecordDetail({
     !readOnly && table.kind === "table" && table.detailMode !== "off";
   const stored = all.find((r) => r.id === detailId(table.id, row.id));
   const doc = stored?.kind === "note" ? stored : draft;
+  useEffect(() => {
+    if (!allowNote) return;
+    const openAI = (e: Event) => {
+      if ((e as CustomEvent).detail?.id !== doc.id) return;
+      if (!stored) void save(doc, { op: "create", initial: doc });
+      close();
+    };
+    window.addEventListener("luma-ai", openAI);
+    return () => window.removeEventListener("luma-ai", openAI);
+  }, [allowNote, doc, stored, save, close]);
   const [mode, tab] = useState("");
   const [config, configure] = useState(false);
   const [override, choose] = useState<keyof typeof modes>();
@@ -346,7 +368,7 @@ export function RecordDetail({
                       options={[
                         { value: "", label: tr("顶层记录") },
                         ...table.rows
-                          .filter((r) => r.id !== row.id)
+                          .filter((r) => !excludedParents.has(r.id))
                           .map((r) => ({
                             value: r.id,
                             label:

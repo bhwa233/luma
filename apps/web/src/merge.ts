@@ -47,7 +47,14 @@ export function mergeHistory(local: Backup, remote: Entry[]) {
           if (step.resource) step.resource = ref(step.resource);
     }
     if (r.kind === "shortcut") r.target = ref(r.target);
-    if (r.kind === "note") block(r.doc);
+    if (r.kind === "note") {
+      block(r.doc);
+      for (const s of r.pageStyle?.board?.sources ?? []) s.table = ref(s.table);
+      for (const t of r.pageStyle?.board?.tiles ?? [])
+        if (t.target) t.target = ref(t.target);
+    }
+    if (r.kind === "table" && r.mapOrigin)
+      r.mapOrigin.note = ref(r.mapOrigin.note);
     if (r.kind === "table") {
       for (const t of r.recordTemplates ?? []) {
         delete t.schedule;

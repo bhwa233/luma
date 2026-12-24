@@ -1,3 +1,4 @@
+import { ConfirmChange } from "./ConfirmChange";
 import { useEffect, useState } from "react";
 import type { SheetResource } from "@luma/contracts";
 import { BoardSelect } from "./BoardSelect";
@@ -54,7 +55,7 @@ export function DirectorySettings({
     mode: "read",
   });
   const [open, toggle] = useState(false);
-  const [confirming, ask] = useState<"rotate" | "revoke">();
+  const [confirming, ask] = useState<"rotate" | "revoke" | "update">();
   const [audit, history] = useState(false);
   async function load() {
     const result = await api<Summary>("directory", "POST", {
@@ -300,7 +301,22 @@ export function DirectorySettings({
                       {target && library(target)}
                       」全部主字段候选。访客标注对协作者可见。重新生成将停用旧链接，旧标注和审核记录不随新链接展示。
                     </p>
-                    {confirming ? (
+                    {confirming === "update" ? (
+                      <ConfirmChange
+                        title="确认更新关联清单设置？"
+                        description="新的权限、别名及有效期将立即生效。原分享链接、API 地址和已有标注会保留。"
+                        confirm="确认更新"
+                        dismiss={() => ask(undefined)}
+                        accept={() => {
+                          ask(undefined);
+                          change({
+                            action: "set_directory",
+                            config,
+                            keepLink: true,
+                          });
+                        }}
+                      />
+                    ) : confirming ? (
                       <div
                         role="alert"
                         className="flex flex-wrap gap-2 items-center justify-end"
@@ -351,6 +367,21 @@ export function DirectorySettings({
                         >
                           {info.slug ? "重新生成链接" : "生成协作与 API 链接"}
                         </Button>
+                        {info.slug && (
+                          <Button
+                            className="bg-violet-600 text-white hover:bg-violet-500"
+                            disabled={
+                              pending ||
+                              !target ||
+                              table.revision !== info.revision ||
+                              config.label !== info.config?.label ||
+                              config.relation !== info.config?.relation
+                            }
+                            onClick={() => ask("update")}
+                          >
+                            保存更改
+                          </Button>
+                        )}
                       </div>
                     )}
                   </>
@@ -358,7 +389,15 @@ export function DirectorySettings({
               </>
             )
           )}
-          {message && <p role="status">{message}</p>}
+          {message ? (
+            <p role="status">{message}</p>
+          ) : (
+            open &&
+            info &&
+            table.revision !== info.revision && (
+              <p role="status">表格版本已变化，请同步后重新打开协作设置。</p>
+            )
+          )}
         </>
       )}
     </section>

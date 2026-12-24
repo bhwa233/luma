@@ -1,4 +1,7 @@
+import { stageAsset, commitAsset } from "./asset-inventory";
 import {
+  assertConstraints,
+  applyRules,
   digest,
   formDefinition,
   publishedForm,
@@ -104,7 +107,7 @@ export class Forms {
       token,
       state: c.state,
       version,
-      total: existing?.total ?? 0,
+      total: existing?.state === "revoked" ? 0 : (existing?.total ?? 0),
     };
     this.transaction(() => {
       this.sql.exec(
@@ -228,7 +231,7 @@ export class Forms {
       ...Object.fromEntries(Object.keys(a.files).map((k) => [k, "1"])),
     });
     const cells: Record<string, string> = {};
-    const assets: string[] = [];
+    const assets = new Map<string, string>();
     for (const f of config.fields) {
       const field = (table.fields ?? initialFields).find((v) => v.id === f.id)!;
       if (f.type === "attachment") {
@@ -246,33 +249,50 @@ export class Forms {
         )
           return reject();
         const id = digest(file.data);
-        assets.push(id);
-        await this.env.FILES.put(
-          "assets/" + id,
-          JSON.stringify({ ...file, id }),
-          { onlyIf: { etagDoesNotMatch: "*" } },
-        );
+        assets.set(id, JSON.stringify({ ...file, id }));
         cells[f.id] = cellWire(field, JSON.stringify([id, file.name]));
       } else {
         if (a.files[f.id]) return reject();
         cells[f.id] = cellWire(field, values[f.id]);
       }
     }
-    const live = this.active(token);
-    if (live.version !== version) return reject(409);
-    const retry = replay();
-    if (retry)
-      return retry.hash === hash
-        ? Response.json({ success: retry.success })
-        : reject(409);
-    if (closed(live.link)) return reject(410);
-    const next = structuredClone(live.table);
-    next.revision++;
-    next.rows.push({ id: "form-" + mid, cells });
+    const prepare = () => {
+      let live;
+      try {
+        live = this.active(token);
+      } catch {
+        return invalid();
+      }
+      if (live.version !== version) return reject(409);
+      const retry = replay();
+      if (retry)
+        return retry.hash === hash
+          ? Response.json({ success: retry.success })
+          : reject(409);
+      if (closed(live.link)) return reject(410);
+      const next = structuredClone(live.table);
+      next.revision++;
+      next.rows.push({ id: "form-" + mid, cells });
+      assertConstraints(applyRules(live.table, next, "form"));
+      return { before: live.table, next };
+    };
+    let ready = prepare();
+    if (ready instanceof Response) return ready;
+    for (const [id, data] of assets) {
+      await this.env.FILES.put("assets/" + id, data, {
+        onlyIf: { etagDoesNotMatch: "*" },
+      });
+      // Track even if a concurrent submission closes the link before commit.
+      stageAsset(this.sql, id);
+    }
+    if (assets.size) {
+      ready = prepare();
+      if (ready instanceof Response) return ready;
+    }
+    const { before, next } = ready;
     this.transaction(() => {
-      this.save(live.table, next, mid);
-      for (const id of assets)
-        this.sql.exec("INSERT OR IGNORE INTO attachments VALUES(?)", id);
+      for (const id of assets.keys()) commitAsset(this.sql, id);
+      this.save(before, next, mid);
       this.sql.exec(
         "INSERT INTO form_answers VALUES(?,?,?)",
         mid,

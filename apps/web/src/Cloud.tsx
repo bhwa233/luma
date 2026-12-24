@@ -305,7 +305,11 @@ export function CloudSettings({
               </div>
             </>
           )}
-          {!connected && message && <small aria-live="polite">{message}</small>}
+          {message && (
+            <small className="break-words" aria-live="polite">
+              {message}
+            </small>
+          )}
         </div>
       </section>
       <Devices connected={connected} />
@@ -328,11 +332,6 @@ export function CloudSettings({
             />
             <Keys />
           </div>
-        )}
-        {connected && message && (
-          <small aria-live="polite" className="break-words">
-            {message}
-          </small>
         )}
       </section>
 
@@ -785,7 +784,7 @@ function ScopedShare({ item, synced, items }: ShareProps) {
         </>
       ) : (
         <p className="text-sm leading-relaxed text-muted-foreground">
-          {tr("公开笔记正文，折叠内容可展开。附件和未选中的引用保持私有。")}
+          {tr("公开工作台中已配置的组件和数据，请先检查访客预览。")}
         </p>
       )}
       {link && (

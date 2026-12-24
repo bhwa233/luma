@@ -46,10 +46,16 @@ export default function RangeTools({
   apply: (table: SheetResource, label: string) => void;
   locate: (id: string, field: string) => void;
 }) {
-  const [kind, choose] = useState(initial.kind);
+  const [kind, choose] = useState(
+    readOnly && initial.kind !== "locate" ? "copy" : initial.kind,
+  );
   const [selection, select] = useState(initial.ids.length > 0);
   const [restrict, restrictFields] = useState(initial.fields.length > 0);
-  const [key, field] = useState(initial.fields[0] ?? columns[0].id);
+  const [key, field] = useState(
+    columns.find((f) => initial.fields.includes(f.id) && writableCell(f))?.id ??
+      columns.find(writableCell)?.id ??
+      columns[0].id,
+  );
   const [find, query] = useState(""),
     [replacement, replace] = useState("");
   const [exact, match] = useState(false),

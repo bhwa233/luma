@@ -758,3 +758,18 @@ for (const theme of ["dark", "light"] as const) {
     await expect(p.locator(".tiptap").first()).toBeVisible();
   });
 }
+
+test("AI 返回字段 ID 时公式编辑器显示字段标题",async({page:p})=>{
+ await mock(p);
+ await respond(p,"DATE_DIFF({due}, TODAY())");
+ await p.goto("/#plan");
+ await p.getByLabel("新增字段").click();
+ await p.getByLabel("字段名称").fill("天数");
+ await p.getByLabel("字段类型").click();
+ await p.getByRole("option",{name:"公式",exact:true}).click();
+ await p.getByRole("button",{name:"编辑公式"}).click();
+ await p.getByPlaceholder("描述你想计算的内容").fill("剩余天数");
+ await p.getByRole("button",{name:"用 AI 写公式"}).click();
+ await p.getByRole("button",{name:"确认发送"}).click();
+ await expect(p.locator(".cm-content")).toContainText("{截止日期}");
+});

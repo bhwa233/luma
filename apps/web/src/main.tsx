@@ -206,6 +206,12 @@ function App({
       reveal(true);
     }
     function shortcut(e: KeyboardEvent) {
+      if (
+        e.isComposing ||
+        e.defaultPrevented ||
+        document.querySelector('[role="dialog"],[role="alertdialog"]')
+      )
+        return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "j") {
         e.preventDefault();
         askAI({ id, follow: true });
@@ -244,8 +250,19 @@ function App({
   const [error, fail] = useState("");
   const [invalidRecord, rejectRecord] = useState("");
   const title = useRef<HTMLInputElement>(null);
-  const path = (r: Resource): Resource[] =>
-    r.parent ? [...path(current.current.get(r.parent)!), r] : [r];
+  const path = (r: Resource): Resource[] => {
+    const seen = new Set<string>();
+    const result: Resource[] = [];
+    for (
+      let p: Resource | undefined = r;
+      p && !seen.has(p.id);
+      p = p.parent ? current.current.get(p.parent) : undefined
+    ) {
+      seen.add(p.id);
+      result.push(p);
+    }
+    return result.reverse();
+  };
   const active = useMemo(
     () => items.filter((r) => !r.detailOf && !path(r).some((x) => x.deleted)),
     [items],
@@ -370,6 +387,24 @@ function App({
       ? undefined
       : (pages.find((x) => x.id === id) ?? pages[0]);
   useEffect(() => {
+    if (
+      !ready ||
+      pending ||
+      browsing ||
+      auditing ||
+      !items.some((r) => r.id === id) ||
+      active.some((r) => r.id === id)
+    )
+      return;
+    const target = page?.id ?? "/all";
+    history.replaceState(null, "", "#" + target);
+    setId(target);
+    if (ai?.id === id) {
+      ask(undefined);
+      reveal(false);
+    }
+  }, [id, items, active, ready, pending, browsing, auditing, page?.id, ai?.id]);
+  useEffect(() => {
     if (ready && page) {
       sessionStorage.setItem(prefix + "last-page", page.id);
       if (localStorage.getItem(prefix + "board-enabled"))
@@ -415,6 +450,12 @@ function App({
   }, [width]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (
+        e.isComposing ||
+        e.defaultPrevented ||
+        document.querySelector('[role="dialog"],[role="alertdialog"]')
+      )
+        return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         search("");
@@ -514,9 +555,11 @@ function App({
   }, [db, initial, partial]);
   function travel(back: boolean) {
     const stack = back ? undo : redo;
-    const action = stack.pop();
-    if (!action || error) return;
-    const value = current.current.get(action.id)!;
+    const action = stack.at(-1);
+    if (!action || error || pending) return;
+    const value = current.current.get(action.id);
+    if (!value || (value.kind === "note" && value.pageStyle?.locked)) return;
+    stack.pop();
     const next = action.delta
       ? ((back
           ? patches.unpatch(clean(value), structuredClone(action.delta))
@@ -594,6 +637,23 @@ function App({
     mergeTargets?: Resource[],
   ) {
     const previous = current.current.get(item.id);
+    if (
+      previous?.kind === "note" &&
+      previous.pageStyle?.locked &&
+      !(
+        change.op === "metadata" &&
+        Object.keys(change.patch).every((k) => k === "favorite")
+      ) &&
+      !(
+        item.kind === "note" &&
+        item.pageStyle?.locked === false &&
+        change.op === "command" &&
+        change.label === tr("页面设置")
+      )
+    ) {
+      rejectRecord(tr("请先解锁页面"));
+      return;
+    }
     let next = {
       ...(change.op === "metadata" ? { ...previous!, ...change.patch } : item),
       revision: (previous?.revision ?? -1) + 1,
@@ -686,7 +746,7 @@ function App({
         const seeded =
           change.op === "command" &&
           change.recordTemplateId &&
-          change.templateRowId === row.id
+          (!change.templateRowId || change.templateRowId === row.id)
             ? templateDetail(next, change.recordTemplateId, row.id)
             : undefined;
         if (next.detailMode !== "auto" && !source && !seeded) continue;
@@ -720,7 +780,7 @@ function App({
         // Only roll back still-current optimistic targets. Preserve subsequent edits.
         if (
           change.op === "command" &&
-          change.label === "Luma AI" &&
+          (change.label === "Luma AI" || !!mergeTargets) &&
           previous &&
           current.current.get(next.id) === next
         ) {
@@ -767,6 +827,13 @@ function App({
       return false;
     setPending((n) => n + 1);
     try {
+      if (
+        ("deleted" in patch || "title" in patch) &&
+        resources.some(
+          (r) => r.kind === "note" && r.pageStyle?.locked && !r.deleted,
+        )
+      )
+        throw Error("请先解锁页面");
       const next = patchResources(resources, patch, items);
       await db.commit(
         next[0],
@@ -784,7 +851,7 @@ function App({
       requestSync();
       return true;
     } catch (e) {
-      fail(tr((e as Error).message));
+      rejectRecord(tr((e as Error).message));
       return false;
     } finally {
       setPending((n) => n - 1);
@@ -843,6 +910,8 @@ function App({
       r = target;
     }
     if (r.kind === "folder") {
+      if (mini) toggleRail();
+      hide(false);
       expand([...new Set([...expanded, ...path(r).map((x) => x.id)])]);
       show("");
       return;
@@ -876,6 +945,8 @@ function App({
     };
     save(r, { op: "create", initial: r });
     if (r.kind === "folder") {
+      if (mini) toggleRail();
+      hide(false);
       expand([...new Set([...expanded, ...path(r).map((x) => x.id)])]);
       show("");
     } else {
@@ -948,13 +1019,16 @@ function App({
       reset((n) => n + 1);
       expand([...new Set([...expanded, parent.id])]);
     } catch (error) {
-      fail(tr((error as Error).message));
+      rejectRecord(tr((error as Error).message));
     }
   }
   function options(r: NoteResource) {
     return (
       <>
-        <DropdownMenuItem onClick={() => add("note", r.id)}>
+        <DropdownMenuItem
+          disabled={r.pageStyle?.locked}
+          onClick={() => add("note", r.id)}
+        >
           {tr("新建子页面")}
         </DropdownMenuItem>
         <DropdownMenuItem
@@ -1080,6 +1154,7 @@ function App({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-44">
                   <DropdownMenuItem
+                    disabled={r.kind === "note" && r.pageStyle?.locked}
                     onClick={() => resourceAction(r, tr("重命名"))}
                   >
                     <Pencil />
@@ -1114,7 +1189,10 @@ function App({
                       {tr("复制链接")}
                     </DropdownMenuItem>
                   )}
-                  <DropdownMenuItem onClick={() => patch(r, { deleted: true })}>
+                  <DropdownMenuItem
+                    disabled={r.kind === "note" && r.pageStyle?.locked}
+                    onClick={() => patch(r, { deleted: true })}
+                  >
                     <Trash2 />
                     {tr("移到回收站")}
                   </DropdownMenuItem>
@@ -1132,6 +1210,33 @@ function App({
       value={{
         db,
         items: pages,
+        saveLinked: (source, target) => {
+          if (
+            !ready ||
+            pending ||
+            error ||
+            [source, target].some(
+              (t) =>
+                conflicts.includes(t.id) ||
+                current.current.get(t.id)?.revision !== t.revision ||
+                !pages.some((p) => p.id === t.id),
+            )
+          )
+            return;
+          const prior = current.current.get(target.id);
+          if (prior?.kind !== "table") return;
+          const related = applyRules(
+            prior,
+            { ...target, revision: target.revision + 1 },
+            "web",
+          );
+          return commit(
+            source,
+            { op: "command", label: tr("新建关联记录") },
+            false,
+            [related],
+          );
+        },
         open,
         all: items,
         save,
@@ -1620,7 +1725,10 @@ function App({
                         {page.kind === "note" && (
                           <>
                             {options(page)}
-                            <DropdownMenuItem onClick={() => stylePage(true)}>
+                            <DropdownMenuItem
+                              disabled={page.pageStyle?.locked}
+                              onClick={() => stylePage(true)}
+                            >
                               {tr("页面设置")}
                             </DropdownMenuItem>
                             <DropdownMenuItem
@@ -1662,8 +1770,11 @@ function App({
                               <DropdownMenuItem
                                 key={c.id}
                                 disabled={
-                                  c.action === "history" &&
-                                  (!!pending || !!error)
+                                  (page.kind === "note" &&
+                                    !!page.pageStyle?.locked &&
+                                    ["rename", "trash"].includes(c.action)) ||
+                                  (c.action === "history" &&
+                                    (!!pending || !!error))
                                 }
                                 onClick={() =>
                                   contributions.run(c.id, {
@@ -2033,7 +2144,11 @@ function App({
                     ? tableContext?.id === page.id
                       ? tableContext
                       : { id: page.id, rows: [], columns: [], readonly: true }
-                    : { id: page?.id }
+                    : {
+                        id: page?.id,
+                        readonly:
+                          page?.kind === "note" && !!page.pageStyle?.locked,
+                      }
                 }
                 close={() => reveal(false)}
                 configure={() => show(tr("个人设置"))}
@@ -2042,6 +2157,7 @@ function App({
                   if (
                     !old ||
                     old.deleted ||
+                    (old.kind === "note" && old.pageStyle?.locked) ||
                     old.revision !== r.revision ||
                     conflicts.includes(r.id) ||
                     error ||
@@ -2060,7 +2176,7 @@ function App({
             </Suspense>
           </div>
         )}
-        {mobile && hidden && !panel && (
+        {mobile && hidden && !panel && !aiVisible && !preview && !styling && (
           <MobileNav
             openAI={openAI}
             route={id}
@@ -2317,6 +2433,8 @@ function App({
                 />
                 <Button type="submit">{tr("创建")}</Button>
               </form>
+            ) : panel === tr("分享") && cloud === tr("请重新登录") ? (
+              <DialogDescription>{tr("请重新登录")}</DialogDescription>
             ) : panel === tr("分享") && page && cloud ? (
               <Share
                 items={items}

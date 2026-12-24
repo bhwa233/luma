@@ -85,6 +85,7 @@ export function fieldUsers(
   items: Resource[],
   sheet: SheetResource,
   id: string,
+  mode: "delete" | "convert" = "delete",
 ) {
   const users = new Set<string>();
   for (const table of items) {
@@ -95,7 +96,9 @@ export function fieldUsers(
         const local = table.id === sheet.id;
         if (
           (local &&
-            (def.watch === id || def.condition?.includes("{" + id + "}"))) ||
+            (def.dateField === id ||
+              def.watch === id ||
+              def.condition?.includes("{" + id + "}"))) ||
           def.actions.some(
             (a) =>
               (local &&
@@ -136,6 +139,14 @@ export function fieldUsers(
     if (rule.watch === id || rule.target === id) users.add(rule.name);
   for (const v of sheet.views ?? [])
     if (
+      v.group === id ||
+      v.subgroup === id ||
+      v.sorts?.some((s) => s.field === id) ||
+      v.conditions?.some((c) => c.field === id) ||
+      v.extraConditions?.some((c) => c.field === id) ||
+      v.highlights?.some((h) => h.conditions.some((c) => c.field === id)) ||
+      (mode === "delete" &&
+        ((id === "status" && !!v.filter) || (id === "due" && v.sort))) ||
       v.layoutField === id ||
       v.map?.name === id ||
       v.map?.category === id ||
@@ -180,7 +191,14 @@ export function applyRules(
   const fields = table.fields ?? initialFields;
   const rules = table.rules?.filter((r) => r.enabled) ?? [];
   const systems = fields.filter((f) => f.system);
-  const defaults = fields.filter((f) => f.defaultValue);
+  const defaults = fields.filter(
+    (f) =>
+      f.defaultValue &&
+      !f.system &&
+      !["formula", "button", "attachment", "lookup", "relation"].includes(
+        f.type,
+      ),
+  );
   if (!systems.length && !defaults.length && !rules.length) return table;
   const old = new Map(previous.rows.map((row) => [row.id, row]));
   const runs = new Map<string, Run>();
@@ -199,12 +217,14 @@ export function applyRules(
         if (!cells[f.id])
           cells[f.id] = cellWire(
             f,
-            scalar(
-              f,
-              f.defaultValue === "@today" && f.type === "date"
-                ? now.slice(0, 10)
-                : f.defaultValue!,
-            ),
+            f.type === "note"
+              ? f.defaultValue!
+              : scalar(
+                  f,
+                  f.defaultValue === "@today" && f.type === "date"
+                    ? now.slice(0, 10)
+                    : f.defaultValue!,
+                ),
           );
     const original = { ...cells };
     for (const rule of rules) {

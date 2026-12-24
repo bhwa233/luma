@@ -12,7 +12,13 @@ import {
 } from "./ui/dialog";
 import { Wordmark } from "./Brand";
 import { api, connect, type Choice, type Summary } from "./sync";
-import { profile, prefix, switchSpace, type Profile } from "./spaces";
+import {
+  profile,
+  prefix,
+  clearAccountDatabases,
+  switchSpace,
+  type Profile,
+} from "./spaces";
 import { download } from "./download";
 
 type Account = Profile & {
@@ -180,12 +186,9 @@ export function AccountSettings({
     }
     if (connected) await api("logout", "POST");
     if (clear && profile) {
+      window.dispatchEvent(new Event("ai-clear"));
       await db.close();
-      await new Promise<void>((resolve, reject) => {
-        const req = indexedDB.deleteDatabase(db.name);
-        req.onsuccess = () => resolve();
-        req.onerror = () => reject(req.error);
-      });
+      await clearAccountDatabases(profile.userId);
       for (const storage of [localStorage, sessionStorage])
         for (const k of Object.keys(storage))
           if (k.startsWith(prefix)) storage.removeItem(k);

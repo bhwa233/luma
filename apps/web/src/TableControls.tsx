@@ -1,3 +1,4 @@
+import { ConfirmChange } from "./ConfirmChange";
 import { MapPinned } from "lucide-react";
 import { completeOptionColors, defaultSchedule } from "@luma/contracts";
 import { ChartGantt, CalendarRange } from "lucide-react";
@@ -1084,6 +1085,7 @@ export function Views({
   select: (id: string) => void;
   save: (v: TableView | null) => void;
 }) {
+  const [removing, remove] = useState<string>();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"list" | "new" | "edit">("list");
   const [name, setName] = useState("");
@@ -1126,206 +1128,232 @@ export function Views({
     (v) => v.title === title && (mode === "new" || v.id !== view.id),
   );
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) setMode("list");
-      }}
-    >
-      <div className="view-tabs">
-        <div
-          className="view-strip"
-          role="group"
-          ref={strip}
+    <>
+      {" "}
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setMode("list");
+        }}
+      >
+        <div className="view-tabs">
+          <div
+            className="view-strip"
+            role="group"
+            ref={strip}
+            aria-label={tr("表格视图")}
+          >
+            {views.map((v) => {
+              const Icon = layouts[v.layout ?? "grid"].icon;
+              const content = (
+                <>
+                  <Icon />
+                  <span className="truncate">{v.title}</span>
+                </>
+              );
+              return v.id === view.id ? (
+                <PopoverTrigger
+                  key={v.id}
+                  render={<Button variant="ghost" size="sm" />}
+                  title={v.title}
+                  aria-pressed={true}
+                  className="view-selector"
+                  onClick={() => setMode("list")}
+                >
+                  {content}
+                  <ChevronDown className="size-3" />
+                </PopoverTrigger>
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  key={v.id}
+                  className="view-selector"
+                  title={v.title}
+                  aria-pressed={false}
+                  onClick={() => {
+                    select(v.id);
+                    setOpen(false);
+                  }}
+                >
+                  {content}
+                </Button>
+              );
+            })}
+          </div>
+          <PopoverTrigger
+            render={<Button variant="ghost" size="sm" />}
+            className="new-view"
+            aria-label={tr("新建视图")}
+            title={tr("新建视图")}
+            onClick={() => {
+              setName("");
+              layoutChange("grid");
+              setKey(undefined);
+              setMode("new");
+            }}
+          >
+            <Plus />
+          </PopoverTrigger>
+        </div>
+        <PopoverContent
+          align="start"
           aria-label={tr("表格视图")}
+          className="w-60 gap-1"
         >
-          {views.map((v) => {
-            const Icon = layouts[v.layout ?? "grid"].icon;
-            const content = (
-              <>
-                <Icon />
-                <span className="truncate">{v.title}</span>
-              </>
-            );
-            return v.id === view.id ? (
-              <PopoverTrigger
-                key={v.id}
-                render={<Button variant="ghost" size="sm" />}
-                title={v.title}
-                aria-pressed={true}
-                className="view-selector"
-                onClick={() => setMode("list")}
-              >
-                {content}
-                <ChevronDown className="size-3" />
-              </PopoverTrigger>
-            ) : (
+          {mode === "list" ? (
+            <>
               <Button
                 variant="ghost"
                 size="sm"
-                key={v.id}
-                className="view-selector"
-                title={v.title}
-                aria-pressed={false}
                 onClick={() => {
-                  select(v.id);
+                  let title = view.title + tr("（副本）");
+                  while (views.some((v) => v.title === title)) title += "+";
+                  save({
+                    ...structuredClone(view),
+                    locked: false,
+                    id: crypto.randomUUID(),
+                    title,
+                  });
                   setOpen(false);
                 }}
               >
-                {content}
+                {tr("复制当前视图")}
               </Button>
-            );
-          })}
-        </div>
-        <PopoverTrigger
-          render={<Button variant="ghost" size="sm" />}
-          className="new-view"
-          aria-label={tr("新建视图")}
-          title={tr("新建视图")}
-          onClick={() => {
-            setName("");
-            layoutChange("grid");
-            setKey(undefined);
-            setMode("new");
-          }}
-        >
-          <Plus />
-        </PopoverTrigger>
-      </div>
-      <PopoverContent
-        align="start"
-        aria-label={tr("表格视图")}
-        className="w-60 gap-1"
-      >
-        {mode === "list" ? (
-          <>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                let title = view.title + tr("（副本）");
-                while (views.some((v) => v.title === title)) title += "+";
-                save({
-                  ...structuredClone(view),
-                  id: crypto.randomUUID(),
-                  title,
-                });
+              <div className="flex gap-1">
+                {[-1, 1].map((d) => (
+                  <Button
+                    key={d}
+                    size="xs"
+                    variant="ghost"
+                    disabled={
+                      view.locked ||
+                      view.readOnly ||
+                      !views[views.indexOf(view) + d]
+                    }
+                    onClick={() => {
+                      const list = [...views],
+                        i = list.indexOf(view);
+                      list.splice(i + d, 0, ...list.splice(i, 1));
+                      reorder(list);
+                    }}
+                  >
+                    {tr(d < 0 ? "上移视图" : "下移视图")}
+                  </Button>
+                ))}
+              </div>
+              <Button
+                variant="ghost"
+                className="justify-start"
+                onClick={() => {
+                  setName(view.title);
+                  layoutChange(view.layout ?? "grid");
+                  setKey(view.layoutField);
+                  setMode("edit");
+                }}
+              >
+                <Pencil />
+                {tr("编辑当前视图")}
+              </Button>
+            </>
+          ) : (
+            <form
+              className="table-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!title || duplicate || invalid) return;
+                save(
+                  mode === "new"
+                    ? {
+                        id: crypto.randomUUID(),
+                        title,
+                        layout,
+                        layoutField,
+                        schedule: scheduled
+                          ? defaultSchedule(fields)
+                          : undefined,
+                        filter: "",
+                        sort: false,
+                      }
+                    : { ...view, title, layout, layoutField, schedule },
+                );
                 setOpen(false);
               }}
             >
-              {tr("复制当前视图")}
-            </Button>
-            <div className="flex gap-1">
-              {[-1, 1].map((d) => (
+              <Input
+                aria-label={tr("视图名称")}
+                placeholder={mode === "new" ? fallback : tr("视图名称")}
+                autoFocus
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+              <Picker
+                label={tr("视图布局")}
+                value={layout}
+                change={(v) => {
+                  layoutChange(v as typeof layout);
+                  setKey(undefined);
+                }}
+                options={Object.entries(layouts).map(([value, { title }]) => ({
+                  value,
+                  label: title,
+                }))}
+              />
+              {layoutField && (
+                <Picker
+                  label={tr("布局字段")}
+                  value={layoutField}
+                  change={setKey}
+                  options={choices.map((f) => ({
+                    value: f.id,
+                    label: f.title,
+                  }))}
+                />
+              )}
+              {invalid && (
+                <small role="alert">
+                  {layout === "map"
+                    ? tr("请先添加地理位置字段")
+                    : layout === "board"
+                      ? tr("请先添加单选字段")
+                      : tr("请先添加日期字段")}
+                </small>
+              )}
+              {duplicate && <small role="alert">{tr("视图名称已存在")}</small>}
+              <Button type="submit" disabled={!title || duplicate || invalid}>
+                {mode === "new" ? tr("创建视图") : tr("保存")}
+              </Button>
+              {mode === "edit" && view.id !== "default" && (
                 <Button
-                  key={d}
-                  size="xs"
                   variant="ghost"
-                  disabled={!views[views.indexOf(view) + d]}
+                  type="button"
                   onClick={() => {
-                    const list = [...views],
-                      i = list.indexOf(view);
-                    list.splice(i + d, 0, ...list.splice(i, 1));
-                    reorder(list);
+                    remove(view.id);
+                    setOpen(false);
                   }}
                 >
-                  {tr(d < 0 ? "上移视图" : "下移视图")}
+                  <Trash2 />
+                  {tr("删除视图，保留记录")}
                 </Button>
-              ))}
-            </div>
-            <Button
-              variant="ghost"
-              className="justify-start"
-              onClick={() => {
-                setName(view.title);
-                layoutChange(view.layout ?? "grid");
-                setKey(view.layoutField);
-                setMode("edit");
-              }}
-            >
-              <Pencil />
-              {tr("编辑当前视图")}
-            </Button>
-          </>
-        ) : (
-          <form
-            className="table-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!title || duplicate || invalid) return;
-              save(
-                mode === "new"
-                  ? {
-                      id: crypto.randomUUID(),
-                      title,
-                      layout,
-                      layoutField,
-                      schedule: scheduled ? defaultSchedule(fields) : undefined,
-                      filter: "",
-                      sort: false,
-                    }
-                  : { ...view, title, layout, layoutField, schedule },
-              );
-              setOpen(false);
-            }}
-          >
-            <Input
-              aria-label={tr("视图名称")}
-              placeholder={mode === "new" ? fallback : tr("视图名称")}
-              autoFocus
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <Picker
-              label={tr("视图布局")}
-              value={layout}
-              change={(v) => {
-                layoutChange(v as typeof layout);
-                setKey(undefined);
-              }}
-              options={Object.entries(layouts).map(([value, { title }]) => ({
-                value,
-                label: title,
-              }))}
-            />
-            {layoutField && (
-              <Picker
-                label={tr("布局字段")}
-                value={layoutField}
-                change={setKey}
-                options={choices.map((f) => ({ value: f.id, label: f.title }))}
-              />
-            )}
-            {invalid && (
-              <small role="alert">
-                {layout === "map"
-                  ? tr("请先添加地理位置字段")
-                  : layout === "board"
-                    ? tr("请先添加单选字段")
-                    : tr("请先添加日期字段")}
-              </small>
-            )}
-            {duplicate && <small role="alert">{tr("视图名称已存在")}</small>}
-            <Button type="submit" disabled={!title || duplicate || invalid}>
-              {mode === "new" ? tr("创建视图") : tr("保存")}
-            </Button>
-            {mode === "edit" && view.id !== "default" && (
-              <Button
-                variant="ghost"
-                type="button"
-                onClick={() => {
-                  save(null);
-                  setOpen(false);
-                }}
-              >
-                <Trash2 />
-                {tr("删除视图，保留记录")}
-              </Button>
-            )}
-          </form>
-        )}
-      </PopoverContent>
-    </Popover>
+              )}
+            </form>
+          )}
+        </PopoverContent>
+      </Popover>
+      {removing === view.id && (
+        <ConfirmChange
+          title={"删除视图「" + view.title + "」？"}
+          description="仅删除视图配置，表格记录会保留。可通过撤销恢复。"
+          confirm="删除"
+          danger
+          dismiss={() => remove(undefined)}
+          accept={() => {
+            remove(undefined);
+            save(null);
+          }}
+        />
+      )}
+    </>
   );
 }

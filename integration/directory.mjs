@@ -112,10 +112,25 @@ export async function directories(base, rest, tool) {
     mutationId: uuid(),
   });
   expect((await read(link.reader + "?stock=d")).甲).toEqual(["a", "b", "d"]);
+  const keep = {
+    ...publish,
+    config: { ...publish.config, mode: "read", expires: Date.now() + 3600000 },
+    keepLink: true,
+    version: 4,
+    expectedRevision: 4,
+    mutationId: uuid(),
+  };
+  const retained = await tool("set_directory", keep);
+  expect(await rest("set_directory", keep)).toEqual(retained);
+  expect(retained.slug).toBe(link.slug);
+  expect(retained.reader).toBe(link.reader);
+  expect(JSON.stringify(await rest("directory_status", { id }))).toContain(
+    "题材说明",
+  );
   await rest("set_directory", {
     ...publish,
     config: null,
-    version: 4,
+    version: 5,
     expectedRevision: 4,
     mutationId: uuid(),
   });

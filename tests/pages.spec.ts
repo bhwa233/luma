@@ -47,6 +47,12 @@ test("页面设置、锁定和正文创建子页", async ({ page: p }) => {
     "contenteditable",
     "false",
   );
+  await expect(p.getByText("大纲", { exact: true })).toBeVisible();
+  await expect(p.getByLabel("插入块")).toHaveCount(0);
+  await p.keyboard.press("Control+f");
+  await expect(p.getByLabel("查找正文")).toBeVisible();
+  await expect(p.getByLabel("替换为")).toHaveCount(0);
+  await p.keyboard.press("Escape");
   await p.getByText("解锁页面").click();
   await p.locator(".tiptap").click();
   const indent = await p

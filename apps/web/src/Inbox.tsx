@@ -1,5 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 import {
+  primaryField,
+  cellText,
   changeReminder,
   remindersOf,
   type Resource,
@@ -30,6 +32,7 @@ export default function Inbox({
   ) => Promise<boolean>;
 }) {
   const { items, open, save, ready } = useContext(Workspace);
+  const [busy, wait] = useState(false);
   const [tab, select] = useState(0),
     [now, refresh] = useState(Date.now),
     [adding, show] = useState(false),
@@ -75,17 +78,23 @@ export default function Inbox({
         <Button
           size="sm"
           variant="ghost"
-          disabled={!unread.length || !ready}
+          disabled={!unread.length || !ready || busy}
           onClick={async () => {
+            if (busy) return;
+            wait(true);
             warn("");
-            if (
-              !(await batch(
-                [...new Set(unread.map((v) => v.r))],
-                { readThrough: now },
-                tr("全部已读"),
-              ))
-            )
-              warn(tr("请稍后重试"));
+            try {
+              if (
+                !(await batch(
+                  [...new Set(unread.map((v) => v.r))],
+                  { readThrough: now },
+                  tr("全部已读"),
+                ))
+              )
+                warn(tr("请稍后重试"));
+            } finally {
+              wait(false);
+            }
           }}
         >
           <MailOpen />
@@ -167,10 +176,11 @@ export default function Inbox({
                   </small>
                 </span>
               </Button>
-              {tab !== 2 && (
+              {tab !== 2 && !m.archived && (
                 <Button
                   variant="ghost"
                   size="icon-sm"
+                  disabled={!ready || busy}
                   title={tr(m.read ? "标为未读" : "标为已读")}
                   onClick={() => act(m.read ? "unread" : "read")}
                 >
@@ -180,6 +190,7 @@ export default function Inbox({
               <Button
                 variant="ghost"
                 size="icon-sm"
+                disabled={!ready || busy}
                 title={tr("一小时后提醒")}
                 onClick={() =>
                   change(r, {
@@ -195,6 +206,7 @@ export default function Inbox({
                 <Button
                   variant="ghost"
                   size="icon-sm"
+                  disabled={!ready || busy}
                   title={tr("取消提醒")}
                   onClick={() => act("cancel")}
                 >
@@ -204,6 +216,7 @@ export default function Inbox({
                 <Button
                   variant="ghost"
                   size="icon-sm"
+                  disabled={!ready || busy}
                   title={tr("归档")}
                   onClick={() => act("archive")}
                 >
@@ -262,7 +275,11 @@ export default function Inbox({
                     { value: "", label: tr("无") },
                     ...source.rows.map((r) => ({
                       value: r.id,
-                      label: Object.values(r.cells).find(Boolean) || r.id,
+                      label:
+                        cellText(
+                          primaryField(source),
+                          r.cells[primaryField(source).id] ?? "",
+                        ) || tr("未命名记录"),
                     })),
                   ]}
                 />

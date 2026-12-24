@@ -87,8 +87,10 @@ export default function MapView({
     warn("");
     try {
       fn();
+      return true;
     } catch (e) {
       warn(tr((e as Error).message));
+      return false;
     }
   }
   const options = fields.filter((f) => !f.system && visible(f.id));

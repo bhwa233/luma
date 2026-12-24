@@ -112,6 +112,7 @@ export type BoardRow = {
   category: string;
   value: string;
   done: boolean;
+  canToggle?: boolean;
   point?: Place;
   tints?: Partial<Record<"status" | "group" | "category", string[]>>;
 };
@@ -153,7 +154,7 @@ export function boardRows(board: Board, items: Resource[], guest = false) {
     )
       continue;
     const rows = v
-      ? selectRows(t.rows, fs, v, (r, k) => {
+      ? selectRows(t.rows, fs, guest ? { ...v, tree: false } : v, (r, k) => {
           const value = r.cells[k] ?? "",
             type = fs.find((f) => f.id === k)?.type;
           if (type === "check")
@@ -238,6 +239,13 @@ export function boardRows(board: Board, items: Resource[], guest = false) {
         if (colors.length) tints[key] = colors;
       }
       result.push({
+        ...(!guest && s.status
+          ? {
+              canToggle:
+                !v?.readOnly &&
+                ["choice", "check"].includes(field("status")?.type ?? ""),
+            }
+          : {}),
         ...(Object.keys(tints).length ? { tints } : {}),
         id: guest ? String(result.length) : row.id,
         table: guest ? String(i) : t.id,

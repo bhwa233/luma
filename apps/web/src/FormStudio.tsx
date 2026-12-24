@@ -1,3 +1,4 @@
+import { ConfirmChange } from "./ConfirmChange";
 import { useEffect, useRef, useState } from "react";
 import {
   formDefinition,
@@ -147,19 +148,38 @@ export function Answer({ data, token }: { data: Published; token?: string }) {
                   ))}
                 </div>
               ) : f.type === "attachment" ? (
-                <Input
-                  aria-label={f.title}
-                  type="file"
-                  accept="image/jpeg,image/png,application/pdf"
-                  required={f.required}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    const next = { ...files };
-                    if (file) next[f.id] = file;
-                    else delete next[f.id];
-                    attach(next);
-                  }}
-                />
+                <>
+                  <small>{tr("支持 JPG、PNG、PDF，单个文件不超过 2 MB")}</small>
+                  <Input
+                    aria-label={f.title}
+                    type="file"
+                    accept="image/jpeg,image/png,application/pdf"
+                    required={f.required}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      const next = { ...files };
+                      if (
+                        file &&
+                        (file.size > 2 * 1024 * 1024 ||
+                          ![
+                            "image/jpeg",
+                            "image/png",
+                            "application/pdf",
+                          ].includes(file.type))
+                      ) {
+                        e.target.value = "";
+                        delete next[f.id];
+                        attach(next);
+                        warn(tr("支持 JPG、PNG、PDF，单个文件不超过 2 MB"));
+                        return;
+                      }
+                      warn("");
+                      if (file) next[f.id] = file;
+                      else delete next[f.id];
+                      attach(next);
+                    }}
+                  />
+                </>
               ) : f.type === "check" ? (
                 <Input
                   plain
@@ -267,6 +287,7 @@ export function FormStudio({
     };
   };
   const [draft, edit] = useState<FormConfig>(initial);
+  const [discard, askDiscard] = useState(false);
   const [dirty, mark] = useState(false);
   function patch(p: Partial<FormConfig>) {
     edit({ ...draft, ...p });
@@ -324,7 +345,10 @@ export function FormStudio({
       >
         {tr("表单设置")}
       </Button>
-      <Dialog open={open} onOpenChange={show}>
+      <Dialog
+        open={open}
+        onOpenChange={(v) => (!v && dirty ? askDiscard(true) : show(v))}
+      >
         <DialogContent className="sm:max-w-4xl overflow-auto max-h-[92dvh] grid-cols-[minmax(0,1fr)]">
           <DialogTitle>{tr("表单设置")}</DialogTitle>
           <div className="flex gap-2">
@@ -545,6 +569,20 @@ export function FormStudio({
           )}
           {error && <p role="alert">{error}</p>}
         </DialogContent>
+        {discard && (
+          <ConfirmChange
+            title="放弃未保存的更改？"
+            description="当前表单设置尚未保存，离开后将丢失本次修改。"
+            cancel="继续编辑"
+            confirm="放弃更改"
+            dismiss={() => askDiscard(false)}
+            accept={() => {
+              askDiscard(false);
+              mark(false);
+              show(false);
+            }}
+          />
+        )}
       </Dialog>
     </>
   );

@@ -46,6 +46,8 @@ export function selectedColumns(grid: ListTable, col: number) {
 // Reserve the minimum for narrow columns and distribute remaining pixels
 // proportionally. Round against the remaining budget to avoid a 1px scrollbar.
 function distribute(weights: number[], total: number) {
+  weights = weights.map((w) => (Number.isFinite(w) && w > 0 ? w : 1));
+  if (!Number.isFinite(total)) total = 0;
   const widths = weights.map(() => minWidth);
   let available = Math.max(weights.length * minWidth, Math.floor(total));
   let sum = weights.reduce((a, b) => a + b, 0);

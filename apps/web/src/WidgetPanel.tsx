@@ -15,7 +15,7 @@ function Contents({ editor }: Pick<NodeViewProps, "editor">) {
     editor,
     selector: ({ editor }) => {
       const list: { pos: number; level: number; title: string }[] = [];
-      editor.state.doc.forEach((n, pos) => {
+      editor.state.doc.descendants((n, pos) => {
         if (n.type.name === "heading" && n.textContent)
           list.push({ pos, level: n.attrs.level, title: n.textContent });
       });

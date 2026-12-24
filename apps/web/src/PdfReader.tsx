@@ -171,7 +171,12 @@ export default function PdfReader({
             if (e.key === "Enter") void find();
           }}
         />
-        <Button size="sm" variant="outline" onClick={find}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!pdf || !query.trim()}
+          onClick={find}
+        >
           {tr("查找下一个")}
         </Button>
         {msg}

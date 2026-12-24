@@ -131,7 +131,20 @@ function Inspector({
               {detail.changes.map((v, i) => (
                 <tr className="align-top border-b border-border" key={i}>
                   <td className="p-3 break-all" title={v.block}>
-                    {v.field ?? tr("段落") + " " + v.line}
+                    {v.field
+                      ? tr(
+                          (
+                            {
+                              title: "标题",
+                              fields: "字段",
+                              views: "视图",
+                              favorite: "收藏",
+                              parent: "父目录",
+                              deleted: "已删除",
+                            } as Record<string, string>
+                          )[v.field] ?? v.field,
+                        )
+                      : tr("段落") + " " + v.line}
                     {v.rules?.map((name, i) => (
                       <small className="block text-muted-foreground" key={i}>
                         {tr("自动化")} · {name}

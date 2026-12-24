@@ -144,6 +144,9 @@ test("合并保留多附件、子记录、提醒和嵌入引用，原值不变",
   expect(
     JSON.parse(cellText(file, result.target.rows[0].cells.file)),
   ).toHaveLength(4);
+  expect(result.related).toContainEqual(
+    expect.objectContaining({ id: detailId("t", "b"), deleted: true }),
+  );
   expect(result.related[0]).toMatchObject({
     id: detailId("t", "a"),
     doc: { content: [{ attrs: { record: "a" } }] },

@@ -323,7 +323,7 @@ export default function BoardCanvas({
                 key={r.table + ":" + r.id}
                 className={"wb-line " + (r === selected ? "wb-active" : "")}
               >
-                {t.type === "tasks" && toggle && r.status && (
+                {t.type === "tasks" && toggle && r.canToggle && (
                   <input
                     type="checkbox"
                     aria-label={r.title}
@@ -394,7 +394,7 @@ export default function BoardCanvas({
         }
         const values = Array.from(groups, ([key, rs]) => ({
           key,
-          n: Number(metric(t.method, rs, today, notes)) || 0,
+          n: Number.parseFloat(String(metric(t.method, rs, today, notes))) || 0,
           rs,
         })).sort((a, b) =>
           t.type === "line" ? a.key.localeCompare(b.key) : b.n - a.n,
@@ -457,6 +457,14 @@ export default function BoardCanvas({
             )}
             {t.type === "line" && (
               <svg viewBox="0 0 300 85" height="90" width="100%">
+                {values.length === 1 && (
+                  <circle
+                    cx={150}
+                    cy={42 - (40 * values[0].n) / max}
+                    r={3}
+                    fill="var(--blue)"
+                  />
+                )}
                 <polyline
                   fill="none"
                   stroke="var(--blue)"
@@ -615,7 +623,7 @@ export default function BoardCanvas({
                     e.currentTarget.onlostpointercapture = () => {
                       grip.onpointermove = null;
                       grip.onlostpointercapture = null;
-                      resize(t, w, h);
+                      if (w !== t.w || h !== t.h) resize(t, w, h);
                     };
                   }}
                 >

@@ -267,7 +267,9 @@ export function SearchDialog({
   const settings = { area, within, text, sort, filter };
   function apply(settings: Saved) {
     setArea(settings.area);
-    setWithin(settings.within);
+    setWithin(
+      items.some((r) => r.id === settings.within) ? settings.within : "",
+    );
     limit(settings.filter);
     order(settings.sort);
     setText(settings.text);
@@ -402,7 +404,7 @@ export function SearchDialog({
           e.preventDefault();
           if (asking) {
             close();
-            askAI({ prompt: text, id: item?.id });
+            askAI({ prompt: text, id: target?.id });
             return;
           }
           visit(e.metaKey || e.ctrlKey);
@@ -500,7 +502,7 @@ export function SearchDialog({
                   size="sm"
                   onClick={() => {
                     close();
-                    askAI({ prompt: text, id: item?.id });
+                    askAI({ prompt: text, id: target?.id });
                   }}
                 >
                   {tr("转到 AI 面板")}

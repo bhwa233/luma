@@ -98,7 +98,7 @@ export default function AIPanel({
   configure: () => void;
 }) {
   const { confirm, dialog } = useConsent();
-  const { items } = useContext(Workspace);
+  const { items: visible, all } = useContext(Workspace);
   const [files, upload] = useState<{ title: string; text: string }[]>([]),
     [directory, index] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
@@ -148,6 +148,18 @@ export default function AIPanel({
       }
     : draft;
   const focused = new Set(i.cells?.flatMap((c) => c.columns));
+  const detail = all.find(
+    (r) => r.id === i.id && r.kind === "note" && !r.deleted && r.detailOf,
+  );
+  const owner =
+    detail?.detailOf && visible.find((t) => t.id === detail.detailOf?.table);
+  const items =
+    detail &&
+    owner?.kind === "table" &&
+    owner.detailMode !== "off" &&
+    owner.rows.some((r) => r.id === detail.detailOf?.row)
+      ? [...visible, detail]
+      : visible;
   const page = items.find((r) => r.id === i.id),
     pages = items.filter((r) => ["note", "table"].includes(r.kind)),
     target =
@@ -165,7 +177,16 @@ export default function AIPanel({
   }
   const messages = history.filter((r) => r.thread === thread);
   useEffect(() => {
+    function refreshPolicy() {
+      set((draft) => ({
+        ...draft,
+        mode: policy() === "read" ? "chat" : draft.mode,
+      }));
+    }
+    window.addEventListener("ai-policy", refreshPolicy);
+    const initial = generation.current;
     void rounds().then((rs) => {
+      if (initial !== generation.current) return;
       update(
         rs.map((r) =>
           r.status === "running" ? { ...r, status: "stopped" } : r,
@@ -189,11 +210,15 @@ export default function AIPanel({
     }
     window.addEventListener("ai-clear", clear);
     return () => {
+      generation.current++;
+      abort.current?.abort();
+      window.removeEventListener("ai-policy", refreshPolicy);
       window.removeEventListener("ai-clear", clear);
       window.removeEventListener("ai-config", configChanged);
     };
   }, []);
   useEffect(() => {
+    abort.current?.abort();
     set(policy() === "read" ? { ...request, mode: "chat" } : request);
     upload([]);
     index(false);
@@ -224,6 +249,7 @@ export default function AIPanel({
     if (
       policy() === "read" ||
       !resource ||
+      (resource.kind === "note" && resource.pageStyle?.locked) ||
       resource.revision !== r.revision ||
       !r.proposals
     )
@@ -287,13 +313,31 @@ export default function AIPanel({
     attach(r.sources.filter((p) => p.id !== r.intent.id).map((p) => p.id));
     input.current?.focus();
   }
+  const sending = useRef(false);
   async function send() {
+    if (sending.current) return;
+    sending.current = true;
+    try {
+      await sendOnce();
+    } finally {
+      sending.current = false;
+    }
+  }
+  async function sendOnce() {
+    const token = generation.current;
     if (!q.trim() || busy || !config) return;
     if (!config.services.find((s) => s.id === config.provider)?.available)
       return report(tr("AI 服务不可用"));
     if (i.mode === "fill" && !target.some((f) => f.id === i.field))
       return report(tr("请选择目标字段"));
-    if (i.mode && i.mode !== "chat" && (!page || policy() === "read"))
+    if (
+      i.mode &&
+      i.mode !== "chat" &&
+      (!page ||
+        policy() === "read" ||
+        i.readonly ||
+        (page.kind === "note" && page.pageStyle?.locked))
+    )
       return report(tr("请先选择可编辑的资源"));
     if (i.selection && i.selection.revision !== page?.revision)
       return report(tr("内容已变更"));
@@ -344,8 +388,8 @@ export default function AIPanel({
       ))
     )
       return;
-    const token = generation.current,
-      controller = new AbortController();
+    if (token !== generation.current) return;
+    const controller = new AbortController();
     abort.current = controller;
     wait(true);
     report("");
@@ -385,6 +429,7 @@ export default function AIPanel({
         },
       );
       if (token !== generation.current) return;
+      controller.signal.throwIfAborted();
       r.tools!.at(-1)!.status = "done";
       if (i.mode && i.mode !== "chat")
         r.tools!.push({
@@ -423,6 +468,7 @@ export default function AIPanel({
       m === "chat" ||
       (page &&
         !i.readonly &&
+        !(page.kind === "note" && page.pageStyle?.locked) &&
         policy() !== "read" &&
         (m === "workflow" ||
           m === "title" ||
@@ -557,11 +603,16 @@ export default function AIPanel({
                         type(tr(p));
                         set({
                           ...i,
-                          mode: i.selection
-                            ? "replace"
-                            : j === 2
-                              ? "workflow"
-                              : "chat",
+                          mode:
+                            policy() === "read" ||
+                            i.readonly ||
+                            (page?.kind === "note" && page.pageStyle?.locked)
+                              ? "chat"
+                              : i.selection
+                                ? "replace"
+                                : j === 2
+                                  ? "workflow"
+                                  : "chat",
                         });
                         input.current?.focus();
                       }}
@@ -821,7 +872,14 @@ export default function AIPanel({
           </div>
           {mention &&
             pages
-              .filter((p) => p.title.includes(mention[1]))
+              .filter(
+                (p) =>
+                  p.id !== i.id &&
+                  !extra.includes(p.id) &&
+                  p.title
+                    .toLocaleLowerCase()
+                    .includes(mention[1].toLocaleLowerCase()),
+              )
               .slice(0, 5)
               .map((p) => (
                 <Button

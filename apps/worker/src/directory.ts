@@ -458,8 +458,19 @@ export class Directory {
           check(!c.expires || c.expires > Date.now());
           settings = JSON.stringify({ ...c, target, primary });
         }
-        const slug = crypto.randomUUID(),
-          reader = crypto.randomUUID();
+        if (cmd.keepLink) {
+          const next = settings && JSON.parse(settings);
+          check(
+            current &&
+              next &&
+              next.label === current.label &&
+              next.relation === current.relation &&
+              next.primary === current.primary &&
+              next.target === current.target,
+          );
+        }
+        const slug = cmd.keepLink ? link.slug : crypto.randomUUID(),
+          reader = cmd.keepLink ? link.reader : crypto.randomUUID();
         this.sql.exec(
           "INSERT OR REPLACE INTO directories VALUES(?,?,?,?,?)",
           table.id,

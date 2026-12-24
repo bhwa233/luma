@@ -145,6 +145,13 @@ export function Drafts({
             if (copy.kind === "note")
               getSchema(extensions).nodeFromJSON(copy.doc).check();
             if (copy.kind === "table") {
+              copy.fields = copy.fields?.map((f) => ({
+                ...f,
+                inverse: undefined,
+                targetTable:
+                  f.targetTable === item.id ? copy.id : f.targetTable,
+              }));
+              delete copy.mapOrigin;
               copy.rules = [];
               copy.runs = [];
               copy.recordTemplates = [];

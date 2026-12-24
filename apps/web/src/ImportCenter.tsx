@@ -43,12 +43,28 @@ export default function ImportCenter({
   const file = useRef<HTMLInputElement | null>(null),
     directory = useRef<HTMLInputElement | null>(null);
   const [source, pick] = useState("");
+  const restored = useRef<{
+    files: File[];
+    paths: Set<string>;
+    focus?: string;
+  }>();
   useEffect(() => {
     if (!files.length) return;
     set(undefined);
     warn("");
-    skip([]);
-    search("");
+    if (restored.current?.files !== files) {
+      restored.current = { files, paths: new Set() };
+      skip([]);
+      search("");
+    } else if (raw) {
+      const selection = restored.current;
+      selection.paths = new Set(
+        raw.items
+          .filter((i) => excluded.includes(i.id))
+          .map((i) => i.importPath ?? i.id),
+      );
+      selection.focus = raw.items.find((i) => i.id === focus)?.importPath;
+    }
     const worker = new Worker(new URL("./import.worker.ts", import.meta.url), {
       type: "module",
     });
@@ -64,7 +80,18 @@ export default function ImportCenter({
       else {
         const p: Plan = data.plan;
         set(p);
-        inspect(p.items.find((r) => r.kind !== "folder")?.id ?? "");
+        const selected = restored.current;
+        skip(
+          p.items
+            .filter((i) => selected?.paths.has(i.importPath ?? i.id))
+            .map((i) => i.id),
+        );
+        inspect(
+          p.items.find((i) => i.importPath && i.importPath === selected?.focus)
+            ?.id ??
+            p.items.find((r) => r.kind !== "folder")?.id ??
+            "",
+        );
       }
       worker.terminate();
     };

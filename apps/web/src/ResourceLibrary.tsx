@@ -160,6 +160,21 @@ export default function ResourceLibrary({
     action: "move" | "preview" | "purge";
     items: Resource[];
   }>();
+  const blocked = useMemo(() => {
+    const ids = new Set(
+      modal?.action === "move" ? modal.items.map((r) => r.id) : [],
+    );
+    const children = new Map<string, string[]>();
+    for (const r of active)
+      if (r.parent) {
+        const group = children.get(r.parent) ?? [];
+        group.push(r.id);
+        children.set(r.parent, group);
+      }
+    for (const id of ids)
+      for (const child of children.get(id) ?? []) ids.add(child);
+    return ids;
+  }, [modal, active]);
   const [mobile, compact] = useState(innerWidth <= 760);
   const [times, stamp] =
     useState<
@@ -799,7 +814,12 @@ export default function ResourceLibrary({
                 </>
               ) : modal.action === "move" ? (
                 <div className="folder-destinations max-h-[50vh] overflow-auto">
-                  {[null, ...active.filter(container)].map((f) => (
+                  {[
+                    null,
+                    ...active
+                      .filter(container)
+                      .filter((r) => !blocked.has(r.id)),
+                  ].map((f) => (
                     <Button
                       className="w-full justify-start"
                       variant="ghost"

@@ -1,3 +1,4 @@
+import { TZDate } from "@date-fns/tz";
 import { RE2JS } from "re2js";
 import { parse, format, isValid } from "date-fns";
 import type { Value } from "./index";
@@ -119,7 +120,7 @@ export function extra(name: string, args: Value[]): Value {
       return parts(s, t);
     case "DATE_FORMAT":
       if (t.length > 80) invalid();
-      return format(new Date(parts(s, String(z ?? "UTC"))), t);
+      return format(new TZDate(parts(s, String(z ?? "UTC")) + "Z", "UTC"), t);
     case "WEEKDAY":
       return (
         new Date(parts(s, String(y ?? "UTC")).slice(0, 10)).getUTCDay() || 7

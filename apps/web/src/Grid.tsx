@@ -164,7 +164,7 @@ function SheetGrid(props: Props) {
       warn(tr("请先解锁视图"));
       return;
     }
-    props.save(t, c);
+    return props.save(t, c);
   };
   function runButton(field: Field, rowId: string) {
     const current = latest.current.table;
@@ -219,13 +219,18 @@ function SheetGrid(props: Props) {
     setMenu((current) => (current === menu ? undefined : current));
   }
   function insertField(ref: Field, action: "copy" | "left" | "right") {
+    if (locked) return;
     const id = crypto.randomUUID();
     const base = action === "copy" ? ref.title + tr("（副本）") : tr("新字段");
     let title = base;
     for (let n = 2; fields.some((f) => f.title === title); n++)
       title = base + " " + n;
     const added: Field =
-      action === "copy" ? { ...ref, id, title } : { type: "text", id, title };
+      action === "copy"
+        ? ref.system
+          ? { id, title, type: "text" }
+          : { ...ref, inverse: undefined, id, title }
+        : { type: "text", id, title };
     const order = ordered.map((f) => f.id);
     order.splice(order.indexOf(ref.id) + (action === "left" ? 0 : 1), 0, id);
     const updated = { ...view, order };
@@ -364,7 +369,11 @@ function SheetGrid(props: Props) {
     setTarget(undefined);
   }
   function saveView(after: TableView | null, style = false) {
-    if (locked && !style) {
+    if (
+      locked &&
+      !style &&
+      (view.readOnly || !after || views.some((v) => v.id === after.id))
+    ) {
       warn(tr("请先解锁视图"));
       return;
     }
@@ -408,7 +417,7 @@ function SheetGrid(props: Props) {
         before.inverse !== after.inverse ||
         before.system !== after.system)
     ) {
-      const users = fieldUsers(items, table, after.id);
+      const users = fieldUsers(items, table, after.id, "convert");
       if (users.length) {
         warn(tr("此字段仍被使用 · ") + users.join(" / "));
         return;
@@ -417,48 +426,33 @@ function SheetGrid(props: Props) {
     reveal.current = !before;
     const values = new Map(edits.map((e) => [e.recordId, e.after]));
     const nextViews = views.map((v) => {
-      if (
-        v.highlights?.some((r) =>
-          r.conditions.some(
-            (c) => c.field === after.id && renames.has(c.value),
-          ),
+      const rename = (c: import("@luma/contracts").Condition) => {
+        if (c.field !== after.id) return c;
+        const value =
+          c.op === "hasAny"
+            ? c.value
+                .split(/[,，]/)
+                .map((k) => renames.get(k.trim()) ?? k.trim())
+                .join("，")
+            : (renames.get(c.value) ?? c.value);
+        return value === c.value ? c : { ...c, value };
+      };
+      if (renames.size) {
+        const conditions = v.conditions?.map(rename),
+          extraConditions = v.extraConditions?.map(rename);
+        const highlights = v.highlights?.map((h) => ({
+          ...h,
+          conditions: h.conditions.map(rename),
+        }));
+        if (
+          conditions?.some((c, i) => c !== v.conditions![i]) ||
+          extraConditions?.some((c, i) => c !== v.extraConditions![i]) ||
+          highlights?.some((h, i) =>
+            h.conditions.some((c, j) => c !== v.highlights![i].conditions[j]),
+          )
         )
-      )
-        v = {
-          ...v,
-          highlights: v.highlights.map((r) => ({
-            ...r,
-            conditions: r.conditions.map((c) =>
-              c.field === after.id
-                ? { ...c, value: renames.get(c.value) ?? c.value }
-                : c,
-            ),
-          })),
-        };
-      if (
-        v.conditions?.some((c) => c.field === after.id && renames.has(c.value))
-      )
-        v = {
-          ...v,
-          conditions: v.conditions.map((c) =>
-            c.field === after.id
-              ? { ...c, value: renames.get(c.value) ?? c.value }
-              : c,
-          ),
-        };
-      if (
-        v.extraConditions?.some(
-          (c) => c.field === after.id && renames.has(c.value),
-        )
-      )
-        v = {
-          ...v,
-          extraConditions: v.extraConditions.map((c) =>
-            c.field === after.id
-              ? { ...c, value: renames.get(c.value) ?? c.value }
-              : c,
-          ),
-        };
+          v = { ...v, conditions, extraConditions, highlights };
+      }
       if (after.id === "status" && v.filter) {
         const filter = renames.get(v.filter) ?? v.filter;
         if (!after.options?.includes(filter)) return { ...v, filter: "" };
@@ -1033,9 +1027,17 @@ function SheetGrid(props: Props) {
         const parsed = Papa.parse<string[]>(text.replace(/\r?\n$/, ""), {
           delimiter: "\t",
         });
+        if (!parsed.data.length) return;
         if (parsed.errors.length) return warn(tr("剪贴板内容格式错误"));
         const { table, notes, save } = latest.current;
         const { view } = actions.current;
+        const templateId =
+          table.recordDefaults?.["view-" + view.id] ??
+          table.recordDefaults?.table;
+        const template = table.recordTemplates?.find(
+          (t) => t.id === templateId,
+        );
+        let seeded = false;
         const list = table.rows.slice();
         const indexes = new Map(list.map((r, i) => [r.id, i]));
         const height = Math.max(
@@ -1067,6 +1069,25 @@ function SheetGrid(props: Props) {
             cells: states.length ? { status: view.filter || states[0] } : {},
           };
           const cells = { ...record.cells };
+          if (!list[index] && template) {
+            if (template.doc && table.detailMode === "off")
+              return warn(tr("请先开启详情正文"));
+            try {
+              const row = recordFromTemplate(
+                table,
+                template.id,
+                record.id,
+                format(new Date(), "yyyy-MM-dd"),
+              );
+              Object.assign(
+                cells,
+                readSheet({ ...table, views: [], rows: [row] }).rows[0].cells,
+              );
+              seeded = true;
+            } catch {
+              return warn(tr("记录模板不可用，请检查模板设置"));
+            }
+          }
           for (let j = 0; j < width; j++) {
             const f = columns[x + j];
             if (special(f) || f.system)
@@ -1087,7 +1108,11 @@ function SheetGrid(props: Props) {
         warn("");
         save(
           { ...table, rows: list },
-          { op: "command", label: tr("批量粘贴 ") + height + tr(" 行") },
+          {
+            op: "command",
+            label: tr("批量粘贴 ") + height + tr(" 行"),
+            ...(seeded ? { recordTemplateId: template?.id } : {}),
+          },
         );
       }
       document.addEventListener("paste", paste, true);
@@ -1369,6 +1394,7 @@ function SheetGrid(props: Props) {
   }, [rows, columns, view.layout]);
   const [pendingRow, requestRow] = useState<{
     row: Row;
+    index?: number;
     templateId: string | null;
     draftFields?: Map<string, Field>;
   }>();
@@ -1381,6 +1407,7 @@ function SheetGrid(props: Props) {
         table.recordDefaults?.table ??
         null),
     parentId?: string,
+    index = latest.current.table.rows.length,
   ) {
     search("");
     const id = crypto.randomUUID();
@@ -1412,12 +1439,18 @@ function SheetGrid(props: Props) {
         ...extra,
       },
     };
-    if (
+    if (view.layout === "form") {
+      const problem = checkNewRow(
+        { ...table, fields: fields.map((f) => draftFields?.get(f.id) ?? f) },
+        row,
+      );
+      if (problem) return warn(problem);
+    } else if (
       fields.some((f) => f.constraints) &&
       !draftFields?.size &&
       checkNewRow(table, row)
     ) {
-      requestRow({ row, templateId, draftFields });
+      requestRow({ row, templateId, draftFields, index });
       return;
     }
     if (template || parentId) showDetail(row.id);
@@ -1425,13 +1458,17 @@ function SheetGrid(props: Props) {
     else if (asList || (view.layout && view.layout !== "grid"))
       showDetail(row.id);
     else inserted.current = row.id;
-    save(
+    return save(
       {
         ...latest.current.table,
         ...(draftFields?.size
           ? { fields: fields.map((f) => draftFields.get(f.id) ?? f) }
           : {}),
-        rows: [...latest.current.table.rows, row],
+        rows: [
+          ...latest.current.table.rows.slice(0, index),
+          row,
+          ...latest.current.table.rows.slice(index),
+        ],
       },
       template
         ? {
@@ -1589,6 +1626,7 @@ function SheetGrid(props: Props) {
               pendingRow.draftFields,
               pendingRow.templateId,
               pendingRow.row.parentId,
+              pendingRow.index,
             );
           }}
         />
@@ -2182,6 +2220,7 @@ function SheetGrid(props: Props) {
                                 {
                                   icon: Copy,
                                   label: tr("复制字段"),
+                                  disabled: locked,
                                   run: () => insertField(menu.field, "copy"),
                                 },
                               ]),
@@ -2192,11 +2231,13 @@ function SheetGrid(props: Props) {
                               {
                                 icon: PanelLeftClose,
                                 label: tr("左侧插入字段"),
+                                disabled: locked,
                                 run: () => insertField(menu.field, "left"),
                               },
                               {
                                 icon: PanelRightClose,
                                 label: tr("右侧插入字段"),
+                                disabled: locked,
                                 run: () => insertField(menu.field, "right"),
                               },
                             ],
@@ -2311,23 +2352,15 @@ function SheetGrid(props: Props) {
                             label: tr(dir > 0 ? "下方插入行" : "上方插入行"),
                             disabled: !canMove,
                             run: () => {
-                              const row = {
-                                id: crypto.randomUUID(),
-                                parentId: tree
+                              add(
+                                {},
+                                undefined,
+                                undefined,
+                                tree
                                   ? graph.byId.get(menu.id)?.parentId
                                   : undefined,
-                                cells: {},
-                              };
-                              const list = [...table.rows];
-                              list.splice(
-                                list.findIndex((r) => r.id === menu.id) +
+                                table.rows.findIndex((r) => r.id === menu.id) +
                                   (dir > 0 ? 1 : 0),
-                                0,
-                                row,
-                              );
-                              save(
-                                { ...table, rows: list },
-                                { op: "insert", row },
                               );
                               setMenu(undefined);
                             },

@@ -102,8 +102,9 @@ export function parseValue(
   s: string,
   notes: Resource[],
 ): string | undefined {
-  if (f.type === "button" || f.type === "location" || f.system) return;
+  if (f.type === "button" || f.system) return;
   if (!s.trim()) return "";
+  if (f.type === "location") return;
   const v = s.trim();
   switch (f.type) {
     case "number":

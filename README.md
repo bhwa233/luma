@@ -153,7 +153,7 @@ Cloudflare Workers Builds 的 Luma Production 监听 bhwa233/luma 的 main 分�
 - 每个地图块最多 1,000 个地点。支持标点聚合、分类筛选、列表搜索、全屏和复制坐标。导入 CSV 或 XLSX 首张表时，首行需要「名称」「纬度」「经度」，也可带「地址」「分类」「备注」。每次最多 1,000 行，同名且地址相同或相距约 20 米以内的地点会跳过，可在确认前查看数量。
 - 多维表格新建地图视图要先有地理位置字段。可选择名称和分类字段、图标、详情字段及默认范围。在地图中编辑会更新对应记录，移除地点会清空位置。视图按筛选结果展示前 1,000 个有效地点。笔记地图可原位转换为关联的表格地图，保留原有地点。
 - 普通笔记由一个开关公开或撤销，原链接继续有效。当前和以后直接嵌入的地图、表格随笔记只读分享，刷新后更新。已有链接也适用，包括原来只显示“私有引用”的表格。保留已有地图的显式隐藏设置。分享前请检查地图坐标、名称、地址、备注和表格可见内容。下载入口默认关闭，访客仍可复制或保存已收到的数据。
-- 表格遵循嵌入视图的筛选、排序、列顺序、隐藏列和折叠列组。只公开文本、数字、选项、日期、复选框和网址，排除创建人和修改人。附件、记录引用、其他笔记、失效引用以及表单、图表、仪表盘视图不显示。工作台和单独发布的表格快照、地图视图沿用原有规则。
+- 表格遵循嵌入视图的筛选、排序、列顺序、隐藏列和折叠列组。只公开文本、数字、选项、日期、复选框和网址，排除创建人和修改人。附件、记录引用、其他笔记、失效引用以及表单、图表、仪表盘视图不显示。工作台树形筛选只展示命中记录。独立发布的实时表格地图会核对发布时的筛选摘要，旧授权缺少摘要或筛选发生变化时需重新发布地图。笔记内嵌地图无需单独授权，表格快照沿用原有规则。
 - 坐标、地址、备注随笔记保存和同步。Markdown 导出包含地点明文及坐标，重新导入不会还原交互地图。完整迁移使用 Luma 备份。
 - 无需地图 API 密钥。打开地图时浏览器向 OpenStreetMap 请求可视区域瓦片。地点搜索会将查询词发送给 Photon，禁止提交隐私内容。公共服务仅适合个人偶发使用，不保证可用性。网络不可用时仍可查看已保存的列表和按坐标增改地点，未提供离线底图包。
 - [Photon 公共实例说明](https://github.com/komoot/photon#demo-server)和 [OSM 瓦片政策](https://operations.osmfoundation.org/policies/tiles/)限制批量请求及瓦片预下载。面向较大规模使用，请换用自托管实例。在构建 Web 前设置 VITE_PHOTON_URL 为 Photon 搜索接口、VITE_MAP_TILES 为兼容 OSM 署名的瓦片模板（含 `{z}/{x}/{y}`）。在 Worker 设置 LUMA_PHOTON_URL 供 MCP 使用。默认底图及 POI 数据来自 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，ODbL。
@@ -208,6 +208,13 @@ Luma 使用 [GNU Affero General Public License v3.0](./LICENSE)（AGPL-3.0-only�
 - 推送使用生产构建的 Service Worker、HTTPS 和浏览器授权。Worker 设置 `VAPID_SUBJECT`、`VAPID_PUBLIC_KEY` 与密钥 `VAPID_PRIVATE_KEY`。支持 Chrome FCM、Mozilla 和 Apple 的推送端点。退出登录会移除该会话的推送订阅。
 - 邮件使用 Worker 的 `MAIL` 发送绑定，设置 `MAIL_FROM` 与固定个人收件地址 `MAIL_TO`。请先在邮件服务端完成发件和收件配置。推送会显示提醒标题，邮件还包含来源标题。
 - WorkspaceDO 自动建表 `form_links`、`form_hits`、`form_answers`、`notification_devices` 和 `notification_receipts`，复用 jobs 队列，无需升级 D1 或 IndexedDB。回滚前暂停公开表单并关闭通知，清理 jobs 中的 notice: 任务，保留新表和工作区备份。链接、订阅和投递回执不随内容备份迁移。
+
+## MCP 与 HTTP v1 行为调整（2026-12-24）
+
+- 两个入口共用权限、校验与审计。锁定页面拒绝正文编辑，移动资源必须指定可见的目标目录，记录详情不能通过 `trash_resource` 单独回收。
+- `restore_version` 恢复内容时保留当前自动化设置和执行记录，恢复动作不触发工作流。`revoke_share` 可撤销已回收资源的分享。
+- `embed_table` 接受隐式默认视图 `default`。`export_resource` 的表格导出包含计算值和可读的关联、附件及地点信息。
+- 上传重试请复用原幂等键。`attachment_inventory` 包含已写入对象存储但未提交的附件，工作区同步只返回已提交的附件。工作区本地 SQL 自动建表，无需手工迁移。
 
 ## 新增 MCP 与 HTTP v1 操作
 
@@ -461,7 +468,7 @@ MCP 和 HTTP v1 的 create_table、create_field、update_field 共用选项配�
 
 ## 股票题材与关联清单
 
-[迁移与接口说明](docs/stock-directory.md)。导入后默认显示「标签」「股票」两列，另有股票库和隐藏的别名字段。同步后在「分享 → 关联清单 · 协作与 API」配置链接。原有只读快照保持独立。只读 JSON 和协作地址使用不同令牌，请勿把协作地址作为公开数据源。
+[迁移与接口说明](docs/stock-directory.md)。MCP 和 HTTP v1 的 `set_directory` 可显式传 `keepLink: true` 保留同一来源的协作链接与标注，旧地址持有者同步获得新权限。导入后默认显示「标签」「股票」两列，另有股票库和隐藏的别名字段。同步后在「分享 → 关联清单 · 协作与 API」配置链接。原有只读快照保持独立。只读 JSON 和协作地址使用不同令牌，请勿把协作地址作为公开数据源。
 
 ### 通用实时表格
 

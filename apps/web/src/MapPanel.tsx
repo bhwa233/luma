@@ -63,7 +63,7 @@ type Props = {
   convert?: () => void;
   openRecord?: (id: string) => void;
   saveCenter?: (center?: MapStyle["center"]) => void;
-  save: (attrs: Partial<NoteMap>) => void;
+  save: (attrs: Partial<NoteMap>) => unknown;
 };
 export default function MapPanel({
   data,
@@ -78,6 +78,9 @@ export default function MapPanel({
   const [filter, find] = useState(""),
     [category, group] = useState("");
   const visible = filterPlaces(places, filter, category);
+  useEffect(() => {
+    if (category && !places.some((p) => p.category === category)) group("");
+  }, [category, places]);
   const categories = [
     ...new Set(places.map((p) => p.category).filter(Boolean)),
   ];
@@ -96,6 +99,18 @@ export default function MapPanel({
     [busy, wait] = useState(false),
     [error, warn] = useState("");
   const [candidate, preview] = useState<Place>();
+  useEffect(() => {
+    if (!picking) return;
+    const cancel = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.isComposing) {
+        pick(false);
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("keydown", cancel, true);
+    return () => window.removeEventListener("keydown", cancel, true);
+  }, [picking]);
   const original = useRef<Place>();
   const [discard, askDiscard] = useState(false);
   const [remove, confirm] = useState(false);
@@ -294,11 +309,12 @@ export default function MapPanel({
   function commit() {
     if (!valid?.success || (!existing && places.length >= mapLimit)) return;
     const p = valid.data;
-    save({
+    const result = save({
       places: existing
         ? places.map((x) => (x.id === p.id ? p : x))
         : [...places, p],
     });
+    if (result === false) return;
     close();
     jump(p);
     setQuery("");

@@ -102,7 +102,14 @@ export default function BoardAI({
   }
   return (
     <>
-      <button onClick={() => show(true)}>{tr("✦ AI 添加组件")}</button>
+      <button
+        onClick={() => {
+          warn("");
+          show(true);
+        }}
+      >
+        {tr("✦ AI 添加组件")}
+      </button>
       {visible && (
         <Dialog
           open

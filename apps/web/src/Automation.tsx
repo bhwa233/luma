@@ -81,7 +81,7 @@ export function Automation({
             </div>
           )}
           {advanced ? (
-            <Flows initial={table.id} scoped />
+            <Flows initial={table.id} scoped close={() => show(false)} />
           ) : draft ? (
             <div className="grid gap-3">
               <Input

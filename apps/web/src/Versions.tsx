@@ -1,6 +1,6 @@
 import { ScrollArea } from "./ui/scroll-area";
 import {
-  preserveRecordSchedules,
+  preserveAutomation,
   cloneBlock,
   documentReferences,
   plainText,
@@ -22,7 +22,7 @@ import {
 import type { LocalRepository } from "@luma/repository";
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
-import { initialFields } from "@luma/contracts";
+import { primaryField, initialFields } from "@luma/contracts";
 function compare(a: Resource, b: Resource) {
   const rows: string[] = [];
   function add(label: string, x: unknown, y: unknown) {
@@ -68,7 +68,10 @@ function compare(a: Resource, b: Resource) {
     for (const [i, r] of b.rows.entries()) {
       const v = prev.get(r.id);
       prev.delete(r.id);
-      const title = r.cells.task || v?.r.cells.task || tr("记录 ") + (i + 1);
+      const title =
+        r.cells[primaryField(b).id] ||
+        v?.r.cells[primaryField(a).id] ||
+        tr("记录 ") + (i + 1);
       if (!v) {
         rows.push(tr("新增 · ") + title);
         created++;
@@ -94,7 +97,7 @@ function compare(a: Resource, b: Resource) {
         );
     }
     for (const { r } of prev.values())
-      rows.push(tr("移除 · ") + (r.cells.task || r.id));
+      rows.push(tr("移除 · ") + (r.cells[primaryField(a).id] || r.id));
     rows.unshift(
       tr("新增 ") +
         created +
@@ -137,19 +140,26 @@ export default function Versions({
       .catch((e) => fail(tr(e.message)));
   }, [item.id]);
   const current = log[index];
+  function safeReplay(at: number) {
+    try {
+      return replay(log, at);
+    } catch {
+      return null;
+    }
+  }
   const preview = useMemo(
-    () => (current ? replay(log, index) : null),
+    () => (current ? safeReplay(index) : null),
     [log, index],
   );
   const origin = useMemo(
     () =>
-      base === undefined || confirm || !log[base] ? item : replay(log, base),
+      base === undefined || confirm || !log[base] ? item : safeReplay(base),
     [base, log, confirm, item],
   );
-  if (error)
+  if (error || !origin || (current && !preview))
     return (
       <p role="alert">
-        {error}
+        {error || tr("无法读取历史版本")}
         {tr("，历史记录只读。")}
       </p>
     );
@@ -171,7 +181,9 @@ export default function Versions({
   const before = origin.kind === "note" ? (origin.doc.content ?? []) : [];
   const after = preview.kind === "note" ? (preview.doc.content ?? []) : [];
   const lines = compare(origin, preview);
+  const locked = item.kind === "note" && item.pageStyle?.locked;
   function apply(copy = false) {
+    if (locked) return;
     let next = {
       ...preview,
       parent: item.parent,
@@ -179,8 +191,7 @@ export default function Versions({
       favorite: item.favorite,
       deleted: item.deleted,
     } as Resource;
-    if (item.kind === "table" && next.kind === "table")
-      preserveRecordSchedules(item, next);
+    preserveAutomation(item, next);
     if (copy && item.kind === "note")
       next = {
         ...item,
@@ -259,7 +270,7 @@ export default function Versions({
               );
             })}
             {selected.length > 0 && (
-              <Button onClick={() => apply(true)}>
+              <Button disabled={locked} onClick={() => apply(true)}>
                 {tr("复制所选块到当前笔记")}
               </Button>
             )}
@@ -344,7 +355,7 @@ export default function Versions({
           </p>
         )}
         <Button
-          disabled={index === log.length - 1}
+          disabled={locked || index === log.length - 1}
           onClick={() => (confirm ? apply() : ask(true))}
         >
           {confirm ? tr("确认恢复") : tr("预览恢复")}

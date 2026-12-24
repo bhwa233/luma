@@ -73,6 +73,8 @@ export function FindText({
   const [index, select] = useState(0);
   const [hits, setHits] = useState<Hit[]>([]);
   const input = useRef<HTMLInputElement>(null);
+  const after = useRef<number>();
+  const scroll = useRef(true);
   useEffect(() => {
     input.current?.select();
     return () => {
@@ -86,7 +88,16 @@ export function FindText({
     const refresh = () => {
       const next = find(editor.state.doc, needle);
       setHits(next);
-      select((i) => Math.min(i, Math.max(0, next.length - 1)));
+      const pos = after.current;
+      after.current = undefined;
+      select((i) =>
+        pos === undefined
+          ? Math.min(i, Math.max(0, next.length - 1))
+          : Math.max(
+              0,
+              next.findIndex((h) => h.from >= pos),
+            ),
+      );
     };
     editor.on("update", refresh);
     refresh();
@@ -101,15 +112,18 @@ export function FindText({
         .setMeta(key, { hits, index })
         .setMeta("addToHistory", false),
     );
+    if (!scroll.current) return;
+    scroll.current = false;
     editor.view.dom
       .querySelector(".find-current")
       ?.scrollIntoView({ block: "center" });
   }, [editor, hits, index]);
   function step(d: number) {
+    scroll.current = true;
     if (hits.length) select((index + d + hits.length) % hits.length);
   }
   function replace(all = false) {
-    if (!hits.length) return;
+    if (!hits.length || !editor.isEditable || !hits[index]) return;
     const tx = editor.state.tr;
     for (const { from, to } of all ? [...hits].reverse() : [hits[index]]) {
       if (replacement)
@@ -123,6 +137,8 @@ export function FindText({
         );
       else tx.delete(from, to);
     }
+    scroll.current = true;
+    after.current = all ? 0 : tx.mapping.map(hits[index].to);
     editor.view.dispatch(tx.setMeta("luma-batch", true));
   }
   return (
@@ -151,6 +167,7 @@ export function FindText({
           placeholder={tr("查找正文")}
           value={needle}
           onChange={(e) => {
+            scroll.current = true;
             select(0);
             search(e.target.value);
           }}
@@ -185,25 +202,31 @@ export function FindText({
           <X />
         </Button>
       </div>
-      <div className="flex gap-1">
-        <Input
-          aria-label={tr("替换为")}
-          placeholder={tr("替换为")}
-          value={replacement}
-          onChange={(e) => update(e.target.value)}
-        />
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={!hits.length}
-          onClick={() => replace()}
-        >
-          {tr("替换")}
-        </Button>
-        <Button size="sm" disabled={!hits.length} onClick={() => replace(true)}>
-          {tr("全部替换")}
-        </Button>
-      </div>
+      {editor.isEditable && (
+        <div className="flex gap-1">
+          <Input
+            aria-label={tr("替换为")}
+            placeholder={tr("替换为")}
+            value={replacement}
+            onChange={(e) => update(e.target.value)}
+          />
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!hits.length}
+            onClick={() => replace()}
+          >
+            {tr("替换")}
+          </Button>
+          <Button
+            size="sm"
+            disabled={!hits.length}
+            onClick={() => replace(true)}
+          >
+            {tr("全部替换")}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

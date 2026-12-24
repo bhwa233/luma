@@ -1,4 +1,11 @@
-import type { Resource, Field, Change, Row, TableView } from "./index";
+import type {
+  Resource,
+  Field,
+  Change,
+  Row,
+  TableView,
+  Condition,
+} from "./index";
 type Sheet = Extract<Resource, { kind: "table" }>;
 export const initialFields: Field[] = [
   { id: "task", title: "任务", type: "text" },
@@ -100,21 +107,32 @@ function transform(t: Sheet, convert: typeof cellText) {
       Object.entries(r.cells).map(([k, v]) => [k, value(k, v)]),
     ),
   });
+  const condition = (c: Condition) => {
+    const f = fields.get(c.field);
+    if (f?.type !== "choice" && f?.type !== "multi") return c;
+    if (c.op === "hasAny") {
+      const single = { ...f, type: "choice" as const };
+      return {
+        ...c,
+        value: c.value
+          .split(/[,，]/)
+          .map((x) => convert(single, x.trim()))
+          .join("，"),
+      };
+    }
+    return c.op === "is" || c.op === "not"
+      ? { ...c, value: value(c.field, c.value) }
+      : c;
+  };
   const view = (v: TableView) => ({
     ...v,
     filter: value("status", v.filter),
-    conditions: v.conditions?.map((c) =>
-      ["is", "not"].includes(c.op) &&
-      ["multi", "choice"].includes(fields.get(c.field)?.type ?? "")
-        ? { ...c, value: value(c.field, c.value) }
-        : c,
-    ),
-    extraConditions: v.extraConditions?.map((c) =>
-      ["is", "not"].includes(c.op) &&
-      ["multi", "choice"].includes(fields.get(c.field)?.type ?? "")
-        ? { ...c, value: value(c.field, c.value) }
-        : c,
-    ),
+    conditions: v.conditions?.map(condition),
+    extraConditions: v.extraConditions?.map(condition),
+    highlights: v.highlights?.map((h) => ({
+      ...h,
+      conditions: h.conditions.map(condition),
+    })),
   });
   return {
     value,

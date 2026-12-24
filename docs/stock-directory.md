@@ -14,7 +14,11 @@
 
 **公开范围覆盖整张表，包括视图外的记录和将来新增的记录。** 只发布映射后的名称、别名和关联项。允许添加时，协作页会向持有者提供整个关联库的主字段名称，包括尚未引用的候选。请使用独立的公开库。只读 JSON 与协作页使用不同的随机令牌，均可设到期时间。新建默认仅查看，股票协作可选「允许直接添加，移除需审核」。重新生成或撤销会停用两条旧链接。重新生成会开启新的协作记录，请先处理待审核项。
 
-协作者可对标签、单只股票或二者的关联添加说明和来源网址。标注可被其他协作者查看，昵称未经认证。只读数据接口不返回标注、昵称、内部 ID、配置或协作令牌。浏览器每 15 秒刷新。仅支持受限添加、标注、建议和审核，不能匿名修改表结构、任意行或标签本身。工作区所有者可在协作记录中审核、解决标注和撤销关联变化。撤销要求关联列表仍与操作后的列表完全一致。冲突时刷新后核对。每个链接最多 5000 条协作事件。协作配置与事件驻留工作区 Durable Object 的 SQLite 内，不随普通资源备份迁移。
+协作者可对标签、单只股票或二者的关联添加说明和来源网址。标注可被其他协作者查看，昵称未经认证。只读数据接口不返回标注、昵称、内部 ID、配置或协作令牌。浏览器每 15 秒刷新，编辑期间暂停，关闭编辑框或成功提交后刷新。仅支持受限添加、标注、建议和审核，不能匿名修改表结构、任意行或标签本身。工作区所有者可在协作记录中审核、解决标注和撤销关联变化。撤销要求关联列表仍与操作后的列表完全一致。冲突时刷新后核对。每个链接最多 5000 条协作事件。协作配置与事件驻留工作区 Durable Object 的 SQLite 内，不随普通资源备份迁移。
+
+### 保留现有链接（2026-12-24）
+
+「保存更改」更新已有链接的权限、别名字段或到期时间。确认后，对所有旧链接持有者立即生效，包括由只读提升到可编辑。旧标注与审核记录继续保留。更换标签字段、关联字段、关联表或目标主字段时必须重新生成。重新生成与撤销仍会使旧地址失效。
 
 ## HTTP 与 MCP
 
@@ -24,7 +28,7 @@
 | --- | --- | --- |
 | import_directory | edit | title、library、groups。每组包括 label、aliases 和 items 两个有序字符串数组及其标签。原子创建两表，返回 id、library、revision、rows 和 items。 |
 | directory_status | share | id。获取 revision、version、配置、链接令牌和协作记录。 |
-| set_directory | share | id、expectedRevision、version、config。config 包含 label、relation、可选 aliases 字段 ID，mode 取 read、comment、suggest 或 edit，可选 expires 为毫秒时间戳。传 null 撤销。 |
+| set_directory | share | id、expectedRevision、version、config。可选 keepLink 为 true 时仅更新已有配置，保留协作地址、只读地址及历史。默认重新生成。config 包含 label、relation、可选 aliases 字段 ID，mode 取 read、comment、suggest 或 edit，可选 expires 为毫秒时间戳。传 null 撤销。 |
 | review_directory | manage | id、expectedRevision、version、event 和 decision。event 为协作事件 mutationId，decision 取 approve、reject、undo 或 resolve。 |
 
 协作页路径为 /s/links/{slug}。只读 GET /api/public/links/{reader} 默认返回原有的标签到数组映射，别名同样可查。支持 tag 多标签逗号分隔、stock 精确反查、q 模糊搜索。format=rows 将主标签和别名合并成组，返回 cursor。相同查询加 since=上次的游标，未变化时返回空列表和 unchanged=true，变化时返回完整匹配结果。

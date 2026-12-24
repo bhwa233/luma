@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { api } from "./sync";
+import { Button } from "./ui/button";
 import { Switch } from "./ui/switch";
 import { tr } from "./i18n";
 
@@ -60,7 +61,7 @@ export default function Channels() {
     <div className="channel-settings flex gap-2 flex-wrap mb-2">
       {settings?.key && supported && (
         <label>
-          {tr(settings.push ? "关闭本机推送" : "开启本机推送")}
+          {tr("本机推送")}
           <Switch
             checked={settings.push}
             disabled={busy}
@@ -70,7 +71,7 @@ export default function Channels() {
       )}
       {settings?.mail && (
         <label>
-          {tr(settings.email ? "关闭邮件提醒" : "开启邮件提醒")}
+          {tr("邮件提醒")}
           <Switch
             checked={settings.email}
             disabled={busy}
@@ -79,7 +80,23 @@ export default function Channels() {
         </label>
       )}
       {error && (
-        <small role="alert">{tr("通知设置失败，请检查网络和设备权限")}</small>
+        <small role="alert">
+          {tr("通知设置失败，请检查网络和设备权限")}
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              wait(true);
+              load()
+                .then(() => warn(false))
+                .catch(() => warn(true))
+                .finally(() => wait(false));
+            }}
+          >
+            {tr("重新加载")}
+          </Button>
+        </small>
       )}
     </div>
   );

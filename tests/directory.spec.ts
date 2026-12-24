@@ -21,6 +21,7 @@ for (const mobile of [false, true])
         },
       ];
       const items = rows.flatMap((r) => r.items);
+      let reads = 0;
       const changes: any[] = [];
       await p.route("**/s/links/example", (r) =>
         r.fulfill({
@@ -34,9 +35,16 @@ for (const mobile of [false, true])
           return r.fulfill({ json: { state: "applied" } });
         }
         return r.fulfill({
-          json: { title: "股票题材", rows, items, mode: "edit", notes: [] },
+          json: {
+            title: "股票题材",
+            rows: ++reads === 1 ? rows : [],
+            items,
+            mode: "edit",
+            notes: [],
+          },
         });
       });
+      await p.clock.install();
       await p.goto("/s/links/example");
       await p.getByPlaceholder("搜索标签、别名或股票").fill("光模块");
       await expect(p.locator("tbody tr")).toHaveCount(1);
@@ -61,6 +69,8 @@ for (const mobile of [false, true])
           .fill("关注光模块业务");
       }
       await expect(p.getByRole("dialog")).toBeVisible();
+      await p.clock.fastForward(16000);
+      expect(reads).toBe(1);
       expect(
         await p.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -95,8 +105,14 @@ test("配置独立协作链接、审核及撤销", async ({ page: p }) => {
       json: {
         version,
         revision: 0,
-        ...(version === 1 || version === 2
+        ...(version > 0 && version <= 3
           ? {
+              config: {
+                label: "label",
+                relation: "stocks",
+                aliases: "aliases",
+                mode: "edit",
+              },
               slug: "guest",
               reader: "read",
               events: [
@@ -161,6 +177,15 @@ test("配置独立协作链接、审核及撤销", async ({ page: p }) => {
   await expect(p.getByText("撤销", { exact: true })).toBeVisible();
   expect(action).toBe("review_directory");
   await p.getByText("分享设置", { exact: true }).click();
+  await p.getByText("保存更改", { exact: true }).click();
+  await expect(p.getByText("确认更新关联清单设置？")).toBeVisible();
+  if (process.env.UX_SHOTS) await p.screenshot({ path: "/tmp/keep.png" });
+  const update = p.waitForRequest(
+    (r) =>
+      r.url().endsWith("/api/directory") && r.postDataJSON()?.keepLink === true,
+  );
+  await p.getByText("确认更新", { exact: true }).click();
+  await update;
   await p.getByText("撤销链接", { exact: true }).click();
   await p.getByText("确认", { exact: true }).click();
   await expect(p.getByLabel("只读 JSON", { exact: true })).toHaveCount(0);

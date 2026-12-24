@@ -145,7 +145,14 @@ test("新增多选、数字和复选框，统计随值变化", async ({ page: p 
       const dialog = p.getByRole("dialog");
       await dialog.getByRole("button", { name: "开发", exact: true }).click();
       await dialog.getByRole("button", { name: "设计", exact: true }).click();
-      await dialog.getByText("完成", { exact: true }).click();
+      await p.getByText("共 8 条记录", { exact: true }).click();
+      await saved(p);
+      await grid.click({ position });
+      await expect(
+        dialog.getByRole("button", { name: "设计", exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
+      await dialog.getByRole("button", { name: "设计", exact: true }).click();
+      await p.keyboard.press("Escape");
       await grid.click({ position });
       await expect(
         dialog.getByRole("button", { name: "设计", exact: true }),

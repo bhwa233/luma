@@ -238,11 +238,12 @@ export class Assistant {
     const abort = AbortSignal.timeout(90000);
     const stop = signal ? AbortSignal.any([signal, abort]) : abort;
     stop.throwIfAborted();
+    const baseURL = service ? this.base(service.base) : undefined;
     this.reserve(c.limit);
     if (service) {
       const provider = createOpenAICompatible({
         name: service.id,
-        baseURL: this.base(service.base),
+        baseURL: baseURL!,
         apiKey: service.key,
         fetch: (u, init) => fetch(u, { ...init, redirect: "manual" }),
       });
@@ -304,6 +305,7 @@ export class Assistant {
         for (const line of lines) {
           if (!line.startsWith("data:")) continue;
           const data = line.slice(5).trim();
+          if (!data) continue;
           if (data === "[DONE]") return;
           const obj = JSON.parse(data);
           if (obj.error) throw Error("model");
@@ -347,6 +349,7 @@ export class Assistant {
             if (done) controller.close();
           } catch (e) {
             abort.abort();
+            await it.return(undefined).catch(() => {});
             controller.enqueue(
               encoder.encode(
                 "data: " +

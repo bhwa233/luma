@@ -454,7 +454,7 @@ export default function Flows({
                           <Picker
                             label={tr("重复周期")}
                             value={
-                              def.interval
+                              def.interval !== undefined
                                 ? "interval"
                                 : def.weekdaysOnly
                                   ? "weekdays"
@@ -523,7 +523,7 @@ export default function Flows({
                               />
                             </label>
                           )}
-                          {table && !def.interval && (
+                          {table && def.interval === undefined && (
                             <Picker
                               label={tr("日期字段")}
                               value={def.dateField ?? ""}
@@ -554,41 +554,42 @@ export default function Flows({
                           )}
                         </>
                       )}
-                      {def.trigger === "daily" && !def.interval && (
-                        <div className="flex gap-2 items-center min-w-0">
-                          <Input
-                            aria-label={tr("每天定时")}
-                            type="time"
-                            step={60}
-                            value={[def.hour ?? 9, def.minute ?? 0]
-                              .map((n) => String(n).padStart(2, "0"))
-                              .join(":")}
-                            onChange={(e) => {
-                              if (e.target.value) {
-                                const [hour, minute] = e.target.value
-                                  .split(":")
-                                  .map(Number);
-                                patch({ hour, minute });
-                              }
-                            }}
-                          />
-                          <Picker
-                            label={tr("时区")}
-                            value={def.zone ?? "UTC"}
-                            options={Array.from(
-                              new Set([
-                                def.zone ?? "UTC",
-                                Intl.DateTimeFormat().resolvedOptions()
-                                  .timeZone,
-                                "Asia/Shanghai",
-                                "UTC",
-                                ...Intl.supportedValuesOf("timeZone"),
-                              ]),
-                            ).map((value) => ({ value, label: value }))}
-                            change={(zone) => patch({ zone })}
-                          />
-                        </div>
-                      )}
+                      {def.trigger === "daily" &&
+                        def.interval === undefined && (
+                          <div className="flex gap-2 items-center min-w-0">
+                            <Input
+                              aria-label={tr("每天定时")}
+                              type="time"
+                              step={60}
+                              value={[def.hour ?? 9, def.minute ?? 0]
+                                .map((n) => String(n).padStart(2, "0"))
+                                .join(":")}
+                              onChange={(e) => {
+                                if (e.target.value) {
+                                  const [hour, minute] = e.target.value
+                                    .split(":")
+                                    .map(Number);
+                                  patch({ hour, minute });
+                                }
+                              }}
+                            />
+                            <Picker
+                              label={tr("时区")}
+                              value={def.zone ?? "UTC"}
+                              options={Array.from(
+                                new Set([
+                                  def.zone ?? "UTC",
+                                  Intl.DateTimeFormat().resolvedOptions()
+                                    .timeZone,
+                                  "Asia/Shanghai",
+                                  "UTC",
+                                  ...Intl.supportedValuesOf("timeZone"),
+                                ]),
+                              ).map((value) => ({ value, label: value }))}
+                              change={(zone) => patch({ zone })}
+                            />
+                          </div>
+                        )}
                     </div>
                     <small>
                       {tr("条件公式，留空不限")} ·{" "}
@@ -793,7 +794,7 @@ export default function Flows({
             )}
           </div>
         </div>
-        {error && def.name && (
+        {error && (
           <small
             className="px-5 py-2 text-destructive border-t border-border"
             role="alert"
@@ -854,7 +855,11 @@ export default function Flows({
               label={tr("来源页面")}
               value={source.id}
               options={options(pages)}
-              change={select}
+              change={(v) => {
+                pick("");
+                edit(undefined);
+                select(v);
+              }}
             />
           </div>
         )}
@@ -867,9 +872,14 @@ export default function Flows({
         <Button
           size="sm"
           variant="outline"
-          onClick={() =>
-            askAI({ id: source.id, mode: "workflow", prompt: tr("生成工作流") })
-          }
+          onClick={() => {
+            close?.();
+            askAI({
+              id: source.id,
+              mode: "workflow",
+              prompt: tr("生成工作流"),
+            });
+          }}
         >
           {tr("AI 创建")}
         </Button>
@@ -1017,6 +1027,7 @@ export default function Flows({
                     <Button
                       size="sm"
                       variant="outline"
+                      disabled={!f.enabled && !!validateFlow(f.live, r, items)}
                       onClick={() => switchFlow(!f.enabled)}
                     >
                       {tr(f.enabled ? "停用" : "启用")}

@@ -653,7 +653,9 @@ function EmbeddedTable({
                 aria-pressed={filters[field] === v}
                 onClick={() => setFilter(v)}
               >
-                {v ? renderValue(v, field) : t("空值")}
+                {v || columns[field].type === "check"
+                  ? renderValue(v, field)
+                  : t("空值")}
                 {filters[field] === v && <Check />}
               </Button>
             ))}

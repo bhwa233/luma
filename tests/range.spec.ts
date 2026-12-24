@@ -53,6 +53,13 @@ test("跨表迁移保留父子、附件与独立正文，未映射值保留到�
   expect(result.related[0]).toMatchObject({
     rows: [{ id: "first", cells: { name: "A.01" } }, { parentId: "first" }],
   });
+  expect(result.related).toContainEqual(
+    expect.objectContaining({
+      id: doc.id,
+      deleted: true,
+      revision: doc.revision + 1,
+    }),
+  );
   const detail = result.related[1];
   expect(detail.id).toBe("detail-beta-first");
   expect(JSON.stringify(detail)).toContain("2026-03-20");

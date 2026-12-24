@@ -257,6 +257,7 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
       item.reminders = changeReminder(item, c.patch, c.mutationId);
       return;
     case "update_resource":
+      check(!item.detailOf);
       for (const key of ["parent", "favorite", "order", "title"] as const)
         if (c[key] !== undefined) Object.assign(item, { [key]: c[key] });
       if (c.parent)
@@ -275,6 +276,7 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
       return;
     }
     case "trash_resource":
+      check(!item.detailOf);
       item.deleted = true;
       return;
     case "restore_resource":
@@ -631,6 +633,14 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
       } else {
         check(idx >= 0);
         const old = fields[idx];
+        // Older filters and highlights may still contain the old labels.
+        if (old.optionIds && item.views && old.type === f.type) {
+          const schema = readSheet({ ...item, rows: [] });
+          item.views = writeSheet(schema, {
+            op: "command",
+            label: "选项重命名",
+          })[0].views;
+        }
         assignOptionColors(f, old);
         if (["choice", "multi"].includes(f.type) && !f.optionIds)
           f.optionIds = f.options?.map(

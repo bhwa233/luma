@@ -118,3 +118,16 @@ test("长笔记重载后保留阅读位置，新笔记从顶部开始", async ({
   await expect(title(p)).toHaveValue("");
   await expect.poll(() => main.evaluate((el) => el.scrollTop)).toBe(0);
 });
+test("单次替换包含原词的内容后定位下一处", async ({ page: p }) => {
+  await create(p);
+  await p.keyboard.insertText("目标 / 目标");
+  await saved(p);
+  await p.keyboard.press("Control+f");
+  await p.getByLabel("查找正文").fill("目标");
+  await p.getByLabel("替换为").fill("新目标");
+  const replace = p.getByRole("button", { name: "替换", exact: true });
+  await replace.click();
+  await expect(p.getByRole("search")).toContainText("2/2");
+  await replace.click();
+  await expect(p.locator(".tiptap")).toHaveText("新目标 / 新目标");
+});

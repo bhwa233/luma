@@ -62,7 +62,14 @@ export function MobileHome({
                 key={r.id}
                 variant="ghost"
                 className="h-14 w-full gap-3 rounded-none justify-start text-left"
-                onClick={() => (r.kind === "folder" ? enter(r.id) : open(r))}
+                onClick={() => {
+                  const dest =
+                    r.kind === "shortcut"
+                      ? active.find((t) => t.id === r.target)
+                      : r;
+                  if (dest?.kind === "folder") enter(dest.id);
+                  else open(r);
+                }}
               >
                 <Icon />
                 <span className="truncate flex-1">
@@ -153,6 +160,7 @@ export function MobileNav({
     return () => {
       visual?.removeEventListener("resize", resize);
       visual?.removeEventListener("scroll", resize);
+      document.documentElement.style.removeProperty("--keyboard");
     };
   }, []);
   const [opened, show] = useState(false),

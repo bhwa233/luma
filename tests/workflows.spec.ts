@@ -407,3 +407,19 @@ test("步骤切换保留草稿，移动和删除跟随选中动作，编辑使�
   await expect(publish).toBeDisabled();
   await expect(steps.getByText("模拟结果")).toHaveCount(0);
 });
+test("公式字段补全只保留一个右括号", async ({ page: p }) => {
+  await p.goto("/#plan");
+  await p.getByLabel("新增字段").click();
+  await p.getByLabel("字段名称").fill("预览");
+  await p.getByLabel("字段类型").click();
+  await p.getByRole("option", { name: "公式", exact: true }).click();
+  await p.getByRole("button", { name: "编辑公式" }).click();
+  const editor = p.locator(".cm-content");
+  await editor.click();
+  await p.keyboard.press("Shift+BracketLeft");
+  await expect(p.locator(".cm-tooltip-autocomplete")).toBeVisible();
+  // CodeMirror ignores acceptance during the initial interaction delay.
+  await p.waitForTimeout(120);
+  await p.keyboard.press("Enter");
+  await expect(editor).toHaveText(/^\{[^{}]+\}$/);
+});

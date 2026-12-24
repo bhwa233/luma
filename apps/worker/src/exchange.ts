@@ -1,3 +1,4 @@
+import { calculate } from "@luma/formula";
 import Papa from "papaparse";
 import { Buffer } from "node:buffer";
 import {
@@ -62,7 +63,11 @@ export async function decodeFile(
     })),
   };
 }
-export async function encodeFile(item: Resource, format: string) {
+export async function encodeFile(
+  item: Resource,
+  format: string,
+  items: Resource[],
+) {
   if (item.kind === "note" && format === "markdown")
     return {
       format,
@@ -83,7 +88,18 @@ export async function encodeFile(item: Resource, format: string) {
     fields = t.fields ?? initialFields;
   const rows = [
     fields.map((f) => f.title),
-    ...t.rows.map((r) => fields.map((f) => r.cells[f.id] ?? "")),
+    ...calculate(t, items).map((r) =>
+      fields.map((f) => {
+        const value = r.cells[f.id] ?? "";
+        if (f.type === "note")
+          return items.find((i) => i.id === value)?.title ?? "";
+        if (f.type === "location" && value) {
+          const p = JSON.parse(value);
+          return [p.name, p.address].filter(Boolean).join(" · ");
+        }
+        return value;
+      }),
+    ),
   ];
   if (format === "csv")
     return { format, data: Papa.unparse(rows, { escapeFormulae: true }) };

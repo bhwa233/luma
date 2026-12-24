@@ -94,6 +94,10 @@ function Settings({
                 change={(nextValue) =>
                   patch({
                     type: nextValue as Chart["type"],
+                    group:
+                      nextValue === "metric"
+                        ? undefined
+                        : (c.group ?? fields[0]?.id),
                     order: undefined,
                     split: undefined,
                   })
@@ -455,7 +459,15 @@ export default function Charts({
             {dashboard && detail.filter.length > 0 && (
               <Button
                 onClick={() => {
-                  set([...filters, ...detail.filter]);
+                  set([
+                    ...filters,
+                    ...detail.filter.filter(
+                      (v) =>
+                        !filters.some(
+                          (f) => JSON.stringify(f) === JSON.stringify(v),
+                        ),
+                    ),
+                  ]);
                   inspect(undefined);
                 }}
               >

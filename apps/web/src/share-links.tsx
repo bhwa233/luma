@@ -62,16 +62,20 @@ function Directory() {
       }
       if (seq === generation.current) set(next);
     } catch {
-      say("网络异常，正在重试");
+      if (seq === generation.current) say("网络异常，正在重试");
     }
   }
   useEffect(() => {
+    if (target) return;
     load();
     const id = setInterval(() => {
       if (!document.hidden) load();
     }, 15000);
-    return () => clearInterval(id);
-  }, []);
+    return () => {
+      generation.current++;
+      clearInterval(id);
+    };
+  }, [target, endpoint]);
   const row = data?.rows.find((r) => r.id === target?.row),
     item = target?.item;
   function start(r: Row, item?: string, label = false) {
@@ -110,7 +114,6 @@ function Directory() {
             ? "操作频繁，请稍后再试"
             : "提交失败，请检查链接、来源地址或最新关联。",
         );
-        await load();
         return;
       }
       const { state } = (await r.json()) as { state: string };
@@ -122,7 +125,6 @@ function Directory() {
             : "已添加关联",
       );
       open(undefined);
-      await load();
     } catch {
       warn("连接中断，请刷新后确认提交结果");
     } finally {

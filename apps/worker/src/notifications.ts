@@ -102,7 +102,7 @@ export class Notifications {
     const live = (r: Resource) =>
       new Map(
         remindersOf(r)
-          .filter((m) => !m.read && !m.archived)
+          .filter((m) => !r.deleted && !m.read && !m.archived)
           .map((m) => ["notice:" + r.id + ":" + m.id + ":" + m.due, m]),
       );
     const before = previous ? live(previous) : new Map(),

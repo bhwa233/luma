@@ -168,6 +168,7 @@ export function Keys() {
       if (confirm) {
         await api("tokens/verify", "POST", { password });
         if (stamp !== generation.current) return;
+        ask(false);
         enter("");
       }
       const expires =
@@ -210,9 +211,15 @@ export function Keys() {
       }
       if (result.key) {
         if (a === "copy") {
-          await navigator.clipboard.writeText(result.key);
-          close();
-          report(tr("已复制"));
+          try {
+            await navigator.clipboard.writeText(result.key);
+            if (stamp !== generation.current) return;
+            close();
+            report(tr("已复制"));
+          } catch {
+            if (stamp === generation.current && r)
+              showKey(result.key, nameOf(r), r.id, r.revision);
+          }
         } else
           showKey(
             result.key,

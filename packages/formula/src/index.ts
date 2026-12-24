@@ -38,6 +38,25 @@ export function encodeFormula(input: string, fields: Field[]) {
     (name) => "{" + (fields.find((f) => f.title === name)?.id ?? "?") + "}",
   );
 }
+// Parser diagnostics refer to _0, _1, ... while invalid references refer to encoded IDs.
+export function formulaOffset(raw: string, fields: Field[], self?: string) {
+  const result = inspectFormula(encodeFormula(raw, fields), fields, self);
+  const bad = result.refs.find(
+    (id) => id === self || !fields.some((f) => f.id === id),
+  );
+  let delta = 0,
+    index = 0;
+  for (const match of raw.matchAll(tokens)) {
+    if (match[1] === undefined) continue;
+    const id = fields.find((f) => f.title === match[1])?.id ?? "?";
+    if (bad && id === bad) return match.index!;
+    const length = ("_" + index++).length;
+    const at = match.index! - delta;
+    if (!bad && result.position < at + length) break;
+    delta += match[0].length - length;
+  }
+  return Math.max(0, Math.min(raw.length - 1, result.position + delta));
+}
 export function displayFormula(input: string, fields: Field[]) {
   return refsIn(
     input,
@@ -348,9 +367,13 @@ function compile(input: string) {
                 representation: "date",
               });
             case "YEAR":
-              return parseISO(str).getFullYear();
+              return Number(
+                String(extra("TIMEZONE", [str, "UTC"])).slice(0, 4),
+              );
             case "MONTH":
-              return parseISO(str).getMonth() + 1;
+              return Number(
+                String(extra("TIMEZONE", [str, "UTC"])).slice(5, 7),
+              );
             case "ISBLANK":
               return x === "" || x == null;
             case "ISNUMBER":

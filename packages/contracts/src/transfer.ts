@@ -223,6 +223,12 @@ export function transferRecords(
         detailOf: { table: destination, row: id },
         doc: { type: "doc", content: [...content, ...extra] },
       });
+      if (original && !original.deleted)
+        related.push({
+          ...original,
+          deleted: true,
+          revision: original.revision + 1,
+        });
     }
     return {
       ...row,

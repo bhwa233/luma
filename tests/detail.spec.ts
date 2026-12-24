@@ -148,3 +148,29 @@ test("搜索记录正文，按表保存范围并重新定位", async ({ page: p 
   await p.getByRole("button", { name: /记录正文 1/ }).click();
   await expect(p.locator(".tiptap")).toContainText("可定位的记录正文");
 });
+
+test("记录详情可唤起对应正文的 AI 面板", async ({ page: p }) => {
+  await open(p);
+  await p.locator(".tiptap").click();
+  await p.keyboard.insertText("正文上下文");
+  await saved(p);
+  await p.evaluate(async () => {
+    const req = indexedDB.open("luma");
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      req.onsuccess = () => resolve(req.result);
+    });
+    const all = db.transaction("resources").objectStore("resources").getAll();
+    const rows = await new Promise<any[]>((resolve) => {
+      all.onsuccess = () => resolve(all.result);
+    });
+    db.close();
+    window.dispatchEvent(
+      new CustomEvent("luma-ai", {
+        detail: { id: rows.find((r) => r.detailOf).id },
+      }),
+    );
+  });
+  await expect(p.locator(".ai-panel")).toBeVisible();
+  await expect(p.locator(".ai-panel")).toContainText("记录详情");
+  await expect(p.locator(".tiptap")).toHaveCount(0);
+});

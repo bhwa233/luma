@@ -105,6 +105,13 @@ test("详情中从反向字段编辑并重载", async ({ page }) => {
   ).toHaveCount(0);
   await page.getByPlaceholder("搜索关联记录").press("Escape");
   await page.getByRole("button", { name: "关联记录 · 1" }).click();
+  await page.getByPlaceholder("搜索关联记录").fill("取消创建测试");
+  await page.getByRole("button", { name: /立即新建并选中/ }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "关联记录 · 1" }).click();
+  await expect(page.getByRole("button", { name: /取消创建测试/ })).toHaveCount(
+    0,
+  );
   await page.getByPlaceholder("搜索关联记录").fill("全新任务");
   await page.getByRole("button", { name: /立即新建并选中/ }).click();
   await page.getByText("保存关联", { exact: true }).click();

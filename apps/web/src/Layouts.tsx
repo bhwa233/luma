@@ -57,8 +57,9 @@ function Form({
 }: {
   columns: Field[];
   config?: ReturnType<typeof formDefinition>;
-  add: (cells: Record<string, string>, fields: Map<string, Field>) => void;
+  add: (cells: Record<string, string>, fields: Map<string, Field>) => unknown;
 }) {
+  const [sending, send] = useState(false);
   const [error, showError] = useState(false);
   const [drafts, setDrafts] = useState(new Map<string, Field>());
   const [values, set] = useState<Record<string, string>>({}),
@@ -101,16 +102,28 @@ function Form({
           </div>
         ))}
       <Button
-        onClick={() => {
+        disabled={sending}
+        onClick={async () => {
+          send(true);
           try {
-            add(
-              config ? { ...values, ...formValues(config, values) } : values,
+            const latest = config && {
+              ...config,
+              fields: config.fields.map((f) => ({
+                ...f,
+                options: drafts.get(f.id)?.options ?? f.options,
+              })),
+            };
+            const saved = await add(
+              latest ? { ...values, ...formValues(latest, values) } : values,
               drafts,
             );
+            if (saved !== true) return;
             showError(false);
           } catch {
             showError(true);
             return;
+          } finally {
+            send(false);
           }
           setDrafts(new Map());
           set({});
@@ -120,7 +133,7 @@ function Form({
         {config?.submit || tr("提交记录")}
       </Button>
       {error && <p role="alert">{tr("请填写必填项")}</p>}
-      {count > 0 && (
+      {!error && count > 0 && (
         <small>
           {config?.success || tr("已提交")} · {count}
         </small>
@@ -147,11 +160,11 @@ export function Layouts({
   fields: Field[];
   columns: Field[];
   write: (id: string, key: string, value: string) => void;
-  add: (cells?: Record<string, string>, fields?: Map<string, Field>) => void;
+  add: (cells?: Record<string, string>, fields?: Map<string, Field>) => unknown;
   notes: Resource[];
   open: (id: string) => void;
 }) {
-  const [month, setMonth] = useState(() => startOfMonth(new Date()));
+  const [month, setMonth] = useState(() => new Date());
   const [week, weekly] = useState(false),
     [fold, collapse] = useState<string[]>([]);
   const calendar = view.layout === "calendar",
@@ -276,7 +289,11 @@ export function Layouts({
         onDrop={(e) => {
           e.preventDefault();
           const id = e.dataTransfer.getData("application/x-luma-row");
-          if (rows.some((r) => r.id === id)) write(id, field!.id, key);
+          if (
+            !view.readOnly &&
+            rows.some((r) => r.id === id && (r[field!.id] ?? "") !== key)
+          )
+            write(id, field!.id, key);
         }}
       >
         <div className="flex items-center gap-2 text-xs">
@@ -355,7 +372,7 @@ export function Layouts({
           className="ml-auto"
           size="icon-xs"
           variant="outline"
-          aria-label={tr("上个月")}
+          aria-label={tr(week ? "上一周" : "上个月")}
           onClick={() =>
             setMonth(week ? addDays(month, -7) : addMonths(month, -1))
           }
@@ -371,7 +388,7 @@ export function Layouts({
         </Button>
         <Button
           size="icon-xs"
-          aria-label={tr("下个月")}
+          aria-label={tr(week ? "下一周" : "下个月")}
           variant="outline"
           onClick={() =>
             setMonth(week ? addDays(month, 7) : addMonths(month, 1))

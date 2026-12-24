@@ -165,8 +165,9 @@ export async function operations(one, base, api) {
   const hash = (s) =>
     createHash("sha256").update(JSON.stringify(s)).digest("hex");
   const chunks = ["SGVs", "bG8="];
+  const sentParts=[];
   for (const data of chunks) {
-    const input = change(a, { data, partId: hash(data) });
+    const input = change(a, { data, partId: hash(data) });sentParts.push(input);
     expect(await tool("upload_attachment_part", input)).toEqual(
       await rest("upload_attachment_part", input),
     );
@@ -180,6 +181,7 @@ export async function operations(one, base, api) {
     assetId,
   });
   n = await rest("complete_attachment", input);
+ expect(await tool("upload_attachment_part",sentParts[0])).toEqual({partId:parts[0]});
   expect(await tool("complete_attachment", input)).toEqual(n);
   expect(
     (await tool("download_attachment", { id: a.id, assetId })).parts,
@@ -1092,6 +1094,26 @@ export async function operations(one, base, api) {
   await rest("schedule_record_template", change(repeats, recurrence), 403);
   token = await make("manage", ["publish", "share", "purge"]);
   {
+    const root=await rest("create_folder",{...right(),title:"Trash parent"});
+    const child=await rest("create_folder",{...right(),parent:root.id,title:"Nested"});
+    const doc=await rest("create_note",{...right(),title:"Check",text:"Protected"});
+    await rest("trash_resource",change(root));
+    await tool("update_resource",change(doc,{parent:child.id}),true);
+    const raw=await rest("create_table",{...right(),title:"Default embed"});
+    const embed=change(doc,{tableId:raw.id,viewId:"default"});
+    const embedded=await tool("embed_table",embed);
+    expect(await rest("embed_table",embed)).toEqual(embedded);
+    expect((await rest("list_activity",{tool:"embed_table"})).length).toBeGreaterThan(0);
+    const locked=await rest("set_page_style",change(embedded,{style:{locked:true}}));
+    await tool("append_note",change(locked,{text:"Unauthorized"}),true);
+    const share=await rest("create_share",change(locked));
+    const removed=await rest("trash_resource",change(locked));
+    const revoke=change(removed);
+    expect(await tool("revoke_share",revoke)).toEqual(await rest("revoke_share",revoke));
+    await rest("restore_resource",change(removed));
+    expect((await fetch(base+"/s/"+share.slug)).status).toBe(404);
+  }
+  {
     const due = new Date(Date.now() + 70000);
     recurrence.schedule.hour = due.getUTCHours();
     recurrence.schedule.minute = due.getUTCMinutes();
@@ -1331,6 +1353,9 @@ export async function operations(one, base, api) {
       ),
     );
     expect((await fetch(url)).status).toBe(404);
+    const reopened=await rest("set_form_link",change({...sheet,revision:sheet.revision+1},{...config,state:"published"}));
+    expect(reopened.token).not.toBe(link.token);
+    expect((await tool("form_status",{id:sheet.id,...config})).total).toBe(0);
     const reminders = { id: sheet.id };
     expect((await tool("list_reminders", reminders)).rows[0].row).toBe(
       entries.rows[0].id,

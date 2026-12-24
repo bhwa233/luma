@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { Button } from "./ui/button";
 import { tr } from "./i18n";
@@ -6,12 +6,18 @@ export function useConsent() {
   const [request, set] = useState<{
     message: string;
     payload?: string;
-    resolve: (ok: boolean) => void;
   }>();
+  const pending = useRef<(ok: boolean) => void>();
+  useEffect(() => () => pending.current?.(false), []);
   const confirm = (message: string, payload?: string) =>
-    new Promise<boolean>((resolve) => set({ message, payload, resolve }));
+    new Promise<boolean>((resolve) => {
+      pending.current?.(false);
+      pending.current = resolve;
+      set({ message, payload });
+    });
   function finish(ok: boolean) {
-    request?.resolve(ok);
+    pending.current?.(ok);
+    pending.current = undefined;
     set(undefined);
   }
   const dialog = request && (

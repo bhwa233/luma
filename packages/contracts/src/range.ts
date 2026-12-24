@@ -200,6 +200,9 @@ export function copyRange(
     .map((row) =>
       row
         .map((v) =>
+          /^[=+@\t\r-]/.test(v) && !/^-\d+(?:\.\d+)?$/.test(v) ? "'" + v : v,
+        )
+        .map((v) =>
           v.includes(sep) || /["\r\n]/.test(v)
             ? '"' + v.replaceAll('"', '""') + '"'
             : v,

@@ -1,6 +1,6 @@
 import { FieldSelect } from "./BoardSelect";
 import { imageStyleSchema } from "@luma/contracts";
-import { useEffect, useState, useContext, lazy, Suspense } from "react";
+import { useRef, useEffect, useState, useContext, lazy, Suspense } from "react";
 import { Eye, Paperclip, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   assetBytes,
@@ -122,8 +122,19 @@ function Preview({
   change: (n: number) => void;
 }) {
   const file = useFile(ids[index]);
-  function move(n: number) {
-    change((index + n + ids.length) % ids.length);
+  const { db } = useContext(Workspace);
+  const serial = useRef(0);
+  async function move(n: number) {
+    const token = ++serial.current;
+    for (let step = 1; step < ids.length; step++) {
+      const next = (index + n * step + ids.length) % ids.length;
+      const found = await db.asset(ids[next]).catch(() => undefined);
+      if (token !== serial.current) return;
+      if (found) {
+        change(next);
+        return;
+      }
+    }
   }
   return (
     <DialogContent
@@ -175,6 +186,7 @@ export function AssetLink({
   gallery?: string[] | (() => string[]);
 }) {
   const { db } = useContext(Workspace);
+  const [saving, wait] = useState(false);
   const [settings, configure] = useState(false);
   const [error, fail] = useState("");
   const file = useFile(id),
@@ -240,7 +252,14 @@ export function AssetLink({
       )}
       {image && imageEditor && (
         <>
-          <Button variant="ghost" size="sm" onClick={() => configure(true)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              fail("");
+              configure(true);
+            }}
+          >
             {tr("图片设置")}
           </Button>
           <Dialog open={settings} onOpenChange={configure}>
@@ -250,6 +269,9 @@ export function AssetLink({
                 className="grid gap-3"
                 onSubmit={async (e) => {
                   e.preventDefault();
+                  if (saving) return;
+                  wait(true);
+                  fail("");
                   const fields = new FormData(e.currentTarget);
                   const replacement = fields.get("file") as File;
                   try {
@@ -278,6 +300,8 @@ export function AssetLink({
                     fail("");
                   } catch (err) {
                     fail(tr((err as Error).message));
+                  } finally {
+                    wait(false);
                   }
                 }}
               >
@@ -323,7 +347,9 @@ export function AssetLink({
                   />
                 </label>
                 {error && <p role="alert">{error}</p>}
-                <Button type="submit">{tr("保存")}</Button>
+                <Button type="submit" disabled={saving}>
+                  {tr("保存")}
+                </Button>
               </form>
             </DialogContent>
           </Dialog>

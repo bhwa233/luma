@@ -114,6 +114,8 @@ export function BlockBatch({ editor }: { editor: Editor }) {
                 key={action}
                 disabled={
                   !picked?.length ||
+                  (action === "columns" &&
+                    (picked.length < 2 || picked.length > 4)) ||
                   (action === "unstack" &&
                     !blocks.some(
                       (b) =>

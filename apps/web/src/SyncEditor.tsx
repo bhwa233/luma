@@ -17,7 +17,9 @@ export default function SyncEditor({
 }) {
   const [error, setError] = useState("");
   const editor = useEditor({
-    extensions,
+    extensions: extensions.map((ext) =>
+      ext.name === "starterKit" ? ext.configure({ trailingNode: false }) : ext,
+    ),
     content: { type: "doc", content: [initial] },
     autofocus: "end",
     editorProps: { attributes: { "aria-label": tr("同步块内容") } },

@@ -83,7 +83,8 @@ export function LayoutSettings({
           {tr("填写相同分区名的字段将放在一起。置顶字段始终优先显示。")}
         </p>
         {draft.fields.map((f, i) => {
-          const field = fields.find((v) => v.id === f.id)!;
+          const field = fields.find((v) => v.id === f.id);
+          if (!field) return null;
           function patch(value: Partial<typeof f>) {
             change({
               ...draft,

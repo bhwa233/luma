@@ -19,9 +19,10 @@ import { digest, type Resource } from "@luma/contracts";
 import type { Env } from "./env";
 import { registry } from "./registry";
 import type { Context } from "hono";
+import { assetHash } from "@luma/contracts";
 import { readPart, putPart, complete, hash } from "./asset-parts";
 import { attachments } from "./commands";
-import { decodeFile, encodeFile } from "./exchange";
+import { decodeFile } from "./exchange";
 import { extraTools, id as resourceId, type Command } from "./operations";
 
 import { z } from "zod";
@@ -551,13 +552,11 @@ async function gateway(c: Context<AppEnv>) {
         if (cmd.action === "preview_import")
           return call("/query", { ...common, warnings, assets: assets.length });
         if (cmd.batch !== batch) return fail(409, "请重新预览");
+        if (!items.length) return fail(400, "没有可导入的资源");
         if (items.length > 500) return fail(413, "文件过大");
-        for (const a of assets)
-          await c.env.FILES.put("assets/" + a.id, JSON.stringify(a), {
-            onlyIf: { etagDoesNotMatch: "*" },
-          });
         return call("/mcp-edit", {
           ...common,
+          importAssets: assets,
           id: items[0].id,
           exclude: cmd.exclude,
           token: cmd.token,
@@ -644,7 +643,12 @@ async function gateway(c: Context<AppEnv>) {
           trace.retry = true;
           return ok(JSON.parse(receipt.result));
         }
-        const res = await workspace(c.env, "/item?id=" + cmd.id);
+        const res = await workspace(
+          c.env,
+          "/item?id=" +
+            encodeURIComponent(cmd.id) +
+            (cmd.action === "revoke_share" ? "&revoke=1" : ""),
+        );
         if (!res.ok) return fail(404, "资源不存在");
         const r = await res.json<Resource>();
         if (r.revision !== cmd.expectedRevision) return fail(409, "版本冲突");
@@ -678,27 +682,41 @@ async function gateway(c: Context<AppEnv>) {
                 })
               : null;
         const result = cmd.action === "create_share" ? { slug } : { ok: true };
-        await db.batch([
-          db
-            .prepare("INSERT INTO api_share_receipts VALUES(?,?,?)")
-            .bind(cmd.mutationId, fingerprint, JSON.stringify(result)),
-          cmd.action === "create_share"
-            ? db
-                .prepare(
-                  "INSERT OR REPLACE INTO shares(slug,resource,created,snapshot) VALUES(?,?,?,?)",
-                )
-                .bind(slug, shareId, Date.now(), snapshot)
-            : db.prepare("DELETE FROM shares WHERE resource=?").bind(shareId),
-        ]);
+        try {
+          await db.batch([
+            db
+              .prepare("INSERT INTO api_share_receipts VALUES(?,?,?)")
+              .bind(cmd.mutationId, fingerprint, JSON.stringify(result)),
+            cmd.action === "create_share"
+              ? db
+                  .prepare(
+                    "INSERT OR REPLACE INTO shares(slug,resource,created,snapshot) VALUES(?,?,?,?)",
+                  )
+                  .bind(slug, shareId, Date.now(), snapshot)
+              : db.prepare("DELETE FROM shares WHERE resource=?").bind(shareId),
+          ]);
+        } catch (error) {
+          const saved = await db
+            .prepare(
+              "SELECT fingerprint,result FROM api_share_receipts WHERE mutation=?",
+            )
+            .bind(cmd.mutationId)
+            .first<{ fingerprint: string; result: string }>();
+          if (!saved) throw error;
+          if (saved.fingerprint !== fingerprint)
+            return fail(409, "请求 ID 冲突");
+          trace.retry = true;
+          return ok(JSON.parse(saved.result));
+        }
         return ok(result);
       }
       case "export_resource":
+        return call("/query", cmd);
       case "download_attachment": {
         const res = await workspace(c.env, "/item?id=" + cmd.id);
         if (!res.ok) return fail(404, "资源不存在");
         const item = await res.json<Resource>();
-        if (cmd.action === "export_resource")
-          return ok(await encodeFile(item, cmd.format));
+
         if (!attachments(item).some((a) => a.id === cmd.assetId))
           return fail(404, "附件不存在");
         if (cmd.part !== undefined) {
@@ -708,20 +726,21 @@ async function gateway(c: Context<AppEnv>) {
         const obj = await c.env.FILES.get("assets/" + cmd.assetId);
         return obj ? ok(await obj.json()) : fail(404, "附件不可用");
       }
-      case "upload_attachment_part":
-      case "complete_attachment": {
+      case "upload_attachment_part": {
         const res = await workspace(c.env, "/item?id=" + cmd.id);
         if (!res.ok) return fail(404, "资源不存在");
-        if (cmd.action === "complete_attachment") {
-          if (cmd.repairAssetId && cmd.repairAssetId !== cmd.assetId)
-            return fail(400, "附件校验失败");
-          await complete(c.env, cmd);
-          break;
+        const receipt = "attachment-receipts/" + cmd.mutationId;
+        const fp = digest([cmd.id, cmd.expectedRevision, cmd.partId]);
+        if (assetHash(cmd.data) !== cmd.partId)
+          return fail(400, "附件校验失败");
+        const existing = await c.env.FILES.get(receipt);
+        if (existing) {
+          if ((await existing.text()) !== fp) return fail(409, "幂等键冲突");
+          trace.retry = true;
+          return ok({ partId: cmd.partId });
         }
         if ((await res.json<Resource>()).revision !== cmd.expectedRevision)
           return fail(409, "版本冲突");
-        const receipt = "attachment-receipts/" + cmd.mutationId;
-        const fp = digest([cmd.id, cmd.expectedRevision, cmd.partId]);
         await putPart(c.env, cmd.partId, cmd.data);
         if (
           !(await c.env.FILES.put(receipt, fp, {
@@ -731,23 +750,6 @@ async function gateway(c: Context<AppEnv>) {
         )
           return fail(409, "幂等键冲突");
         return ok({ partId: cmd.partId });
-      }
-      case "upload_attachment": {
-        const { name, data } = cmd;
-        const id = digest(data);
-        if (cmd.repairAssetId && cmd.repairAssetId !== id)
-          return fail(400, "附件校验失败");
-        await c.env.FILES.put(
-          "assets/" + id,
-          JSON.stringify({
-            name,
-            data,
-            id,
-            type: data.slice(5, data.indexOf(";")),
-          }),
-          { onlyIf: { etagDoesNotMatch: "*" } },
-        );
-        break;
       }
       case "create_folder":
       case "create_shortcut":
@@ -949,11 +951,13 @@ app.put("/api/asset-parts/:id", async (c) => {
   }
 });
 app.get("/api/asset-parts/:id", async (c) =>
-  c.json({
-    exists: !!(await c.env.FILES.head(
-      "asset-parts/" + hash.parse(c.req.param("id")),
-    )),
-  }),
+  !hash.safeParse(c.req.param("id")).success
+    ? c.json({ error: "附件参数无效" }, 400)
+    : c.json({
+        exists: !!(await c.env.FILES.head(
+          "asset-parts/" + hash.parse(c.req.param("id")),
+        )),
+      }),
 );
 app.post("/api/asset-complete", async (c) => {
   try {
@@ -1028,6 +1032,11 @@ async function detail(env: Env, seq: number) {
   );
 }
 app.get("/api/shares/:id", async (c) => {
+  if (
+    !resourceId.safeParse(c.req.param("id")).success ||
+    !resourceId.optional().safeParse(c.req.query("mapViewId")).success
+  )
+    return c.json({ error: "参数错误" }, 400);
   const row = await c.env.DB.prepare(
     "SELECT slug,snapshot FROM shares WHERE resource=?",
   )
@@ -1127,6 +1136,11 @@ app.post("/api/shares/:id", async (c) => {
   return c.notFound();
 });
 app.delete("/api/shares/:id", async (c) => {
+  if (
+    !resourceId.safeParse(c.req.param("id")).success ||
+    !resourceId.optional().safeParse(c.req.query("mapViewId")).success
+  )
+    return c.json({ error: "参数错误" }, 400);
   await c.env.DB.prepare("DELETE FROM shares WHERE resource=?")
     .bind(shareKey(c.req.param("id"), c.req.query("mapViewId")))
     .run();

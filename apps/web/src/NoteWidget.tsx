@@ -37,6 +37,12 @@ export const NoteWidget = Node.create({
     return widgetText(node.attrs?.widget) + "\n\n";
   },
   addNodeView() {
-    return ReactNodeViewRenderer(View, { stopEvent: () => true });
+    return ReactNodeViewRenderer(View, {
+      stopEvent: ({ event }) =>
+        event.target instanceof Element &&
+        !!event.target.closest(
+          "button,input,textarea,select,a,[role=button],[contenteditable=true]:not(.ProseMirror)",
+        ),
+    });
   },
 });

@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import type { Resource, Change } from "@luma/contracts";
 import { create, extensions } from "./data";
-import { Workspace, references, plain } from "./References";
+import { Workspace, references } from "./References";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
@@ -52,7 +52,9 @@ const slashRange = (editor: Editor) => {
   const { empty, $from } = editor.state.selection;
   if (!empty || $from.parent.type.name === "codeBlock") return;
   const match = $from.parent
-    .textBetween(0, $from.parentOffset)
+    .textBetween(0, $from.parentOffset, "", (leaf) =>
+      leaf.type.name === "hardBreak" ? "\n" : "\uFFFC",
+    )
     .match(/(?:^|\s)(\/[^\s/]*)$/);
   if (match)
     return {
@@ -158,14 +160,14 @@ export function Note({
             let side = -1,
               left = false;
             // Snap to a top-level block boundary even when the pointer is inside text.
-            doc.forEach((_, pos) => {
+            doc.forEach((node, pos) => {
               const el = view.nodeDOM(pos);
               if (el instanceof HTMLElement) {
                 const rect = el.getBoundingClientRect();
                 const y = (e.clientY - rect.top) / rect.height,
                   x = (e.clientX - rect.left) / rect.width;
                 if (
-                  pos !== from &&
+                  (from < pos || from >= pos + node.nodeSize) &&
                   y > 0.2 &&
                   y < 0.8 &&
                   x >= 0 &&
@@ -191,7 +193,11 @@ export function Note({
               const start = tr.mapping.map(side);
               view.dispatch(
                 tr
-                  .replaceWith(start, start + target.nodeSize, group)
+                  .replaceWith(
+                    start,
+                    tr.mapping.map(side + target.nodeSize, -1),
+                    group,
+                  )
                   .setMeta("luma-batch", true),
               );
               return true;
@@ -260,11 +266,14 @@ export function Note({
     return () => window.removeEventListener("resize", hide);
   }, []);
   useEffect(() => {
-    if (!editor || item.pageStyle?.locked) return;
+    if (!editor) return;
     const key = (e: KeyboardEvent) => {
       if (
         e.isComposing ||
         !(e.metaKey || e.ctrlKey) ||
+        e.defaultPrevented ||
+        (document.activeElement?.closest(".ProseMirror") &&
+          !editor.view.dom.contains(document.activeElement)) ||
         e.key.toLowerCase() !== "f" ||
         panel
       )
@@ -317,7 +326,7 @@ export function Note({
     };
   }, [editor, item.id, compact]);
   if (!editor) return null;
-  if (item.pageStyle?.locked) return <EditorContent editor={editor} />;
+  const locked = !!item.pageStyle?.locked;
   function embed(attrs: Record<string, string>) {
     editor!
       .chain()
@@ -392,16 +401,10 @@ export function Note({
     flush();
     chain.setMeta("luma-import", true).setMeta("luma-batch", true).run();
   }
-  function go(i: number) {
-    let j = 0;
-    editor!.state.doc.forEach((node, pos) => {
-      if (j++ !== i) return;
-      editor!.commands.setTextSelection(pos + 1);
-      editor!.view
-        .nodeDOM(pos)
-        ?.parentElement?.querySelector(":scope > :nth-child(" + (i + 1) + ")")
-        ?.scrollIntoView({ block: "center" });
-    });
+  function go(pos: number) {
+    editor!.commands.setTextSelection(pos + 1);
+    const node = editor!.view.nodeDOM(pos);
+    if (node instanceof HTMLElement) node.scrollIntoView({ block: "center" });
   }
   function duplicateBlock() {
     const from = block.current,
@@ -565,6 +568,7 @@ export function Note({
     c.run();
   }
   handler.current = (e) => {
+    if (locked) return false;
     if (e.isComposing || e.keyCode === 229) return false;
     if (
       (e.ctrlKey || e.metaKey) &&
@@ -622,6 +626,12 @@ export function Note({
   const count = Array.from(
     editor.state.doc.textContent.replace(/\s/gu, ""),
   ).length;
+  const headings: { pos: number; level: number; title: string }[] = [];
+  if (outline)
+    editor.state.doc.descendants((n, pos) => {
+      if (n.type.name === "heading")
+        headings.push({ pos, level: n.attrs.level, title: n.textContent });
+    });
   const backlinks = items.filter(
     (r) =>
       r.id !== item.id &&
@@ -633,34 +643,38 @@ export function Note({
   return (
     <div className="note-host relative">
       <div className="flex gap-1 items-center mb-3 text-muted-foreground">
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={tr("插入块")}
-              />
-            }
-          >
-            <Plus />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="w-48">
-            {commands.map((c) => (
-              <DropdownMenuItem key={c.title} onClick={() => run(c)}>
-                {c.title}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={tr("添加附件")}
-          onClick={() => file.current?.click()}
-        >
-          <Paperclip />
-        </Button>
+        {!locked && (
+          <>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={tr("插入块")}
+                  />
+                }
+              >
+                <Plus />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="w-48">
+                {commands.map((c) => (
+                  <DropdownMenuItem key={c.title} onClick={() => run(c)}>
+                    {c.title}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={tr("添加附件")}
+              onClick={() => file.current?.click()}
+            >
+              <Paperclip />
+            </Button>
+          </>
+        )}
         <Button
           variant="ghost"
           size="sm"
@@ -680,7 +694,7 @@ export function Note({
           <Search />
           <span className="hidden sm:inline">{tr("查找替换")}</span>
         </Button>
-        <BlockBatch editor={editor} />
+        {!locked && <BlockBatch editor={editor} />}
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -694,12 +708,16 @@ export function Note({
             <Ellipsis />
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-48">
-            <DropdownMenuItem onClick={() => show(tr("嵌入资源"))}>
-              {tr("嵌入资源")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => markdown.current?.click()}>
-              {tr("追加 Markdown")}
-            </DropdownMenuItem>
+            {!locked && (
+              <>
+                <DropdownMenuItem onClick={() => show(tr("嵌入资源"))}>
+                  {tr("嵌入资源")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => markdown.current?.click()}>
+                  {tr("追加 Markdown")}
+                </DropdownMenuItem>
+              </>
+            )}
             <DropdownMenuItem
               onClick={() => {
                 if (
@@ -761,24 +779,19 @@ export function Note({
       />
       {outline && (
         <div className="rounded-md border border-border p-2 mb-4 grid max-h-60 overflow-auto">
-          {(item.doc.content ?? []).map(
-            (b, i) =>
-              b.type === "heading" && (
-                <Button
-                  key={i}
-                  variant="ghost"
-                  size="sm"
-                  className="justify-start"
-                  style={{ paddingLeft: Number(b.attrs?.level) * 10 }}
-                  onClick={() => go(i)}
-                >
-                  {plain(b)}
-                </Button>
-              ),
-          )}
-          {!item.doc.content?.some((b) => b.type === "heading") && (
-            <small>{tr("暂无标题")}</small>
-          )}
+          {headings.map(({ pos, title, level }) => (
+            <Button
+              key={pos}
+              variant="ghost"
+              size="sm"
+              className="justify-start"
+              style={{ paddingLeft: level * 10 }}
+              onClick={() => go(pos)}
+            >
+              {title}
+            </Button>
+          ))}
+          {!headings.length && <small>{tr("暂无标题")}</small>}
         </div>
       )}
       {error && (
@@ -786,221 +799,251 @@ export function Note({
           {error}
         </p>
       )}
-      <NoteTable editor={editor} />
-      <BubbleMenu
-        editor={editor}
-        className="flex rounded-lg p-1 shadow-md bg-primary text-primary-foreground"
-      >
-        <Button
-          size="xs"
-          variant="plain"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            const { from, to } = editor.state.selection;
-            askAI({
-              id: item.id,
-              mode: "replace",
-              selection: {
-                from,
-                to,
-                text: editor.state.doc.textBetween(from, to, "\n"),
-                revision: latest.current.revision,
-              },
-            });
-          }}
-        >
-          AI
-        </Button>
-        {[
-          [Bold, tr("粗体"), () => chain().toggleBold().run()],
-          [Italic, tr("斜体"), () => chain().toggleItalic().run()],
-          [Underline, tr("下划线"), () => chain().toggleUnderline().run()],
-          [Highlighter, tr("高亮"), () => chain().toggleHighlight().run()],
-          [
-            RemoveFormatting,
-            tr("清除格式"),
-            () => chain().unsetAllMarks().run(),
-          ],
-          [Strikethrough, tr("删除线"), () => chain().toggleStrike().run()],
-          [Code, tr("行内代码"), () => chain().toggleCode().run()],
-          [
-            Link,
-            tr("编辑链接"),
-            () => {
-              url(editor.getAttributes("link").href ?? "");
-              show(tr("编辑链接"));
-            },
-          ],
-        ].map(([I, label, fn]: any) => (
-          <Button
-            key={label}
-            aria-label={label}
-            variant="ghost"
-            size="icon-sm"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={fn}
+      {!locked && (
+        <>
+          <NoteTable editor={editor} />
+          <BubbleMenu
+            editor={editor}
+            className="flex rounded-lg p-1 shadow-md bg-primary text-primary-foreground"
           >
-            <I />
-          </Button>
-        ))}
-      </BubbleMenu>
-      <DragHandle
-        editor={editor}
-        onElementDragStart={() => {
-          dragging.current = block.current;
-        }}
-        onElementDragEnd={() => {
-          dragging.current = undefined;
-        }}
-        onNodeChange={({ pos }) => {
-          if (pos >= 0) block.current = pos;
-        }}
-      >
-        <Popover
-          open={panel === "block" || panel === "convert"}
-          onOpenChange={(o) => show(o ? "block" : "")}
-        >
-          <PopoverTrigger
-            aria-label={tr("块操作")}
-            render={
-              <Button variant="ghost" size="icon-xs" className="cursor-grab" />
-            }
+            <Button
+              size="xs"
+              variant="plain"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                const { from, to } = editor.state.selection;
+                askAI({
+                  id: item.id,
+                  mode: "replace",
+                  selection: {
+                    from,
+                    to,
+                    text: editor.state.doc.textBetween(from, to, "\n"),
+                    revision: latest.current.revision,
+                  },
+                });
+              }}
+            >
+              AI
+            </Button>
+            {[
+              [Bold, tr("粗体"), () => chain().toggleBold().run()],
+              [Italic, tr("斜体"), () => chain().toggleItalic().run()],
+              [Underline, tr("下划线"), () => chain().toggleUnderline().run()],
+              [Highlighter, tr("高亮"), () => chain().toggleHighlight().run()],
+              [
+                RemoveFormatting,
+                tr("清除格式"),
+                () => chain().unsetAllMarks().run(),
+              ],
+              [Strikethrough, tr("删除线"), () => chain().toggleStrike().run()],
+              [Code, tr("行内代码"), () => chain().toggleCode().run()],
+              [
+                Link,
+                tr("编辑链接"),
+                () => {
+                  url(editor.getAttributes("link").href ?? "");
+                  show(tr("编辑链接"));
+                },
+              ],
+            ].map(([I, label, fn]: any) => (
+              <Button
+                key={label}
+                aria-label={label}
+                variant="ghost"
+                size="icon-sm"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={fn}
+              >
+                <I />
+              </Button>
+            ))}
+          </BubbleMenu>
+          <DragHandle
+            editor={editor}
+            onElementDragStart={() => {
+              dragging.current = block.current;
+            }}
+            onElementDragEnd={() => {
+              dragging.current = undefined;
+            }}
+            onNodeChange={({ pos }) => {
+              if (pos >= 0) block.current = pos;
+            }}
           >
-            <GripVertical />
-          </PopoverTrigger>
-          <PopoverContent
-            className="w-44 grid gap-0 p-1 max-h-[60vh] overflow-auto [&_button]:justify-start"
-            finalFocus={false}
-          >
-            {panel === "convert" ? (
-              <>
-                <Button variant="ghost" size="sm" onClick={() => show("block")}>
-                  ‹ {tr("转换为")}
-                </Button>
-                {formats.map((c) => (
+            <Popover
+              open={panel === "block" || panel === "convert"}
+              onOpenChange={(o) => show(o ? "block" : "")}
+            >
+              <PopoverTrigger
+                aria-label={tr("块操作")}
+                render={
                   <Button
                     variant="ghost"
-                    size="sm"
-                    key={c.title}
-                    onClick={() => {
-                      const pos = block.current;
-                      if (editor.state.doc.nodeAt(pos)?.isTextblock) {
-                        const node = editor.state.doc.nodeAt(pos)!;
-                        const offset = editor.state.selection.from;
-                        editor.commands.setTextSelection(
-                          offset > pos && offset < pos + node.nodeSize
-                            ? offset
-                            : pos + 1,
-                        );
-                        c.run();
-                      }
-                      show("");
-                    }}
-                  >
-                    {c.title}
-                  </Button>
-                ))}
-              </>
-            ) : (
-              <>
-                {activeBlock?.isTextblock && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => show("convert")}
-                  >
-                    {tr("转换为")} <span className="ml-auto">›</span>
-                  </Button>
-                )}
-                {activeBlock &&
-                  ["callout", "details", "blockquote"].includes(
-                    activeBlock.type.name,
-                  ) && (
-                    <Button variant="ghost" size="sm" onClick={unwrapBlock}>
-                      {tr("转回正文")}
+                    size="icon-xs"
+                    className="cursor-grab"
+                  />
+                }
+              >
+                <GripVertical />
+              </PopoverTrigger>
+              <PopoverContent
+                className="w-44 grid gap-0 p-1 max-h-[60vh] overflow-auto [&_button]:justify-start"
+                finalFocus={false}
+              >
+                {panel === "convert" ? (
+                  <>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => show("block")}
+                    >
+                      ‹ {tr("转换为")}
                     </Button>
-                  )}
-                <div className="grid" onClick={() => show("")}>
-                  <Button variant="ghost" size="sm" onClick={duplicateBlock}>
-                    {tr("创建块副本")}
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => action(-1)}>
-                    {tr("上移块")}
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => action(1)}>
-                    {tr("下移块")}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      const n = editor.state.doc.nodeAt(block.current);
-                      if (n) navigator.clipboard.writeText(n.textContent);
-                    }}
-                  >
-                    {tr("复制块文本")}
-                  </Button>
-                  {activeBlock?.attrs.block_id && !item.detailOf && (
-                    <>
+                    {formats.map((c) => (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        key={c.title}
+                        onClick={() => {
+                          const pos = block.current;
+                          if (editor.state.doc.nodeAt(pos)?.isTextblock) {
+                            const node = editor.state.doc.nodeAt(pos)!;
+                            const offset = editor.state.selection.from;
+                            editor.commands.setTextSelection(
+                              offset > pos && offset < pos + node.nodeSize
+                                ? offset
+                                : pos + 1,
+                            );
+                            c.run();
+                          }
+                          show("");
+                        }}
+                      >
+                        {c.title}
+                      </Button>
+                    ))}
+                  </>
+                ) : (
+                  <>
+                    {activeBlock?.isTextblock && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => show("convert")}
+                      >
+                        {tr("转换为")} <span className="ml-auto">›</span>
+                      </Button>
+                    )}
+                    {activeBlock &&
+                      ["callout", "details", "blockquote"].includes(
+                        activeBlock.type.name,
+                      ) && (
+                        <Button variant="ghost" size="sm" onClick={unwrapBlock}>
+                          {tr("转回正文")}
+                        </Button>
+                      )}
+                    <div className="grid" onClick={() => show("")}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={duplicateBlock}
+                      >
+                        {tr("创建块副本")}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => action(-1)}
+                      >
+                        {tr("上移块")}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => action(1)}
+                      >
+                        {tr("下移块")}
+                      </Button>
                       <Button
                         variant="ghost"
                         size="sm"
                         onClick={() => {
-                          navigator.clipboard.writeText(
-                            location.href.split("#")[0] +
-                              "#" +
-                              item.id +
-                              "/block/" +
-                              activeBlock.attrs.block_id,
-                          );
-                          show("");
+                          const n = editor.state.doc.nodeAt(block.current);
+                          if (n) navigator.clipboard.writeText(n.textContent);
                         }}
                       >
-                        {tr("复制块链接")}
+                        {tr("复制块文本")}
                       </Button>
-                      {referencesTo(
-                        items,
-                        item.id,
-                        activeBlock.attrs.block_id,
-                      ).map((ref) => (
-                        <Button
-                          key={ref.id + String(ref.blockId)}
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            show("");
-                            location.hash = ref.id + "/block/" + ref.blockId;
-                          }}
-                        >
-                          {tr("引用自")} {ref.title || tr("未命名")}
-                        </Button>
-                      ))}
-                    </>
-                  )}
-                  {convert && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        const id = editor.state.doc.nodeAt(block.current)?.attrs
-                          .block_id;
-                        if (id) convert(id);
-                      }}
-                    >
-                      {tr("转为子页面")}
-                    </Button>
-                  )}
-                  <Button variant="ghost" size="sm" onClick={() => action(0)}>
-                    {tr("删除块")}
-                  </Button>
-                </div>
-              </>
-            )}
-          </PopoverContent>
-        </Popover>
-      </DragHandle>
+                      {activeBlock?.attrs.block_id && !item.detailOf && (
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              navigator.clipboard.writeText(
+                                location.href.split("#")[0] +
+                                  "#" +
+                                  item.id +
+                                  "/block/" +
+                                  activeBlock.attrs.block_id,
+                              );
+                              show("");
+                            }}
+                          >
+                            {tr("复制块链接")}
+                          </Button>
+                          {referencesTo(
+                            items,
+                            item.id,
+                            activeBlock.attrs.block_id,
+                          ).map((ref) => (
+                            <Button
+                              key={ref.id + String(ref.blockId)}
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                show("");
+                                location.hash =
+                                  ref.id + "/block/" + ref.blockId;
+                              }}
+                            >
+                              {tr("引用自")} {ref.title || tr("未命名")}
+                            </Button>
+                          ))}
+                        </>
+                      )}
+                      {convert &&
+                        editor.state.doc.resolve(block.current).depth === 0 && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              const id = editor.state.doc.nodeAt(block.current)
+                                ?.attrs.block_id;
+                              if (id) convert(id);
+                            }}
+                          >
+                            {tr("转为子页面")}
+                          </Button>
+                        )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => action(0)}
+                      >
+                        {tr("删除块")}
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </PopoverContent>
+            </Popover>
+          </DragHandle>
+        </>
+      )}
       <EditorContent editor={editor} />
-      {!compact && isNarrowScreen && (
+      {!locked && !compact && isNarrowScreen && (
         <div className="mobile-format" role="toolbar" aria-label={tr("格式")}>
           {(
             [

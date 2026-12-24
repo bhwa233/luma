@@ -221,51 +221,56 @@ export async function sync(db: LocalRepository, allowTableCopy = false) {
   const extras = q.assets.filter((a) => !b.assets.includes(a));
   if (q.events.length || q.marks.length || extras.length) {
     await upload(db, extras);
-    try {
-      await api("push", "POST", {
-        events: q.events,
-        marks: q.marks,
-        assets: extras,
-      });
-    } catch (e) {
-      if (!(e instanceof CloudError && e.conflict)) throw e;
-      const id = e.conflict;
-      const group = q.events.filter((a) => a.entry.resourceId === id);
-      const { log } = await db.history(id);
-      const item = replay(log);
-      if (
-        (item.kind !== "note" && !(allowTableCopy && item.kind === "table")) ||
-        !group.length
-      )
-        throw e;
-      const key = group.at(-1)!.entry.id;
-      const copy = {
-        ...item,
-        workflows: item.workflows?.map((f) => ({ ...f, enabled: false })),
-        id: "conflict-" + key,
-        revision: 0,
-        parent: null,
-        detailOf: undefined,
-        title: item.title + tr("（冲突副本）"),
-        conflictOf: { id, revision: item.revision },
-      };
-      const fork = entry(copy);
-      const header = {
-        ...fork,
-        id: "conflict-" + key,
-        createdAt: group.at(-1)!.entry.createdAt,
-        summary: tr("创建冲突副本"),
-      };
-      const { hash, ...payload } = header;
-      await api("push", "POST", {
-        events: [
-          ...q.events.filter((a) => a.entry.resourceId !== id),
-          { entry: { ...payload, hash: digest(payload) } },
-        ],
-        assets: extras,
-        marks: q.marks,
-      });
-    }
+    const pending: {
+      entry: Entry;
+      change?: (typeof q.events)[number]["change"];
+    }[] = [...q.events];
+    const handled = new Set<string>();
+    for (;;)
+      try {
+        await api("push", "POST", {
+          events: pending,
+          marks: q.marks,
+          assets: extras,
+        });
+        break;
+      } catch (e) {
+        if (!(e instanceof CloudError && e.conflict)) throw e;
+        const id = e.conflict;
+        if (handled.has(id)) throw e;
+        handled.add(id);
+        const group = q.events.filter((a) => a.entry.resourceId === id);
+        const { log } = await db.history(id);
+        const item = replay(log);
+        if (
+          (item.kind !== "note" &&
+            !(allowTableCopy && item.kind === "table")) ||
+          !group.length
+        )
+          throw e;
+        const key = group.at(-1)!.entry.id;
+        const copy = {
+          ...item,
+          workflows: item.workflows?.map((f) => ({ ...f, enabled: false })),
+          id: "conflict-" + key,
+          revision: 0,
+          parent: null,
+          detailOf: undefined,
+          title: item.title + tr("（冲突副本）"),
+          conflictOf: { id, revision: item.revision },
+        };
+        const fork = entry(copy);
+        const header = {
+          ...fork,
+          id: "conflict-" + key,
+          createdAt: group.at(-1)!.entry.createdAt,
+          summary: tr("创建冲突副本"),
+        };
+        const { hash, ...payload } = header;
+        for (let i = pending.length - 1; i >= 0; i--)
+          if (pending[i].entry.resourceId === id) pending.splice(i, 1);
+        pending.push({ entry: { ...payload, hash: digest(payload) } });
+      }
     b = await pull(q.since);
   }
   const incoming = await files(b.assets.filter((a) => !q.assets.includes(a)));

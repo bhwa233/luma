@@ -205,10 +205,17 @@ export function mergeDuplicates(
       }),
     });
   }
+  for (const source of sources)
+    affected.set(source.id, {
+      ...source,
+      deleted: true,
+      revision: source.revision + 1,
+    });
   const related = [...affected.values()];
   assertConstraints(target);
   hierarchy(target.rows);
-  const revisions = [...sources, ...related.map((r) => byId.get(r.id) ?? r)]
+  const revisions = related
+    .map((r) => byId.get(r.id) ?? r)
     .map((r) => [r.id, byId.get(r.id)?.revision ?? -1])
     .sort();
   const preview = {

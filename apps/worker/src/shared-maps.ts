@@ -1,5 +1,6 @@
 import { projection } from "./shared-board";
 import {
+  digest,
   mapChoices,
   queryMap,
   publishPoints,
@@ -16,8 +17,18 @@ type Grant = {
   view?: string;
   field?: string;
   columns?: string[];
+  scope?: string;
 };
 type Policy = { liveMaps: 1; grants: Grant[] };
+const scope = (v: TableView) =>
+  digest([
+    v.filter,
+    v.conditions,
+    v.extraConditions,
+    v.matchAny,
+    v.extraAny,
+    v.eitherGroup,
+  ]);
 const columns = (v: TableView) =>
   [v.map?.name, v.map?.category, ...(v.map?.details ?? [])].filter(
     (k): k is string =>
@@ -61,6 +72,7 @@ export async function grantMaps(
     view: viewId,
     field: v.layoutField,
     columns: columns(v),
+    scope: scope(v),
     options,
   };
   return JSON.stringify({ liveMaps: 1, grants: [grant] });
@@ -84,6 +96,7 @@ export async function sharedMaps(
     if (
       !v ||
       v.layoutField !== g.field ||
+      scope(v) !== g.scope ||
       columns(v).some((k) => !g.columns?.includes(k))
     )
       continue;

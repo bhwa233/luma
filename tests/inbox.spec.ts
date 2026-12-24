@@ -32,6 +32,11 @@ test("表单设置与预览", async ({ page: p }) => {
   const dialog = p.getByRole("dialog");
   await dialog.getByLabel("任务必填").click();
   await dialog.getByPlaceholder("成功提示").fill("已收到");
+  await p.keyboard.press("Escape");
+  await expect(p.getByText("放弃未保存的更改？")).toBeVisible();
+  if (process.env.UX_SHOTS) await p.screenshot({ path: "/tmp/discard.png" });
+  await p.getByText("继续编辑", { exact: true }).click();
+  await expect(dialog.getByPlaceholder("成功提示")).toHaveValue("已收到");
   await dialog.getByText("保存", { exact: true }).click();
   await dialog.getByText("预览表单").click();
   await expect(dialog.getByLabel("任务", { exact: true })).toHaveAttribute(

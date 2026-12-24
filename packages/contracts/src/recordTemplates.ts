@@ -215,6 +215,16 @@ export function templateDetail(
 }
 
 // Restoring content must not reinstate a previously revoked publishing grant.
+// Version recovery restores content without rolling back grants or replaying runs.
+export function preserveAutomation(previous: Resource, restored: Resource) {
+  restored.workflows = previous.workflows;
+  restored.workflowRuns = previous.workflowRuns;
+  if (previous.kind === "table" && restored.kind === "table") {
+    restored.rules = previous.rules;
+    restored.runs = previous.runs;
+    preserveRecordSchedules(previous, restored);
+  }
+}
 export function preserveRecordSchedules(
   previous: SheetResource,
   restored: SheetResource,

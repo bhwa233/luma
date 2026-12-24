@@ -141,6 +141,7 @@ test("工作区分叉重映射模板笔记和表格嵌入，关闭原计划", as
     revision: 0,
     parent: null,
     rows: [],
+    mapOrigin: { note: "n", block: "m" },
     recordTemplates: [
       {
         id: "weekly",
@@ -166,6 +167,14 @@ test("工作区分叉重映射模板笔记和表格嵌入，关闭原计划", as
     title: "N",
     parent: null,
     revision: 0,
+    pageStyle: {
+      board: {
+        sources: [{ table: "t" }],
+        tiles: [
+          { id: "tile", type: "note", title: "N", w: 1, h: 1, target: "n" },
+        ],
+      },
+    },
     doc: { type: "doc" },
   };
   const result = mergeHistory(
@@ -184,6 +193,12 @@ test("工作区分叉重映射模板笔记和表格嵌入，关闭原计划", as
   const [t, n] = result.events.map((e) => e.snapshot!);
   expect(t.kind).toBe("table");
   if (t.kind !== "table") throw Error();
+  expect(t.mapOrigin?.note).toBe(n.id);
+  expect(n).toMatchObject({
+    pageStyle: {
+      board: { sources: [{ table: t.id }], tiles: [{ target: n.id }] },
+    },
+  });
   const tpl = t.recordTemplates![0];
   expect(tpl.cells.note).toBe(n.id);
   expect(tpl.schedule).toBeUndefined();

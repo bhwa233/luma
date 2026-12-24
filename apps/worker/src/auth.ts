@@ -232,6 +232,6 @@ accounts.post("/account/password", async (c) => {
   });
   if (!response.ok) return c.json({ error: "修改失败，请检查当前密码" }, 400);
   forwardCookies(c, response);
-  await disconnectOthers(c.env);
+  await disconnectOthers(c.env, c.get("session").id);
   return c.json({ ok: true });
 });
