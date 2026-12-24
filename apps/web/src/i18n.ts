@@ -3,6 +3,16 @@ export const locale =
 document.documentElement.lang = locale;
 const messages: Record<string, string> = {
   "无法连接同步服务，正在重试": "Cannot reach the sync service. Retrying…",
+  "列宽": "Column width",
+  "自适应列宽": "Fit column to content",
+  "选中列自适应": "Fit selected columns",
+  "所有列自适应": "Fit all columns",
+  "设置列宽…": "Set column width…",
+  "设置列宽": "Set column width",
+  "均分列宽": "Equal column widths",
+  "适应窗口宽度": "Fit to window",
+  "恢复默认列宽": "Restore default widths",
+  "确定": "OK",
   "AI 记录": "AI log",
   "工具": "Tools",
   "收起": "Less",

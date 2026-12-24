@@ -868,6 +868,7 @@ export async function operations(one, base, api) {
     title: "Board",
     layout: "board",
     layoutField: "select",
+    widths: { task: 320, select: 112 },
     highlights: [
       {
         mode: "text",
@@ -904,6 +905,7 @@ export async function operations(one, base, api) {
   }
   const configured = await rest("list_views", { id: t.id });
   expect(await tool("list_views", { id: t.id })).toEqual(configured);
+  expect(configured.views.find((v) => v.id === "board").widths).toEqual(view.widths);
   expect(configured.views.find((v) => v.id === "board").highlights).toEqual(
     view.highlights,
   );

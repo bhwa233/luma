@@ -210,7 +210,7 @@ export function gridColumns(
     field: f.id,
     title: f.title,
     width: widths[f.id] ?? (percent?.[i] ?? 100 / fields.length) + "%",
-    minWidth: fields.length > 5 && !widths[f.id] ? 140 : 85,
+    minWidth: widths[f.id] ? 64 : fields.length > 5 ? 140 : 85,
     editor: view?.readOnly ? undefined : editor(f, mount),
     disableColumnResize: !!(view?.locked || view?.readOnly),
     fieldFormat: formatter(f),

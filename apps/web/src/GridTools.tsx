@@ -1,3 +1,5 @@
+import { WidthSettings } from "./ColumnSizing";
+import type { WidthAction } from "./column-widths";
 import { tr } from "./i18n";
 import { useState } from "react";
 import type { Field, TableView, Condition } from "@luma/contracts";
@@ -226,6 +228,7 @@ export function Rules({
   );
 }
 export function ColumnTools({
+  resize,
   fields,
   view,
   save,
@@ -235,6 +238,7 @@ export function ColumnTools({
   mode,
   setMode,
 }: Props & {
+  resize?: (mode: WidthAction) => void;
   mode: string;
   setMode: (v: string) => void;
   primary: string;
@@ -305,6 +309,7 @@ export function ColumnTools({
             change={changePrimary}
           />
           <RowHeight view={view} save={save} />
+          {resize && <WidthSettings resize={resize} />}
           <small>{tr("行详情模式")}</small>
           <Picker
             label={tr("行详情模式")}

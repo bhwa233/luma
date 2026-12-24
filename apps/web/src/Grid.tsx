@@ -1,3 +1,10 @@
+import {
+  columnWidths,
+  selectedColumns,
+  bindSizing,
+  type WidthAction,
+} from "./column-widths";
+import { WidthDialog, widthMenu, type SizeTarget } from "./ColumnSizing";
 import { TransferRecords } from "./TransferRecords";
 import { TableCellsSplit } from "lucide-react";
 import { sequence, dayNumber } from "@luma/contracts";
@@ -203,7 +210,8 @@ function SheetGrid(props: Props) {
   const [warning, warn] = useState("");
   const [menu, setMenu] = useState<
     { left: number; top: number } & (
-      { field: Field; anchor: Target["anchor"] } | { id: string; cell?: Field }
+      | { field: Field; anchor: Target["anchor"]; indices: number[] }
+      | { id: string; cell?: Field }
     )
   >();
   function closeMenu() {
@@ -672,6 +680,52 @@ function SheetGrid(props: Props) {
   useLayoutEffect(() => {
     latest.current = { ...props, save };
   });
+  const [sizing, size] = useState<SizeTarget>();
+  const sizingRequest = useRef(0);
+  async function resizeColumns(
+    mode: WidthAction,
+    indices = columns.map((_, i) => i),
+  ) {
+    const instance = grid.current;
+    if (
+      !instance ||
+      actions.current.view.locked ||
+      actions.current.view.readOnly
+    )
+      return;
+    const request = ++sizingRequest.current,
+      current = actions.current.view;
+    const valid = () =>
+      request === sizingRequest.current &&
+      grid.current === instance &&
+      current === actions.current.view;
+    const widths = await columnWidths(
+      instance,
+      columns,
+      current.widths,
+      mode,
+      indices,
+      valid,
+    );
+    if (widths && valid()) actions.current.saveView({ ...current, widths });
+  }
+  function exactWidth(col: number, mobile = false) {
+    const instance = grid.current;
+    if (!instance || !columns[col]) return;
+    setTarget(undefined);
+    setMenu(undefined);
+    size({
+      fieldId: columns[col].id,
+      viewId: view.id,
+      title: columns[col].title,
+      width: Math.round(instance.getColWidth(col)),
+      mobile,
+    });
+  }
+  const sizingCol =
+    sizing && sizing.viewId === view.id
+      ? columns.findIndex((f) => f.id === sizing.fieldId)
+      : -1;
   const automaticWidths = !columns.some((field) => view.widths?.[field.id]);
   const { host, grid } = useCanvasGrid(
     () => ({
@@ -683,6 +737,7 @@ function SheetGrid(props: Props) {
         view,
         fields,
       ),
+      disableDblclickAutoResizeColWidth: true,
       select: { outsideClickDeselect: false },
       groupBy: view.group
         ? view.subgroup
@@ -864,7 +919,15 @@ function SheetGrid(props: Props) {
             : { left, top: top + height };
         setTarget(undefined);
         if (row === 0)
-          setMenu({ ...point, field, anchor: { left, top, width, height } });
+          setMenu({
+            ...point,
+            field,
+            indices:
+              event && sizingEvents
+                ? sizingEvents.menuColumns(col)
+                : selectedColumns(instance, col),
+            anchor: { left, top, width, height },
+          });
         else {
           const id = instance.getCellOriginRecord(col, row)?.id;
           if (id) setMenu({ ...point, id, cell: field });
@@ -874,10 +937,23 @@ function SheetGrid(props: Props) {
         event?.preventDefault();
         openMenu(col, row, event);
       });
+      const sizingEvents = locked
+        ? undefined
+        : bindSizing(
+            instance,
+            el,
+            (cols) => resizeColumns("fit", cols),
+            (col) => exactWidth(col, true),
+          );
       scroll(0);
       instance.on(TABLE_EVENT_TYPE.RESIZE_COLUMN_END, ({ col, colWidths }) => {
         const { view, saveView } = actions.current;
-        if (columns[col])
+        if (
+          !view.locked &&
+          !view.readOnly &&
+          columns[col] &&
+          sizingEvents?.changed(col, colWidths[col])
+        )
           saveView({
             ...view,
             widths: { ...view.widths, [columns[col].id]: colWidths[col] },
@@ -1071,7 +1147,9 @@ function SheetGrid(props: Props) {
         return true;
       }
       instance.on(TABLE_EVENT_TYPE.CLICK_CELL, ({ col, row, event }) =>
-        showCell(col, row, event as MouseEvent),
+        row === 0 && event && sizingEvents?.suppress(event as MouseEvent)
+          ? true
+          : showCell(col, row, event as MouseEvent),
       );
       function key(e: KeyboardEvent) {
         if (
@@ -1157,6 +1235,7 @@ function SheetGrid(props: Props) {
         },
       );
       return () => {
+        sizingEvents?.cleanup();
         window.removeEventListener("keydown", composing, true);
         el.removeEventListener("keydown", key, true);
         el?.removeEventListener("dragover", dragFiles);
@@ -1453,6 +1532,22 @@ function SheetGrid(props: Props) {
   );
   return (
     <>
+      {sizing && !locked && sizingCol >= 0 && (
+        <WidthDialog
+          target={sizing}
+          close={() => size(undefined)}
+          apply={(value) => {
+            size(undefined);
+            if (typeof value === "number")
+              saveView({
+                ...view,
+                widths: { ...view.widths, [sizing.fieldId]: value },
+              });
+            else
+              resizeColumns("fit", value === "one" ? [sizingCol] : undefined);
+          }}
+        />
+      )}
       {moving && (
         <TransferRecords
           source={table.id}
@@ -1643,6 +1738,7 @@ function SheetGrid(props: Props) {
               <Rules sort fields={fields} view={view} save={saveView} />
             </div>
             <ColumnTools
+              resize={gridView && !asList ? resizeColumns : undefined}
               fields={ordered}
               view={view}
               save={saveView}
@@ -2104,6 +2200,13 @@ function SheetGrid(props: Props) {
                                 run: () => insertField(menu.field, "right"),
                               },
                             ],
+                        widthMenu(
+                          menu.indices.length > 1,
+                          !!locked,
+                          () => resizeColumns("fit", menu.indices),
+                          () => resizeColumns("fit"),
+                          () => exactWidth(columns.indexOf(menu.field)),
+                        ),
                         [
                           {
                             icon: Layers,

@@ -256,7 +256,7 @@ Luma 使用 [GNU Affero General Public License v3.0](./LICENSE)（AGPL-3.0-only�
 | list_activity | read | 默认返回请求审计数组，可选 tool、before。传 changesOnly=true 返回实际资源变更 {items, before}，按 seq 降序，每页最多 25 项，使用返回的 before 继续，null 表示末尾。每项含 count 与可空 operation_group_id |
 | activity_detail | read | 传 seq，按版本历史返回资源、记录及字段或段落前后值。重试指向原始变更 |
 | create_field、update_field | manage | field 的 display 可取 progress、ring、stars、hearts，另有 ratingMax、currency、system、flowId、buttonLabel、buttonColor、buttonIcon。位置使用 location 类型与序列化的 Place |
-| create_view、update_view | manage | view 中保存 locked、readOnly、columnGroups 和 highlights。每条规则含 conditions、color，可选 any、目标列 target 和 mode（text 或 background，省略时为 background） |
+| create_view、update_view | manage | view 中保存 locked、readOnly、columnGroups、widths 和 highlights。widths 将字段 ID 映射到像素宽度，省略某个字段即可恢复其默认宽度。每条规则含 conditions、color，可选 any、目标列 target 和 mode（text 或 background，省略时为 background） |
 | comment_record | edit | recordId 和 text 新增备注，带 commentId 修改，带 commentId 和 remove=true 删除。read_record 返回 row.comments |
 | run_workflow | publish | flowId 和可选 recordId。省略记录 ID 仍按整表运行 |
 | attachment_inventory | read | offset、limit、unused，返回文件元数据和引用资源 refs |
@@ -444,3 +444,11 @@ MCP 与 HTTP v1 先调用 preview_import，传 files、parent 和 incremental。
 - 在「个人设置 → 存储与备份」创建本机备份或启用每日、每周检查。默认关闭。工作区打开期间检查是否到期，错过时下次打开补做。手动和自动快照合计保留最新五份，可预览、下载和删除。账号空间可下载后切到本地空间恢复。清除站点或账号本地数据会同时清除该空间的快照，请将重要备份下载到独立位置。
 - 通过「附件管理」检查缺少文件的引用。从云端补回或选择原文件，校验一致才会放回。同步遇到问题时查看「云同步」中的待发送数和状态。可以立即重试，登录失效时重新登录。表格冲突可以保留两份再继续。删除的表格字段、记录、视图等可在表内回收站按历史事件恢复。
 - MCP 与 HTTP v1 的 attachment_inventory 会标出 missing。对已有引用补传时，upload_attachment 或 complete_attachment 指定 repairAssetId、原资源版本和幂等键，文件 ID 必须与原引用相同，补传不增加重复引用。浏览器草稿、自动备份策略和本机快照仅属于该浏览器的对应空间，业务密钥无法访问。
+
+### 多维表格列宽
+
+右键表头或双击表头右边界，按当前视图数据调整列宽。选区跨越多列时，可对选区内的列一起执行。手机切换到网格后长按表头。精确输入范围为 64 至 2000 像素。视图设置提供所有列自适应、均分列宽、适应窗口宽度和恢复默认列宽。操作只影响当前视图的可见列。最小宽度之和超出窗口时保留横向滚动。
+
+按内容调整使用 VTable 的列宽计算逻辑，分批测量当前网格中的格式化值和表头，按字段类型限制宽度。一次操作保存一次，新增或编辑内容不会自动改变结果。升级 VTable 时请运行 tests/column-widths.spec.ts 核对内部测量接口和双击行为。
+
+MCP 和 HTTP v1 共用 list_views、update_view。读取完整视图后保留其他设置及隐藏列的宽度，将调整后的像素值合并到 view.widths，使用当前版本和唯一 mutationId 一次提交。客户端负责字体与可用窗口宽度的测量。

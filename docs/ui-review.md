@@ -159,3 +159,14 @@
 | [手机摘要](design/poi/phonepeek.png) | [b53b71ea967942a482923b1bfd4b09f0](https://stitch.withgoogle.com/projects/240401153725006838?node-id=b53b71ea967942a482923b1bfd4b09f0) |
 | [手机详情](design/poi/phonefull.png) | [c8f643449c7942e3a03240fadbe42ea0](https://stitch.withgoogle.com/projects/240401153725006838?node-id=c8f643449c7942e3a03240fadbe42ea0) |
 | [标点编辑](design/poi/edit.png) | [f4319ea92c944d9782efaa7fa010d709](https://stitch.withgoogle.com/projects/240401153725006838?node-id=f4319ea92c944d9782efaa7fa010d709) |
+
+### 多维表格列宽
+
+| 已采用原图 | Stitch 节点 | 入口 |
+| --- | --- | --- |
+| [字段菜单](design/Luma-width-menu.png) | [右键菜单](https://stitch.withgoogle.com/projects/240401153725006838?node-id=2a683594a814420fb0cd385a20eb8b46) | GridMenu 的列宽操作分组 |
+| [批量操作](design/Luma-width-view.png) | [视图设置](https://stitch.withgoogle.com/projects/240401153725006838?node-id=7b244b4e1d774439ab32759ee7e2eed3) | ColumnTools 中的 WidthSettings |
+| [像素输入](design/Luma-width-size.png) | [设置列宽](https://stitch.withgoogle.com/projects/240401153725006838?node-id=2e628ed5ea394a8f983bf794cf1d15ac) | 桌面 WidthDialog |
+| [手机面板](design/Luma-width-mobile.png) | [长按表头](https://stitch.withgoogle.com/projects/240401153725006838?node-id=73bb439b10e2472a80f20b3800ec7096) | 手机网格 WidthDialog |
+
+Chrome 桌面和 390px 模拟触屏截图已对照。保留现有主题配色和行高选择器，手机确认与取消按钮单独成行，给数字输入留足宽度。屏幕外内容、双击、右键、多列、重载、撤销及长按交互见 tests/column-widths.spec.ts。
