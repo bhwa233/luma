@@ -433,9 +433,28 @@ assert.deepEqual(
   ).rowHeights,
   {},
 );
+const copiedView = await both(
+  "create_view",
+  write(unfrozen, { view: { ...custom, id: "copyView", title: "Copy" } }),
+);
+const renamedView = await both(
+  "update_view",
+  write(copiedView, { view: { ...custom, id: "copyView", title: "Renamed" } }),
+);
+assert.equal(
+  (await both("list_views", { id: sheet.id })).views.find(
+    (v) => v.id === "copyView",
+  ).title,
+  "Renamed",
+);
+await both("delete_view", write(renamedView, { viewId: "default" }), 400);
+const removedView = await both(
+  "delete_view",
+  write(renamedView, { viewId: "copyView" }),
+);
 const prefs = await both(
   "set_table_options",
-  write(unfrozen, {
+  write(removedView, {
     viewOrder: ["custom", "default"],
     primary: "other",
     detailMode: "auto",

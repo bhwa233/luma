@@ -2,7 +2,7 @@ import { HOME_BOARD_ID } from "@luma/contracts/home-id";
 export function pageRoute(hash: string) {
   const id = hash
     .slice(1)
-    .split("/block/")[0]
+    .split(/\/(?:block|view)\//)[0]
     .replace(/^memo=/, "");
   return !id || id === HOME_BOARD_ID ? "/desk" : id;
 }

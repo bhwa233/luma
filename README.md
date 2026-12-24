@@ -496,6 +496,10 @@ MCP 与 HTTP v1 通过 create_view、update_view 配置 timeline 或 gantt 的 s
 
 拖动网格表头中间改变当前视图列序，拖动边界调整宽度。隐藏列、折叠列保留位置。工作区表格右键非主字段，选择「删除字段」并确认后删除该列及数据，影响所有视图。仍被依赖的字段不能删除。可用撤销恢复。
 
+单击当前视图或右键任意视图标签可重命名、编辑、复制、移动或删除视图。标签可拖动排序，键盘可用 Shift+F10 打开菜单。复制视图链接生成工作区地址 `#表格ID/view/视图ID`，不授予访问权限。删除需确认，记录保留。默认、锁定、只读和唯一视图禁止删除。分享页仅完整编辑模式允许重命名、创建和复制视图，不能删除或排序。
+
+HTTP v1 和 MCP 可用 `list_views` 读取配置，`update_view` 保留 ID 更新标题，`create_view` 使用新 ID 与标题复制配置，`set_table_options.viewOrder` 传全部视图 ID 调整顺序，`delete_view` 按 ID 删除视图。
+
 框选后在选区内右键可复制、删除多行或跨表移动，在对应列头右键可复制、删除多列。删除前确认范围，包含主字段或依赖未解除时整批取消。Delete 键只清空单元格。表格版本对比、恢复预览和记录历史按字段显示变更，敏感字段按名称及常见凭据格式遮盖。遮盖仅影响显示，历史原文仍保留。
 
 HTTP v1 和 MCP 提供 `duplicate_records`（编辑权限，`recordIds`），以及 `duplicate_fields`、`delete_fields`（管理权限，`viewId` 和 `fieldIds`）。每批最多 500 个 ID。复制行返回 `copySources`，以新记录 ID 指向来源记录 ID。

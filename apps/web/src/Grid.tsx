@@ -212,6 +212,20 @@ function SheetGrid(props: Props) {
     update();
     return () => phoneMedia.removeEventListener("change", update);
   }, [phoneMedia]);
+  useEffect(() => {
+    if (guest || props.embedded) return;
+    const follow = () => {
+      const id = views.find(
+        (v) =>
+          location.hash ===
+          "#" + table.id + "/view/" + encodeURIComponent(v.id),
+      )?.id;
+      if (id && id !== view.id) select(id);
+    };
+    follow();
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, [table.id, guest, props.embedded, views, view.id]);
   const [mobileList, setMobileList] = useState(true);
   const canSwitchList =
     phone && !props.embedded && (!view.layout || view.layout === "grid");
@@ -422,7 +436,18 @@ function SheetGrid(props: Props) {
 
   const reveal = useRef(false);
   function select(id: string) {
-    if (!guest) localStorage.setItem(viewKey, id);
+    if (!guest) {
+      localStorage.setItem(viewKey, id);
+      if (
+        !props.embedded &&
+        location.hash.startsWith("#" + table.id + "/view/")
+      )
+        history.replaceState(
+          history.state,
+          "",
+          "#" + table.id + "/view/" + encodeURIComponent(id),
+        );
+    }
     setActive(id);
     positionField(undefined);
     confirmExpansion(undefined);
@@ -434,11 +459,24 @@ function SheetGrid(props: Props) {
     setMode("");
     setTarget(undefined);
   }
-  function saveView(after: TableView | null, style = false) {
+  function saveView(
+    after: TableView | null,
+    style = false,
+    targetId = view.id,
+  ) {
+    const before = views.find((v) => v.id === (after?.id ?? targetId)) ?? null;
     if (
-      locked &&
+      !after &&
+      (!before || guest || before.id === "default" || views.length < 2)
+    )
+      return;
+    if (
       !style &&
-      (view.readOnly || !after || views.some((v) => v.id === after.id))
+      (props.embedded
+        ? locked
+        : before?.locked ||
+          (!guest && before?.readOnly) ||
+          (!before && view.readOnly))
     ) {
       warn(tr("请先解锁视图"));
       return;
@@ -447,16 +485,15 @@ function SheetGrid(props: Props) {
       if (after) props.embedded.save(after);
       return;
     }
-    const before = after
-      ? (views.find((v) => v.id === after.id) ?? null)
-      : view;
     const next = after
       ? before
         ? views.map((v) => (v === before ? after : v))
         : [...views, after]
-      : views.filter((v) => v.id !== view.id);
+      : views.filter((v) => v.id !== targetId);
     props.save({ ...table, views: next }, { op: "view", before, after });
-    if (after?.id !== view.id) select(after?.id ?? "default");
+    if (!before && after) select(after.id);
+    if (!after && view.id === targetId)
+      select(next[Math.min(views.indexOf(view), next.length - 1)].id);
   }
   const status = fields.find((f) => f.id === "status") ?? {
     id: "status",
@@ -2382,10 +2419,11 @@ function SheetGrid(props: Props) {
             views={views}
             view={view}
             select={select}
-            save={saveView}
+            tableId={table.id}
+            save={(after, id) => saveView(after, false, id)}
             reorder={(views) =>
-              !locked &&
-              save(
+              !guest &&
+              props.save(
                 { ...table, views },
                 { op: "command", label: tr("移动视图") },
               )

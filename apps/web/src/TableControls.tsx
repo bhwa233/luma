@@ -1,5 +1,20 @@
 import { ConfirmChange } from "./ConfirmChange";
-import { MapPinned } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+} from "./ui/dropdown-menu";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Copy,
+  Link2,
+  Settings2,
+  MapPinned,
+} from "lucide-react";
 import { completeOptionColors, defaultSchedule } from "@luma/contracts";
 import { ChartGantt, CalendarRange } from "lucide-react";
 import { ChartColumn, LayoutDashboard } from "lucide-react";
@@ -1092,6 +1107,7 @@ const layouts = {
   form: { title: tr("表单"), icon: ClipboardList },
 };
 export function Views({
+  tableId,
   reorder,
   fields,
   views,
@@ -1099,17 +1115,53 @@ export function Views({
   select,
   save,
 }: {
+  tableId: string;
   fields: Field[];
   reorder: (v: TableView[]) => void;
   views: TableView[];
   view: TableView;
   select: (id: string) => void;
-  save: (v: TableView | null) => void;
+  save: (v: TableView | null, id?: string) => void;
 }) {
-  const guest=useContext(Workspace)?.guest;const manage=!guest||guest==="full"
-  const [removing, remove] = useState<string>();
-  const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<"list" | "new" | "edit">("list");
+  const guest = useContext(Workspace)?.guest;
+  const manage = !guest || guest === "full";
+  const [panel, show] = useState<{
+    mode: "menu" | "rename" | "edit" | "new" | "delete";
+    id: string;
+    anchor: HTMLButtonElement;
+  }>();
+  const [message, say] = useState("");
+  const timer = useRef<number>(undefined);
+  useLayoutEffect(() => () => clearTimeout(timer.current), []);
+  const dragged = useRef<string | undefined>(undefined);
+  const mode = panel?.mode;
+  const target = views.find((v) => v.id === panel?.id);
+  const close = () => show(undefined);
+  const blocked = (v: TableView) => !!v.locked || !!v.readOnly;
+  const movable = (v: TableView) => !guest && !blocked(v);
+  const index = target ? views.indexOf(target) : -1;
+  function move(v: TableView, to: number) {
+    if (!movable(v) || !views[to] || to === views.indexOf(v)) return;
+    const next = [...views];
+    next.splice(views.indexOf(v), 1);
+    next.splice(to, 0, v);
+    reorder(next);
+  }
+  function openMenu(v: TableView, anchor: HTMLButtonElement) {
+    if (manage) show({ mode: "menu", id: v.id, anchor });
+  }
+  async function copyLink(v: TableView) {
+    const url = new URL(location.origin + location.pathname);
+    url.hash = tableId + "/view/" + encodeURIComponent(v.id);
+    try {
+      await navigator.clipboard.writeText(url.href);
+      say(tr("已复制"));
+    } catch {
+      say(tr("复制失败"));
+    }
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => say(""), 2000);
+  }
   const [name, setName] = useState("");
   const [layout, layoutChange] =
     useState<NonNullable<TableView["layout"]>>("grid");
@@ -1141,240 +1193,330 @@ export function Views({
   const layoutField = (choices.find((f) => f.id === key) ?? choices[0])?.id;
   const scheduled = layout === "timeline" || layout === "gantt";
   const schedule = scheduled
-    ? (view.schedule ?? defaultSchedule(fields))
+    ? (target?.schedule ?? defaultSchedule(fields))
     : undefined;
   const invalid = scheduled
     ? !schedule
     : ["calendar", "map", "board"].includes(layout) && !layoutField;
   const duplicate = views.some(
-    (v) => v.title === title && (mode === "new" || v.id !== view.id),
+    (v) => v.title.trim() === title && (mode === "new" || v.id !== target?.id),
   );
   return (
     <>
-      {" "}
-      <Popover
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (!next) setMode("list");
-        }}
-      >
-        <div className="view-tabs">
-          <div
-            className="view-strip"
-            role="group"
-            ref={strip}
-            aria-label={tr("表格视图")}
-          >
-            {views.map((v) => {
-              const Icon = layouts[v.layout ?? "grid"].icon;
-              const content = (
-                <>
-                  <Icon />
-                  <span className="truncate">{v.title}</span>
-                </>
-              );
-              return manage&&v.id === view.id ? (
-                <PopoverTrigger
-                  key={v.id}
-                  render={<Button variant="ghost" size="sm" />}
-                  title={v.title}
-                  aria-pressed={true}
-                  className="view-selector"
-                  onClick={() => setMode("list")}
-                >
-                  {content}
-                  <ChevronDown className="size-3" />
-                </PopoverTrigger>
-              ) : (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  key={v.id}
-                  className="view-selector"
-                  title={v.title}
-                  aria-pressed={v.id===view.id}
-                  onClick={() => {
+      <div className="view-tabs">
+        <div
+          className="view-strip"
+          role="group"
+          ref={strip}
+          aria-label={tr("表格视图")}
+        >
+          {views.map((v, i) => {
+            const Icon = layouts[v.layout ?? "grid"].icon;
+            const current = v.id === view.id;
+            return (
+              <Button
+                key={v.id}
+                variant="ghost"
+                size="sm"
+                className="view-selector"
+                title={v.title}
+                aria-pressed={current}
+                aria-haspopup={manage ? "menu" : undefined}
+                aria-expanded={
+                  manage ? mode === "menu" && target === v : undefined
+                }
+                draggable={movable(v)}
+                onDragStart={(e) => {
+                  dragged.current = v.id;
+                  e.dataTransfer.effectAllowed = "move";
+                  e.dataTransfer.setData("application/x-luma-view", v.id);
+                  e.stopPropagation();
+                }}
+                onDragEnd={() => {
+                  dragged.current = undefined;
+                }}
+                onDragOver={(e) => {
+                  if (dragged.current) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }
+                }}
+                onDrop={(e) => {
+                  const from = views.find((a) => a.id === dragged.current);
+                  if (!from) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  dragged.current = undefined;
+                  move(from, i);
+                }}
+                onContextMenu={(e) => {
+                  if (!manage) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  openMenu(v, e.currentTarget);
+                }}
+                onKeyDown={(e) => {
+                  if (
+                    manage &&
+                    (e.key === "ContextMenu" ||
+                      (e.shiftKey && e.key === "F10") ||
+                      e.key === "ArrowDown")
+                  ) {
+                    e.preventDefault();
+                    openMenu(v, e.currentTarget);
+                  }
+                }}
+                onClick={(e) => {
+                  if (manage && current) openMenu(v, e.currentTarget);
+                  else {
+                    close();
                     select(v.id);
-                    setOpen(false);
-                  }}
-                >
-                  {content}
-                </Button>
-              );
-            })}
-          </div>
-          {manage&&<PopoverTrigger
-            render={<Button variant="ghost" size="sm" />}
+                  }
+                }}
+              >
+                <Icon />
+                <span className="truncate">{v.title}</span>
+                {manage && current && <ChevronDown className="size-3" />}
+              </Button>
+            );
+          })}
+        </div>
+        {manage && (
+          <Button
+            variant="ghost"
+            size="sm"
             className="new-view"
             aria-label={tr("新建视图")}
             title={tr("新建视图")}
-            onClick={() => {
+            disabled={view.readOnly}
+            onClick={(e) => {
               setName("");
               layoutChange("grid");
               setKey(undefined);
-              setMode("new");
+              show({ mode: "new", id: view.id, anchor: e.currentTarget });
             }}
           >
             <Plus />
-          </PopoverTrigger>}
-        </div>
-        <PopoverContent
-          align="start"
-          aria-label={tr("表格视图")}
-          className="w-60 gap-1"
+          </Button>
+        )}
+      </div>
+      {message && (
+        <div
+          role="status"
+          className="fixed bottom-5 right-5 z-50 rounded-lg bg-popover px-3 py-2 text-sm shadow-md ring-1 ring-border"
         >
-          {mode === "list" ? (
-            <>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  let title = view.title + tr("（副本）");
-                  while (views.some((v) => v.title === title)) title += "+";
-                  save({
-                    ...structuredClone(view),
-                    locked: false,
-                    id: crypto.randomUUID(),
-                    title,
-                  });
-                  setOpen(false);
-                }}
-              >
-                {tr("复制当前视图")}
-              </Button>
-              {!guest && <div className="flex gap-1">
-                {[-1, 1].map((d) => (
-                  <Button
-                    key={d}
-                    size="xs"
-                    variant="ghost"
-                    disabled={
-                      view.locked ||
-                      view.readOnly ||
-                      !views[views.indexOf(view) + d]
-                    }
+          {message}
+        </div>
+      )}
+      {manage && panel && target && (
+        <>
+          <DropdownMenu
+            modal={false}
+            open={mode === "menu"}
+            onOpenChange={(open, details) => {
+              if (!open) {
+                if (details.reason === "escape-key") panel.anchor.focus();
+                show((p) => (p?.mode === "menu" ? undefined : p));
+              }
+            }}
+          >
+            <DropdownMenuContent
+              anchor={panel.anchor}
+              className="w-52"
+              finalFocus={false}
+            >
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="truncate">
+                  {target.title}
+                </DropdownMenuLabel>
+                {(["rename", "edit"] as const).map((action) => (
+                  <DropdownMenuItem
+                    key={action}
+                    disabled={blocked(target)}
                     onClick={() => {
-                      const list = [...views],
-                        i = list.indexOf(view);
-                      list.splice(i + d, 0, ...list.splice(i, 1));
-                      reorder(list);
+                      setName(target.title);
+                      layoutChange(target.layout ?? "grid");
+                      setKey(target.layoutField);
+                      show({ ...panel, mode: action });
                     }}
                   >
-                    {tr(d < 0 ? "上移视图" : "下移视图")}
-                  </Button>
+                    {action === "rename" ? <Pencil /> : <Settings2 />}
+                    {tr(action === "rename" ? "重命名" : "编辑视图")}
+                  </DropdownMenuItem>
                 ))}
-              </div>}
-              <Button
-                variant="ghost"
-                className="justify-start"
-                onClick={() => {
-                  setName(view.title);
-                  layoutChange(view.layout ?? "grid");
-                  setKey(view.layoutField);
-                  setMode("edit");
+                <DropdownMenuItem
+                  disabled={view.readOnly}
+                  onClick={() =>
+                    save({
+                      ...structuredClone(target),
+                      locked: false,
+                      id: crypto.randomUUID(),
+                      title: availableTitle(
+                        target.title + tr("（副本）"),
+                        views,
+                      ),
+                    })
+                  }
+                >
+                  <Copy />
+                  {tr("复制视图")}
+                </DropdownMenuItem>
+                {!guest && (
+                  <DropdownMenuItem onClick={() => void copyLink(target)}>
+                    <Link2 />
+                    {tr("复制视图链接")}
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuGroup>
+              {!guest && (
+                <>
+                  <DropdownMenuSeparator />
+                  {[-1, 1].map((d) => (
+                    <DropdownMenuItem
+                      key={d}
+                      disabled={!movable(target) || !views[index + d]}
+                      onClick={() => move(target, index + d)}
+                    >
+                      {d < 0 ? <ArrowLeft /> : <ArrowRight />}
+                      {tr(d < 0 ? "左移视图" : "右移视图")}
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    disabled={
+                      blocked(target) ||
+                      target.id === "default" ||
+                      views.length < 2
+                    }
+                    onClick={() => show({ ...panel, mode: "delete" })}
+                  >
+                    <Trash2 />
+                    {tr("删除视图")}
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Popover
+            open={mode === "rename" || mode === "new" || mode === "edit"}
+            onOpenChange={(open) => {
+              if (!open) close();
+            }}
+          >
+            <PopoverContent
+              finalFocus={() => panel.anchor}
+              anchor={panel.anchor}
+              align="start"
+              aria-label={tr("表格视图")}
+              className="w-60 gap-1"
+            >
+              <form
+                className="table-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (
+                    !title ||
+                    duplicate ||
+                    (mode !== "rename" && invalid) ||
+                    (mode !== "new" && blocked(target))
+                  )
+                    return;
+                  save(
+                    mode === "new"
+                      ? {
+                          id: crypto.randomUUID(),
+                          title,
+                          layout,
+                          layoutField,
+                          schedule: scheduled
+                            ? defaultSchedule(fields)
+                            : undefined,
+                          filter: "",
+                          sort: false,
+                        }
+                      : mode === "rename"
+                        ? { ...target, title }
+                        : { ...target, title, layout, layoutField, schedule },
+                  );
+                  close();
                 }}
               >
-                <Pencil />
-                {tr("编辑当前视图")}
-              </Button>
-            </>
-          ) : (
-            <form
-              className="table-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!title || duplicate || invalid) return;
-                save(
-                  mode === "new"
-                    ? {
-                        id: crypto.randomUUID(),
-                        title,
-                        layout,
-                        layoutField,
-                        schedule: scheduled
-                          ? defaultSchedule(fields)
-                          : undefined,
-                        filter: "",
-                        sort: false,
-                      }
-                    : { ...view, title, layout, layoutField, schedule },
-                );
-                setOpen(false);
-              }}
-            >
-              <Input
-                aria-label={tr("视图名称")}
-                placeholder={mode === "new" ? fallback : tr("视图名称")}
-                autoFocus
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-              <Picker
-                label={tr("视图布局")}
-                value={layout}
-                change={(v) => {
-                  layoutChange(v as typeof layout);
-                  setKey(undefined);
-                }}
-                options={Object.entries(layouts).filter(([k])=>!guest||k==="grid").map(([value, { title }]) => ({
-                  value,
-                  label: title,
-                }))}
-              />
-              {layoutField && (
-                <Picker
-                  label={tr("布局字段")}
-                  value={layoutField}
-                  change={setKey}
-                  options={choices.map((f) => ({
-                    value: f.id,
-                    label: f.title,
-                  }))}
+                <Input
+                  aria-label={tr("视图名称")}
+                  placeholder={mode === "new" ? fallback : tr("视图名称")}
+                  onFocus={(e) => e.currentTarget.select()}
+                  autoFocus
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
                 />
-              )}
-              {invalid && (
-                <small role="alert">
-                  {layout === "map"
-                    ? tr("请先添加地理位置字段")
-                    : layout === "board"
-                      ? tr("请先添加单选字段")
-                      : tr("请先添加日期字段")}
-                </small>
-              )}
-              {duplicate && <small role="alert">{tr("视图名称已存在")}</small>}
-              <Button type="submit" disabled={!title || duplicate || invalid}>
-                {mode === "new" ? tr("创建视图") : tr("保存")}
-              </Button>
-              {!guest && mode === "edit" && view.id !== "default" && (
+                {mode !== "rename" && (
+                  <>
+                    {" "}
+                    <Picker
+                      label={tr("视图布局")}
+                      value={layout}
+                      change={(v) => {
+                        layoutChange(v as typeof layout);
+                        setKey(undefined);
+                      }}
+                      options={Object.entries(layouts)
+                        .filter(([k]) => !guest || k === "grid")
+                        .map(([value, { title }]) => ({
+                          value,
+                          label: title,
+                        }))}
+                    />
+                    {layoutField && (
+                      <Picker
+                        label={tr("布局字段")}
+                        value={layoutField}
+                        change={setKey}
+                        options={choices.map((f) => ({
+                          value: f.id,
+                          label: f.title,
+                        }))}
+                      />
+                    )}
+                    {invalid && (
+                      <small role="alert">
+                        {layout === "map"
+                          ? tr("请先添加地理位置字段")
+                          : layout === "board"
+                            ? tr("请先添加单选字段")
+                            : tr("请先添加日期字段")}
+                      </small>
+                    )}
+                  </>
+                )}
+                {duplicate && (
+                  <small role="alert">{tr("视图名称已存在")}</small>
+                )}
                 <Button
-                  variant="ghost"
-                  type="button"
-                  onClick={() => {
-                    remove(view.id);
-                    setOpen(false);
-                  }}
+                  type="submit"
+                  disabled={
+                    !title || duplicate || (mode !== "rename" && invalid)
+                  }
                 >
-                  <Trash2 />
-                  {tr("删除视图，保留记录")}
+                  {mode === "new" ? tr("创建视图") : tr("保存")}
                 </Button>
-              )}
-            </form>
+              </form>
+            </PopoverContent>
+          </Popover>
+          {mode === "delete" && !guest && (
+            <ConfirmChange
+              title={tr("删除视图「{name}」？").replace("{name}", target.title)}
+              description="仅删除视图配置，表格记录会保留。可通过撤销恢复。"
+              confirm="删除"
+              danger
+              dismiss={close}
+              accept={() => {
+                close();
+                save(null, target.id);
+              }}
+            />
           )}
-        </PopoverContent>
-      </Popover>
-      {removing === view.id && (
-        <ConfirmChange
-          title={"删除视图「" + view.title + "」？"}
-          description="仅删除视图配置，表格记录会保留。可通过撤销恢复。"
-          confirm="删除"
-          danger
-          dismiss={() => remove(undefined)}
-          accept={() => {
-            remove(undefined);
-            save(null);
-          }}
-        />
+        </>
       )}
     </>
   );

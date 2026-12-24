@@ -4,6 +4,10 @@
 
 [Google Stitch 项目](https://stitch.withgoogle.com/projects/240401153725006838) · [本轮 37 张补稿的节点](#stitch-原稿)
 
+## 多维表格视图标签（2026-12-24）
+
+TableControls 的 Views 与 Grid 采用 [Stitch 菜单与确认状态](https://stitch.withgoogle.com/projects/240401153725006838?node-id=7f348ca13c56482ca91aa0d0001a0815)（[原图](design/stview.png)）和[带链接的菜单](https://stitch.withgoogle.com/projects/240401153725006838?node-id=225d4683f73f4086a2a8a10b2e16b528)（[原图](design/stlink.png)）。Chrome 深色模式核对目标标题、操作排序、边界禁用和红色删除项。保留现有胶囊标签、主题色及确认弹窗，沿用 shadcn 输入框与保存按钮，不展示稿件旁的状态说明。
+
 ## 表格选区与历史（2026-12-24）
 
 Grid 沿用 [Stitch 表格菜单](https://stitch.withgoogle.com/projects/240401153725006838?node-id=6e26a7c3ae3d4347b09817f022e69830) 和原确认框，菜单显示选中行列数。Versions、RecordDetail 沿用[历史原稿](design/Luma-history.png)的布局，改为按变更类型和字段名展示。Chrome 示例表已核对选区、确认弹窗、版本对比及恢复预览。

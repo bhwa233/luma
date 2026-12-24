@@ -342,8 +342,7 @@ test("删除视图需确认，可撤销且不删除记录", async ({ page: p }) 
   await p.getByText("创建视图", { exact: true }).click();
   const tab = p.getByTitle("临时视图", { exact: true });
   await tab.click();
-  await p.getByText("编辑当前视图", { exact: true }).click();
-  await p.getByText("删除视图，保留记录").click();
+  await p.getByRole("menuitem", { name: "删除视图" }).click();
   await expect(p.getByText("删除视图「临时视图」？")).toBeVisible();
   if (process.env.UX_SHOTS)
     await p.screenshot({ path: "/tmp/delete-view.png" });

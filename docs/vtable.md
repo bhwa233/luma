@@ -2,6 +2,8 @@
 
 2026-12-24，依据当前锁定的 @visactor/vtable、@visactor/vtable-search、@visactor/vtable-plugins 和 @visactor/vtable-editors 1.26.9、[官方组件目录](https://github.com/VisActor/VTable) 和本地实现。范围是共享 Grid、表格适配器及相邻业务模块。这里只列已核对的行为，未逐项验证整个插件生态。
 
+视图标签属于 Grid 外层的多布局导航。VTable 1.26.9 的 ListTable 管理单个画布，未提供跨看板、日历、表格的视图管理。Views 复用 shadcn DropdownMenu 与 Popover，使用原生标签拖放，维护目标视图 ID 和展示顺序。回归见 view-menu.spec、review-regressions.spec 和 live-table.spec。
+
 ## 已接入和保留项
 
 | 能力 | 当前路径和取舍 | 升级时重点检查 |

@@ -767,7 +767,12 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
       const pos = views.findIndex((v) => v.id === viewId);
       check(c.action === "create_view" ? pos < 0 : pos >= 0);
       if (c.action === "delete_view") {
-        check(views.length > 1);
+        check(
+          views.length > 1 &&
+            viewId !== "default" &&
+            !views[pos].locked &&
+            !views[pos].readOnly,
+        );
         views.splice(pos, 1);
       } else {
         validateView(c.view, fields);

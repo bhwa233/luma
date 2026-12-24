@@ -627,7 +627,10 @@ export const extraTools = {
     view,
   }),
   update_view: op("manage", "按 ID 替换视图设置", { ...write, view }),
-  delete_view: op("manage", "删除视图，至少保留一个", { ...write, viewId: id }),
+  delete_view: op("manage", "删除未锁定、可编辑的非默认视图，至少保留一个", {
+    ...write,
+    viewId: id,
+  }),
   apply_formula: op("manage", "应用公式草稿", { ...write, draftId: id }),
   update_workflow: op("edit", "更新已有工作流草稿", {
     ...flow,

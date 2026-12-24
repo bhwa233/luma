@@ -80,6 +80,20 @@ for (const [width, mode] of [
       });
       expect(errors).toEqual([]);
       await expect(p.getByText("自动化", { exact: true })).toHaveCount(0);
+      const viewTab = p.locator(".view-strip button").first();
+      if (mode === "full") {
+        await viewTab.click({ button: "right" });
+        await expect(p.getByRole("menuitem", { name: "重命名" })).toBeVisible();
+        await expect(p.getByRole("menuitem", { name: "删除视图" })).toHaveCount(
+          0,
+        );
+        await expect(
+          p.getByRole("menuitem", { name: "复制视图链接" }),
+        ).toHaveCount(0);
+        await p.keyboard.press("Escape");
+      } else {
+        await expect(viewTab).not.toHaveAttribute("aria-haspopup", "menu");
+      }
       async function selectRows() {
         const box = (await p.locator(".vgrid canvas").first().boundingBox())!;
         await p.mouse.move(box.x + 50, box.y + 55);
