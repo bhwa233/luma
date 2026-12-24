@@ -115,6 +115,7 @@ export type TableView = {
   highlights?: HighlightRule[];
   columnGroups?: { title: string; fields: string[]; collapsed: boolean }[];
   form?: import("./forms").FormConfig;
+  autoRowHeight?: boolean;
   height?: number;
   hideEmptyGroups?: boolean;
   subgroup?: string;

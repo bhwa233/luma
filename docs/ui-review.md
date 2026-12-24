@@ -240,3 +240,7 @@ PageFind 复用 shadcn 输入框与按钮。右上角单行显示查询词、计
 ## 网格双侧冻结
 
 采用 [Stitch 双侧冻结稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=5e12998d15c14af782142f98d2c6eb1a) 的[原图](design/Luma-freeze.png)中字段列表、左右图标及状态说明。入口为多维表格的「视图设置」。Chrome 核对 1280px 桌面和 375px 触屏，字段操作保持单行。沿用原有 shadcn 弹层、行详情选择器和主题强调色，手机沿用原弹层容器，未替换为底部抽屉。
+
+### 2026-12-24 自适应行高、列分组和查找
+
+采用 [Stitch 网格布局](https://stitch.withgoogle.com/projects/240401153725006838?node-id=c2e08688d70f4a6a9d499dc9a3cb1834) 的[设计原图](design/Luma-grid-height.png)。工作区和实时分享共用 Grid。Chrome 核对桌面双层表头、长文本、行号和搜索高亮，以及 375 px 手机网格的换行与底栏。保留当前主题强调色、列组折叠按钮、原有汇总菜单和查找框。手机默认仍为列表，用户切到网格后应用这些设置。

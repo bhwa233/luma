@@ -301,6 +301,11 @@ test("共享列重排仅调整公开字段，校验权限、重复列与私有�
     filter: "",
     sort: false,
     order: ["a", "private", "b"],
+    autoRowHeight: true,
+    columnGroups: [
+      { title: "private", fields: ["a", "private"], collapsed: false },
+      { title: "公开", fields: ["b"], collapsed: false },
+    ],
     rightFrozenColCount: 2,
   };
   const table: import("../packages/contracts/src").SheetResource = {
@@ -325,6 +330,8 @@ test("共享列重排仅调整公开字段，校验权限、重复列与私有�
   applyLive(table, config, change);
   expect(v.order).toEqual(["b", "private", "a"]);
   const data = livePage(table, config);
+  expect(data.views![0].autoRowHeight).toBe(true);
+  expect(data.views![0].columnGroups).toEqual([v.columnGroups[1]]);
   expect(data.views![0].order).toEqual(["b", "a"]);
   expect(data.views![0].rightFrozenColCount).toBe(1);
   expect(JSON.stringify(data)).not.toContain("private");
@@ -427,4 +434,53 @@ test("可编辑分享页横向滚动时右侧字段仍能命中原记录", async
     await expect(input).toHaveValue("字段13");
     await input.press("Escape");
   }
+});
+
+test("可编辑分享页自适应行高和分组表头保留搜索定位与底栏", async ({
+  page: p,
+}) => {
+  const payload = {
+    live: true,
+    title: "清单",
+    mode: "edit",
+    keyField: "a",
+    revision: 0,
+    fields: [
+      { id: "a", title: "任务", type: "text" },
+      { id: "b", title: "状态", type: "text" },
+    ],
+    views: [
+      {
+        id: "default",
+        title: "视图",
+        filter: "",
+        sort: false,
+        autoRowHeight: true,
+        columnGroups: [{ title: "概览", fields: ["a", "b"], collapsed: false }],
+      },
+    ],
+    rows: Array.from({ length: 48 }, (_, i) => ({
+      id: "r" + i,
+      cells: { a: i ? "任务" + i : "本季度交付计划".repeat(24), b: "未完成" },
+    })),
+  };
+  await p.route("**/s/links/example", (r) =>
+    r.fulfill({ contentType: "text/html", body: publicLinkHtml(payload) }),
+  );
+  await p.route("**/api/public/links/example", (r) =>
+    r.fulfill({ json: payload }),
+  );
+  await p.goto("/s/links/example");
+  const canvas = p.locator(".vgrid canvas").first();
+  await expect(canvas).toBeVisible({ timeout: 12000 });
+  const row = p.getByLabel("第 1 行操作");
+  await expect
+    .poll(async () => (await row.boundingBox())?.height)
+    .toBeGreaterThan(60);
+  await canvas.click({ position: { x: 80, y: 95 } });
+  await p.keyboard.press("Control+f");
+  await p.getByLabel("查找表格", { exact: true }).fill("任务47");
+  await expect(p.getByRole("search")).toContainText("1/1");
+  await expect(p.getByLabel("第 48 行操作")).toBeInViewport();
+  await expect(p.locator(".grid-summary")).toBeInViewport();
 });

@@ -1,3 +1,4 @@
+import type { GridGeometry } from "./grid-layout";
 import {
   ChevronDown,
   ChevronRight,
@@ -18,6 +19,7 @@ export function TreeGutter({
   fold,
   offset,
   height,
+  geometry,
   move,
   readOnly,
   metric,
@@ -30,6 +32,7 @@ export function TreeGutter({
   fold: (ids: Set<string>) => void;
   offset: number;
   height: number;
+  geometry?: GridGeometry;
   move: (id: string, parent: string | null) => void;
   readOnly?: boolean;
   metric?: string;
@@ -44,6 +47,7 @@ export function TreeGutter({
     <GridGutter
       rows={rows}
       height={height}
+      geometry={geometry}
       offset={offset}
       width={metric ? 128 : 90}
       className="tree-gutter border-r border-border"

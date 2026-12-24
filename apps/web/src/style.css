@@ -2002,3 +2002,13 @@ aside .row.selected {
     height: 320px;
   }
 }
+
+/* VTable scrolls its records. Keep the aggregate controls in the page scroll context. */
+.grid-scroll.scroll,
+.grid-scroll .canvas-sheet.sheet {
+  overflow: clip;
+}
+.grid-summary {
+  scrollbar-width: thin;
+  background: var(--bar);
+}

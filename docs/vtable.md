@@ -1,6 +1,6 @@
 # VTable 复用审计
 
-2026-12-24，依据当前锁定的 @visactor/vtable 和 @visactor/vtable-editors 1.26.9、[官方组件目录](https://github.com/VisActor/VTable) 和本地实现。范围是共享 Grid、表格适配器及相邻业务模块。这里只列已核对的行为，未逐项验证整个插件生态。
+2026-12-24，依据当前锁定的 @visactor/vtable、@visactor/vtable-search 和 @visactor/vtable-editors 1.26.9、[官方组件目录](https://github.com/VisActor/VTable) 和本地实现。范围是共享 Grid、表格适配器及相邻业务模块。这里只列已核对的行为，未逐项验证整个插件生态。
 
 ## 已接入和保留项
 
@@ -15,10 +15,13 @@
 | 排序、筛选、公式、树 | 共享查询结果同时供工作台、分享和 API 使用。树形层级使用稳定记录 ID、父子关系和折叠状态。仅在画布再次排序会导致行定位与导出不一致 | 保留投影与视图逻辑，检查跨端同一筛选的记录 ID、顺序和权限 |
 | 数值进度条、环 | table-adapter 使用图标与数值并排显示。原生 progressbar 是整格布局，圆环仍需另一种实现 | 保留现有布局，升级需检查主题、空值及极值 |
 
+| 查找 | @visactor/vtable-search 1.26.9 SearchComponent 替代手写双层遍历、匹配数组与循环跳转。queryMethod 复用显示值规则，跳过表头。PageFind 管焦点，selectCell 同步选区 | grid.spec 反向循环、输入焦点，live-table.spec 跨屏查找 |
+| 自动行高 | autoWrapText、defaultRowHeight 和 customComputeRowHeight 测量。GridGutter 与 TreeGutter 从 getBodyVisibleRowRange、getCellRelativeRect 同步可见行，保留拖动和层级操作 | 升级检查长文本、滚动、第二行编辑和固定高度回退 |
+| 多级表头 | columnGroups 映射为原生嵌套 columns，按连续可见列分段，不改存储顺序。列组不整组拖动，叶列继续按字段重排 | 回归表头层数、折叠、重载、分享字段白名单 |
+| 底部统计 | bottomFrozenRowCount 会冻结真实数据行。保留可交互的汇总菜单及共享 aggregate 计算，使用 sticky 固定在滚动区域底部，窄屏可横向滚动 | 维护滚动容器和浮层，检查选区、分组汇总、查找跳转后的可见性 |
+
 ## 后续评估
 
-- 行高自动适配需同步改造 GridGutter、TreeGutter、行拖动落点以及嵌入高度。当前按固定行高计算，单开 autoHeight 会错位。
-- 多级表头会改变视图契约、分享投影和表头行数。现有字段组支持折叠，尚未映射成多级列。扩展前覆盖旧视图、重排和只读访问。
 - Charts 和 Plot 已有透视结果。试用 PivotTable、PivotChart 前须核对空值、聚合、钻取、数据权限和按需加载。Gantt、Sheet、导出插件独立评估，未引入新依赖。
 - 双侧冻结按视图保存，旧视图缺少 rightFrozenColCount 时默认关闭右侧冻结，无需数据迁移。选区不是共享视图状态。
 

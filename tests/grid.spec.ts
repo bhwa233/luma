@@ -389,3 +389,41 @@ test("双侧冻结保留中间列，隐藏后收缩，重载恢复，点击边�
   await expect(right).toHaveAttribute("aria-pressed", "false");
   await expect(left).toHaveAttribute("aria-pressed", "true");
 });
+test("自适应行高、列分组与查找共用可见行坐标", async ({ page: p }) => {
+  const button = (name: string) => p.getByRole("button", { name, exact: true });
+  const row = (n: number) => p.getByLabel("第 " + n + " 行操作");
+  const canvas = p.locator(".vgrid canvas");
+  await canvas.dblclick({ position: { x: 75, y: 55 } });
+  const long = "交付计划与里程碑".repeat(12);
+  await input(p).fill(long);
+  await input(p).press("Enter");
+  await p.getByText("视图设置", { exact: true }).click();
+  await p.getByRole("combobox", { name: "行高", exact: true }).click();
+  await p.getByRole("option", { name: "自适应内容" }).click();
+  await p.keyboard.press("Escape");
+  await expect
+    .poll(async () => (await row(1).boundingBox())?.height)
+    .toBeGreaterThan(60);
+  await button("视图样式").click();
+  await p.getByPlaceholder("分组名称").fill("概览");
+  for (const label of ["任务", "状态"]) await button(label).last().click();
+  await button("创建列分组").click();
+  await saved(p);
+  await p.reload();
+  await expect(canvas).toBeVisible();
+  await expect
+    .poll(
+      async () =>
+        (await row(1).boundingBox())!.y - (await canvas.boundingBox())!.y,
+    )
+    .toBeGreaterThan(65);
+  const y =
+    (await row(2).boundingBox())!.y - (await canvas.boundingBox())!.y + 12;
+  await expect(p.locator(".grid-summary")).toBeInViewport();
+  expect(await value(p, y)).not.toBe(long);
+  expect(await value(p, 86)).toBe(long);
+  await p.keyboard.press("Control+f");
+  await p.getByLabel("查找表格", { exact: true }).fill("里程碑");
+  await expect(p.getByRole("search")).toContainText("1/1");
+  if (process.env.LIVE_SHOTS) await p.screenshot({ path: "/tmp/height.png" });
+});

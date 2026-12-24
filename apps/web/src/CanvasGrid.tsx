@@ -1,3 +1,4 @@
+import type { GridGeometry } from "./grid-layout";
 import {
   useLayoutEffect,
   useRef,
@@ -76,6 +77,7 @@ export function GridGutter<T extends { id: string }>({
   children,
   className = "",
   width = 36,
+  geometry,
 }: {
   rows: T[];
   offset: number;
@@ -83,9 +85,10 @@ export function GridGutter<T extends { id: string }>({
   header: ReactNode;
   className?: string;
   width?: number;
+  geometry?: GridGeometry;
   children: (row: T, index: number, style: CSSProperties) => ReactNode;
 }) {
-  const first = Math.floor(offset / height);
+  const first = geometry?.first ?? Math.floor(offset / height);
   return (
     <div
       className={
@@ -94,16 +97,28 @@ export function GridGutter<T extends { id: string }>({
       }
       style={{ width }}
     >
-      <div className="relative z-10 grid h-9 place-items-center bg-[var(--bar)] border-b border-border">
+      <div
+        style={{ height: geometry?.header }}
+        className="relative z-10 grid h-9 place-items-center bg-[var(--bar)] border-b border-border"
+      >
         {header}
       </div>
       {rows
-        .slice(first, Math.ceil((offset + window.innerHeight) / height))
+        .slice(
+          first,
+          geometry
+            ? first + geometry.positions.length
+            : Math.ceil((offset + window.innerHeight) / height),
+        )
         .map((r, i) =>
-          children(r, i + first, {
-            height,
-            top: headerHeight + (first + i) * height - offset,
-          }),
+          children(
+            r,
+            i + first,
+            geometry?.positions[i] ?? {
+              height,
+              top: headerHeight + (first + i) * height - offset,
+            },
+          ),
         )}
     </div>
   );

@@ -323,7 +323,7 @@ export function ColumnTools({
             )}
             change={changePrimary}
           />
-          <RowHeight view={view} save={save} />
+          <RowHeight auto view={view} save={save} />
           {resize && <WidthSettings resize={resize} />}
           <small>{tr("行详情模式")}</small>
           <Picker
@@ -464,18 +464,31 @@ export function ColumnTools({
   );
 }
 
-export function RowHeight({ view, save }: Pick<Props, "view" | "save">) {
+export function RowHeight({
+  view,
+  save,
+  auto,
+}: Pick<Props, "view" | "save"> & { auto?: boolean }) {
   return (
     <>
       <small>{tr("行高")}</small>
       <Picker
         label={tr("行高")}
-        value={String(view.height ?? 42)}
-        change={(height) => save({ ...view, height: Number(height) })}
-        options={[32, 42, 72, 108].map((n, i) => ({
-          value: String(n),
-          label: tr(["紧凑", "默认行高", "宽松", "超高"][i]),
-        }))}
+        value={auto && view.autoRowHeight ? "auto" : String(view.height ?? 42)}
+        change={(height) =>
+          save(
+            height === "auto"
+              ? { ...view, autoRowHeight: true }
+              : { ...view, autoRowHeight: undefined, height: Number(height) },
+          )
+        }
+        options={[
+          [32, 42, 72, 108].map((n, i) => ({
+            value: String(n),
+            label: tr(["紧凑", "默认行高", "宽松", "超高"][i]),
+          })),
+          auto ? [{ value: "auto", label: tr("自适应内容") }] : [],
+        ].flat()}
       />
     </>
   );

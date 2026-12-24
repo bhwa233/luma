@@ -315,6 +315,7 @@ export const viewSchema = z.looseObject({
   extraConditions: conditionsSchema,
   extraAny: z.boolean().optional(),
   eitherGroup: z.boolean().optional(),
+  autoRowHeight: z.boolean().optional(),
   height: z.number().positive().optional(),
   hideEmptyGroups: z.boolean().optional(),
   subgroup: z.string().optional(),

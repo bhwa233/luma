@@ -1,3 +1,5 @@
+import { SearchComponent } from "@visactor/vtable-search";
+import { measureGrid, headerGroups, type GridGeometry } from "./grid-layout";
 import { PageFind, activeDialog, findShortcut } from "./PageFind";
 import { ConfirmChange } from "./ConfirmChange";
 import {
@@ -104,7 +106,7 @@ function recordCell(grid: ListTable, id: string, field: string) {
   if (!grid.options.groupBy) {
     const cell = grid.getCellAddress({ id }, field);
     if (
-      cell?.row > 0 &&
+      cell?.row >= grid.columnHeaderLevelCount &&
       grid.getCellOriginRecord(cell.col, cell.row)?.id === id
     )
       return cell;
@@ -229,6 +231,10 @@ function SheetGrid(props: Props) {
   const asList = canSwitchList && mobileList;
   const primary = primaryField(table);
   const rowHeight = view.height ?? defaultHeight;
+  const [geometry, setGeometry] = useState<GridGeometry>();
+  const variable =
+    !!view.autoRowHeight || !!view.columnGroups?.some((g) => !g.collapsed);
+  const layout = variable ? geometry : undefined;
   const { filter, sort } = view;
   const ordered = useMemo(() => {
     const map = new Map(fields.map((f) => [f.id, f]));
@@ -785,15 +791,24 @@ function SheetGrid(props: Props) {
   const canReorder = schema && !locked && !view.readOnly && !asList;
   const { host, grid } = useCanvasGrid(
     () => ({
-      columns: gridColumns(
+      columns: headerGroups(
+        gridColumns(
+          columns,
+          latest.current.notes,
+          mount,
+          view.widths,
+          view,
+          fields,
+        ),
         columns,
-        latest.current.notes,
-        mount,
-        view.widths,
         view,
-        fields,
       ),
-      dragOrder: { dragHeaderMode: canReorder ? "column" : "none" },
+      dragOrder: {
+        dragHeaderMode: canReorder ? "column" : "none",
+        validateDragOrderOnEnd: (source, target) =>
+          source.row === target.row &&
+          source.row === (grid.current?.columnHeaderLevelCount ?? 1) - 1,
+      },
       disableDblclickAutoResizeColWidth: true,
       select: { outsideClickDeselect: false, disableHeaderSelect: canReorder },
       groupBy: view.group
@@ -804,8 +819,14 @@ function SheetGrid(props: Props) {
       excelOptions: { fillHandle: !view.group && !view.readOnly },
       hierarchyExpandLevel: 3,
       ...frozenColumns(view, columns.length),
-      defaultRowHeight: rowHeight,
-      autoWrapText: rowHeight > 42,
+      defaultRowHeight: view.autoRowHeight ? "auto" : rowHeight,
+      autoWrapText: !!view.autoRowHeight || rowHeight > 42,
+      customComputeRowHeight: view.autoRowHeight
+        ? ({ row, table, realHeight }) =>
+            row < table.columnHeaderLevelCount
+              ? headerHeight
+              : Math.max(defaultHeight, (realHeight ?? 0) + 12)
+        : undefined,
       hover: { highlightMode: "cell" },
       tooltip: {
         // Short grids clip native bubbles when neither side fits the canvas.
@@ -842,7 +863,12 @@ function SheetGrid(props: Props) {
       };
       function selected() {
         const r = instance.getSelectedCellRanges()[0];
-        if (!r || r.start.row < 1 || r.end.row < 1) return;
+        if (
+          !r ||
+          r.start.row < instance.columnHeaderLevelCount ||
+          r.end.row < instance.columnHeaderLevelCount
+        )
+          return;
         return {
           start: {
             col: Math.min(r.start.col, r.end.col),
@@ -987,7 +1013,14 @@ function SheetGrid(props: Props) {
         event?: MouseEvent | PointerEvent | TouchEvent,
       ) {
         const field = columns[col];
-        if ((view.readOnly || !schema) && row === 0) return;
+        if (
+          row >= 0 &&
+          row < instance.columnHeaderLevelCount - 1 &&
+          instance.getCellRange(col, row).end.row === row
+        )
+          return;
+        if ((view.readOnly || !schema) && row < instance.columnHeaderLevelCount)
+          return;
         if (!field || row < 0) return;
         const { left, top, width, height } = instance.getCellRelativeRect(
           col,
@@ -999,7 +1032,7 @@ function SheetGrid(props: Props) {
             ? { left: event.clientX - rect.left, top: event.clientY - rect.top }
             : { left, top: top + height };
         setTarget(undefined);
-        if (row === 0)
+        if (row < instance.columnHeaderLevelCount)
           setMenu({
             ...point,
             field,
@@ -1121,7 +1154,7 @@ function SheetGrid(props: Props) {
         )
           return;
         const range = instance.getSelectedCellRanges()[0];
-        if (!range || range.start.row < 1) return;
+        if (!range || range.start.row < instance.columnHeaderLevelCount) return;
         if (e.clipboardData?.files.length) {
           e.preventDefault();
           e.stopPropagation();
@@ -1231,14 +1264,29 @@ function SheetGrid(props: Props) {
 
       function showCell(col: number, row: number, event?: MouseEvent) {
         const field = columns[col];
-        if (!field || row < 0 || (!schema && row === 0)) return false;
+        if (
+          row >= 0 &&
+          row < instance.columnHeaderLevelCount - 1 &&
+          instance.getCellRange(col, row).end.row === row
+        )
+          return false;
+        if (
+          !field ||
+          row < 0 ||
+          (!schema && row < instance.columnHeaderLevelCount)
+        )
+          return false;
         const record = instance.getCellOriginRecord(col, row);
         if (view.readOnly) {
-          if (row > 0 && record?.id && field.type === "attachment")
+          if (
+            row >= instance.columnHeaderLevelCount &&
+            record?.id &&
+            field.type === "attachment"
+          )
             showDetail(record.id);
           return true;
         }
-        if (row > 0) {
+        if (row >= instance.columnHeaderLevelCount) {
           if (!record?.id) return false;
           if (
             field.type === "url" &&
@@ -1278,13 +1326,16 @@ function SheetGrid(props: Props) {
         );
         setTarget({
           field,
-          recordId: row ? record.id : undefined,
+          recordId:
+            row >= instance.columnHeaderLevelCount ? record.id : undefined,
           anchor: { left, top, width, height },
         });
         return true;
       }
       instance.on(TABLE_EVENT_TYPE.CLICK_CELL, ({ col, row, event }) =>
-        row === 0 && event && sizingEvents?.suppress(event as MouseEvent)
+        row < instance.columnHeaderLevelCount &&
+        event &&
+        sizingEvents?.suppress(event as MouseEvent)
           ? true
           : showCell(col, row, event as MouseEvent),
       );
@@ -1391,6 +1442,8 @@ function SheetGrid(props: Props) {
       view.group,
       view.frozen,
       view.rightFrozenColCount,
+      view.autoRowHeight,
+      view.columnGroups,
       view.widths,
       view.layout,
       asList,
@@ -1399,6 +1452,31 @@ function SheetGrid(props: Props) {
     rows,
     automaticWidths,
   );
+  useLayoutEffect(() => {
+    const instance = grid.current,
+      el = host.current;
+    if (!instance || !el || !variable) return;
+    let previous = "";
+    const measure = () => {
+      const next = measureGrid(instance);
+      const key = JSON.stringify(next);
+      if (key !== previous) {
+        previous = key;
+        setGeometry(next);
+      }
+    };
+    const listener = instance.on(TABLE_EVENT_TYPE.AFTER_RENDER, measure);
+    const resize = new ResizeObserver(() => {
+      instance.resize();
+      measure();
+    });
+    resize.observe(el);
+    measure();
+    return () => {
+      resize.disconnect();
+      if (grid.current === instance) instance.off(listener);
+    };
+  }, [grid, host, variable, rows, columns, view, asList, canReorder]);
   // Only the active, top-level table contributes to the workspace assistant.
   useLayoutEffect(() => {
     const publish = props.onContext;
@@ -1412,7 +1490,7 @@ function SheetGrid(props: Props) {
         for (const { start, end } of instance.getSelectedCellRanges()) {
           const top = Math.min(start.row, end.row),
             bottom = Math.max(start.row, end.row);
-          if (top < 1) continue;
+          if (top < instance.columnHeaderLevelCount) continue;
           for (let y = top; y <= bottom && selected.size < 50; y++) {
             const id = instance.getCellOriginRecord(0, y)?.id;
             if (!id || !visible.has(id)) continue;
@@ -1598,7 +1676,12 @@ function SheetGrid(props: Props) {
     const range = instance?.getSelectedCellRanges()[0];
     let ids: string[] = [],
       selectedFields: string[] = [];
-    if (range && instance && range.start.row > 0 && range.end.row > 0) {
+    if (
+      range &&
+      instance &&
+      range.start.row >= instance.columnHeaderLevelCount &&
+      range.end.row >= instance.columnHeaderLevelCount
+    ) {
       for (
         let y = Math.min(range.start.row, range.end.row);
         y <= Math.max(range.start.row, range.end.row);
@@ -1649,7 +1732,8 @@ function SheetGrid(props: Props) {
   }
   const gridView = !view.layout || view.layout === "grid";
   const [finding, setFinding] = useState<string | null>(null);
-  const [matches, setMatches] = useState<{ row: number; col: number }[]>([]);
+  const [totalHits, setTotalHits] = useState(0);
+  const finder = useRef<SearchComponent | null>(null);
   const [current, setCurrent] = useState(0);
   const filterInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -1670,34 +1754,51 @@ function SheetGrid(props: Props) {
     return () => window.removeEventListener("keydown", open, true);
   }, [props.embedded, record, grid]);
   useEffect(() => setFinding(null), [view.id, view.layout, asList, opened]);
-  useEffect(() => {
+  function showHit(result: ReturnType<SearchComponent["search"]>) {
+    setTotalHits(result.results.length);
+    setCurrent(result.index);
+    const hit = result.results[result.index];
+    if (hit?.col != null && hit.row != null)
+      grid.current?.selectCell(hit.col, hit.row);
+  }
+  useLayoutEffect(() => {
     const instance = grid.current;
-    if (finding === null) return;
-    const hits: { row: number; col: number }[] = [];
-    if (instance && finding) {
-      const term = finding.toLowerCase();
-      for (let row = 1; row < instance.rowCount; row++) {
-        const record = instance.getCellOriginRecord(0, row);
-        if (!record?.id) continue;
-        columns.forEach((field, col) => {
-          if (
-            displayValue(field, record[field.id] ?? "", props.notes)
-              .toLowerCase()
-              .includes(term)
-          )
-            hits.push({ row, col });
-        });
-      }
+    if (!instance || !finding) {
+      setTotalHits(0);
+      setCurrent(0);
+      return;
     }
-    setMatches(hits);
-    setCurrent(0);
-  }, [grid, finding, rows, columns, props.notes]);
-  useEffect(() => {
-    const hit = matches[current];
-    if (!hit || !grid.current || !finding) return;
-    grid.current.scrollToCell(hit);
-    grid.current.selectCell(hit.col, hit.row);
-  }, [grid, matches, current]);
+    const term = finding.toLowerCase();
+    const accent = getComputedStyle(instance.getElement())
+      .getPropertyValue("--blue")
+      .trim();
+    const plugin = new SearchComponent({
+      table: instance,
+      skipHeader: true,
+      autoJump: true,
+      scrollOption: { duration: 0 },
+      highlightCellStyle: { bgColor: accent + "24" } as TYPES.CellStyle,
+      focusHighlightCellStyle: { bgColor: accent + "40" } as TYPES.CellStyle,
+      queryMethod: (_q, _value, pos) => {
+        if (!pos) return false;
+        const record = instance.getCellOriginRecord(pos.col, pos.row);
+        const field = columns[pos.col];
+        return !!(
+          field &&
+          record?.id &&
+          displayValue(field, record[field.id] ?? "", props.notes)
+            .toLowerCase()
+            .includes(term)
+        );
+      },
+    });
+    finder.current = plugin;
+    showHit(plugin.search(finding));
+    return () => {
+      if (grid.current === instance) plugin.clear();
+      finder.current = null;
+    };
+  }, [grid, finding, rows, columns, props.notes, view, canReorder, asList]);
   const addField = (
     <FieldEditor
       compact={gridView}
@@ -1854,10 +1955,10 @@ function SheetGrid(props: Props) {
             needle={finding}
             change={setFinding}
             index={current}
-            total={matches.length}
+            total={totalHits}
             step={(d) => {
-              if (matches.length)
-                setCurrent((i) => (i + d + matches.length) % matches.length);
+              if (finder.current)
+                showHit(d > 0 ? finder.current.next() : finder.current.prev());
             }}
             close={() => {
               setFinding(null);
@@ -2230,7 +2331,7 @@ function SheetGrid(props: Props) {
           </Button>
         </div>
       )}
-      <div className="scroll">
+      <div className={gridView && !asList ? "scroll grid-scroll" : "scroll"}>
         {view.layout === "map" ? (
           <ViewLoader fallback={null}>
             <MapView
@@ -2292,6 +2393,7 @@ function SheetGrid(props: Props) {
               {!view.group && (
                 <GridGutter
                   rows={rows}
+                  geometry={layout}
                   height={rowHeight}
                   offset={offset}
                   header={batchToggle}
@@ -2334,7 +2436,7 @@ function SheetGrid(props: Props) {
                             )
                           : setMenu({
                               id: r.id,
-                              top: headerHeight + index * rowHeight - offset,
+                              top: Number(style.top),
                               left: -36,
                             })
                       }
@@ -2362,6 +2464,7 @@ function SheetGrid(props: Props) {
                     folded,
                     fold,
                     offset,
+                    geometry: layout,
                     height: rowHeight,
                     move: reparent,
                     readOnly: view.readOnly,
@@ -2379,9 +2482,13 @@ function SheetGrid(props: Props) {
                   aria-label={tr("任务表格，方向键选择，回车编辑")}
                   style={{
                     height:
-                      headerHeight +
-                      (rows.length ? rowHeight * (rows.length + grouped) : 54) +
-                      1,
+                      layout && rows.length
+                        ? layout.total + 1
+                        : (layout?.header ?? headerHeight) +
+                          (rows.length
+                            ? rowHeight * (rows.length + grouped)
+                            : 54) +
+                          1,
                   }}
                   onKeyDownCapture={(e) => {
                     if (e.nativeEvent.isComposing) e.stopPropagation();
@@ -2392,7 +2499,7 @@ function SheetGrid(props: Props) {
                 {!rows.length && (
                   <p
                     className="pointer-events-none absolute inset-x-0 bottom-0 grid place-items-center text-muted-foreground"
-                    style={{ top: headerHeight }}
+                    style={{ top: layout?.header ?? headerHeight }}
                   >
                     {table.rows.length
                       ? tr("没有符合条件的记录")
@@ -2715,7 +2822,7 @@ function SheetGrid(props: Props) {
               <Plus />
               {tr("新增行")}
             </Button>
-            <div className="flex flex-wrap gap-4 text-xs border-t border-border text-muted-foreground px-3 py-2 bg-muted">
+            <div className="grid-summary sticky bottom-0 z-20 flex gap-4 overflow-x-auto whitespace-nowrap text-xs border-t border-border text-muted-foreground px-3 py-2 bg-muted">
               <span>
                 {tr("共")} {rows.length} {tr("条记录")}
               </span>

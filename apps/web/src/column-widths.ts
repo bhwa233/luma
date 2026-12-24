@@ -116,10 +116,14 @@ export function bindSizing(
     const rect = grid.getElement().getBoundingClientRect(),
       x = e.clientX - rect.left,
       y = e.clientY - rect.top;
-    if (y < 0 || y >= grid.getRowHeight(0)) return;
+    if (y < 0 || y >= grid.getRowsHeight(0, grid.columnHeaderLevelCount - 1))
+      return;
     const { col } = grid.getCellAtRelativePosition(x, y);
     if (col < 0 || col >= grid.colCount) return;
-    const { left, width } = grid.getCellRelativeRect(col, 0);
+    const { left, width } = grid.getCellRelativeRect(
+      col,
+      grid.columnHeaderLevelCount - 1,
+    );
     return {
       col,
       edge:

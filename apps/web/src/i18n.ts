@@ -1940,6 +1940,7 @@ const messages: Record<string, string> = {
   主字段: "Primary field",
   行高: "Row height",
   紧凑: "Compact",
+  自适应内容: "Fit to content",
   默认行高: "Default height",
   宽松: "Tall",
   超高: "Extra tall",

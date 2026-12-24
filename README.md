@@ -109,6 +109,8 @@ Cloudflare Workers Builds 的 Luma Production 监听 bhwa233/luma 的 main 分�
 
 - 在「个人设置」切换简体中文或 English。语言偏好保存在本机。切换后保留已经创建的内容、字段标题及选项名称。
 - 在「视图设置」的字段行点击左侧或右侧冻结图标，固定从该侧到当前列的可见字段。再次点击边界解除该侧冻结。隐藏、折叠后按可见列数收缩，优先保留左侧并留出至少一列。手机切换到网格查看效果。实时分享页按公开列数显示，访客不能修改冻结设置。
+- 网格的「视图设置 → 行高 → 自适应内容」按内容换行并增高。选固定高度即可退出。通过「视图样式 → 列分组」显示双层表头。Ctrl/Cmd + F 查找，Enter 和 Shift + Enter 切换结果。底栏可横向滚动。
+- MCP 和 HTTP v1 的 create_view、update_view 支持可选的 view.autoRowHeight（默认 false），开启时优先于固定 height。view.columnGroups 沿用 title、fields 和 collapsed。实时分享仅展示成员字段全部公开的列组。
 - MCP 和 HTTP v1 的 create_view、update_view 接受 view.frozen（左侧）和 view.rightFrozenColCount（右侧），均为非负整数，默认 0。先通过 list_views 读取完整配置，再携带版本和幂等键替换目标视图。
 - 点击平铺的视图标签切换视图，点击当前标签管理视图，用加号新建视图。新增视图和字段留空时按类型自动命名，重名时追加序号。单选和多选支持搜索并创建选项，多选点击「完成」提交。看板使用单选字段，月历使用日期字段。拖放卡片会修改对应单元格。筛选保留隐藏行的位置，排序或分组时禁用行号拖动。
 - 公式支持四则运算、比较、SUM、IF、CONCAT、TODAY 和 DATE_DIFF。例如 `DATE_DIFF({截止日期}, TODAY())`。引用以字段 ID 保存。查找列通过关联记录读取对应目标列的值。笔记与表格附件单个最大 200 MiB。

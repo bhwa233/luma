@@ -168,6 +168,7 @@ export function gridColumns(
     disableColumnResize: !!(view?.locked || view?.readOnly),
     fieldFormat: formatter(f),
     style: {
+      ...(view?.autoRowHeight ? { lineHeight: 20 } : {}),
       ...conditionalStyle(
         f,
         f.type === "button"

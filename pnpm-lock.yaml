@@ -285,6 +285,9 @@ importers:
       '@visactor/vtable-editors':
         specifier: 1.26.9
         version: 1.26.9
+      '@visactor/vtable-search':
+        specifier: 1.26.9
+        version: 1.26.9
       ai:
         specifier: 6.0.351
         version: 6.0.351(zod@4.6.7)
@@ -2553,6 +2556,9 @@ packages:
 
   '@visactor/vtable-editors@1.26.9':
     resolution: {integrity: sha512-18GXTi9YE3r0fMWGgE+zPllEM9Jh8jW+tu7Qh79FxlngCCfcmJpGUvw5vniEHypQlNKh7CwM0O0+pYERvx8c8Q==}
+
+  '@visactor/vtable-search@1.26.9':
+    resolution: {integrity: sha512-yG9XVxV+Pfvv7Lct2fJOIfPoSmf/JjPc+VtSZQjUm5HQOnRguyfFn0ag85R+kqisYhxoILNlPOqmHYfsx1U9ig==}
 
   '@visactor/vtable@1.26.9':
     resolution: {integrity: sha512-dsWH1UpsI34BvzvkFvCo9sNpe14LsJQrtPrU8wHof+jrKaQgBLtJne+T9fP9o8LT+dgFm40P0IH26B8rBG+Bxg==}
@@ -7193,6 +7199,11 @@ snapshots:
       '@visactor/vutils': 1.0.29
 
   '@visactor/vtable-editors@1.26.9': {}
+
+  '@visactor/vtable-search@1.26.9':
+    dependencies:
+      '@visactor/vtable': 1.26.9
+      '@visactor/vutils': 1.0.29
 
   '@visactor/vtable@1.26.9':
     dependencies:

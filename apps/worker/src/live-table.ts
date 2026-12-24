@@ -242,12 +242,27 @@ export function livePage(t: SheetResource, c: LiveConfig) {
           readOnly,
           frozen,
           rightFrozenColCount,
+          height,
+          autoRowHeight,
+          columnGroups,
         }) => {
           const counts = frozenColumns(
             { frozen, rightFrozenColCount },
             fields.length,
           );
           return {
+            height,
+            autoRowHeight,
+            // Never leak group labels associated with non-public fields.
+            columnGroups: columnGroups
+              ?.filter((g) =>
+                g.fields.every((key) => fields.some((f) => f.id === key)),
+              )
+              .map(({ title, fields, collapsed }) => ({
+                title,
+                fields,
+                collapsed,
+              })),
             frozen: counts.frozenColCount,
             rightFrozenColCount: counts.rightFrozenColCount,
             id,

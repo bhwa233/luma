@@ -251,7 +251,15 @@ assert.equal(
 const view = await both(
   "create_view",
   write(fitted, {
-    view: { title: "Custom", id: "custom", rightFrozenColCount: 1 },
+    view: {
+      title: "Custom",
+      id: "custom",
+      rightFrozenColCount: 1,
+      autoRowHeight: true,
+      columnGroups: [
+        { title: "Details", fields: ["city", "other"], collapsed: false },
+      ],
+    },
   }),
 );
 await both(
@@ -263,6 +271,13 @@ const custom = (await both("list_views", { id: sheet.id })).views.find(
   (v) => v.id === "custom",
 );
 assert.equal(custom.rightFrozenColCount, 1);
+assert.equal(custom.autoRowHeight, true);
+assert.equal(custom.columnGroups[0].title, "Details");
+await both(
+  "update_view",
+  write(view, { view: { ...custom, autoRowHeight: "yes" } }),
+  400,
+);
 await both(
   "update_view",
   write(view, { view: { ...custom, rightFrozenColCount: -1 } }),
