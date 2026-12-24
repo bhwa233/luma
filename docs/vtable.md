@@ -16,6 +16,7 @@
 | 定位 | 新增和查找结果共用 getCellAddress，校验返回记录 ID。分组时原始记录索引不等于展开后的可见行号，按 getTableIndexByField 和可见行校验，折叠记录不误选 | 新增行、列重排、分组、过滤后定位 |
 | 溢出提示 | 采用 tooltip.isShowOverflowTextTooltip、tooltipStyle 与原生纯文本渲染。只在支持悬停的设备上显示。挂到 body 避免短表裁切 | column-widths.spec 与 live-table.spec 长文本和短表 |
 | 选区、复制、填充 | VTable 提供选区、剪贴板复制和填充柄。统计读取首个矩形选区，计数排除空值，求和与平均值只用数字及数值型计算结果。写入仍需权限校验、批量原子保存和撤销 | grid.spec 粘贴与复制、live-table.spec 零值、取消选区和无写入 |
+| 对照阅读 | CompareTable 按需挂载只读 ListTable，沿用网格筛选、字段顺序与显示值。transpose 对调坐标，customMergeCell 按单字段连续值预建区间，跳过空值。textStick 保持长区间滚动时的标签可见。comparison.spec.ts 验证空分享、窄屏滚动、转置和本机偏好。 |
 | 排序、筛选、公式、树 | 共享查询结果同时供工作台、分享和 API 使用。树形层级使用稳定记录 ID、父子关系和折叠状态。仅在画布再次排序会导致行定位与导出不一致 | 保留投影与视图逻辑，检查跨端同一筛选的记录 ID、顺序和权限 |
 | 迷你趋势图 | 文本列的 sparkline 开关通过动态 cellType 和 sparklineSpec 选用原生折线。只将完整有限的数字序列交给画布，其他值回退文本。原文仍供编辑、筛选、复制和导出 | grid-media.spec 覆盖深色选区、字面值编辑、读写分享 |
 | 附件 | grid-media 按可见行列和冻结列读取工作区单附件，按记录 ID 关联。ListTable 内置 image、video 和 audio 显示本地 Blob，关闭原生 clickToPreview，统一使用 AssetLink。两个并发读取，按原文件体积估算单项 8 MiB、总计 32 MiB，超限用名称。多附件保留名称列表。共享网格禁用本地读取 | 验证滚动后释放 URL、滚回重绘、复制文件名、卸载和音频入口。预算只约束保留的文件字节，不代表渲染器内存总量 |
@@ -76,5 +77,5 @@ Canvas 缺少语义表格，保留共用同一页矩阵的读屏表格和键盘�
 | FilterPlugin | filter-engine 直接调用 updateFilterRules，产生仅画布可见的第二套筛选结果 | 保留共享条件与 selectRows，核对编辑、工作台、分享及 API 结果 |
 | TableSeriesNumber | 组件会管理选区状态，无法直接承载树缩进、折叠、指标与拖放位置 | 保留 GridGutter 与 TreeGutter，复用 VTable 可见行几何，回归树形和行高 |
 | ContextMenuPlugin | 创建独立 DOM 菜单和全局点击处理，与现有 shadcn 菜单重叠。优先保留已验证的键盘操作与权限控制 | VTable CONTEXTMENU_CELL 提供命中，GridMenu 复用列宽、填充及行操作，验证窄屏和撤销 |
-| MasterDetailPlugin | 插件会扩展表格私有行高方法，需要另外处理可见行、详情正文权限和拖动 | 保留 RecordDetail，行内展开仍待单独评估。现有回归覆盖正文创建、只读和关闭 |
+| MasterDetailPlugin | 插件会扩展表格私有行高方法，需要另外处理可见行、详情正文权限和拖动 | 在隔离的对照阅读实例中接入 MasterDetailPlugin，仅向子表传可见字段的展示值，转置和合并时不注册。记录正文编辑仍由 RecordDetail 管理 |
 | AddRowColumnPlugin | 支持回调，采用独立的 document.body 悬停控件 | grid-insert.ts 按权限启用边缘控件，复用 FieldEditor 和新增记录。滚动时隐藏，切换实例释放。嵌入网格禁用插列，排序、分组和树形禁用行插入 |

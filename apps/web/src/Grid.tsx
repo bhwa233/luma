@@ -20,6 +20,7 @@ import { frozenColumns } from "@luma/contracts";
 import RangeTools, { type RangeTarget } from "./RangeTools";
 import { useEffect, lazy as lazyView, Suspense as ViewLoader } from "react";
 const ColumnSummary = lazyView(() => import("./ColumnSummary"));
+const CompareTable = lazyView(() => import("./CompareTable"));
 const MapView = lazyView(() => import("./MapView"));
 const Timeline = lazyView(() => import("./Timeline"));
 const Charts = lazyView(() => import("./Charts"));
@@ -270,6 +271,7 @@ function SheetGrid(props: Props) {
     [key, choose] = useState(""),
     [value, input] = useState("");
   const [stats, showStats] = useState("");
+  const [comparing, compare] = useState(false);
   const [moving, transfer] = useState<string[]>();
   const [rangeTarget, rangeDialog] = useState<RangeTarget>();
   const [temporary, quick] = useState<{ field: string; value: string }>();
@@ -2408,6 +2410,24 @@ function SheetGrid(props: Props) {
         )}
         {schema && !gridView && !view.readOnly && addField}
         {gridView && view.group && batchToggle}
+        {gridView && !props.embedded && (
+          <Button size="sm" variant="ghost" onClick={() => compare(true)}>
+            <TableCellsSplit size={14} />
+            {tr("对照阅读")}
+          </Button>
+        )}
+        {gridView && comparing && (
+          <ViewLoader fallback={tr("加载中…")}>
+            <CompareTable
+              key={view.id}
+              fields={columns}
+              rows={rows}
+              notes={props.notes}
+              storage={guest ? undefined : viewKey + ":comparison:" + view.id}
+              close={() => compare(false)}
+            />
+          </ViewLoader>
+        )}
         {!locked && (
           <>
             <Button

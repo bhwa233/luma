@@ -490,6 +490,8 @@ MCP 与 HTTP v1 通过 `update_view` 的 `view.order` 字段 ID 列表保存顺�
 
 MCP 与 HTTP v1 的 `batch_records` 插入可带 `beforeRecordId`，`create_field` 可用 `position.viewId` 和 `position.beforeFieldId` 指定插入位置。无表头粘贴可在 `preview_range` 和 `edit_range` 的 `operation` 传 `expandColumns: true`。预览返回 `addedFields` 和新列的 `newColumnIndex`，提交扩列需管理权限。未启用时保持越界拒绝。
 
+网格工具栏的「对照阅读」打开当前筛选结果与可见列的只读快照视图。未合并且未转置时可点击首列三角展开或收起该行的可见字段。转置后每条记录占一列，字段名保持在左侧。选择一个字段可合并相邻且显示值相同的非空单元格。此操作不修改原表、排序或导出结果。工作区按浏览器和视图记住这两个选项，实时分享访客仅本次有效。
+
 ## 表格选区和跨表移动
 
 通过工具栏、字段或记录右键菜单打开选区工具。在网格内按 Ctrl 或 Cmd 加 H 查找替换。可以定位记录、按列批改、填充序列，按顺序或表头粘贴数据，复制带表头的 TSV、CSV 或 JSON。批量提交前检查预览。快速筛选只在当前界面生效。分组表格可隐藏分组字段为空的记录。看板可隐藏没有记录的列，两者使用视图设置 hideEmptyGroups。

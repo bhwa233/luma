@@ -4,6 +4,14 @@
 
 [Google Stitch 项目](https://stitch.withgoogle.com/projects/240401153725006838) · [本轮 37 张补稿的节点](#stitch-原稿)
 
+## 对照阅读
+
+[Stitch 设计稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=d3c23a68a632464cae565eca487e0281) · [采用原图](design/Luma-compare.png)
+
+[行详情设计稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=e188ee44d5b941c58a769e76207537f3) · [采用原图](design/Luma-master-detail.png)
+
+未合并且未转置时首列小三角展开字段和值。Chrome 核对常规视图相邻值跨行展示、转置后跨列展示、375px 窄屏字段列固定和空结果。弹窗根据数据量收缩高度，滚动时保留合并标签。
+
 ## 网格快速插入与扩列粘贴
 
 [Stitch 设计稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=d9932de01231471481d130240ced6829) · [采用原图](design/Luma-quick-insert.png)
