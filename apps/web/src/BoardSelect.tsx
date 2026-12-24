@@ -13,7 +13,12 @@ import {
   SelectItem,
 } from "./ui/select";
 
-type Option = { value: string; label: string; disabled?: boolean };
+type Option = {
+  tint?: string;
+  value: string;
+  label: string;
+  disabled?: boolean;
+};
 type Props = {
   label?: string;
   name?: string;
@@ -24,6 +29,20 @@ type Props = {
   change: (value: string) => void;
 };
 
+function optionLabel(o: Option) {
+  return o.tint ? (
+    <>
+      <span
+        aria-hidden="true"
+        className="inline-block size-2 rounded-full mr-1"
+        style={{ backgroundColor: o.tint }}
+      />
+      {o.label}
+    </>
+  ) : (
+    o.label
+  );
+}
 export function BoardSelect({
   label,
   value,
@@ -54,7 +73,7 @@ export function BoardSelect({
           className={className}
           render={<Button variant="outline" />}
         >
-          <span>{current?.label}</span>
+          <span>{current && optionLabel(current)}</span>
           <ChevronDown size={15} />
         </Combobox.Trigger>
         <Combobox.Portal>
@@ -82,7 +101,7 @@ export function BoardSelect({
                       value={o}
                       className="wb-option"
                     >
-                      <span>{o.label}</span>
+                      <span>{optionLabel(o)}</span>
                       <Combobox.ItemIndicator>
                         <Check size={15} />
                       </Combobox.ItemIndicator>
@@ -125,7 +144,7 @@ export function BoardSelect({
             data-value={o.value}
             value={o.value}
           >
-            {o.label}
+            {optionLabel(o)}
           </SelectItem>
         ))}
       </SelectContent>

@@ -170,3 +170,12 @@
 | [手机面板](design/Luma-width-mobile.png) | [长按表头](https://stitch.withgoogle.com/projects/240401153725006838?node-id=73bb439b10e2472a80f20b3800ec7096) | 手机网格 WidthDialog |
 
 Chrome 桌面和 390px 模拟触屏截图已对照。保留现有主题配色和行高选择器，手机确认与取消按钮单独成行，给数字输入留足宽度。屏幕外内容、双击、右键、多列、重载、撤销及长按交互见 tests/column-widths.spec.ts。
+
+### 选项配色
+
+| 已采用原图 | Stitch 节点 | 入口 |
+| --- | --- | --- |
+| [城市筛选](design/Luma-color-filter.png) | [公开表格及筛选](https://stitch.withgoogle.com/projects/240401153725006838?node-id=61eb9177674a4b1aa65811b5df8db179) | share.tsx 的嵌入表格、筛选浮层和详情 |
+| [选项调色板](design/Luma-color-palette.png) | [单项颜色](https://stitch.withgoogle.com/projects/240401153725006838?node-id=061008fa378a4cf69729cf28ec55c03f) | 字段编辑器 OptionColor |
+
+已在 Chrome 对照深色桌面和浅色手机截图。保留分享页现有只读框架与已选筛选条件区域。调色板按每行八色排列，保留现有的自定义色值、单项恢复默认及原位改名。网格分组和工作台沿用紧凑色点，多选标签按各自的选项颜色显示。

@@ -1,3 +1,4 @@
+import { OptionValue } from "./OptionValue";
 import { formDefinition, formValues } from "@luma/contracts";
 import { DetailValue } from "./RecordDetail";
 import { Workspace } from "./References";
@@ -195,9 +196,13 @@ export function Layouts({
             {columns
               .filter((f) => f.id !== title.id)
               .filter((f) => gallery || f !== field)
-              .map(value)
-              .filter(Boolean)
-              .join(" · ")}
+              .filter((f) => value(f))
+              .map((f, i) => (
+                <span key={f.id}>
+                  {i > 0 && " · "}
+                  <OptionValue value={value(f)} field={f} />
+                </span>
+              ))}
           </span>
         )}
       </Button>

@@ -442,6 +442,9 @@ th svg {
   white-space: pre-wrap;
 }
 .pill {
+  vertical-align: middle;
+  overflow: hidden;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   border-radius: 5px;
@@ -451,7 +454,7 @@ th svg {
   font-weight: 500;
   max-width: 100%;
   background: color-mix(in srgb, var(--tint) 13%, var(--paper));
-  color: color-mix(in srgb, var(--tint) 62%, var(--ink));
+  color: color-mix(in srgb, var(--tint) 48%, var(--ink));
 }
 .pill + .pill {
   margin-left: 4px;
@@ -829,13 +832,6 @@ header div[title] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.grid-scroll span[data-type="choice"] {
-  color: var(--violet);
-  background: color-mix(in srgb, var(--violet) 12%, transparent);
-  width: fit-content;
-  padding: 2px 7px;
-  border-radius: 5px;
 }
 .grid-pages button:disabled {
   opacity: 0.45;

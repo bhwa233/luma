@@ -3,7 +3,7 @@ import { DetailFields, LayoutSettings, modes } from "./DetailLayout";
 import { SaveRecordTemplate } from "./RecordTemplates";
 import { RecordComments } from "./RecordComments";
 import { RichCell, richValue } from "./RichFields";
-import { optionColor } from "./optionColors";
+import { OptionValue } from "./OptionValue";
 import { AssetLink } from "./Attachment";
 import { ids } from "./derived";
 import { plainText, primaryField } from "@luma/contracts";
@@ -91,15 +91,7 @@ export function DetailValue({
           aria-label={f.title}
           onClick={() => edit(true)}
         >
-          {value && f.type === "choice" && f.options?.includes(value) && (
-            <span
-              className="size-2 shrink-0 rounded-full"
-              style={{
-                backgroundColor: optionColor(f, f.options.indexOf(value)),
-              }}
-            />
-          )}
-          {value || tr("未填写")}
+          {value ? <OptionValue field={f} value={value} /> : tr("未填写")}
         </Button>
         {editing &&
           (f.type === "date" ? (

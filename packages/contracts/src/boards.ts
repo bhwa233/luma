@@ -1,3 +1,4 @@
+import { valueColors } from "./optionColors";
 import { z } from "zod";
 import type { Resource } from "./index";
 import { readSheet, initialFields } from "./cells";
@@ -112,6 +113,7 @@ export type BoardRow = {
   value: string;
   done: boolean;
   point?: Place;
+  tints?: Partial<Record<"status" | "group" | "category", string[]>>;
 };
 export function boardRows(board: Board, items: Resource[], guest = false) {
   const result: BoardRow[] = [];
@@ -230,7 +232,13 @@ export function boardRows(board: Board, items: Resource[], guest = false) {
       }
       const status = val("status"),
         check = field("status")?.type === "check";
+      const tints: NonNullable<BoardRow["tints"]> = {};
+      for (const key of ["status", "group", "category"] as const) {
+        const colors = valueColors(field(key), val(key));
+        if (colors.length) tints[key] = colors;
+      }
       result.push({
+        ...(Object.keys(tints).length ? { tints } : {}),
         id: guest ? String(result.length) : row.id,
         table: guest ? String(i) : t.id,
         origin: guest ? "来源 " + (i + 1) : t.title,

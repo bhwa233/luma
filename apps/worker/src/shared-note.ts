@@ -15,11 +15,11 @@ import {
   type TableView,
 } from "@luma/contracts";
 import { calculate } from "@luma/formula";
-import { canPublish } from "./public-page";
+import { canPublish, publicField } from "./public-page";
 
 export type PublicGrid = {
   title: string;
-  columns: { title: string; type: string }[];
+  columns: { title: string; type: string; tags?: [string, string][] }[];
   rows: string[][];
   download: boolean;
 };
@@ -153,7 +153,21 @@ export function noteEmbeds(
           {
             title: table.title,
             download: policy.download === true,
-            columns: columns.map((f) => ({ title: f.title, type: f.type })),
+            columns: columns.map((f) => {
+              const column = { title: f.title, type: f.type };
+              if (f.type !== "choice" && f.type !== "multi") return column;
+              const safe = publicField(
+                f,
+                rows.map((r) => r.cells[f.id] ?? ""),
+              );
+              return {
+                ...column,
+                tags: safe.options?.map((label, i): [string, string] => [
+                  label,
+                  safe.colors![i],
+                ]),
+              };
+            }),
             rows: rows.map((r) => columns.map((f) => r.cells[f.id] ?? "")),
           },
         ]);

@@ -452,3 +452,9 @@ MCP 与 HTTP v1 先调用 preview_import，传 files、parent 和 incremental。
 按内容调整使用 VTable 的列宽计算逻辑，分批测量当前网格中的格式化值和表头，按字段类型限制宽度。一次操作保存一次，新增或编辑内容不会自动改变结果。升级 VTable 时请运行 tests/column-widths.spec.ts 核对内部测量接口和双击行为。
 
 MCP 和 HTTP v1 共用 list_views、update_view。读取完整视图后保留其他设置及隐藏列的宽度，将调整后的像素值合并到 view.widths，使用当前版本和唯一 mutationId 一次提交。客户端负责字体与可用窗口宽度的测量。
+
+### 选项自动配色
+
+新增单选或多选选项时，系统优先识别常见状态和优先级，普通分类从 16 色中优先选择与已有颜色差异较大的未用色，再按 OKLCH 扩展。不同字段独立分配。手动颜色、已有重复色和历史十色回退保持不变。CSV、Excel 追加到已有选项字段时，新值和导入的记录一起保存。新建表格导入沿用原来的字段类型推断。
+
+MCP 和 HTTP v1 的 create_table、create_field、update_field 共用选项配色规则。更新字段时发送完整字段定义，保留 optionIds，重命名或重排后可省略 colors 以沿用原色。未传 ID 时按同名匹配。手动指定颜色使用与 options 顺序一致的六位十六进制颜色数组。通过 list_fields 读取结果。公开笔记中的嵌入表格仅输出当前可见数据用到的选项名称和色值。

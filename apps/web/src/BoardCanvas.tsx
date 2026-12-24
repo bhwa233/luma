@@ -1,3 +1,4 @@
+import { OptionValue } from "./OptionValue";
 import { BoardSelect } from "./BoardSelect";
 import { ScrollArea } from "./ui/scroll-area";
 import { tr } from "./i18n";
@@ -34,6 +35,9 @@ const dims = {
   origin: tr("来源"),
 };
 type Dim = keyof typeof dims;
+function tintFor(row: Row, key: Dim) {
+  return key === "date" || key === "origin" ? undefined : row.tints?.[key]?.[0];
+}
 function metric(
   method: Tile["method"],
   rows: Row[],
@@ -223,9 +227,11 @@ export default function BoardCanvas({
               onChange={(e) => search(e.target.value)}
             />
             {(Object.keys(dims) as Dim[]).map((k) => {
-              const opts = [...new Set(rows.map((r) => r[k]).filter(Boolean))];
-              return !opts.length ||
-                (k === "origin" && opts.length === 1) ? null : (
+              const opts = new Map(
+                rows.filter((r) => r[k]).map((r) => [r[k], tintFor(r, k)]),
+              );
+              return !opts.size ||
+                (k === "origin" && opts.size === 1) ? null : (
                 <BoardSelect
                   key={k}
                   label={dims[k]}
@@ -233,7 +239,9 @@ export default function BoardCanvas({
                   change={(v) => choose(k, v)}
                   options={[
                     { value: "", label: dims[k] + " " + tr("· 全部") },
-                    ...opts.sort().map((x) => ({ value: x, label: x })),
+                    ...[...opts.keys()]
+                      .sort()
+                      .map((x) => ({ value: x, label: x, tint: opts.get(x) })),
                   ]}
                 />
               );
@@ -334,15 +342,31 @@ export default function BoardCanvas({
                   {r.title || tr("未命名")}
                 </button>
                 <small>
-                  {[
-                    t.type === "tasks" ? r.origin : r.group,
-                    r.category,
-                    r.value,
-                    r.status,
-                    t.type !== "timeline" && r.date,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  {(
+                    [
+                      t.type === "tasks" ? "origin" : "group",
+                      "category",
+                      "value",
+                      "status",
+                      "date",
+                    ] as const
+                  )
+                    .filter(
+                      (k) => r[k] && !(k === "date" && t.type === "timeline"),
+                    )
+                    .map((k, i) => (
+                      <span key={k}>
+                        {i > 0 && " · "}
+                        <OptionValue
+                          value={r[k]}
+                          colors={
+                            k === "status" || k === "group" || k === "category"
+                              ? r.tints?.[k]
+                              : undefined
+                          }
+                        />
+                      </span>
+                    ))}
                 </small>
                 {open && r.point && (
                   <button onClick={() => open(r)}>{tr("详情")}</button>
@@ -379,10 +403,13 @@ export default function BoardCanvas({
         const max = Math.max(1, ...values.map((v) => Math.abs(v.n))),
           total = values.reduce((s, v) => s + Math.abs(v.n), 0);
         let pos = 0;
+        const groupColor = (i: number) => tintFor(values[i].rs[0], by);
         const stops = values.map(({ n }, i) => {
           const from = pos;
           pos += (100 * Math.abs(n)) / (total || 1);
-          return palette[i % 6] + " " + from + "% " + pos + "%";
+          return (
+            (groupColor(i) ?? palette[i % 6]) + " " + from + "% " + pos + "%"
+          );
         });
         const other = by === "category" ? "group" : "category",
           cols = [...new Set(visible.map((r) => r[other]))];
@@ -459,7 +486,8 @@ export default function BoardCanvas({
                       borderRadius: 4,
                       height: 7,
                       background:
-                        t.type === "pie" ? palette[i % 6] : "var(--blue)",
+                        groupColor(i) ??
+                        (t.type === "pie" ? palette[i % 6] : "var(--blue)"),
                       width: (100 * Math.abs(n)) / max + "%",
                     }}
                   />

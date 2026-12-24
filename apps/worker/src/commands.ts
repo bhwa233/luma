@@ -24,6 +24,7 @@ import {
   cellWire,
   fieldUsers,
   initialFields,
+  assignOptionColors,
   primaryField,
   readSheet,
   selectRows,
@@ -625,10 +626,12 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
         idx = fields.findIndex((g) => g.id === f.id);
       if (c.action === "create_field") {
         check(idx < 0);
+        assignOptionColors(f);
         fields.push(f);
       } else {
         check(idx >= 0);
         const old = fields[idx];
+        assignOptionColors(f, old);
         if (["choice", "multi"].includes(f.type) && !f.optionIds)
           f.optionIds = f.options?.map(
             (label) =>

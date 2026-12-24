@@ -3,6 +3,7 @@ import { ArrowLeftRight } from "lucide-react";
 import Papa from "papaparse";
 import {
   initialFields,
+  assignOptionColors,
   writeSheet,
   type Field,
   type Row,
@@ -70,7 +71,7 @@ export function Exchange({
   columns: Field[];
   rows: (Record<string, string> & { id: string })[];
   all: Row[];
-  append: (rows: Row[]) => void;
+  append: (rows: Row[], fields: Field[]) => void;
 }) {
   const { save, open, items } = useContext(Workspace);
   const [visible, toggle] = useState(false),
@@ -159,12 +160,37 @@ export function Exchange({
       const cols = out.filter((f): f is Field => !!f);
       if (!cols.length || new Set(cols.map((f) => f.id)).size !== cols.length)
         throw Error();
+      const updates = new Map<string, Field>();
+      if (!newTable)
+        out.forEach((field, j) => {
+          if (!field || !["choice", "multi"].includes(field.type)) return;
+          const options = new Set(field.options);
+          for (const line of data.slice(1)) {
+            const raw = line[j] ?? "";
+            for (const v of field.type === "multi" ? raw.split(/[,，]/) : [raw])
+              if (v.trim()) options.add(v.trim());
+          }
+          if (options.size === (field.options?.length ?? 0)) return;
+          const updated = {
+            ...field,
+            options: [...options],
+            optionIds: [...options].map(
+              (_, i) => field.optionIds?.[i] ?? crypto.randomUUID(),
+            ),
+          };
+          assignOptionColors(updated, field);
+          updates.set(field.id, updated);
+        });
       const records = data.slice(1).map((cells, i) => {
         line = i + 2;
         const row: Row = { id: crypto.randomUUID(), cells: {} };
         out.forEach((field, j) => {
           if (!field) return;
-          const parsed = parseValue(field, cells[j], notes);
+          const parsed = parseValue(
+            updates.get(field.id) ?? field,
+            cells[j],
+            notes,
+          );
           if (parsed === undefined) throw Error();
           row.cells[field.id] = parsed;
         });
@@ -180,7 +206,11 @@ export function Exchange({
           rows: records,
           revision: 0,
         });
-      else append(records);
+      else
+        append(
+          records,
+          fields.map((f) => updates.get(f.id) ?? f),
+        );
       toggle(false);
       load([]);
     } catch {

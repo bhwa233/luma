@@ -812,6 +812,8 @@ export async function operations(one, base, api) {
     true,
   );
   table = await rest("create_field", change(table, { field: tags }));
+  const tagColors = (await tool("list_fields", { id: t.id })).fields.find(f => f.id === "tags").colors;
+  expect(new Set(tagColors).size).toBe(2);
   await rest(
     "update_field",
     change(table, { field: { ...tags, defaultValue: "missing" } }),
@@ -821,6 +823,7 @@ export async function operations(one, base, api) {
     "update_field",
     change(table, { field: { ...tags, defaultValue: "y，x" } }),
   );
+  expect((await rest("list_fields", { id: t.id })).fields.find(f => f.id === "tags").colors).toEqual(tagColors);
   const bad = change(table, {
     changes: [
       { op: "insert", cells: { task: "rollback" } },

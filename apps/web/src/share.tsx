@@ -4,7 +4,14 @@ import { download } from "./download";
 import { ChevronRight, Download } from "lucide-react";
 import { recordCount, shareLanguage } from "@luma/contracts/share-language";
 import "./share.css";
-import { useState, useEffect, useMemo, type ReactNode } from "react";
+import {
+  Fragment,
+  useState,
+  useEffect,
+  useMemo,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { createRoot } from "react-dom/client";
 import {
   Check,
@@ -253,7 +260,18 @@ function enhanceTable(table: HTMLTableElement) {
   const body = table.tBodies[0],
     rows = Array.from(body.rows);
   const details = recordDetails();
+  const colors = heads.map(() => new Map<string, string>());
   for (const row of rows) {
+    Array.from(row.cells).forEach((cell, i) => {
+      cell
+        .querySelectorAll<HTMLElement>(".pill")
+        .forEach((pill) =>
+          colors[i]?.set(
+            pill.textContent?.trim() ?? "",
+            pill.style.getPropertyValue("--tint").trim(),
+          ),
+        );
+    });
     row.tabIndex = 0;
     row.setAttribute("aria-haspopup", "dialog");
     function show() {
@@ -387,12 +405,19 @@ function enhanceTable(table: HTMLTableElement) {
           </Button>
           <div className="choices">
             {choices.map((v) => (
-              <Button variant="plain" key={v} onClick={() => setFilter(v)}>
+              <Button
+                variant="plain"
+                key={v}
+                aria-pressed={filter === v}
+                onClick={() => setFilter(v)}
+              >
                 {heads[field].dataset.type === "check"
                   ? v === "1"
                     ? "☑"
                     : "☐"
-                  : v || t("空值")}
+                  : v
+                    ? tag(v, colors[field]?.get(v))
+                    : t("空值")}
                 {filter === v && <Check />}
               </Button>
             ))}
@@ -468,6 +493,15 @@ const table = main.querySelector<HTMLTableElement>(".scroll table");
 if (table) enhanceTable(table);
 else enhanceArticle();
 
+function tag(label: string, tint?: string) {
+  return tint && /^#[0-9a-f]{6}$/i.test(tint) ? (
+    <span className="pill" style={{ "--tint": tint } as CSSProperties}>
+      {label}
+    </span>
+  ) : (
+    label
+  );
+}
 function EmbeddedTable({
   data,
   details,
@@ -476,6 +510,15 @@ function EmbeddedTable({
   details: ReturnType<typeof recordDetails>;
 }) {
   const { columns, rows, title } = data;
+  const tints = useMemo(() => columns.map((c) => new Map(c.tags)), [columns]);
+  function renderValue(v: string, i: number) {
+    if (!v || !tints[i]?.size) return display(v, i);
+    return (columns[i].type === "multi" ? v.split("，") : [v]).map(
+      (label, j) => (
+        <Fragment key={j}>{tag(label, tints[i].get(label))}</Fragment>
+      ),
+    );
+  }
   const [query, search] = useState("");
   const [field, choose] = useState(
     Math.max(
@@ -521,7 +564,18 @@ function EmbeddedTable({
       const name = document.createElement("dt"),
         value = document.createElement("dd");
       name.textContent = c.title;
-      value.textContent = display(row[i], i);
+      if (tints[i].size && row[i]) {
+        for (const label of values(row, i)) {
+          const chip = document.createElement("span"),
+            tint = tints[i].get(label);
+          chip.textContent = label;
+          if (tint && /^#[0-9a-f]{6}$/i.test(tint)) {
+            chip.className = "pill";
+            chip.style.setProperty("--tint", tint);
+          }
+          value.appendChild(chip);
+        }
+      } else value.textContent = display(row[i], i);
       list.appendChild(name);
       list.appendChild(value);
     });
@@ -593,8 +647,13 @@ function EmbeddedTable({
           </Button>
           <div className="choices">
             {choices.map((v) => (
-              <Button key={v} variant="plain" onClick={() => setFilter(v)}>
-                {v ? display(v, field) : t("空值")}
+              <Button
+                key={v}
+                variant="plain"
+                aria-pressed={filters[field] === v}
+                onClick={() => setFilter(v)}
+              >
+                {v ? renderValue(v, field) : t("空值")}
                 {filters[field] === v && <Check />}
               </Button>
             ))}
@@ -614,7 +673,7 @@ function EmbeddedTable({
                 reset();
               }}
             >
-              {columns[+i].title} · {display(v, +i)}
+              {columns[+i].title} · {renderValue(v, +i)}
               <X />
             </Button>
           ))}
@@ -641,7 +700,7 @@ function EmbeddedTable({
                       {row.map((v, j) => (
                         <td key={j}>
                           <span title={v} data-type={columns[j].type}>
-                            {display(v, j)}
+                            {renderValue(v, j)}
                           </span>
                         </td>
                       ))}
@@ -681,9 +740,18 @@ function EmbeddedTable({
             {matches.slice(0, limit).map((row, i) => (
               <Button key={i} variant="plain" onClick={() => open(row)}>
                 <span>
-                  <strong>{display(row[0], 0)}</strong>
+                  <strong>{renderValue(row[0], 0)}</strong>
                   <small>
-                    {row.slice(1).filter(Boolean).slice(0, 3).join(" · ")}
+                    {row
+                      .map((v, i) => (i && v ? i : 0))
+                      .filter(Boolean)
+                      .slice(0, 3)
+                      .map((i, j) => (
+                        <Fragment key={i}>
+                          {j > 0 && " · "}
+                          {renderValue(row[i], i)}
+                        </Fragment>
+                      ))}
                   </small>
                 </span>
                 <ChevronRight />

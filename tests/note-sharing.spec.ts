@@ -276,3 +276,59 @@ test("分享设置沿用链接，下载默认关闭，单次切换即可撤销",
   await expect(toggle).not.toBeChecked();
   await expect(link).toHaveCount(0);
 });
+
+test("嵌入表格和筛选器使用原表颜色且不泄露未公开选项", async ({ page: p }) => {
+  const source = structuredClone(table);
+  source.fields![1] = {
+    id: "city",
+    title: "城市",
+    type: "choice",
+    options: ["未公开城市", "杭州", "上海"],
+    colors: ["#ff1122", "#228844", "#bb4422"],
+  };
+  source.fields![2] = {
+    id: "address",
+    title: "分类",
+    type: "multi",
+    options: ["菜馆", "面食", "仅内部"],
+    colors: ["#3344ee", "#339988", "#aa2233"],
+  };
+  for (const row of source.rows) row.cells.address = "菜馆，面食";
+  source.rows.at(-1)!.cells.city = "未公开城市";
+  const embeds = noteEmbeds(
+    note.doc,
+    {},
+    () => source,
+    () => [source],
+  );
+  const result = String(
+    publicPage(note, false, new Map(embeds.maps), new Map(embeds.grids)),
+  );
+  expect(result).not.toMatch(/未公开城市|仅内部|#ff1122|#aa2233/);
+  await p.route("**/color-share", (r) =>
+    r.fulfill({ contentType: "text/html", body: result }),
+  );
+  await p.route("https://tile.openstreetmap.org/**", (r) => r.abort());
+  await p.goto("/color-share");
+  const grid = p.locator(".shared-grid");
+  const first = grid.locator("tbody tr").first();
+  await expect(first.locator(".pill")).toHaveText(["上海", "菜馆", "面食"]);
+  await expect(first.locator(".pill").first()).toHaveCSS("--tint", "#bb4422");
+  await grid.getByLabel("筛选").click();
+  const opt = p.getByRole("button", { name: "杭州", exact: true });
+  await expect(opt.locator(".pill")).toHaveCSS("--tint", "#228844");
+  await opt.click();
+  await p.keyboard.press("Escape");
+  await expect(first.locator(".pill").first()).toHaveCSS("--tint", "#228844");
+  await expect(grid.locator(".grid-tags .pill")).toHaveCSS("--tint", "#228844");
+  await p.setViewportSize({ width: 390, height: 820 });
+  await expect(grid.locator(".grid-mobile .pill").first()).toHaveCSS(
+    "--tint",
+    "#228844",
+  );
+  await grid.locator(".grid-mobile button").first().click();
+  await expect(p.getByRole("dialog").locator(".pill").first()).toHaveCSS(
+    "--tint",
+    "#228844",
+  );
+});

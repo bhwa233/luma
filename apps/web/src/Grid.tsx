@@ -1649,9 +1649,9 @@ function SheetGrid(props: Props) {
             rows={rows}
             all={projected}
             columns={columns}
-            append={(newRows) =>
+            append={(newRows, fields) =>
               save(
-                { ...table, rows: [...table.rows, ...newRows] },
+                { ...table, fields, rows: [...table.rows, ...newRows] },
                 { op: "command", label: tr("导入") },
               )
             }

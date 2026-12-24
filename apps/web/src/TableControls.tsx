@@ -1,5 +1,5 @@
 import { MapPinned } from "lucide-react";
-import { defaultSchedule } from "@luma/contracts";
+import { completeOptionColors, defaultSchedule } from "@luma/contracts";
 import { ChartGantt, CalendarRange } from "lucide-react";
 import { ChartColumn, LayoutDashboard } from "lucide-react";
 import "./field-editor.css";
@@ -28,7 +28,7 @@ import { Workspace } from "./References";
 import { initialFields } from "./table-adapter";
 import { displayFormula, encodeFormula, type Sheet } from "./derived";
 import { convertColumn, displayValue } from "./field-values";
-import { optionColor, defaultColor, nextOptionColor } from "./optionColors";
+import { optionColor, defaultColor } from "./optionColors";
 import { OptionColor } from "./OptionColor";
 import { useState, type CSSProperties } from "react";
 import {
@@ -230,11 +230,13 @@ export function FieldEditor({
       change={change}
     />
   );
+  const [seed, resetSeed] = useState(() => crypto.randomUUID());
   const [items, setItems] = useState(
     () =>
       field?.options?.map((v, i) => ({
         id: field.optionIds?.[i] ?? crypto.randomUUID(),
         color: optionColor(field, i),
+        fixed: true,
         original: v,
         value: v,
       })) ?? [],
@@ -355,17 +357,35 @@ export function FieldEditor({
   );
   const edits = convertColumn(rows, notes, field, draft, renames);
   const lost = edits.filter((e) => !e.after).length;
-  function newOption(value = "", index = 0) {
-    return {
+  function newOptions(values: string[], replacing = -1) {
+    const retained = items.filter((_, i) => i !== replacing);
+    const colors = completeOptionColors(
+      field?.id ?? seed,
+      values,
+      [],
+      retained.map((i) => i.color),
+    );
+    return values.map((value, i) => ({
       id: crypto.randomUUID(),
-      color: nextOptionColor(
-        items.map((i) => i.color),
-        field?.id,
-        index,
-      ),
+      color: colors[i],
       original: "",
+      fixed: false,
       value,
-    };
+    }));
+  }
+  function changeOption(index: number, value: string, rest: string[] = []) {
+    const item = items[index];
+    const extra = newOptions(
+      item.fixed ? rest : [value, ...rest],
+      item.fixed ? -1 : index,
+    );
+    const color = item.fixed ? item.color : extra.shift()!.color;
+    setItems([
+      ...items.slice(0, index),
+      { ...item, value, color },
+      ...extra,
+      ...items.slice(index + 1),
+    ]);
   }
   function changeType(next: Field["type"]) {
     configure({ description: config.description });
@@ -382,7 +402,7 @@ export function FieldEditor({
             ),
           ]
         : [];
-      setItems(unique.length ? unique.map(newOption) : [newOption()]);
+      setItems(newOptions(unique.length ? unique : [""]));
     }
   }
   function dismiss() {
@@ -391,6 +411,7 @@ export function FieldEditor({
     report("");
     setType("text");
     setItems([]);
+    resetSeed(crypto.randomUUID());
     describe(false);
     setDefaults([]);
     editFormula(false);
@@ -435,7 +456,7 @@ export function FieldEditor({
           onSubmit={(e) => {
             e.preventDefault();
             if (invalid) return;
-            const after = { ...draft, id: field?.id ?? crypto.randomUUID() };
+            const after = { ...draft, id: field?.id ?? seed };
             if (after.constraints) {
               const changes = new Map(edits.map((e) => [e.recordId, e.after]));
               const raw = writeSheet(
@@ -908,24 +929,13 @@ export function FieldEditor({
                             onChange={(e) => {
                               const [value, ...rest] =
                                 e.target.value.split(/[,，]/);
-                              setItems([
-                                ...items.slice(0, i),
-                                { ...item, value },
-                                ...rest.map(newOption),
-                                ...items.slice(i + 1),
-                              ]);
+                              changeOption(i, value, rest);
                             }}
                           />
                           <OptionColor
                             index={i}
                             name={item.value}
-                            rename={(value) =>
-                              setItems(
-                                items.map((o) =>
-                                  o === item ? { ...o, value } : o,
-                                ),
-                              )
-                            }
+                            rename={(value) => changeOption(i, value)}
                             remove={() => {
                               setItems(items.filter((o) => o !== item));
                               setDefaults(
@@ -937,7 +947,7 @@ export function FieldEditor({
                             onChange={(color) =>
                               setItems(
                                 items.map((o) =>
-                                  o === item ? { ...o, color } : o,
+                                  o === item ? { ...o, color, fixed: true } : o,
                                 ),
                               )
                             }
@@ -951,7 +961,7 @@ export function FieldEditor({
                     size="sm"
                     variant="ghost"
                     className="field-add"
-                    onClick={() => setItems([...items, newOption()])}
+                    onClick={() => setItems([...items, ...newOptions([""])])}
                   >
                     <Plus />
                     {tr("添加选项")}

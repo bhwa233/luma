@@ -53,7 +53,7 @@ export function OptionColor({
         align="start"
         side="right"
         sideOffset={24}
-        className="field-menu w-56 p-3"
+        className="field-menu w-[264px] max-w-[calc(100vw-24px)] p-3"
         onKeyDown={(e) => {
           if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
             e.stopPropagation();
@@ -69,7 +69,7 @@ export function OptionColor({
           onChange={(e) => rename(e.target.value.replace(/[,，]/g, ""))}
         />
         <small className="text-muted-foreground">{tr("选择颜色")}</small>
-        <div className="grid grid-cols-5 gap-2">
+        <div className="grid grid-cols-8 gap-1.5">
           {palette.map((color) => (
             <Button
               type="button"
@@ -78,7 +78,7 @@ export function OptionColor({
               aria-pressed={value.toLowerCase() === color}
               size="icon-sm"
               variant="ghost"
-              className="rounded-full text-white hover:text-white hover:ring-2 ring-offset-2 ring-offset-popover ring-foreground/35"
+              className="size-6 rounded-full text-white hover:text-white hover:ring-2 ring-offset-2 ring-offset-popover ring-foreground/35"
               style={{ backgroundColor: color }}
               onClick={() => choose(color)}
             >

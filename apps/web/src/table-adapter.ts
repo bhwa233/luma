@@ -1,4 +1,4 @@
-import { selectRows, type TableView } from "@luma/contracts";
+import { valueColors, selectRows, type TableView } from "@luma/contracts";
 import { richValue } from "./RichFields";
 import { contributions } from "./contributions";
 import { tr } from "./i18n";
@@ -6,7 +6,6 @@ import { TYPES, themes, type ColumnsDefine } from "@visactor/vtable";
 import { InputEditor } from "@visactor/vtable-editors";
 import type { Resource, Field } from "@luma/contracts";
 
-import { optionColor } from "./optionColors";
 export const headerHeight = 36;
 export const rowHeight = 42;
 export function gridTheme(host: HTMLElement, list = false) {
@@ -229,7 +228,17 @@ export function gridColumns(
         all,
       ),
     },
-    icon: ({ dataValue }) => {
+    icon: ({ dataValue, table, col, row }) => {
+      const record = view?.group
+        ? table.getCellOriginRecord(col, row)
+        : undefined;
+      if (record?.vtableMerge) {
+        const group = record.children?.[0]?.vtableMerge
+          ? view?.group
+          : view?.subgroup || view?.group;
+        const source = all.find((field) => field.id === group);
+        return dots(valueColors(source, record.vtableMergeName).slice(0, 3));
+      }
       if (
         (f.display === "progress" || f.display === "ring") &&
         dataValue !== "" &&
@@ -254,40 +263,37 @@ export function gridColumns(
         !f.options
       )
         return;
-      const values =
-        f.type === "multi"
-          ? String(dataValue).split("，")
-          : [String(dataValue)];
-      const colors = values
-        .slice(0, 3)
-        .map((v) => f.options!.indexOf(v))
-        .filter((i) => i >= 0)
-        .map((i) => optionColor(f, i));
-      if (!colors.length) return;
-      const width = colors.length * 10 - 2;
-      return {
-        type: "svg",
-        name: "state-" + colors.join("-"),
-        positionType: TYPES.IconPosition.contentLeft,
-        width,
-        height: 8,
-        marginRight: 8,
-        svg:
-          '<svg xmlns="http://www.w3.org/2000/svg" width="' +
-          width +
-          '" height="8">' +
-          colors
-            .map(
-              (fill, i) =>
-                '<circle cx="' +
-                (4 + i * 10) +
-                '" cy="4" r="4" fill="' +
-                fill +
-                '"/>',
-            )
-            .join("") +
-          "</svg>",
-      };
+      const colors = valueColors(f, String(dataValue))
+        .filter(Boolean)
+        .slice(0, 3);
+      return dots(colors);
     },
   }));
+}
+function dots(colors: string[]) {
+  if (!colors.length) return;
+  const width = colors.length * 10 - 2;
+  return {
+    type: "svg" as const,
+    name: "state-" + colors.join("-"),
+    positionType: TYPES.IconPosition.contentLeft,
+    width,
+    height: 8,
+    marginRight: 8,
+    svg:
+      '<svg xmlns="http://www.w3.org/2000/svg" width="' +
+      width +
+      '" height="8">' +
+      colors
+        .map(
+          (fill, i) =>
+            '<circle cx="' +
+            (4 + i * 10) +
+            '" cy="4" r="4" fill="' +
+            fill +
+            '"/>',
+        )
+        .join("") +
+      "</svg>",
+  };
 }

@@ -1,5 +1,10 @@
 import { noteEmbeds, type NotePolicy } from "./shared-note";
-import { queryMap, convertMap, mergePlaces } from "@luma/contracts";
+import {
+  assignOptionColors,
+  queryMap,
+  convertMap,
+  mergePlaces,
+} from "@luma/contracts";
 import { searchParts, matchingParts, type SearchArea } from "@luma/contracts";
 import { transferRecords } from "@luma/contracts";
 import { editRange, copyRange, restoreBatch } from "@luma/contracts";
@@ -1971,7 +1976,11 @@ export class WorkspaceDO extends DurableObject<Env> {
               input.action === "create_from_template" ? this.templates() : [],
             )
           : structuredClone(prev!.item);
-        if (create && item.kind === "table") validateFields(item, this.list());
+        if (create && item.kind === "table") {
+          if (input.action === "create_table")
+            for (const field of item.fields ?? []) assignOptionColors(field);
+          validateFields(item, this.list());
+        }
         let templateNote: Resource | undefined;
         let mergeTargets: Resource[] | undefined;
         let mapResult: {} | undefined;
