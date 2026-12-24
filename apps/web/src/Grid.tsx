@@ -1,3 +1,4 @@
+import { overflowTooltip } from "./grid-theme";
 import { gridMedia } from "./grid-media";
 import { bindHeaderHighlight } from "./grid-highlights";
 import { SearchComponent } from "@visactor/vtable-search";
@@ -16,6 +17,7 @@ import { TableCellsSplit } from "lucide-react";
 import { frozenColumns } from "@luma/contracts";
 import RangeTools, { type RangeTarget } from "./RangeTools";
 import { useEffect, lazy as lazyView, Suspense as ViewLoader } from "react";
+const ColumnSummary = lazyView(() => import("./ColumnSummary"));
 const MapView = lazyView(() => import("./MapView"));
 const Timeline = lazyView(() => import("./Timeline"));
 const Charts = lazyView(() => import("./Charts"));
@@ -709,7 +711,7 @@ function SheetGrid(props: Props) {
     const groups = new Map<string, typeof rows>();
     if (view.group)
       for (const row of rows) {
-        const key = [row.__group, row.__subgroup].filter(Boolean).join(" / ");
+        const key = JSON.stringify([row.__group, row.__subgroup]);
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key)!.push(row);
       }
@@ -901,14 +903,7 @@ function SheetGrid(props: Props) {
             }
           : undefined,
       hover: { highlightMode: "cell" },
-      tooltip: {
-        // Short grids clip native bubbles when neither side fits the canvas.
-        parentElement: document.body,
-        isShowOverflowTextTooltip: () =>
-          window.matchMedia("(any-hover: hover)").matches,
-        confine: true,
-        position: TYPES.Placement.bottom,
-      },
+      tooltip: overflowTooltip(),
       editCellTrigger: ["doubleclick", "keydown"],
       // VTable joins rows with CRLF. Use one line ending for records and
       // quoted multiline fields so clipboard parsers agree on the boundary.
@@ -3081,15 +3076,19 @@ function SheetGrid(props: Props) {
                     {f.title} ·{" "}
                     {f.type === "number" ? (
                       <NumericSummary
+                        key={view.id}
                         field={f}
                         rows={rows}
                         groups={buckets}
                         mode={view.stats?.[f.id] ?? "sum"}
-                        change={(m) =>
-                          saveView({
-                            ...view,
-                            stats: { ...view.stats, [f.id]: m },
-                          })
+                        change={
+                          locked || guest || props.embedded
+                            ? undefined
+                            : (m) =>
+                                saveView({
+                                  ...view,
+                                  stats: { ...view.stats, [f.id]: m },
+                                })
                         }
                       />
                     ) : f.type === "check" ? (
@@ -3128,42 +3127,57 @@ function NumericSummary({
   field,
   rows,
   groups,
-  mode,
+  mode: saved,
   change,
 }: {
   field: Field;
   rows: Record<string, string>[];
   groups: Map<string, Record<string, string>[]>;
   mode: string;
-  change: (v: string) => void;
+  change?: (v: string) => void;
 }) {
+  const [local, select] = useState<string>();
+  const mode = change ? saved : (local ?? saved);
   const options = ["sum", "avg", "min", "max", "count"].map((value, i) => ({
     value,
     label: tr(["合计 ", "平均值", "最小值", "最大值", "计数"][i]).trim(),
   }));
-  const total = (list: Record<string, string>[]) =>
-    aggregate(
-      list.map((r) => r[field.id] ?? ""),
-      mode,
-    );
+  const label =
+    options.find((o) => o.value === mode)?.label ?? options[0].label;
   return (
     <Popover>
       <PopoverTrigger className="cursor-pointer hover:underline">
-        {options.find((o) => o.value === mode)?.label} {total(rows)}
+        {label}{" "}
+        {aggregate(
+          rows.map((r) => r[field.id] ?? ""),
+          mode,
+        )}
       </PopoverTrigger>
-      <PopoverContent className="max-h-72 overflow-auto">
-        <Picker
-          label={tr("统计方式")}
-          value={mode}
-          options={options}
-          change={change}
-        />
-        {[...groups].map(([name, list]) => (
-          <div key={name} className="flex justify-between gap-3 text-sm">
-            <span>{name}</span>
-            <span>{total(list)}</span>
-          </div>
-        ))}
+      <PopoverContent
+        side="top"
+        className="w-[min(300px,94vw)] max-h-[min(80dvh,var(--available-height))] overflow-auto"
+      >
+        <div className="flex items-center gap-2">
+          <span className="shrink-0 text-muted-foreground">
+            {tr("统计方式")}
+          </span>
+          <Picker
+            label={tr("统计方式")}
+            value={mode}
+            options={options}
+            change={change ?? select}
+          />
+        </div>
+        <ViewLoader fallback={tr("加载中…")}>
+          <ColumnSummary
+            field={field.id}
+            title={field.title}
+            rows={rows}
+            groups={groups}
+            mode={mode}
+            label={label}
+          />
+        </ViewLoader>
       </PopoverContent>
     </Popover>
   );

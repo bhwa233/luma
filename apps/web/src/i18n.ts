@@ -2039,6 +2039,8 @@ const messages: Record<string, string> = {
   导入预览: "Import preview",
   表头或数据无效: "Invalid header or values",
   按当前结果: "Current results",
+  总体: "Overall",
+  序号: "No.",
   统计方式: "Aggregate",
   原始记录: "Source records",
   搜索视图或记录: "Search views or records",

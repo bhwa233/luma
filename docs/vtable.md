@@ -31,11 +31,12 @@
 | 填充 | 原生 fillHandle 配合按需加载的官方 numberRule。日期用 UTC 日序号，编号沿用共享 sequence。1.26.9 的 forecast 舍入到五位小数，更高精度等差值走共享计算。AutoFillPlugin 与 WpsFillHandlePlugin 会直接改写画布，不能在写入前完成整批验证，故只调用纯规则，用 GridMenu 选择模式 | 升级复测规则导出、精度、向上填充、闰日、补零、撤销、分享整批仅一次请求 |
 | 自动行高 | autoWrapText、defaultRowHeight 和 customComputeRowHeight 测量。GridGutter 与 TreeGutter 从 getBodyVisibleRowRange、getCellRelativeRect 同步可见行，保留拖动和层级操作 | 升级检查长文本、滚动、第二行编辑和固定高度回退 |
 | 多级表头 | columnGroups 映射为原生嵌套 columns，按连续可见列分段，不改存储顺序。列组不整组拖动，叶列继续按字段重排 | 回归表头层数、折叠、重载、分享字段白名单 |
-| 底部统计 | bottomFrozenRowCount 会冻结真实数据行。保留可交互的汇总菜单及共享 aggregate 计算，使用 sticky 固定在滚动区域底部，窄屏可横向滚动 | 维护滚动容器和浮层，检查选区、分组汇总、查找跳转后的可见性 |
+| 底部统计 | 主表保留 sticky 汇总菜单和共享 aggregate 计算。明细弹窗按需加载官方 React ListTable，以 aggregation 添加真实统计行后再用 bottomFrozenRowCount 固定它，避免将主表最后一条记录冻结或将汇总行当作可编辑数据 | 维护滚动容器和浮层，检查选区、分组汇总、查找跳转后的可见性 |
 
 ## 后续评估
 
 - Charts 的透视表由 Plot 按需加载 @visactor/react-vtable 1.26.9 的 PivotTable。官方组件管理实例、重绘和卸载。行列树使用内部序号，headerFormat 显示标签，防止用户字段名与合计或对象属性冲突。指标保留原值，dataConfig 采用 NONE。Sheet 独立评估。
+- ColumnSummary 只传当前数字列或分组小计的展示副本。记录数使用原生 SUM，数值用 CUSTOM 调用共享 aggregate，避免空值计入均值或对组均值二次平均。主表保留原生实例以管理编辑器、输入法和拖放，React 明细表随弹窗卸载。升级验证 tests/column-summary.spec.ts 的滚动、切换、完整值、分组和只读访客。query_records 的 stats 在分页前使用相同计算，通过 MCP 和 HTTP v1 校验。
 - Grid 和资源列表使用 ListTable 的 emptyTip 绘制纯文字提示，保留读屏副本。1.26.9 的 updateTheme 不更新空态文字颜色，空表时使用公开的 updateOption。回归工作区和分享页空表、宽度、主题切换和恢复数据。
 - 条件格式通过 customCellStyle 与 customCellStyleArrangement 将匹配结果应用到画布。每次投影按规则调用共享 selectRows 一次，按记录和字段 ID 取色，覆盖两层分组和表头。数字色阶仅计算当前投影内匹配的有限数字，文字和背景各取第一条命中规则。共享链接继续使用字段白名单，排除工作区条件表达式。回归 tests/cell-style.spec.ts 和 tests/live-table.spec.ts 的编辑、撤销、筛选、持久化及权限。
 - Timeline 按需加载 ScheduleGrid，使用 @visactor/vtable-gantt 1.26.9 的 Gantt 替换手写时间轴、任务条拖动和 SVG 依赖线。只传可见任务的展示副本。工作日、调休、父任务汇总、循环依赖、撤销和权限由 Luma 共享排期层负责。ExportGanttPlugin 导出完整当前画布，超限提示缩小范围。

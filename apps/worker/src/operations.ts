@@ -565,7 +565,8 @@ export const extraTools = {
       filters: z.array(chartFilter).max(40).default([]),
     },
   ),
-  query_records: op("read", "按条件查询记录，支持排序和分页", {
+  query_records: op("read", "按条件查询记录，支持排序、分页和分页前的数字列统计", {
+    stats: z.record(id, z.enum(["sum", "avg", "min", "max", "count"])).optional(),
     id,
     viewId: id.optional(),
     ...page,

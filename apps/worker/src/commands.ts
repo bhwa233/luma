@@ -37,7 +37,7 @@ import {
   type SheetResource,
   type TableView,
 } from "@luma/contracts";
-import { calculate, inspectFormula } from "@luma/formula";
+import { aggregate, calculate, inspectFormula } from "@luma/formula";
 import { publish, validateFlow } from "@luma/automation";
 import type { Command } from "./operations";
 
@@ -188,6 +188,13 @@ export function query(
     (row, id) => row.cells[id] ?? "",
   );
   const page = rows.slice(q.offset, q.offset + q.limit);
+  // A page must not change the denominator of an average.
+  const totals = q.stats && Object.fromEntries(
+    Object.entries(q.stats).map(([field, mode]) => {
+      check(fields.some((f) => f.id === field && f.type === "number"));
+      return [field, aggregate(rows.map((row) => row.cells[field] ?? ""), mode)];
+    }),
+  );
   const stats = treeEnabled(view)
     ? treeStats(computed, view.treeMetric, view.treeAverage)
     : undefined;
@@ -197,6 +204,7 @@ export function query(
     fields,
     total: rows.length,
     rows: page,
+    ...(totals ? { stats: totals } : {}),
     ...(stats
       ? {
           treeStats: Object.fromEntries(

@@ -126,3 +126,14 @@ export function dots(colors: string[]) {
       "</svg>",
   };
 }
+
+export function overflowTooltip() {
+  return {
+    // Short grids clip native bubbles when neither side fits the canvas.
+    parentElement: document.body,
+    isShowOverflowTextTooltip: () =>
+      window.matchMedia("(any-hover: hover)").matches,
+    confine: true,
+    position: TYPES.Placement.bottom,
+  };
+}

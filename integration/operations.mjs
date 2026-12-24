@@ -871,6 +871,27 @@ export async function operations(one, base, api) {
     expect(await rest("update_view", update)).toEqual(updated);
     const data = await rest("list_views", { id: grid.id });
     expect(data.views.find((v) => v.id === "scale").highlights).toEqual(update.view.highlights);
+    const request = { id: grid.id, viewId: "scale", limit: 1, stats: { hours: "sum" } };
+    expect((await tool("query_records", request)).stats).toEqual({ hours: "0" });
+    await rest("batch_records", change(updated, {
+      changes: ["4", "4", "0", "", "92"].map((hours, i) => ({
+        op: "insert", cells: { task: i < 4 ? "include" : "exclude", hours },
+      })),
+    }));
+    for (const [mode, expected] of Object.entries({ sum: "8", count: "3", avg: String(8 / 3), min: "0", max: "4" })) {
+      const query = {
+        ...request, offset: 1, stats: { hours: mode },
+        conditions: [{ field: "task", op: "is", value: "include" }],
+      };
+      const response = await rest("query_records", query);
+      expect(await tool("query_records", query)).toEqual(response);
+      expect(response.total).toBe(4);
+      expect(response.rows).toHaveLength(1);
+      expect(response.stats).toEqual({ hours: expected });
+    }
+    const invalid = { ...request, stats: { task: "sum" } };
+    await rest("query_records", invalid, 400);
+    await tool("query_records", invalid, true);
   }
   const tags = {
     id: "tags",
