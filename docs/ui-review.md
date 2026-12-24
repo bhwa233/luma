@@ -144,3 +144,18 @@
 | validate | [Luma 多维表 - 字段规则面板与新建记录校验失败（深色版）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=a82170588ca34b358b41f3460e3593d7) |
 | viewtools | [Luma 多维表格视图设置（筛选条件组、排序分组与字段显隐多浮层）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=11b394968ff2454d83c69d1e0b8a3e3e) |
 | widgets | [Luma 笔记工作台 - 笔记组件设置（按钮手动自动化与网页加载确认）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=d29897abf0c248819eb2f3ff8b9d6da3) |
+
+### 地图地点交互
+
+[Stitch 项目](https://stitch.withgoogle.com/projects/240401153725006838) 的地图区域适用于笔记、表格、工作台和公开分享。沿用各入口现有权限与页面框架，示例商户信息不写入产品。
+
+| 交互状态 | Stitch 节点 |
+| --- | --- |
+| [单点预览](design/poi/hover.png) | [618df96a08fc414cb3eef05ac236cce2](https://stitch.withgoogle.com/projects/240401153725006838?node-id=618df96a08fc414cb3eef05ac236cce2) |
+| [聚合预览](design/poi/cluster.png) | [fcae27345f934ebeb09d8aba7fea2588](https://stitch.withgoogle.com/projects/240401153725006838?node-id=fcae27345f934ebeb09d8aba7fea2588) |
+| [固定详情](design/poi/pin.png) | [73a7c6542e2e4bf68f14df74e696ac90](https://stitch.withgoogle.com/projects/240401153725006838?node-id=73a7c6542e2e4bf68f14df74e696ac90) |
+| [重叠地点](design/poi/overlap.png) | [b504f58fa593486f969ad473f789f103](https://stitch.withgoogle.com/projects/240401153725006838?node-id=b504f58fa593486f969ad473f789f103) |
+| [列表联动](design/poi/search.png) | [d725fc936da8488f845a21801403b676](https://stitch.withgoogle.com/projects/240401153725006838?node-id=d725fc936da8488f845a21801403b676) |
+| [手机摘要](design/poi/phonepeek.png) | [b53b71ea967942a482923b1bfd4b09f0](https://stitch.withgoogle.com/projects/240401153725006838?node-id=b53b71ea967942a482923b1bfd4b09f0) |
+| [手机详情](design/poi/phonefull.png) | [c8f643449c7942e3a03240fadbe42ea0](https://stitch.withgoogle.com/projects/240401153725006838?node-id=c8f643449c7942e3a03240fadbe42ea0) |
+| [标点编辑](design/poi/edit.png) | [f4319ea92c944d9782efaa7fa010d709](https://stitch.withgoogle.com/projects/240401153725006838?node-id=f4319ea92c944d9782efaa7fa010d709) |

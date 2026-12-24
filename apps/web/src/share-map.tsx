@@ -5,6 +5,9 @@ import L from "leaflet";
 import {
   useMapWheel,
   paint,
+  usePoi,
+  PoiDetail,
+  focusPlace,
   locate,
   point,
   position,
@@ -19,6 +22,7 @@ export function SharedMap({
   data,
   focus,
   onPick,
+  onClear,
   categoryPicker,
   compact = false,
 }: {
@@ -30,6 +34,7 @@ export function SharedMap({
   ) => React.ReactNode;
   data: PublicMap;
   focus?: string;
+  onClear?: () => void;
   onPick?: (p: MapPoint) => void;
 }) {
   const [reveal, setReveal] = useState(false);
@@ -39,22 +44,23 @@ export function SharedMap({
     [category, pick] = useState(""),
     [selected, show] = useState<MapPoint>(),
     [wide, expand] = useState(false),
-    [failed, fail] = useState(false),
-    [copied, copy] = useState(false);
+    [failed, fail] = useState(false);
   const host = useRef<HTMLDivElement>(null),
     ref = useRef<L.Map>();
   const visible = useMemo(
     () => filterPlaces(places, text, category),
     [places, text, category],
   );
-  function jump(p: MapPoint) {
+  function jump(p: MapPoint, fromList = false) {
     listOnly(false);
-    copy(false);
+    ui.dismissGroup();
     show(p);
-    onPick?.(p);
-    ref.current?.setView(point(p), Math.max(15, ref.current.getZoom()), {
-      animate: false,
-    });
+    if (p.id !== focus) onPick?.(p);
+    if (fromList)
+      requestAnimationFrame(() => {
+        if (ref.current && host.current)
+          focusPlace(ref.current, p, visible, style);
+      });
   }
   useEffect(() => {
     const map = L.map(host.current!, {
@@ -74,7 +80,7 @@ export function SharedMap({
       .on("tileerror", () => fail(true))
       .on("tileload", () => fail(false))
       .addTo(map);
-    map.on("click", () => show(undefined));
+
     const observer = new ResizeObserver(() =>
       map.invalidateSize({ animate: false }),
     );
@@ -84,29 +90,38 @@ export function SharedMap({
       observer.disconnect();
     };
   }, []);
+  const scope = JSON.stringify([places, text, category, style]);
+  const ui = usePoi(
+    ref,
+    scope,
+    selected?.id ?? "",
+    (p) => {
+      if (p) jump(p);
+      else {
+        show(undefined);
+        if (selected) onClear?.();
+      }
+    },
+    wide,
+    () => expand(false),
+  );
   useEffect(() => {
     const map = ref.current!;
-    show(undefined);
+    show((old) => visible.find((p) => p.id === old?.id));
     if (style.center && !text && !category)
       map.setView([style.center[0], style.center[1]], style.center[2]);
     else if (visible.length || !places.length) locate(map, visible);
-  }, [visible]);
+  }, [scope]);
   useEffect(
-    () => paint(ref.current!, visible, style, selected?.id ?? "", jump),
-    [visible, selected],
+    () =>
+      paint(ref.current!, visible, style, selected?.id ?? "", jump, ui.cluster),
+    [scope, selected, focus],
   );
   useMapWheel(ref, wide);
   useEffect(() => {
-    if (!wide) return;
-    const escape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") expand(false);
-    };
-    window.addEventListener("keydown", escape);
-    return () => window.removeEventListener("keydown", escape);
-  }, [wide]);
-  useEffect(() => {
     const p = visible.find((p) => p.id === focus);
-    if (p && p.id !== selected?.id) jump(p);
+    if (p && p.id !== selected?.id) jump(p, true);
+    else if (!p && onPick) show(undefined);
   }, [focus]);
   const categories = [
     ...new Set(places.map((p) => p.category).filter(Boolean)),
@@ -122,7 +137,12 @@ export function SharedMap({
         <span>
           {visible.length} / {places.length}
         </span>
-        <button onClick={() => locate(ref.current!, visible)}>
+        <button
+          onClick={() => {
+            ui.reset();
+            if (visible.length) locate(ref.current!, visible);
+          }}
+        >
           {en ? "Fit" : "全览"}
         </button>
         {options.download && (
@@ -179,6 +199,17 @@ export function SharedMap({
               ))}
             </FieldSelect>
           ))}
+        {(text || category) && (
+          <button
+            onClick={() => {
+              ui.reset();
+              query("");
+              pick("");
+            }}
+          >
+            {en ? "Clear filters" : "清除筛选"}
+          </button>
+        )}
       </div>
       <div
         className="place-stage"
@@ -193,6 +224,7 @@ export function SharedMap({
               : "点击地图后可用滚轮缩放"
           }
         />
+        {ui.overlay}
         {failed && !selected && (
           <div className="place-hint">
             {en
@@ -202,52 +234,18 @@ export function SharedMap({
         )}
       </div>
       {selected && !list && (
-        <div className="public-poi">
-          <button style={{ float: "right" }} onClick={() => show(undefined)}>
-            {en ? "Close" : "关闭"}
-          </button>
-          <strong>{selected.name}</strong> · {selected.category}{" "}
-          <div>{selected.address}</div>
-          <div>{selected.note}</div>
-          {selected.info?.map(([k, v], i) => (
-            <div key={i}>
-              {k} · {v}
-            </div>
-          ))}
-          <div>{position(selected)}</div>
-          <div className="poi-actions">
-            <button
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(position(selected));
-                  copy(true);
-                } catch {
-                  window.prompt("WGS84", position(selected));
-                }
-              }}
-            >
-              {copied
-                ? en
-                  ? "Copied"
-                  : "已复制"
-                : en
-                  ? "Copy coordinates"
-                  : "复制坐标"}
-            </button>
-            {options.navigation !== false && (
-              <a
-                target="_blank"
-                rel="noopener noreferrer"
-                href={
-                  "https://www.google.com/maps/search/?api=1&query=" +
-                  encodeURIComponent(position(selected))
-                }
-              >
-                Google Maps ↗
-              </a>
-            )}
-          </div>
-        </div>
+        <PoiDetail
+          key={selected.id}
+          p={selected}
+          ui={ui}
+          navigation={options.navigation !== false}
+          locate={() =>
+            ref.current?.setView(
+              point(selected),
+              Math.max(16, ref.current.getZoom()),
+            )
+          }
+        />
       )}
       {compact && !wide && !text && !category && (
         <button
@@ -276,8 +274,9 @@ export function SharedMap({
             <button
               className="place-row"
               key={p.id}
-              aria-pressed={p === selected}
-              onClick={() => jump(p)}
+              data-place-index={i + 1}
+              aria-pressed={p.id === selected?.id}
+              onClick={() => jump(p, true)}
             >
               <span
                 className="place-number"

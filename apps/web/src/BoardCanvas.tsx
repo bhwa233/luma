@@ -268,6 +268,7 @@ export default function BoardCanvas({
               )}
               focus={focus}
               onPick={(p) => pick(p.id)}
+              onClear={() => pick("")}
               data={{
                 places,
                 title: t.title,

@@ -36,6 +36,9 @@ import {
   color,
   useMapWheel,
   paint,
+  usePoi,
+  PoiDetail,
+  focusPlace,
   locate,
   filterPlaces,
 } from "./mapLayer";
@@ -93,22 +96,23 @@ export default function MapPanel({
     [busy, wait] = useState(false),
     [error, warn] = useState("");
   const [candidate, preview] = useState<Place>();
+  const original = useRef<Place>();
+  const [discard, askDiscard] = useState(false);
   const [remove, confirm] = useState(false);
   const request = useRef<AbortController>();
   const existing = places.find((p) => p.id === draft?.id);
   const valid = draft && placeSchema.safeParse(draft);
   function jump(p: Place, zoom = false) {
     select(p.id);
-    ref.current?.setView(
-      point(p),
-      zoom ? 16 : Math.max(14, ref.current.getZoom()),
-      { animate: false },
-    );
+    if (zoom) ref.current?.setView(point(p), 16, { animate: false });
+    else if (ref.current) focusPlace(ref.current, p, visible, style);
   }
   function start(p: Place) {
     cancelSearch();
     pick(false);
     confirm(false);
+    original.current = p;
+    askDiscard(false);
     edit(p);
   }
   useEffect(() => {
@@ -160,13 +164,27 @@ export default function MapPanel({
   useMapWheel(ref, expanded);
   useEffect(() => {
     choose.current = picking;
-    if (!expanded) return;
-    function key(e: KeyboardEvent) {
-      if (e.key === "Escape" && !draft) expand(false);
-    }
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [picking, expanded, draft]);
+  }, [picking]);
+  const active = visible.find((p) => p.id === selected);
+  const ui = usePoi(
+    ref,
+    JSON.stringify([filter, category, places]),
+    selected,
+    (p) => {
+      select(p?.id ?? "");
+      if (p) cancelSearch();
+      else preview(undefined);
+    },
+    expanded,
+    () => {
+      if (picking) pick(false);
+      else expand(false);
+    },
+    !!draft,
+  );
+  useEffect(() => {
+    if (selected && !active && !candidate) select("");
+  }, [selected, active, candidate]);
   const signature = JSON.stringify([visible, style, readOnly]);
   useEffect(() => {
     if (visible.length && (filter || category)) locate(ref.current!, visible);
@@ -183,9 +201,14 @@ export default function MapPanel({
       style,
       selected,
       (p) => {
-        select(p.id);
-        if (!readOnly) start(p);
+        if (picking && !readOnly) start(p);
+        else {
+          cancelSearch();
+          ui.dismissGroup();
+          select(p.id);
+        }
       },
+      ui.cluster,
       picking && !readOnly ? start : undefined,
     );
     const ghost =
@@ -251,7 +274,19 @@ export default function MapPanel({
       if (request.current === controller) wait(false);
     }
   }
+  function cancelEdit() {
+    if (
+      draft &&
+      original.current &&
+      (JSON.stringify(draft) !== JSON.stringify(original.current) ||
+        (existing &&
+          (existing.lat !== draft.lat || existing.lng !== draft.lng)))
+    )
+      askDiscard(true);
+    else close();
+  }
   function close() {
+    askDiscard(false);
     edit(undefined);
     confirm(false);
     select("");
@@ -328,10 +363,8 @@ export default function MapPanel({
           title={tr("显示全部地点")}
           onClick={() => {
             cancelSearch();
-            select("");
-            find("");
-            group("");
-            locate(ref.current!, places);
+            ui.reset();
+            if (visible.length) locate(ref.current!, visible);
           }}
         >
           <LocateFixed />
@@ -376,6 +409,20 @@ export default function MapPanel({
             </SelectContent>
           </Select>
         )}
+        {(filter || category) && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              find("");
+              group("");
+              ui.reset();
+              if (places.length) locate(ref.current!, places);
+            }}
+          >
+            {tr("清除筛选")}
+          </Button>
+        )}
         {convert && !readOnly && (
           <label>
             <input
@@ -394,6 +441,7 @@ export default function MapPanel({
             aria-pressed={picking}
             onClick={() => {
               cancelSearch();
+              ui.reset();
               pick(!picking);
             }}
           >
@@ -541,6 +589,7 @@ export default function MapPanel({
             </Button>
           </div>
         )}
+        {ui.overlay}
         {!candidate && (picking || failed) && (
           <div className="place-hint">
             {tr(
@@ -551,23 +600,15 @@ export default function MapPanel({
           </div>
         )}
       </div>
-      {selected && (
-        <div className="place-filters">
-          {visible
-            .filter((p) => p.id === selected)
-            .map((p) => (
-              <span key={p.id} className="break-words min-w-0">
-                {[
-                  p.name,
-                  p.address,
-                  p.note,
-                  ...(p.info ?? []).map(([k, v]) => k + " · " + v),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-            ))}
-        </div>
+      {active && !draft && !picking && (
+        <PoiDetail
+          key={active.id}
+          ui={ui}
+          p={active}
+          locate={() => jump(active, true)}
+          open={openRecord ? () => openRecord(active.id) : undefined}
+          edit={readOnly ? undefined : () => start(active)}
+        />
       )}
       <PlaceList
         places={visible}
@@ -584,12 +625,14 @@ export default function MapPanel({
         render={(p, i) => (
           <div
             key={p.id}
+            data-place-index={i + 1}
             className={"place-row " + (selected === p.id ? "bg-muted" : "")}
           >
             <button
               className="flex items-center min-w-0 flex-1 gap-3 text-left"
               onClick={() => {
                 cancelSearch();
+                ui.dismissGroup();
                 jump(p);
               }}
             >
@@ -657,11 +700,32 @@ export default function MapPanel({
       <Dialog
         open={!!draft}
         onOpenChange={(v) => {
-          if (!v) close();
+          if (!v) cancelEdit();
         }}
       >
-        <DialogContent>
+        <DialogContent className="poi-editor">
           <DialogTitle>{tr(existing ? "编辑地点" : "添加地点")}</DialogTitle>
+          {discard && (
+            <div className="poi-discard" role="alert">
+              {tr("放弃未保存的地点修改？")}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => askDiscard(false)}
+              >
+                {tr("继续编辑")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                onClick={close}
+              >
+                {tr("放弃修改")}
+              </Button>
+            </div>
+          )}
           {draft && (
             <form
               className="place-form"
@@ -691,7 +755,7 @@ export default function MapPanel({
                 />
               </label>
               <small className="text-muted-foreground">
-                {position(draft)} · WGS84
+                {tr("未保存")} · {position(draft)} · WGS84
               </small>
               {!existing && places.length >= mapLimit && (
                 <small>{tr("每张地图最多 1000 个地点")}</small>
@@ -721,7 +785,7 @@ export default function MapPanel({
                     )}
                   </Button>
                 )}
-                <Button type="button" variant="outline" onClick={close}>
+                <Button type="button" variant="outline" onClick={cancelEdit}>
                   {tr("取消")}
                 </Button>
                 <Button

@@ -65,6 +65,14 @@ test("POI 仅在提交时搜索，预览、保存、刷新、编辑与删除", a
   await p.reload();
   await expect(p.locator(".place-row")).toContainText("上午九点集合");
   await expect(p.locator(".luma-pin")).toBeInViewport();
+  await p.locator(".luma-pin").click();
+  await expect(p.locator(".poi-detail")).toContainText("上午九点集合");
+  await expect(p.getByRole("dialog")).toHaveCount(0);
+  await p.locator(".poi-detail").getByText("编辑", { exact: true }).click();
+  await p.getByLabel("地点备注").fill("修改草稿");
+  await p.keyboard.press("Escape");
+  await p.getByText("放弃修改", { exact: true }).click();
+  await expect(p.locator(".place-row")).toContainText("上午九点集合");
   await p.getByLabel("编辑地点 断桥").click();
   await p.getByLabel("地点名称", { exact: true }).fill("断桥残雪");
   await commit(p);
