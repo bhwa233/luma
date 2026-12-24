@@ -165,7 +165,9 @@ function SharedGrid({ initial }: { initial: Page }) {
         !document.hidden &&
         !pending.current &&
         !draft.current &&
-        !document.querySelector("[role=dialog],.vgrid input:focus")
+        !document.querySelector(
+          "[role=dialog],.vgrid input:focus,.vgrid textarea:focus",
+        )
       )
         void load();
     }, 15000);

@@ -13,7 +13,9 @@
 | 溢出提示 | 采用 tooltip.isShowOverflowTextTooltip、tooltipStyle 与原生纯文本渲染。只在支持悬停的设备上显示。挂到 body 避免短表裁切 | column-widths.spec 与 live-table.spec 长文本和短表 |
 | 选区、复制、填充 | VTable 提供选区、剪贴板复制和填充柄。统计读取首个矩形选区，计数排除空值，求和与平均值只用数字及数值型计算结果。写入仍需权限校验、批量原子保存和撤销 | grid.spec 粘贴与复制、live-table.spec 零值、取消选区和无写入 |
 | 排序、筛选、公式、树 | 共享查询结果同时供工作台、分享和 API 使用。树形层级使用稳定记录 ID、父子关系和折叠状态。仅在画布再次排序会导致行定位与导出不一致 | 保留投影与视图逻辑，检查跨端同一筛选的记录 ID、顺序和权限 |
-| 数值进度条、环 | table-adapter 使用图标与数值并排显示。原生 progressbar 是整格布局，圆环仍需另一种实现 | 保留现有布局，升级需检查主题、空值及极值 |
+| 数值进度条、环 | ListTable 内置 progressbar 以 0–100 绘制，右侧保留百分数，空值隐藏。进度环继续用 SVG | 原始数值、空值和窄列 |
+| 布尔控件 | checkDisplay 选择原生 checkbox、switch 或 radio。radioCheckType 使用 cell，勾选范围为当前记录。fieldFormat 给画布传 checked，复制使用 ☑ 或 ☐。通过已有写入路径保存 | native-cells.spec 覆盖切换样式、复制、只读分享与尺寸变化。1.26.9 自动列宽变化后用 renderWithRecreateCells 重新定位控件 |
+| 手动自动化 | 使用内置 button，指针只响应 BUTTON_CLICK，键盘沿用原有入口。runButton 校验当前记录和已启用的手动流程 | 按钮外点击、重复触发、只读 |
 
 | 查找 | @visactor/vtable-search 1.26.9 SearchComponent 替代手写双层遍历、匹配数组与循环跳转。queryMethod 复用显示值规则，跳过表头。PageFind 管焦点，selectCell 同步选区 | grid.spec 反向循环、输入焦点，live-table.spec 跨屏查找 |
 | 拖动行高 | resize.rowResizeMode 使用 body。RESIZE_ROW_END 按记录 ID 保存像素值，优先于默认高度。1.26.9 在画布内拖动时 RESIZE_ROW 不能覆盖所有移动，AFTER_RENDER 读取 stateManager.isResizeRow 同步行号 | stateManager 属于版本敏感边界，升级复测拖动中行号对齐、重排、树折叠、分享只读和重置 |

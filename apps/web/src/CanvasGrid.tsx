@@ -18,6 +18,7 @@ export function useCanvasGrid(
   rows: { id: string }[],
   fit: boolean,
   list = false,
+  recreateOnResize = false,
 ) {
   const host = useRef<HTMLDivElement>(null);
   const grid = useRef<ListTable | null>(null);
@@ -43,6 +44,8 @@ export function useCanvasGrid(
       instance.autoFillWidth = true;
       try {
         instance.resize();
+        // VTable 1.26 retains the old center of native controls after a refit.
+        if (recreateOnResize) instance.renderWithRecreateCells();
       } finally {
         instance.autoFillWidth = fill;
       }

@@ -306,6 +306,7 @@ export function FieldEditor({
           buttonIcon: config.buttonIcon,
         }
       : {}),
+    ...(type === "check" ? { checkDisplay: config.checkDisplay } : {}),
     ...(type === "date" ? { dateFormat: config.dateFormat } : {}),
     ...(type === "text" ? { multiline: config.multiline } : {}),
     ...(type === "number"
@@ -616,6 +617,20 @@ export function FieldEditor({
                     <small>{tr("请先发布并启用手动工作流")}</small>
                   )}
                 </>
+              )}
+              {type === "check" && (
+                <SettingPicker
+                  label={tr("显示方式")}
+                  value={config.checkDisplay ?? "checkbox"}
+                  options={[
+                    { value: "checkbox", label: tr("复选框") },
+                    { value: "switch", label: tr("开关") },
+                    { value: "radio", label: tr("单选标记") },
+                  ]}
+                  change={(value) =>
+                    configure({ ...config, checkDisplay: value as Field["checkDisplay"] })
+                  }
+                />
               )}
               {type === "number" && !config.system && (
                 <div>

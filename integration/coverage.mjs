@@ -189,6 +189,50 @@ assert.equal(
 await access("manage");
 await both("trash_resource", write(reset), 400);
 assert.equal((await both("query_board")).revision, reset.revision);
+const controls = await both("create_table", {
+  title: "Cell controls",
+  fields: [
+    { type: "text", id: "label", title: "Name" },
+    { type: "number", id: "pct", title: "Progress", display: "progress" },
+  ],
+  mutationId: uuid(),
+});
+const toggle = {
+  type: "check",
+  id: "ready",
+  title: "Ready",
+  checkDisplay: "switch",
+};
+const controlsCreated = await both(
+  "create_field",
+  write(controls, { field: toggle }),
+);
+const controlFields = (await both("list_fields", { id: controls.id })).fields;
+assert.equal(
+  controlFields.find((f) => f.id === "ready").checkDisplay,
+  "switch",
+);
+assert.equal(controlFields.find((f) => f.id === "pct").display, "progress");
+await both(
+  "update_field",
+  write(controlsCreated, { field: { ...toggle, checkDisplay: "bad" } }),
+  400,
+);
+await both(
+  "update_field",
+  write(controlsCreated, { field: { ...toggle, type: "text" } }),
+  400,
+);
+await both(
+  "update_field",
+  write(controlsCreated, { field: { ...toggle, checkDisplay: "radio" } }),
+);
+assert.equal(
+  (await both("list_fields", { id: controls.id })).fields.find(
+    (f) => f.id === "ready",
+  ).checkDisplay,
+  "radio",
+);
 const sheet = await both("create_table", {
   title: "Widths",
   fields: [

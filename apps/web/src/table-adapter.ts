@@ -144,6 +144,13 @@ export function gridColumns(
 ): ColumnsDefine {
   const titles = new Map(notes.map((n) => [n.id, n.title || tr("未命名笔记")]));
   function formatter(f: Field) {
+    if (f.type === "check")
+      return (row: Record<string, string>) => {
+        const checked = row[f.id] === "1";
+        // VTable consumes checked for the control and stringifies the same
+        // value when copying a rectangular selection to the clipboard.
+        return { checked, text: "", toString: () => (checked ? "☑" : "☐") };
+      };
     if (
       f.display ||
       f.type === "button" ||
@@ -177,17 +184,53 @@ export function gridColumns(
       ? (row: Record<string, string>) => format(row[f.id] ?? "", titles)
       : undefined;
   }
+  function cell(f: Field) {
+    const disable = !!view?.readOnly || !!f.system;
+    if (f.type === "check") {
+      if (f.checkDisplay === "radio")
+        return { cellType: "radio", radioCheckType: "cell", disable } as const;
+      if (f.checkDisplay === "switch")
+        return { cellType: "switch", disable } as const;
+      return { cellType: "checkbox", disable } as const;
+    }
+    if (f.type === "button")
+      return {
+        cellType: "button",
+        text: richValue(f, "") + "\u2002",
+        disable,
+      } as const;
+    if (f.type === "number" && f.display === "progress")
+      return { cellType: "progressbar", min: 0, max: 100 } as const;
+    return {};
+  }
   // Split 100% across all visible columns, including those beyond the fifth.
   const percent = fields.length === 5 ? [36, 15, 12, 17, 20] : null;
   return fields.map((f, i) => ({
     field: f.id,
     title: f.title,
+    ...cell(f),
     width: widths[f.id] ?? (percent?.[i] ?? 100 / fields.length) + "%",
     minWidth: widths[f.id] ? 64 : fields.length > 5 ? 140 : 85,
     editor: view?.readOnly ? undefined : editor(f, mount),
     disableColumnResize: !!(view?.locked || view?.readOnly),
     fieldFormat: formatter(f),
     style: {
+      ...(f.type === "check" || f.type === "button"
+        ? { textAlign: "center" as const }
+        : {}),
+      ...(f.display === "progress"
+        ? {
+            textAlign: "right" as const,
+            showBar: ({ dataValue }: TYPES.StylePropertyFunctionArg) =>
+              dataValue !== "" && dataValue != null,
+            barHeight: 6,
+            barBottom: "43%",
+            barPadding: [0, 53, 0, 9],
+            barColor: () =>
+              document.documentElement.dataset.accent ?? "#8B5CF6",
+            barBgColor: "rgba(140,140,140,0.24)",
+          }
+        : {}),
       ...(view?.autoRowHeight ? { lineHeight: 20 } : {}),
       ...conditionalStyle(
         f,
@@ -214,14 +257,9 @@ export function gridColumns(
         const source = all.find((field) => field.id === group);
         return dots(valueColors(source, record.vtableMergeName).slice(0, 3));
       }
-      if (
-        (f.display === "progress" || f.display === "ring") &&
-        dataValue !== "" &&
-        dataValue != null
-      ) {
-        const n = Math.max(0, Math.min(100, Number(dataValue) || 0)),
-          ring = f.display === "ring",
-          width = ring ? 20 : 64;
+      if (f.display === "ring" && dataValue !== "" && dataValue != null) {
+        const n = Math.max(0, Math.min(100, Number(dataValue) || 0));
+        const width = 20;
         return {
           type: "svg",
           name: f.display + n + document.documentElement.dataset.accent,
@@ -229,7 +267,7 @@ export function gridColumns(
           width,
           height: 20,
           marginRight: 7,
-          svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20">${ring ? `<circle cx="10" cy="10" r="8" fill="none" stroke="#999999" opacity=".25" stroke-width="3"/><circle cx="10" cy="10" r="8" fill="none" stroke="${document.documentElement.dataset.accent}" stroke-width="3" stroke-dasharray="${n * 0.50265} 51" transform="rotate(-90 10 10)"/>` : `<rect x="0" y="7" width="64" height="6" rx="3" fill="#999999" opacity=".25"/><rect x="0" y="7" width="${n * 0.64}" height="6" rx="3" fill="${document.documentElement.dataset.accent}"/>`}</svg>`,
+          svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20"><circle cx="10" cy="10" r="8" fill="none" stroke="#999999" opacity=".25" stroke-width="3"/><circle cx="10" cy="10" r="8" fill="none" stroke="${document.documentElement.dataset.accent}" stroke-width="3" stroke-dasharray="${n * 0.50265} 51" transform="rotate(-90 10 10)"/></svg>`,
         };
       }
       if (

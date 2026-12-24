@@ -52,6 +52,37 @@ export function gridTheme(host: HTMLElement, list = false) {
       cellBorderLineWidth: 2,
       cellBgColor: blue + "18",
     },
+    checkboxStyle: {
+      size: 15,
+      checkedFill: blue,
+      checkedStroke: blue,
+      defaultFill: paper,
+      defaultStroke: color("muted"),
+    },
+    switchStyle: {
+      boxWidth: 32,
+      boxHeight: 17,
+      circleRadius: 6,
+      checkedFill: blue,
+      uncheckedFill: color("muted"),
+      circleFill: "#fff",
+    },
+    radioStyle: {
+      outerRadius: 8,
+      innerRadius: 4,
+      checkedFill: blue,
+      checkedStroke: blue,
+      defaultFill: paper,
+      defaultStroke: color("muted"),
+    },
+    buttonStyle: {
+      buttonColor: color("bar"),
+      buttonBorderColor: line,
+      buttonBorderRadius: 5,
+      buttonLineWidth: 1,
+      buttonPadding: 5,
+      buttonHoverColor: color("hover"),
+    },
     columnResize: { lineColor: blue, bgColor: blue },
   });
 }

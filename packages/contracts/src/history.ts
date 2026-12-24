@@ -206,6 +206,7 @@ export const fieldSchema = z.looseObject({
   currency: z
     .enum(["CNY", "USD", "EUR", "JPY", "GBP", "HKD", "CAD", "AUD"])
     .optional(),
+  checkDisplay: z.enum(["checkbox", "switch", "radio"]).optional(),
   display: z.enum(["progress", "ring", "stars", "hearts"]).optional(),
   ratingMax: z.number().int().min(1).max(10).optional(),
   flowId: id.optional(),

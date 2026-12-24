@@ -40,6 +40,7 @@ export type Field = {
   multiline?: boolean;
   format?: "decimal" | "percent" | "currency";
   currency?: string;
+  checkDisplay?: "checkbox" | "switch" | "radio";
   display?: "progress" | "ring" | "stars" | "hearts";
   ratingMax?: number;
   flowId?: string;

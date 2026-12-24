@@ -82,6 +82,7 @@ export function validateFields(table: SheetResource, all: Resource[]) {
           (w) => w.id === f.flowId && w.live?.trigger === "manual",
         ),
       );
+    if (f.checkDisplay) check(f.type === "check" && !f.system);
     if (f.display) check(f.type === "number" && !f.system);
     if (f.defaultValue && f.type === "number") scalar(f, f.defaultValue);
     if (f.type === "formula") {

@@ -1403,7 +1403,7 @@ function SheetGrid(props: Props) {
             return true;
           }
           if (field.type === "button") {
-            if (!event || event.detail <= 1) runButton(field, record.id);
+            if (!event) runButton(field, record.id);
             return true;
           }
           if (field.system) return true;
@@ -1440,6 +1440,19 @@ function SheetGrid(props: Props) {
         });
         return true;
       }
+      // Button cells also emit CLICK_CELL. Only the native button target
+      // should run a workflow. Keyboard activation stays in showCell.
+      instance.on(TABLE_EVENT_TYPE.BUTTON_CLICK, ({ col, row, event }) => {
+        if (
+          actions.current.view.readOnly ||
+          row < instance.columnHeaderLevelCount ||
+          (event instanceof MouseEvent && event.detail > 1)
+        )
+          return;
+        const field = columns[col];
+        const id = instance.getCellOriginRecord(col, row)?.id;
+        if (field?.type === "button" && id) runButton(field, id);
+      });
       instance.on(TABLE_EVENT_TYPE.CLICK_CELL, ({ col, row, event }) =>
         row < instance.columnHeaderLevelCount &&
         event &&
@@ -1562,6 +1575,11 @@ function SheetGrid(props: Props) {
     ],
     rows,
     automaticWidths,
+    false,
+    columns.some(
+      (f) =>
+        f.type === "check" || f.type === "button" || f.display === "progress",
+    ),
   );
   useLayoutEffect(() => {
     const instance = grid.current,
