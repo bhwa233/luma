@@ -469,6 +469,8 @@ MCP 与 HTTP v1 共用 create_view 和 update_view，layout 取 chart 或 dashbo
 
 有日期字段的表可以新建时间线和甘特图视图。拖动任务条调整日期，拖动左右边缘调整工期，点击任务条或进度设置里程碑、前置任务、颜色和进度。标题打开详情。排期设置可映射开始、结束、进度和颜色字段。只映射结束日期时开始日期跟随视图。父任务时间范围来自子任务，进度按末级任务工作日数加权。
 
+独立甘特图可点击「导出 PNG」，导出当前时间范围和筛选、折叠后的任务，包含滚动区域外的内容。时间轴最多显示 1500 天。导出单边上限 16384 像素，总计最多 1600 万像素。超限时可切到月或季度，或先筛选任务。图片在浏览器内生成。
+
 启用顺延后，安排任务或保存排期设置时会检查整表，前置任务结束后的下一工作日为后续任务最早开始时间。已经满足约束的任务保持原日期。直接在网格里编辑日期后点击「按依赖顺延」。默认周一到周五工作，可输入逗号分隔的日期指定节假日和调休工作日。嵌入的排期视图可查看，修改排期需打开原表。
 
 MCP 与 HTTP v1 通过 create_view、update_view 配置 timeline 或 gantt 的 schedule。query_schedule 按 id、viewId、offset、limit 返回任务。schedule_task 接收 task 的 id、start、end 和可选 progress、predecessors、color、milestone。reschedule_tasks 重新检查依赖。写入沿用版本校验和幂等键。

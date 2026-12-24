@@ -43,6 +43,7 @@
     "@visactor/vtable-calendar": "1.26.9",
     "@visactor/vtable-editors": "1.26.9",
     "@visactor/vtable-export": "1.26.9",
+    "@visactor/vtable-gantt": "1.26.9",
     "@visactor/vtable-plugins": "1.26.9",
     "@visactor/vtable-search": "1.26.9",
     "ai": "6.0.351",

@@ -18,7 +18,7 @@
 
 | 采用区域 | 实现与取舍 |
 | --- | --- |
-| 图表、时间线、树形记录 | 仪表盘使用分组卡片，下钻保留现有独立弹窗。设置采用单图稿的字段与真实数据预览双栏，窄屏纵排。排期与详情布局在桌面右侧打开。图表及依赖线独立设置 SVG 尺寸。 |
+| 图表、时间线、树形记录 | 仪表盘使用分组卡片，下钻保留现有独立弹窗。设置采用单图稿的字段与真实数据预览双栏，窄屏纵排。排期与详情布局在桌面右侧打开。图表独立设置 SVG 尺寸，甘特图依赖线随原生画布缩放。 |
 | 地图、日历与画册 | 展开的地图配置在宽屏右侧、窄屏上方。地点导入按名称与坐标分列。日历聚焦当天和事件，画册强化封面。沿用聚合、限额、筛选和原表操作。 |
 | 选区、校验、转移与交换 | 改动前后值分列，重复项选择保留记录，目标字段与导入样例并列。保留现有确认步骤和冲突校验。 |
 | 笔记、引用与模板 | 调整块多选、同步编辑、嵌入搜索、组件、模板库、模板配置和 PDF 阅读区域。PDF 继续使用已有阅读和搜索能力。 |
@@ -70,6 +70,7 @@
 | 公式和派生字段 | `FormulaEditor` | [derived](design/Luma-derived.png) · [补稿 · formula](design/review/formula.png) | 试算和错误定位。 |
 | 视图与样式 | `Layouts`、`ViewStyle` | [views](design/Luma-views.png) · [view-style](design/Luma-view-style.png) · [补稿 · calendar](design/review/calendar.png) · [补稿 · gallery](design/review/gallery.png) | 检查日历、看板、画册、分组和着色。 |
 | 记录日历 | `Layouts`、`RecordCalendar` | [Stitch 补稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=4086583b5c9d42b4a58da00657f9fd0f) · [采用原图](design/Luma-calendar-events.png) | Chrome 核对月历、周历、同日记录弹层及 375px 横滚。沿用月周切换按钮，桌面右侧、窄屏下方展示未排期记录。原生事件列表只展示记录标题，不假定存在优先级字段。 |
+| 甘特图、时间线 | `Timeline`、`ScheduleGrid` | [Stitch 采用稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=a7accb07c8d445e38173be37e5c9f032) · [原图](design/Luma-native-gantt.png) | Chrome 桌面与 375px 窄屏验证。沿用现有排期设置和日期导航，窄屏缩窄任务栏、工具栏换行，画布采用 VTable 原生任务条和依赖线。独立甘特图支持导出 PNG。 |
 | 时间线 | `Timeline`、`ScheduleSettings` | [补稿 · timeline](design/review/timeline.png) | 排期设置与依赖。 |
 | 透视图 | `Charts`、`Pivot`、`PivotBars` | [Stitch 原稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=6fdbafef6eda44b3b35c76fe7a37cca6) · [采用原图](design/Luma-pivot-chart.png) | Chrome 核对浅色、深色和 375px 横滚布局。保留现有设置对话框、联动筛选和下钻入口。采用 VChart 居中柱与右侧数值，悬停提示沿用 VTable 主题。 |
 | 透视表 | `Charts`、`Plot`、`Pivot` | [Stitch 原稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=82d7c5b1630449c682a5cec9e11dd6b6) · [采用原图](design/Luma-pivot.png) | Chrome 核对深色仪表盘、浅色预览、375px 横滚与翻页。采用冻结行标题、加粗合计和主题选框。沿用现有图表入口和下钻弹窗，保留行列独立翻页。 |

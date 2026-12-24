@@ -297,9 +297,12 @@ importers:
       '@visactor/vtable-export':
         specifier: 1.26.9
         version: 1.26.9
+      '@visactor/vtable-gantt':
+        specifier: 1.26.9
+        version: 1.26.9
       '@visactor/vtable-plugins':
         specifier: 1.26.9
-        version: 1.26.9(@visactor/vtable@1.26.9)
+        version: 1.26.9(@visactor/vtable-gantt@1.26.9)(@visactor/vtable@1.26.9)
       '@visactor/vtable-search':
         specifier: 1.26.9
         version: 1.26.9
@@ -2592,6 +2595,9 @@ packages:
 
   '@visactor/vtable-export@1.26.9':
     resolution: {integrity: sha512-yfqC+GmlFlXN7UeiG9I1pvzgeESoPsgx4O0RHOAdmT/ZvuQ3ze9DcWHLb9El9iG45xBxzjAPnt90UbPtkXoV3g==}
+
+  '@visactor/vtable-gantt@1.26.9':
+    resolution: {integrity: sha512-nkXfNXLFLox5gTKSI7+ajND5zI+SiOuhw9noqA0XW6wvaMgYXtMh1ZQnuPR1PoDNZliOheMY6eh1VG6QhwcA6Q==}
 
   '@visactor/vtable-plugins@1.26.9':
     resolution: {integrity: sha512-rV7LsPCn880y1xVCBjt1AZxKJikkX3qUmKvP9VyKmMS04sE4PGG/wlHTFurrdncCDYH/e0oslupEqs5EtTLh7g==}
@@ -7315,7 +7321,16 @@ snapshots:
       exceljs: 4.4.0
       file-saver: 2.0.5
 
-  '@visactor/vtable-plugins@1.26.9(@visactor/vtable@1.26.9)':
+  '@visactor/vtable-gantt@1.26.9':
+    dependencies:
+      '@visactor/vdataset': 1.0.29
+      '@visactor/vscale': 1.0.29
+      '@visactor/vtable': 1.26.9
+      '@visactor/vtable-editors': 1.26.9
+      '@visactor/vutils': 1.0.29
+      cssfontparser: 1.2.1
+
+  '@visactor/vtable-plugins@1.26.9(@visactor/vtable-gantt@1.26.9)(@visactor/vtable@1.26.9)':
     dependencies:
       '@types/file-saver': 2.0.7
       '@visactor/vtable': 1.26.9
@@ -7324,6 +7339,8 @@ snapshots:
       exceljs: 4.4.0
       file-saver: 2.0.5
       lodash: 4.17.21
+    optionalDependencies:
+      '@visactor/vtable-gantt': 1.26.9
 
   '@visactor/vtable-search@1.26.9':
     dependencies:

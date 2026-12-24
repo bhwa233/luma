@@ -137,9 +137,6 @@
 .schedule-board .field-picker {
   min-width: 72px;
 }
-.schedule-board .sticky {
-  font-size: 13px;
-}
 .gallery-view > button {
   border-radius: 12px;
   gap: 8px;

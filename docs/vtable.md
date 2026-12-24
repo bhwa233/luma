@@ -35,7 +35,9 @@
 
 ## 后续评估
 
-- Charts 的透视表由 Plot 按需加载 @visactor/react-vtable 1.26.9 的 PivotTable。官方组件管理实例、重绘和卸载。行列树使用内部序号，headerFormat 显示标签，防止用户字段名与合计或对象属性冲突。指标保留原值，dataConfig 采用 NONE。Gantt、Sheet 独立评估。
+- Charts 的透视表由 Plot 按需加载 @visactor/react-vtable 1.26.9 的 PivotTable。官方组件管理实例、重绘和卸载。行列树使用内部序号，headerFormat 显示标签，防止用户字段名与合计或对象属性冲突。指标保留原值，dataConfig 采用 NONE。Sheet 独立评估。
+- Timeline 按需加载 ScheduleGrid，使用 @visactor/vtable-gantt 1.26.9 的 Gantt 替换手写时间轴、任务条拖动和 SVG 依赖线。只传可见任务的展示副本。工作日、调休、父任务汇总、循环依赖、撤销和权限由 Luma 共享排期层负责。ExportGanttPlugin 导出完整当前画布，超限提示缩小范围。
+- 1.26.9 会把 ISO 日期按 UTC 解析，且调整工期时把恰好落在右边界的终点算到下一天。适配层使用本地日历字符串，按指针位移与滚动距离校正右端日期，平移时保留日历天数。升级需用 tests/schedule.spec.ts 回归负时区拖动、边缘调整、撤销、里程碑连线、月缩放、窄屏和 PNG。
 
 ### 记录日历
 
