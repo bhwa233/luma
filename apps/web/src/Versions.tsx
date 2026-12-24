@@ -6,7 +6,8 @@ import {
   plainText,
 } from "@luma/contracts";
 import { tr, locale } from "./i18n";
-import { cellText } from "@luma/contracts";
+
+import { historySummary, tableHistory } from "./table-history";
 import { useEffect, useMemo, useState } from "react";
 import { TextDiff } from "./TextDiff";
 import { Star } from "lucide-react";
@@ -22,18 +23,11 @@ import {
 import type { LocalRepository } from "@luma/repository";
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
-import { primaryField, initialFields } from "@luma/contracts";
-function compare(a: Resource, b: Resource) {
+
+function compare(a: Resource, b: Resource, current: Resource) {
   const rows: string[] = [];
-  function add(label: string, x: unknown, y: unknown) {
-    if (JSON.stringify(x) !== JSON.stringify(y))
-      rows.push(
-        label +
-          " · " +
-          (typeof x === "string" ? x : (JSON.stringify(x) ?? "—")) +
-          " → " +
-          (typeof y === "string" ? y : (JSON.stringify(y) ?? "—")),
-      );
+  function add(label: string, x: string, y: string) {
+    if (x !== y) rows.push(label + " · " + (x || "—") + " → " + (y || "—"));
   }
   add(tr("标题"), a.title, b.title);
   if (a.kind === "note" && b.kind === "note") {
@@ -50,63 +44,10 @@ function compare(a: Resource, b: Resource) {
       a.recordTemplates?.map((t) => t.title).join(" · ") ?? "",
       b.recordTemplates?.map((t) => t.title).join(" · ") ?? "",
     );
-    const fields = b.fields ?? initialFields;
-    const old = a.fields ?? initialFields;
-    for (const f of [
-      ...fields,
-      ...old.filter((x) => !fields.some((y) => x.id === y.id)),
-    ])
-      add(
-        f.title,
-        old.find((v) => v.id === f.id),
-        fields.find((v) => v.id === f.id),
-      );
-    add(tr("视图"), a.views, b.views);
-    const prev = new Map(a.rows.map((r, i) => [r.id, { r, i }]));
-    let created = 0,
-      edited = 0;
-    for (const [i, r] of b.rows.entries()) {
-      const v = prev.get(r.id);
-      prev.delete(r.id);
-      const title =
-        r.cells[primaryField(b).id] ||
-        v?.r.cells[primaryField(a).id] ||
-        tr("记录 ") + (i + 1);
-      if (!v) {
-        rows.push(tr("新增 · ") + title);
-        created++;
-        continue;
-      }
-      if (v.i !== i) rows.push(title + tr(" · 移到第 ") + (i + 1) + tr(" 行"));
-      if (digest(v.r.cells) === digest(r.cells)) continue;
-      edited++;
-      for (const k of new Set([
-        ...Object.keys(v.r.cells),
-        ...Object.keys(r.cells),
-      ]))
-        add(
-          title + " / " + [...fields, ...old].find((f) => f.id === k)?.title,
-          cellText(
-            old.find((f) => f.id === k),
-            v.r.cells[k],
-          ),
-          cellText(
-            fields.find((f) => f.id === k),
-            r.cells[k],
-          ),
-        );
-    }
-    for (const { r } of prev.values())
-      rows.push(tr("移除 · ") + (r.cells[primaryField(a).id] || r.id));
-    rows.unshift(
-      tr("新增 ") +
-        created +
-        tr(" · 修改 ") +
-        edited +
-        tr(" · 移除 ") +
-        prev.size +
-        tr(" 条记录"),
-    );
+    return [
+      ...tableHistory(a, b, tr, current.kind === "table" ? current : a),
+      ...rows,
+    ];
   }
   return rows;
 }
@@ -156,6 +97,10 @@ export default function Versions({
       base === undefined || confirm || !log[base] ? item : safeReplay(base),
     [base, log, confirm, item],
   );
+  const lines = useMemo(
+    () => (origin && preview ? compare(origin, preview, item) : []),
+    [origin, preview, item],
+  );
   if (error || !origin || (current && !preview))
     return (
       <p role="alert">
@@ -180,7 +125,7 @@ export default function Versions({
   }
   const before = origin.kind === "note" ? (origin.doc.content ?? []) : [];
   const after = preview.kind === "note" ? (preview.doc.content ?? []) : [];
-  const lines = compare(origin, preview);
+
   const locked = item.kind === "note" && item.pageStyle?.locked;
   function apply(copy = false) {
     if (locked) return;
@@ -212,7 +157,7 @@ export default function Versions({
   }
   return (
     <div className="grid h-[68vh] gap-4 grid-rows-[1fr_40%] sm:grid-cols-[1fr_246px] sm:grid-rows-1">
-      <ScrollArea rootClassName="" horizontal className="p-2">
+      <ScrollArea rootClassName="min-w-0" className="p-2">
         <p className="text-xs text-muted-foreground">
           {origin === item
             ? tr("当前内容 → 所选版本 ·")
@@ -223,8 +168,15 @@ export default function Versions({
         <h2 className="text-xl font-semibold py-3">
           {preview.title || tr("未命名")}
         </h2>
+        {item.kind === "table" &&
+          index === log.length - 1 &&
+          origin === item && (
+            <p className="py-1 text-muted-foreground">
+              {tr("选择较早的版本查看差异")}
+            </p>
+          )}
         {lines.map((line, i) => (
-          <p key={i} className="py-1 break-all">
+          <p key={i} className="py-1 break-words [overflow-wrap:anywhere]">
             {line}
           </p>
         ))}
@@ -307,7 +259,7 @@ export default function Versions({
               >
                 <span>
                   {m?.starred ? "★ " : ""}
-                  {m?.name || tr(e.summary)}{" "}
+                  {m?.name || historySummary(e.summary, tr)}{" "}
                   {end === log.length - 1 ? tr("· 当前") : ""}
                 </span>
                 <small className="text-muted-foreground">
@@ -316,7 +268,11 @@ export default function Versions({
                     ? tr("导入")
                     : e.source === "web"
                       ? "Web"
-                      : "MCP"}
+                      : e.source === "api"
+                        ? "API"
+                        : e.source === "form"
+                          ? tr("表单")
+                          : "MCP"}
                 </small>
               </Button>
             );

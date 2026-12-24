@@ -4,6 +4,10 @@
 
 [Google Stitch 项目](https://stitch.withgoogle.com/projects/240401153725006838) · [本轮 37 张补稿的节点](#stitch-原稿)
 
+## 表格选区与历史（2026-12-24）
+
+Grid 沿用 [Stitch 表格菜单](https://stitch.withgoogle.com/projects/240401153725006838?node-id=6e26a7c3ae3d4347b09817f022e69830) 和原确认框，菜单显示选中行列数。Versions、RecordDetail 沿用[历史原稿](design/Luma-history.png)的布局，改为按变更类型和字段名展示。Chrome 示例表已核对选区、确认弹窗、版本对比及恢复预览。
+
 ## 独立电子表格
 
 [Stitch 设计稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=05a1af6251e74f40bd1944e117c6d0cf) · [采用原图](design/Luma-workbook.png)

@@ -1,3 +1,4 @@
+export * from "./selection";
 export * from "./columnLimits";
 export * from "./boards";
 export * from "./boardModel";
@@ -211,6 +212,7 @@ export type Change =
       label: string;
       restoredFrom?: string;
       copyFrom?: string;
+      copySources?: Record<string, string>;
       recordTemplateId?: string;
       templateRowId?: string;
       delta?: import("jsondiffpatch").Delta;

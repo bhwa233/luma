@@ -6,9 +6,9 @@ import { RecordComments } from "./RecordComments";
 import { richValue } from "./RichFields";
 import { AssetLink } from "./Attachment";
 import { ids } from "./derived";
-import { plainText, primaryField } from "@luma/contracts";
+import { initialFields, plainText, primaryField } from "@luma/contracts";
 import { tr, locale } from "./i18n";
-import { readSheet } from "@luma/contracts";
+import { historyChange, historyMask, historySummary } from "./table-history";
 import { useContext, useState, useEffect } from "react";
 import {
   type Field,
@@ -27,10 +27,12 @@ import { Picker } from "./TableControls";
 import Versions from "./Versions";
 function RowHistory({
   table,
+  title,
   row,
   fields,
 }: {
   table: string;
+  title: string;
   row: string;
   fields: Field[];
 }) {
@@ -43,33 +45,50 @@ function RowHistory({
         const result: string[] = [];
         for (const [i, e] of log.entries()) {
           if (state.kind !== "table") break;
+          const priorTitle = state.title;
+          const priorFields = structuredClone(state.fields ?? initialFields);
           const before = i
-            ? structuredClone(readSheet(state).rows.find((r) => r.id === row))
+            ? structuredClone(state.rows.find((r) => r.id === row))
             : undefined;
           if (i)
             state = patches.patch(state, structuredClone(e.delta)) as Resource;
           if (state.kind !== "table") break;
-          const after = readSheet(state).rows.find((r) => r.id === row);
+          const after = state.rows.find((r) => r.id === row);
           if (!before && !after) continue;
           const keys = new Set([
             ...Object.keys(before?.cells ?? {}),
             ...Object.keys(after?.cells ?? {}),
           ]);
+          const nextFields = state.fields ?? initialFields;
+          const mask = historyMask(
+            [title, priorTitle, state.title],
+            fields,
+            priorFields,
+            nextFields,
+          );
           const changes = [...keys]
             .filter((k) => before?.cells[k] !== after?.cells[k])
-            .map(
-              (k) =>
-                (fields.find((f) => f.id === k)?.title ?? k) +
-                " " +
-                (before?.cells[k] || "—") +
-                " → " +
-                (after?.cells[k] || "—"),
-            );
+            .map((k) => {
+              const left = priorFields.find((f) => f.id === k),
+                right = nextFields.find((f) => f.id === k);
+              return (
+                (right?.title ?? left?.title ?? tr("字段")) +
+                " · " +
+                historyChange(
+                  left,
+                  right,
+                  before?.cells[k],
+                  after?.cells[k],
+                  mask(k),
+                  tr,
+                )
+              );
+            });
           if (changes.length || !before || !after)
             result.unshift(
               new Date(e.createdAt).toLocaleString(locale) +
                 " · " +
-                tr(e.summary) +
+                historySummary(e.summary, tr) +
                 " · " +
                 changes.join("，"),
             );
@@ -77,7 +96,7 @@ function RowHistory({
         set(result);
       })
       .catch((e) => set([tr(e.message)]));
-  }, [table, row, db, fields]);
+  }, [table, title, row, db, fields]);
   return (
     <div className="grid gap-2">
       {lines.map((s, i) => (
@@ -238,7 +257,12 @@ export function RecordDetail({
             close={() => tab("")}
           />
         ) : mode === tr("记录历史") ? (
-          <RowHistory table={table.id} row={row.id} fields={fields} />
+          <RowHistory
+            title={table.title}
+            table={table.id}
+            row={row.id}
+            fields={fields}
+          />
         ) : (
           <>
             {parentChange && (

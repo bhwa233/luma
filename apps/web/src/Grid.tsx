@@ -57,6 +57,9 @@ const Automation = lazyView(() =>
 );
 import { tr, phrase } from "./i18n";
 import {
+  duplicateFields,
+  duplicateRecords,
+  removeFields,
   primaryField,
   fieldUsers,
   readSheet,
@@ -284,50 +287,55 @@ function SheetGrid(props: Props) {
   const [menu, setMenu] = useState<
     { left: number; top: number } & (
       | { field: Field; anchor: Target["anchor"]; indices: number[] }
-      | { id: string; cell?: Field; rangeIds?: string[] }
+      | {
+          id: string;
+          cell?: Field;
+          rangeIds?: string[];
+          rangeFields?: string[];
+        }
     )
   >();
   function closeMenu() {
     // Dismissing the previous menu must not close the one just opened.
     setMenu((current) => (current === menu ? undefined : current));
   }
-  function insertField(ref: Field, action: "copy" | "left" | "right") {
+  const menuFields =
+    menu && "field" in menu
+      ? menu.indices.map((i) => columns[i]).filter(Boolean)
+      : [];
+  const includesPrimary = menuFields.some((f) => f.id === primary.id);
+  function insertField(ref: Field, action: "left" | "right") {
     if (locked) return;
-    const id = crypto.randomUUID();
-    const base = action === "copy" ? ref.title + tr("（副本）") : tr("新字段");
+    const id = crypto.randomUUID(),
+      base = tr("新字段");
     let title = base;
     for (let n = 2; fields.some((f) => f.title === title); n++)
       title = base + " " + n;
-    const added: Field =
-      action === "copy"
-        ? ref.system
-          ? { id, title, type: "text" }
-          : { ...ref, inverse: undefined, id, title }
-        : { type: "text", id, title };
+    const added: Field = { id, title, type: "text" };
     const order = ordered.map((f) => f.id);
     order.splice(order.indexOf(ref.id) + (action === "left" ? 0 : 1), 0, id);
-    const updated = { ...view, order };
-    const rows =
-      action === "copy" && !ref.system
-        ? table.rows.map((r) => ({
-            ...r,
-            cells: { ...r.cells, [id]: r.cells[ref.id] ?? "" },
-          }))
-        : table.rows;
-    const nextViews = views.map((v) => (v === view ? updated : v));
     save(
-      { ...table, fields: [...fields, added], rows, views: nextViews },
+      {
+        ...table,
+        fields: [...fields, added],
+        views: views.map((v) => (v === view ? { ...v, order } : v)),
+      },
       {
         op: "command",
-        label: tr(
-          action === "copy"
-            ? "复制字段"
-            : action === "left"
-              ? "左侧插入字段"
-              : "右侧插入字段",
-        ),
+        label: tr(action === "left" ? "左侧插入字段" : "右侧插入字段"),
       },
     );
+    setMenu(undefined);
+  }
+  function copyFields() {
+    if (locked || guest || props.embedded || !menuFields.length) return;
+    const next = duplicateFields(
+      table,
+      view,
+      menuFields.map((f) => f.id),
+      tr("（副本）"),
+    );
+    save({ ...table, ...next }, { op: "command", label: tr("复制字段") });
     setMenu(undefined);
   }
   const [offset, scroll] = useState(0);
@@ -336,74 +344,33 @@ function SheetGrid(props: Props) {
   useLayoutEffect(() => {
     actions.current = { saveView, view };
   });
-  const [deleting, confirmDelete] = useState<Field>();
-  function removeField(id: string) {
-    if (
-      guest ||
-      props.embedded ||
-      locked ||
-      id === primary.id ||
-      !fields.some((f) => f.id === id)
-    )
-      return;
-    const users = fieldUsers(items, table, id);
-    if (users.length) {
-      warn(tr("此字段仍被使用 · ") + users.join(" / "));
-      return;
+  const [deleting, confirmDelete] = useState<Field[]>();
+  function removeField(input: string | string[]) {
+    if (guest || props.embedded || locked) return;
+    try {
+      const next = removeFields(
+        table,
+        items,
+        typeof input === "string" ? [input] : input,
+      );
+      save({ ...table, ...next }, { op: "command", label: tr("删除字段") });
+    } catch (error) {
+      warn(tr("此字段仍被使用 · ") + tr((error as Error).message));
     }
-    const viewsNext = views.map((v) => ({
-      ...v,
-      highlights: v.highlights?.filter(
-        (r) => r.target !== id && !r.conditions.some((c) => c.field === id),
-      ),
-      columnGroups: v.columnGroups
-        ?.map((g) => ({ ...g, fields: g.fields.filter((key) => key !== id) }))
-        .filter((g) => g.fields.length),
-      group: v.group === id ? "" : v.group,
-      subgroup: v.group === id || v.subgroup === id ? "" : v.subgroup,
-      extraConditions: v.extraConditions?.filter((c) => c.field !== id),
-      filter: id === "status" ? "" : v.filter,
-      sort: id === "due" ? false : v.sort,
-      conditions: v.conditions?.filter((c) => c.field !== id),
-      sorts: v.sorts?.filter((c) => c.field !== id),
-      widths:
-        v.widths &&
-        Object.fromEntries(Object.entries(v.widths).filter(([k]) => k !== id)),
-      stats:
-        v.stats &&
-        Object.fromEntries(Object.entries(v.stats).filter(([k]) => k !== id)),
-      order: v.order?.filter((x) => x !== id),
-      hidden: v.hidden?.filter((x) => x !== id),
-    }));
-    save(
-      {
-        ...table,
-        views: viewsNext,
-        fields: fields.filter((f) => f.id !== id),
-        rows: table.rows.map((r) => {
-          const cells = { ...r.cells };
-          delete cells[id];
-          return { ...r, cells };
-        }),
-      },
-      { op: "command", label: tr("删除字段") },
-    );
   }
-  function rowAction(
-    action: "delete" | "copy" | "move",
-    id: string,
-    to?: string,
-  ) {
+  function copyRows() {
+    if (view.readOnly || !menuRows.length) return;
+    const { rows, copySources } = duplicateRecords(table.rows, menuRows);
+    save(
+      { ...table, rows },
+      { op: "command", label: tr("复制记录"), copySources },
+    );
+    setMenu(undefined);
+  }
+  function rowAction(action: "delete" | "move", id: string, to?: string) {
     const list = table.rows.slice(),
       from = list.findIndex((r) => r.id === id);
     if (from < 0) return;
-    if (action === "delete") list.splice(from, 1);
-    if (action === "copy")
-      list.splice(from + 1, 0, {
-        id: crypto.randomUUID(),
-        parentId: list[from].parentId,
-        cells: { ...list[from].cells },
-      });
     if (action === "move") {
       const index = list.findIndex((r) => r.id === to);
       if (index < 0 || from === index) return;
@@ -432,10 +399,10 @@ function SheetGrid(props: Props) {
       },
       {
         op: "command",
-        copyFrom: action === "copy" ? id : undefined,
+
         label: {
           delete: tr("删除记录"),
-          copy: tr("复制记录"),
+
           move: tr("拖动记录"),
         }[action],
       },
@@ -1265,10 +1232,11 @@ function SheetGrid(props: Props) {
           const id = instance.getCellOriginRecord(col, row)?.id;
           if (!id) return;
           const range = selected();
-          let rangeIds: string[] | undefined;
+          let rangeIds: string[] | undefined, rangeFields: string[] | undefined;
           if (
             range &&
-            range.start.row !== range.end.row &&
+            (range.start.row !== range.end.row ||
+              range.start.col !== range.end.col) &&
             row >= range.start.row &&
             row <= range.end.row &&
             col >= range.start.col &&
@@ -1279,9 +1247,14 @@ function SheetGrid(props: Props) {
               const key = instance.getCellOriginRecord(col, y)?.id;
               if (key) ids.add(key);
             }
-            if (ids.has(id)) rangeIds = [...ids];
+            if (ids.has(id)) {
+              rangeIds = [...ids];
+              rangeFields = columns
+                .slice(range.start.col, range.end.col + 1)
+                .map((f) => f.id);
+            }
           }
-          setMenu({ ...point, id, cell: field, rangeIds });
+          setMenu({ ...point, id, cell: field, rangeIds, rangeFields });
         }
       }
       instance.on(TABLE_EVENT_TYPE.CONTEXTMENU_CELL, ({ col, row, event }) => {
@@ -2071,18 +2044,15 @@ function SheetGrid(props: Props) {
       ids = [];
       selectedFields = [];
     }
-    if (checked.length && (!row || checked.includes(row))) ids = checked;
-    if (
-      row &&
-      (!ids.includes(row) || (field && !selectedFields.includes(field.id)))
-    ) {
-      ids = checked.includes(row) ? checked : [row];
-      selectedFields = field ? [field.id] : [];
-    }
-    if (!row && field) {
+    if (row && menu && "id" in menu) {
+      ids = menuRows;
+      selectedFields = menu.rangeFields ?? (field ? [field.id] : []);
+    } else if (field) {
       ids = checked;
-      selectedFields = [field.id];
-    }
+      selectedFields = menuFields.length
+        ? menuFields.map((f) => f.id)
+        : [field.id];
+    } else if (checked.length) ids = checked;
     rangeDialog({
       kind: view.readOnly && kind !== "copy" ? "locate" : kind,
       ids,
@@ -2214,15 +2184,24 @@ function SheetGrid(props: Props) {
       {deleting && (
         <ConfirmChange
           danger
-          title={tr("删除字段") + "「" + deleting.title + "」？"}
+          title={
+            deleting.length === 1
+              ? tr("删除字段") + "「" + deleting[0].title + "」？"
+              : tr("删除选中的 {n} 列？").replace(
+                  "{n}",
+                  String(deleting.length),
+                )
+          }
           description={
-            tr("将删除「") + deleting.title + tr("」及整列数据，影响所有视图。")
+            tr("将删除「") +
+            deleting.map((f) => f.title).join("、") +
+            tr("」及整列数据，影响所有视图。")
           }
           confirm="确认删除字段"
           dismiss={() => confirmDelete(undefined)}
           accept={() => {
             confirmDelete(undefined);
-            removeField(deleting.id);
+            removeField(deleting.map((f) => f.id));
           }}
         />
       )}
@@ -2951,9 +2930,15 @@ function SheetGrid(props: Props) {
                             : [
                                 {
                                   icon: Copy,
-                                  label: tr("复制字段"),
+                                  label:
+                                    menuFields.length > 1
+                                      ? tr("复制选中的 {n} 列").replace(
+                                          "{n}",
+                                          String(menuFields.length),
+                                        )
+                                      : tr("复制字段"),
                                   disabled: locked,
-                                  run: () => insertField(menu.field, "copy"),
+                                  run: copyFields,
                                 },
                               ]),
                         ],
@@ -3000,17 +2985,27 @@ function SheetGrid(props: Props) {
                             },
                           },
                         ],
-                        guest || props.embedded || menu.field.id === primary.id
+                        guest ||
+                        props.embedded ||
+                        (menuFields.length === 1 &&
+                          menu.field.id === primary.id)
                           ? []
                           : [
                               {
                                 icon: Trash2,
-                                label: tr("删除字段"),
+                                label: includesPrimary
+                                  ? tr("含主字段，无法删除")
+                                  : menuFields.length > 1
+                                    ? tr("删除选中的 {n} 列").replace(
+                                        "{n}",
+                                        String(menuFields.length),
+                                      )
+                                    : tr("删除字段"),
                                 destructive: true,
-                                disabled: !!locked,
+                                disabled: !!locked || includesPrimary,
                                 run: () => {
                                   setMenu(undefined);
-                                  confirmDelete(menu.field);
+                                  confirmDelete(menuFields);
                                 },
                               },
                             ],
@@ -3039,9 +3034,15 @@ function SheetGrid(props: Props) {
                                 ]),
                             {
                               icon: Copy,
-                              label: tr("复制行"),
+                              label:
+                                menuRows.length > 1
+                                  ? tr("复制选中的 {n} 行").replace(
+                                      "{n}",
+                                      String(menuRows.length),
+                                    )
+                                  : tr("复制行"),
                               disabled: view.readOnly,
-                              run: () => rowAction("copy", menu.id),
+                              run: copyRows,
                             },
                           ],
                           [
@@ -3080,14 +3081,16 @@ function SheetGrid(props: Props) {
                           [
                             {
                               icon: SquareArrowOutUpRight,
-                              label: tr("跨表移动"),
+                              label:
+                                menuRows.length > 1
+                                  ? tr("跨表移动 {n} 行").replace(
+                                      "{n}",
+                                      String(menuRows.length),
+                                    )
+                                  : tr("跨表移动"),
                               disabled: !!guest || view.readOnly,
                               run: () => {
-                                transfer(
-                                  checked.includes(menu.id)
-                                    ? checked
-                                    : [menu.id],
-                                );
+                                transfer(menuRows);
                                 setMenu(undefined);
                               },
                             },

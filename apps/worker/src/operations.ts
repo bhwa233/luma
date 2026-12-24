@@ -606,6 +606,21 @@ export const extraTools = {
     "按 ID 更新字段和选项，提供完整定义，保留 optionIds 可重命名，defaultValue 使用新名称，多选以逗号分隔",
     { ...write, field },
   ),
+  duplicate_fields: op("manage", "按视图顺序一次复制多列及数据", {
+    ...write,
+    viewId: id,
+    fieldIds: z.array(id).min(1).max(500),
+  }),
+  delete_fields: op("manage", "原子删除多列，主字段和被引用字段阻止整批操作", {
+    ...write,
+    viewId: id,
+    fieldIds: z.array(id).min(1).max(500),
+  }),
+  duplicate_records: op(
+    "edit",
+    "批量复制记录及其详情，返回新记录 ID 到原 ID 的映射",
+    { ...write, recordIds: z.array(id).min(1).max(500) },
+  ),
   delete_field: op("manage", "删除未引用的非主字段", { ...write, fieldId: id }),
   create_view: op("manage", "新增视图，支持布局、分组、排序和过滤", {
     ...write,

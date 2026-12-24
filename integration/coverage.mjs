@@ -265,6 +265,54 @@ assert.equal(
   ).checkDisplay,
   "radio",
 );
+const bulk = await both("create_table", {
+  title: "Selection",
+  mutationId: uuid(),
+  fields: ["name", "one", "two"].map((id) => ({ id, type: "text", title: id })),
+});
+const seededRows = await both(
+  "batch_records",
+  write(bulk, {
+    changes: ["a", "b"].map((recordId) => ({
+      op: "insert",
+      recordId,
+      cells: { name: recordId, one: "x", two: "y" },
+    })),
+  }),
+);
+const dupRows = await both(
+  "duplicate_records",
+  write(seededRows, { recordIds: ["a", "b"] }),
+);
+assert.deepEqual(Object.values(dupRows.copySources), ["a", "b"]);
+const pair = { viewId: "default", fieldIds: ["one", "two"] };
+await both(
+  "duplicate_fields",
+  write(dupRows, { ...pair, fieldIds: ["one", "missing"] }),
+  400,
+);
+const dupFields = await both("duplicate_fields", write(dupRows, pair));
+assert.equal(dupFields.fieldIds.length, 2);
+const copiedSheet = await both("read_resource", { id: bulk.id });
+assert.equal(copiedSheet.rows.length, 4);
+assert.ok(
+  copiedSheet.rows.every((r) => r.cells[dupFields.fieldIds[1]] === "y"),
+);
+await both(
+  "delete_fields",
+  write(dupFields, { ...pair, fieldIds: ["one", "name"] }),
+  400,
+);
+await both(
+  "delete_fields",
+  write(dupFields, { ...pair, fieldIds: ["one", "one"] }),
+  400,
+);
+await both("delete_fields", write(dupRows, pair), 409);
+await both("delete_fields", write(dupFields, pair));
+const shrunk = await both("read_resource", { id: bulk.id });
+assert.equal(shrunk.fields.length, 3);
+assert.ok(shrunk.rows.every((r) => !("one" in r.cells) && !("two" in r.cells)));
 const sheet = await both("create_table", {
   title: "Widths",
   fields: [

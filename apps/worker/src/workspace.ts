@@ -2688,7 +2688,8 @@ export class WorkspaceDO extends DurableObject<Env> {
           if (templateNote) this.storeRelated([templateNote], op);
           if (
             item.kind === "table" &&
-            item.detailMode === "auto" &&
+            (item.detailMode === "auto" ||
+              input.action === "duplicate_records") &&
             prev?.item.kind === "table"
           ) {
             const prior = new Set(prev.item.rows.map((r) => r.id));
@@ -2699,7 +2700,25 @@ export class WorkspaceDO extends DurableObject<Env> {
                 !mergeTargets?.some((t) => t.id === detailId(item.id, r.id)),
             );
             this.storeRelated(
-              created.map((r) => emptyDetail(item.id, r.id)),
+              created.flatMap((r) => {
+                const from = (
+                  mapResult as
+                    { copySources?: Record<string, string> } | undefined
+                )?.copySources?.[r.id];
+                const source = from
+                  ? this.head(detailId(item.id, from))?.item
+                  : undefined;
+                const child = emptyDetail(item.id, r.id);
+                if (
+                  source?.kind === "note" &&
+                  !source.deleted &&
+                  child.kind === "note"
+                ) {
+                  child.doc = structuredClone(source.doc);
+                  return [child];
+                }
+                return item.detailMode === "auto" ? [child] : [];
+              }),
               op,
             );
           }

@@ -24,7 +24,9 @@ import {
   replaceIncoming,
   cellText,
   cellWire,
-  fieldUsers,
+  duplicateFields,
+  duplicateRecords,
+  removeFields,
   initialFields,
   assignOptionColors,
   primaryField,
@@ -788,33 +790,31 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
       validateFields(item, all);
       return { fieldId: draft.id };
     }
+    case "duplicate_records": {
+      const { rows, copySources } = duplicateRecords(item.rows, c.recordIds);
+      item.rows = rows;
+      return { copySources };
+    }
+    case "duplicate_fields":
+    case "delete_fields":
     case "delete_field": {
-      const pos = fields.findIndex((f) => f.id === c.fieldId);
-      check(
-        pos >= 0 &&
-          primaryField(item).id !== c.fieldId &&
-          !fieldUsers(all, item, c.fieldId).length,
-      );
-      fields.splice(pos, 1);
-      for (const row of item.rows) delete row.cells[c.fieldId];
-      for (const v of item.views ?? []) {
-        for (const key of ["hidden", "order"] as const)
-          if (v[key]) v[key] = v[key].filter((k) => k !== c.fieldId);
-        v.highlights = v.highlights?.filter(
-          (r) =>
-            r.target !== c.fieldId &&
-            !r.conditions.some((x) => x.field === c.fieldId),
-        );
-        v.columnGroups = v.columnGroups
-          ?.map((g) => ({
-            ...g,
-            fields: g.fields.filter((k) => k !== c.fieldId),
-          }))
-          .filter((g) => g.fields.length);
-        if (v.widths) delete v.widths[c.fieldId];
-        if (v.stats) delete v.stats[c.fieldId];
-        validateView(v, fields);
+      if (c.action === "delete_field")
+        Object.assign(item, removeFields(item, all, [c.fieldId]));
+      else {
+        const view = views(item).find((v) => v.id === c.viewId);
+        check(view && !view.locked && !view.readOnly);
+        if (c.action === "delete_fields")
+          Object.assign(item, removeFields(item, all, c.fieldIds));
+        else {
+          const next = duplicateFields(item, view, c.fieldIds);
+          Object.assign(item, next);
+          validateFields(item, all);
+          return {
+            fieldIds: next.fields.slice(fields.length).map((f) => f.id),
+          };
+        }
       }
+      for (const v of item.views ?? []) validateView(v, item.fields!);
       return;
     }
     case "create_field":

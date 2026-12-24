@@ -1016,16 +1016,19 @@ function App({
     }
     if (next.kind === "table" && previous?.kind === "table") {
       const existing = new Set(previous.rows.map((r) => r.id));
-      const source =
-        change.op === "command" && change.copyFrom
-          ? current.current.get(detailId(next.id, change.copyFrom))
-          : undefined;
       for (const row of next.rows) {
         if (
           existing.has(row.id) ||
           current.current.has(detailId(next.id, row.id))
         )
           continue;
+        const sourceId =
+          change.op === "command"
+            ? (change.copySources?.[row.id] ?? change.copyFrom)
+            : undefined;
+        const source = sourceId
+          ? current.current.get(detailId(next.id, sourceId))
+          : undefined;
         const seeded =
           change.op === "command" &&
           change.recordTemplateId &&
