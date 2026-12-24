@@ -1759,6 +1759,13 @@ const messages: Record<string, string> = {
   "原资源已移入回收站，恢复后可以重新打开。":
     "The original item is in the trash. Restore it to reopen it.",
   "筛选文件夹…": "Filter folders…",
+  已移动: "Moved",
+  已收藏: "Added to favorites",
+  已取消收藏: "Removed from favorites",
+  已移到回收站: "Moved to trash",
+  批量移动: "Move notes",
+  批量移到回收站: "Move notes to trash",
+  "可从回收站恢复，或在操作后立即撤销。": "Restore from trash or undo immediately after this action.",
   移至根目录: "Move to root",
   根目录: "Root",
   确认移动: "Confirm move",

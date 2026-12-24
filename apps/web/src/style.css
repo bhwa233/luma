@@ -2050,3 +2050,30 @@ aside .row:is([data-drop="before"], [data-drop="after"])::before {
   scrollbar-width: thin;
   background: var(--bar);
 }
+
+aside .sidebar-directory :is(.row, .recent-link)[data-picked] {
+  background: color-mix(in srgb, #3b82f6 18%, transparent);
+  color: var(--foreground);
+}
+aside .sidebar-directory .row[data-picked] > button:first-child svg,
+aside .sidebar-directory .recent-link[data-picked] > svg {
+  color: #3b82f6;
+}
+aside .sidebar-directory .row.selected[data-picked],
+aside .sidebar-directory .recent-link[data-picked][aria-current] {
+  box-shadow: inset 3px 0 var(--blue);
+}
+.selection-ghost {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 13px;
+}

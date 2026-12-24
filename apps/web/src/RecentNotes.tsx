@@ -1,4 +1,10 @@
-import { type HTMLAttributes, useEffect, useRef, useState } from "react";
+import {
+  type HTMLAttributes,
+  type MouseEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { ChevronDown, ChevronRight, FileText, Clock3 } from "lucide-react";
 import type { NoteResource } from "@luma/contracts";
 import type { LocalRepository } from "@luma/repository";
@@ -23,6 +29,9 @@ function elapsed(time: number, now: number) {
 }
 export function RecentNotes({
   dragProps,
+  selectNote,
+  contextMenu,
+  picked,
   mini,
   notes,
   db,
@@ -31,6 +40,9 @@ export function RecentNotes({
   open,
   nameOf,
 }: {
+  picked: Set<string>;
+  selectNote: (e: MouseEvent<HTMLElement>, note: NoteResource) => void;
+  contextMenu: (e: MouseEvent<HTMLElement>, note: NoteResource) => void;
   dragProps: (
     note: NoteResource,
   ) => Pick<
@@ -173,7 +185,9 @@ export function RecentNotes({
                 aria-label={nameOf(note)}
                 title={nameOf(note)}
                 aria-current={active === note.id ? "page" : undefined}
-                onClick={() => open(note)}
+                aria-pressed={picked.has(note.id)}
+                onContextMenu={(e) => contextMenu(e, note)}
+                onClick={(e) => selectNote(e, note)}
               >
                 <FileText />
                 <span className="truncate">{nameOf(note)}</span>

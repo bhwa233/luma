@@ -51,6 +51,7 @@
 
 | 流程 | 组件 | 原图 | 核对重点 |
 | --- | --- | --- | --- |
+| 侧栏多选与批量拖放 | `main`、`RecentNotes` | [Stitch 深浅双主题](https://stitch.withgoogle.com/projects/240401153725006838?node-id=cdde3c53789747e2b29ae8e6f637e0ac) · [采用原图](design/Luma-sidebar-selection.png) | Chrome 核对多选、右键、移动和回收。高亮保留当前页标记，复用 shadcn 菜单、选择目标和确认对话框。拖动数量使用浏览器原生拖影。回收说明按实际恢复能力展示，省略稿中未经确认的保留期限。 |
 | 侧栏拖放 | `main`、`RecentNotes` | [Stitch 深浅双主题](https://stitch.withgoogle.com/projects/240401153725006838?node-id=099fbb82d2b44fa093185174e4595748) · [采用原图](design/Luma-sidebar-drop.png) | Chrome 核对移入蓝框、同级插入线与来源淡化。保留实际侧栏的快捷入口、计数和原生拖影，600 ms 为交互时长，不额外显示说明标签。 |
 | 侧栏、面包屑、最近编辑 | `main`、`Brand`、`Breadcrumbs`、`RecentNotes`、`SidebarStatus` | [workspace](design/Luma-workspace.png) · [local-switch](design/Luma-local-switch.png) · [补稿 · navigation](design/review/navigation.png) | 以已选方向 A 为准。保持横排快捷入口和迷你侧栏可恢复。 |
 | 搜索与查找替换 | `SearchDialog`、`FindText` | [search](design/Luma-search.png) · [note-tools](design/Luma-note-tools.png) | 检查排序选择器及键盘切换。 |

@@ -56,6 +56,7 @@ import {
   useRef,
   type ReactNode,
   type DragEvent,
+  type MouseEvent as ReactMouseEvent,
 } from "react";
 import { createRoot } from "react-dom/client";
 import { Input } from "./ui/input";
@@ -342,6 +343,136 @@ function App({
     () => [...active].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     [active],
   );
+  const [picked, pick] = useState<string[]>([]);
+  const anchor = useRef<string | undefined>(undefined);
+  const ghost = useRef<HTMLDivElement>(null);
+  const [batchMenu, positionMenu] = useState<{ x: number; y: number }>();
+  const [notice, notifyBatch] = useState<{
+    text: string;
+    action: BatchAction;
+  }>();
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => notifyBatch(undefined), 5000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  const chosen = useMemo(() => {
+    const ids = new Set(picked);
+    if (!ids.size) return [];
+    const group = notes.filter((n) => ids.has(n.id));
+    if (group.length < 2) return group;
+    // Order by the directory, even when selection started in recent notes.
+    const rank = new Map(sorted.map((r, i) => [r.id, i]));
+    const paths = new Map(
+      group.map((r) => [r.id, path(r).map((x) => rank.get(x.id)!)]),
+    );
+    return group.sort((a, b) => {
+      const x = paths.get(a.id)!,
+        y = paths.get(b.id)!;
+      for (let i = 0; i < Math.min(x.length, y.length); i++)
+        if (x[i] !== y[i]) return x[i] - y[i];
+      return x.length - y.length;
+    });
+  }, [picked, notes, sorted]);
+  const chosenIds = new Set(chosen.map((n) => n.id));
+  const roots = chosen.filter(
+    (n) =>
+      !path(n)
+        .slice(0, -1)
+        .some((x) => chosenIds.has(x.id)),
+  );
+  const multi = chosen.length > 1;
+  const bulkDrag = multi && chosenIds.has(dragging);
+  const countText = chosen.length + (locale === "en" ? " notes" : " 篇笔记");
+  const lockedSelection = chosen.some((n) => n.pageStyle?.locked);
+  function clearPicked() {
+    anchor.current = undefined;
+    pick([]);
+    positionMenu(undefined);
+  }
+  useEffect(() => {
+    if (!picked.length || panel || batchMenu || context) return;
+    function outside(e: PointerEvent) {
+      if (
+        e.target instanceof Element &&
+        !e.target.closest("aside .sidebar-directory,[role=menu],[role=dialog]")
+      )
+        clearPicked();
+    }
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  }, [picked.length, panel, batchMenu, context]);
+  function selectNote(e: ReactMouseEvent<HTMLElement>, r: NoteResource) {
+    const toggle = e.ctrlKey || e.metaKey;
+    if (!toggle && !e.shiftKey) {
+      clearPicked();
+      anchor.current = r.id;
+      open(r);
+      return;
+    }
+    e.preventDefault();
+    const list = e.currentTarget.closest("nav,.recent-notes");
+    const ids = Array.from(
+      list?.querySelectorAll<HTMLElement>("[data-note-id]") ?? [],
+      (x) => x.dataset.noteId!,
+    );
+    const start = ids.indexOf(anchor.current ?? page?.id ?? "");
+    const end = ids.indexOf(r.id);
+    if (e.shiftKey && start >= 0 && end >= 0) {
+      const range = ids.slice(Math.min(start, end), Math.max(start, end) + 1);
+      pick(toggle ? [...new Set([...picked, ...range])] : range);
+    } else {
+      anchor.current = r.id;
+      pick(
+        chosenIds.has(r.id)
+          ? picked.filter((id) => id !== r.id)
+          : [...picked, r.id],
+      );
+    }
+  }
+  function selectionMenu(e: ReactMouseEvent<HTMLElement>, r: Resource) {
+    if (!multi || !chosenIds.has(r.id)) return false;
+    e.preventDefault();
+    positionMenu({ x: e.clientX, y: e.clientY });
+    return true;
+  }
+  async function applySelection(
+    patch: ResourcePatch,
+    label: string,
+    before?: Resource,
+  ) {
+    if (!multi || pending || error || chosen.length !== picked.length) return;
+    const moving = "parent" in patch;
+    const group = moving || "deleted" in patch ? roots : chosen;
+    if (lockedSelection && !("favorite" in patch)) {
+      rejectRecord(tr("请先解锁页面"));
+      return;
+    }
+    if (!group.length || chosen.some((r) => conflicts.includes(r.id))) return;
+    try {
+      const next: Resource[] = patchResources(group, patch, items);
+      if (moving && before) {
+        const siblings = sorted.filter(
+          (r) => r.parent === patch.parent && !chosenIds.has(r.id),
+        );
+        const pos = siblings.indexOf(before);
+        if (pos < 0) return;
+        const slot = insertion(siblings, pos);
+        if (!slot) throw Error("请先解锁页面");
+        const edge = slot.related?.find((r) => r.id === before.id) ?? before;
+        const step = ((edge.order ?? 0) - slot.order) / next.length;
+        next.forEach((r, i) => (r.order = slot.order + i * step));
+        if (slot.related) next.push(...slot.related);
+      }
+      if (await saveSelection(next, label)) {
+        if (moving) revealParents(next);
+        clearPicked();
+        show("");
+      }
+    } catch (err) {
+      rejectRecord(tr((err as Error).message));
+    }
+  }
   function legal(r: Resource, target: string | null) {
     if (!target) return true;
     const parent = current.current.get(target);
@@ -561,9 +692,10 @@ function App({
     return () => window.removeEventListener("beforeunload", warn);
   }, [pending, error, conflicts]);
   type Action = { id: string; delta: ReturnType<typeof patches.diff> };
+  type BatchAction = { batch: Action[] };
   const [{ undo, redo }] = useState(() => ({
-    undo: [] as Action[],
-    redo: [] as Action[],
+    undo: [] as (Action | BatchAction)[],
+    redo: [] as (Action | BatchAction)[],
   }));
   const [epoch, reset] = useState(0);
   const [showRecent, setRecent] = useState(
@@ -628,6 +760,45 @@ function App({
     const stack = back ? undo : redo;
     const action = stack.at(-1);
     if (!action || error || pending) return;
+    notifyBatch(undefined);
+    if ("batch" in action) {
+      const resources: Resource[] = [];
+      const next: Resource[] = [];
+      for (const { id, delta } of action.batch) {
+        const item = current.current.get(id);
+        if (!item || !delta || item.purged) return;
+        const updated = (
+          back
+            ? patches.unpatch(clean(item), structuredClone(delta))
+            : patches.patch(clean(item), structuredClone(delta))
+        ) as Resource;
+        if (
+          item.kind === "note" &&
+          item.pageStyle?.locked &&
+          (item.parent !== updated.parent ||
+            item.order !== updated.order ||
+            item.deleted !== updated.deleted)
+        ) {
+          rejectRecord(tr("请先解锁页面"));
+          return;
+        }
+        resources.push(item);
+        next.push({ ...updated, revision: item.revision + 1 });
+      }
+      void batchResources(
+        resources,
+        next,
+        back ? tr("撤销") : tr("重做"),
+        () => {
+          if (stack.at(-1) === action) {
+            stack.pop();
+            (back ? redo : undo).push(action);
+          }
+          revealParents(next);
+        },
+      );
+      return;
+    }
     const value = current.current.get(action.id);
     if (!value || (value.kind === "note" && value.pageStyle?.locked)) return;
     stack.pop();
@@ -662,7 +833,12 @@ function App({
         return;
       const el = e.target;
       if (!(el instanceof HTMLElement)) return;
+      if (e.key === "Escape" && picked.length && !batchMenu && !context) {
+        clearPicked();
+        return;
+      }
       if (e.key === "Delete") {
+        if (picked.length) return;
         // Only the page background and its selected sidebar entry own this key.
         // Editors, embedded content and other controls keep their own Delete.
         if (
@@ -920,8 +1096,9 @@ function App({
   }
   async function batchResources(
     resources: Resource[],
-    patch: ResourcePatch,
+    patch: ResourcePatch | Resource[],
     label: string,
+    onCommitted?: () => void,
   ) {
     if (
       pending ||
@@ -941,7 +1118,9 @@ function App({
         )
       )
         throw Error("请先解锁页面");
-      const next = patchResources(resources, patch, items);
+      const next = Array.isArray(patch)
+        ? patch
+        : patchResources(resources, patch, items);
       await db.commit(
         next[0],
         { op: "command", label },
@@ -954,7 +1133,8 @@ function App({
         if (current.current.get(r.id)?.revision === r.revision - 1)
           current.current.set(r.id, r);
       setItems([...current.current.values()]);
-      undo.length = redo.length = 0;
+      if (onCommitted) onCommitted();
+      else undo.length = redo.length = 0;
       requestSync();
       return true;
     } catch (e) {
@@ -963,6 +1143,49 @@ function App({
     } finally {
       setPending((n) => n - 1);
     }
+  }
+  function revealParents(rows: Resource[]) {
+    const parents = rows.flatMap((r) =>
+      path(r)
+        .slice(0, -1)
+        .map((x) => x.id),
+    );
+    expand((ids) => [...new Set([...ids, ...parents])]);
+  }
+  async function saveSelection(next: Resource[], label: string) {
+    const changed = next.filter((r) => {
+      const old = current.current.get(r.id);
+      return (
+        old &&
+        (old.parent !== r.parent ||
+          old.order !== r.order ||
+          !!old.deleted !== !!r.deleted ||
+          !!old.favorite !== !!r.favorite)
+      );
+    });
+    if (!changed.length) return true;
+    const resources = changed.map((r) => current.current.get(r.id)!);
+    const metadata = ({ parent, order, favorite, deleted }: Resource) =>
+      clean({ parent, order, favorite, deleted });
+    const batch = resources.map((r, i) => ({
+      id: r.id,
+      delta: patches.diff(metadata(r), metadata(changed[i])),
+    }));
+    return batchResources(resources, changed, label, () => {
+      const action = { batch };
+      undo.push(action);
+      const result =
+        label === tr("移动到")
+          ? tr("已移动")
+          : label === tr("收藏")
+            ? tr("已收藏")
+            : label === tr("取消收藏")
+              ? tr("已取消收藏")
+              : tr("已移到回收站");
+      notifyBatch({ text: result + " · " + countText, action });
+      if (undo.length > 200) undo.shift();
+      redo.length = 0;
+    });
   }
   function duplicate(note: NoteResource) {
     const copy = copyNote(note, (note.title || tr("未命名")) + tr("（副本）"));
@@ -1162,9 +1385,21 @@ function App({
   }
   function dragProps(r: Resource) {
     return {
+      "data-note-id": r.kind === "note" ? r.id : undefined,
+      "data-picked": chosenIds.has(r.id) || undefined,
       draggable: !(r.kind === "note" && r.pageStyle?.locked),
-      "data-dragging": dragging === r.id || undefined,
+      "data-dragging":
+        (bulkDrag ? chosenIds.has(r.id) : dragging === r.id) || undefined,
       onDragStart(e: DragEvent<HTMLElement>) {
+        if (multi && chosenIds.has(r.id)) {
+          if (lockedSelection || pending || error) {
+            e.preventDefault();
+            if (lockedSelection) rejectRecord(tr("请先解锁页面"));
+            return;
+          }
+          if (ghost.current)
+            e.dataTransfer.setDragImage(ghost.current, -10, -8);
+        } else clearPicked();
         e.dataTransfer.effectAllowed = "move";
         e.dataTransfer.setData(resourceDragType, r.id);
         drag(r.id);
@@ -1191,7 +1426,12 @@ function App({
             : "inside";
       const target = !r || mode === "inside" ? id : r.parent;
       const valid =
-        from && !from.deleted && from.id !== id && legal(from, target);
+        from &&
+        !from.deleted &&
+        from.id !== id &&
+        legal(from, target) &&
+        (!bulkDrag ||
+          (!chosenIds.has(id ?? "") && roots.every((n) => legal(n, target))));
       if (e.type === "dragover") {
         e.dataTransfer.dropEffect = valid ? "move" : "none";
         if (!valid) over(undefined);
@@ -1208,9 +1448,15 @@ function App({
       let before = mode === "before" ? r : undefined;
       if (mode === "after" && r) {
         const siblings = sorted.filter(
-          (x) => x.parent === target && x.id !== from.id,
+          (x) =>
+            x.parent === target &&
+            (bulkDrag ? !chosenIds.has(x.id) : x.id !== from.id),
         );
         before = siblings[siblings.indexOf(r) + 1];
+      }
+      if (bulkDrag) {
+        void applySelection({ parent: target }, tr("移动到"), before);
+        return;
       }
       if (mode !== "inside" && from.parent === target) {
         const peers = sorted.filter((x) => x.parent === target);
@@ -1249,6 +1495,8 @@ function App({
               {...dragProps(r)}
               onContextMenu={(e) => {
                 e.preventDefault();
+                if (selectionMenu(e, r)) return;
+                clearPicked();
                 menu(r.id);
               }}
               {...dropProps(r)}
@@ -1258,14 +1506,19 @@ function App({
                 title={nameOf(r)}
                 aria-expanded={isFolder ? opened : undefined}
                 aria-current={r.id === page?.id ? "page" : undefined}
-                onClick={() =>
-                  isFolder
-                    ? expand(
-                        opened
-                          ? expanded.filter((x) => x !== r.id)
-                          : [...expanded, r.id],
-                      )
-                    : open(r)
+                aria-pressed={
+                  r.kind === "note" ? chosenIds.has(r.id) : undefined
+                }
+                onClick={(e) =>
+                  r.kind === "note"
+                    ? selectNote(e, r)
+                    : isFolder
+                      ? expand(
+                          opened
+                            ? expanded.filter((x) => x !== r.id)
+                            : [...expanded, r.id],
+                        )
+                      : open(r)
                 }
               >
                 {isFolder &&
@@ -1303,63 +1556,78 @@ function App({
                   {opened ? <ChevronDown /> : <ChevronRight />}
                 </Button>
               )}
-              <DropdownMenu
-                open={context === r.id}
-                onOpenChange={(v) => menu(v ? r.id : undefined)}
-              >
-                <DropdownMenuTrigger
-                  aria-label={nameOf(r) + tr("操作")}
+              {multi && chosenIds.has(r.id) ? (
+                <Button
+                  variant="plain"
                   className="icon"
-                  style={{ right: isFolder ? 26 : 0 }}
+                  style={{ right: 0 }}
+                  aria-label={nameOf(r) + tr("操作")}
+                  onClick={(e) => {
+                    const box = e.currentTarget.getBoundingClientRect();
+                    positionMenu({ x: box.left, y: box.bottom });
+                  }}
                 >
                   <Ellipsis />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-44">
-                  <DropdownMenuItem
-                    disabled={r.kind === "note" && r.pageStyle?.locked}
-                    onClick={() => resourceAction(r, tr("重命名"))}
+                </Button>
+              ) : (
+                <DropdownMenu
+                  open={context === r.id}
+                  onOpenChange={(v) => menu(v ? r.id : undefined)}
+                >
+                  <DropdownMenuTrigger
+                    aria-label={nameOf(r) + tr("操作")}
+                    className="icon"
+                    style={{ right: isFolder ? 26 : 0 }}
                   >
-                    <Pencil />
-                    {tr("重命名")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => resourceAction(r, tr("移动到"))}
-                  >
-                    <FolderInput />
-                    {tr("移动到")}
-                  </DropdownMenuItem>
-                  {r.kind === "note" && options(r)}
-                  {r.kind !== "shortcut" && (
+                    <Ellipsis />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-44">
                     <DropdownMenuItem
-                      onClick={() => resourceAction(r, tr("创建快捷方式"))}
+                      disabled={r.kind === "note" && r.pageStyle?.locked}
+                      onClick={() => resourceAction(r, tr("重命名"))}
                     >
-                      <ArrowUpRight />
-                      {tr("创建快捷方式")}
+                      <Pencil />
+                      {tr("重命名")}
                     </DropdownMenuItem>
-                  )}
-                  {r.kind !== "folder" && (
                     <DropdownMenuItem
-                      onClick={() =>
-                        navigator.clipboard.writeText(
-                          location.href.split("#")[0] +
-                            "#" +
-                            (r.kind === "shortcut" ? r.target : r.id),
-                        )
-                      }
+                      onClick={() => resourceAction(r, tr("移动到"))}
                     >
-                      <Link2 />
-                      {tr("复制链接")}
+                      <FolderInput />
+                      {tr("移动到")}
                     </DropdownMenuItem>
-                  )}
-                  <DropdownMenuItem
-                    disabled={r.kind === "note" && r.pageStyle?.locked}
-                    onClick={() => patch(r, { deleted: true })}
-                  >
-                    <Trash2 />
-                    {tr("移到回收站")}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+                    {r.kind === "note" && options(r)}
+                    {r.kind !== "shortcut" && (
+                      <DropdownMenuItem
+                        onClick={() => resourceAction(r, tr("创建快捷方式"))}
+                      >
+                        <ArrowUpRight />
+                        {tr("创建快捷方式")}
+                      </DropdownMenuItem>
+                    )}
+                    {r.kind !== "folder" && (
+                      <DropdownMenuItem
+                        onClick={() =>
+                          navigator.clipboard.writeText(
+                            location.href.split("#")[0] +
+                              "#" +
+                              (r.kind === "shortcut" ? r.target : r.id),
+                          )
+                        }
+                      >
+                        <Link2 />
+                        {tr("复制链接")}
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem
+                      disabled={r.kind === "note" && r.pageStyle?.locked}
+                      onClick={() => patch(r, { deleted: true })}
+                    >
+                      <Trash2 />
+                      {tr("移到回收站")}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
               {isFolder && actions(r.id)}
             </div>
             {(isFolder || branch) && opened && tree(r.id, depth + 1)}
@@ -1441,6 +1709,14 @@ function App({
             <aside
               ref={(el) => {
                 if (el) el.inert = !ready;
+              }}
+              onClickCapture={(e) => {
+                if (
+                  picked.length &&
+                  e.target instanceof Element &&
+                  !e.target.closest("button,[data-note-id],[role=menu]")
+                )
+                  clearPicked();
               }}
               style={{ width: mini ? 56 : width }}
               className={mini ? "mini-rail" : undefined}
@@ -1676,6 +1952,9 @@ function App({
                   {ready && showRecent && (
                     <RecentNotes
                       dragProps={dragProps}
+                      selectNote={selectNote}
+                      contextMenu={selectionMenu}
+                      picked={chosenIds}
                       mini={mini}
                       notes={notes}
                       db={db}
@@ -2376,6 +2655,85 @@ function App({
             }}
           />
         )}
+        {multi && (
+          <>
+            <div ref={ghost} className="selection-ghost" aria-hidden="true">
+              <Copy size={14} />
+              {countText}
+            </div>
+            <DropdownMenu
+              open={!!batchMenu}
+              onOpenChange={(open) => {
+                if (!open) positionMenu(undefined);
+              }}
+            >
+              <DropdownMenuTrigger
+                tabIndex={-1}
+                aria-hidden="true"
+                className="fixed size-px opacity-0 pointer-events-none"
+                style={{ left: batchMenu?.x, top: batchMenu?.y }}
+              />
+              <DropdownMenuContent align="start" className="w-44">
+                <div className="px-2 py-1 text-xs text-muted-foreground">
+                  {tr("已选")} {countText}
+                </div>
+                <DropdownMenuItem
+                  disabled={lockedSelection || !!pending}
+                  onClick={() => {
+                    choose(null);
+                    search("");
+                    show(tr("批量移动"));
+                  }}
+                >
+                  <FolderInput />
+                  {tr("移动到")}
+                </DropdownMenuItem>
+                {[true, false].map((value) => (
+                  <DropdownMenuItem
+                    key={String(value)}
+                    disabled={
+                      !!pending || chosen.every((n) => !!n.favorite === value)
+                    }
+                    onClick={() =>
+                      void applySelection(
+                        { favorite: value },
+                        value ? tr("收藏") : tr("取消收藏"),
+                      )
+                    }
+                  >
+                    <Star fill={value ? "none" : "currentColor"} />
+                    {value ? tr("收藏") : tr("取消收藏")}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  disabled={lockedSelection || !!pending}
+                  onClick={() => show(tr("批量移到回收站"))}
+                >
+                  <Trash2 />
+                  {tr("移到回收站")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        )}
+        {notice && undo.at(-1) === notice.action && (
+          <div
+            aria-live="polite"
+            className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-4 rounded-lg bg-popover p-2 pl-3 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10"
+          >
+            {notice.text}
+            <Button
+              variant="secondary"
+              size="xs"
+              disabled={!!pending}
+              onClick={() => travel(true)}
+            >
+              {tr("撤销")} (Ctrl+Z)
+            </Button>
+          </div>
+        )}
         <Dialog
           open={ready && !!panel}
           onOpenChange={(v) => {
@@ -2415,7 +2773,9 @@ function App({
                   : undefined
               }
             >
-              {panel}
+              {panel === tr("批量移动") || panel === tr("批量移到回收站")
+                ? panel + " · " + countText
+                : panel}
             </DialogTitle>
             {panel === tr("导入与导出") ? (
               <Suspense fallback={tr("加载中…")}>
@@ -2502,7 +2862,28 @@ function App({
               </form>
             ) : panel === tr("快捷方式失效") ? (
               <p>{tr("原资源已移入回收站，恢复后可以重新打开。")}</p>
-            ) : moving && [tr("移动到"), tr("创建快捷方式")].includes(panel) ? (
+            ) : panel === tr("批量移到回收站") ? (
+              <>
+                <DialogDescription>
+                  {tr("可从回收站恢复，或在操作后立即撤销。")}
+                </DialogDescription>
+                <div className="flex justify-end gap-2">
+                  <Button variant="outline" onClick={() => show("")}>
+                    {tr("取消")}
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    disabled={!multi || !!pending || lockedSelection}
+                    onClick={() =>
+                      void applySelection({ deleted: true }, tr("移到回收站"))
+                    }
+                  >
+                    {tr("移到回收站")}
+                  </Button>
+                </div>
+              </>
+            ) : panel === tr("批量移动") ||
+              (moving && [tr("移动到"), tr("创建快捷方式")].includes(panel)) ? (
               <>
                 <Input
                   autoFocus
@@ -2523,7 +2904,9 @@ function App({
                     .filter(
                       (f) =>
                         container(f) &&
-                        legal(moving, f.id) &&
+                        (panel === tr("批量移动")
+                          ? roots.every((n) => legal(n, f.id))
+                          : legal(moving!, f.id)) &&
                         f.title.toLowerCase().includes(query.toLowerCase()),
                     )
                     .map((f) => (
@@ -2539,18 +2922,36 @@ function App({
                       </Button>
                     ))}
                 </div>
-                <Button
-                  onClick={() =>
-                    relocate(
-                      moving,
-                      directory,
-                      undefined,
-                      panel === tr("创建快捷方式"),
-                    )
-                  }
-                >
-                  {panel === tr("移动到") ? tr("确认移动") : tr("创建快捷方式")}
-                </Button>
+                <div className="flex justify-end gap-2">
+                  {panel === tr("批量移动") && (
+                    <Button variant="outline" onClick={() => show("")}>
+                      {tr("取消")}
+                    </Button>
+                  )}
+                  <Button
+                    disabled={
+                      panel === tr("批量移动") &&
+                      (!multi || !!pending || lockedSelection)
+                    }
+                    onClick={() =>
+                      panel === tr("批量移动")
+                        ? void applySelection(
+                            { parent: directory },
+                            tr("移动到"),
+                          )
+                        : relocate(
+                            moving!,
+                            directory,
+                            undefined,
+                            panel === tr("创建快捷方式"),
+                          )
+                    }
+                  >
+                    {panel !== tr("创建快捷方式")
+                      ? tr("确认移动")
+                      : tr("创建快捷方式")}
+                  </Button>
+                </div>
               </>
             ) : panel === tr("版本历史") && page ? (
               <Suspense fallback={tr("加载历史…")}>

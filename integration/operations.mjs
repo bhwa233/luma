@@ -1135,10 +1135,16 @@ export async function operations(one, base, api) {
       rest("create_note", { title, text: "example", ...right() }),
     ),
   );
-  const targets = pair.map(({ id, revision }) => ({
+  let targets = pair.map(({ id, revision }) => ({
     id,
     expectedRevision: revision,
   }));
+  for (const patch of [{ parent: folder.id }, { favorite: true }, { favorite: false }]) {
+    const request = { ...right(), targets, patch };
+    const result = await tool("batch_resources", request);
+    expect(await rest("batch_resources", request)).toEqual(result);
+    targets = result.items.map(({ id, revision }) => ({ id, expectedRevision: revision }));
+  }
   const removePair = { ...right(), targets, patch: { deleted: true } };
   await rest(
     "batch_resources",
