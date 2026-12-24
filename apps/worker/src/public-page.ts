@@ -27,6 +27,7 @@ function labels(f: Field, value: string) {
 // A snapshot must not expose unused option names, IDs, or field configuration.
 export function publicField(f: Field, values: string[]): Field {
   const field: Field = { id: f.id, title: f.title, type: f.type };
+  if (f.type === "text" && f.sparkline) field.sparkline = true;
   if (f.type === "check" && f.checkDisplay) field.checkDisplay = f.checkDisplay;
   if (f.type === "date") field.dateFormat = f.dateFormat;
   if (f.type === "number") {

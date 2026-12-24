@@ -13,6 +13,7 @@ const messages: Record<string, string> = {
   "适应窗口宽度": "Fit to window",
   "显示方式": "Display as",
   "开关": "Switch",
+  "迷你趋势图": "Sparkline",
   "单选标记": "Radio marker",
   "恢复默认行高": "Reset custom row heights",
   "恢复默认列宽": "Restore default widths",

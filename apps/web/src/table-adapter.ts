@@ -1,3 +1,4 @@
+import type { gridMedia } from "./grid-media";
 import { valueColors, selectRows, type TableView } from "@luma/contracts";
 import { richValue } from "./RichFields";
 import { contributions } from "./contributions";
@@ -134,6 +135,18 @@ function conditionalStyle(
       : {}),
   };
 }
+// Keep ordinary text visible when the whole value is not a numeric series.
+function series(value: string) {
+  const parts = value.trim().split(/\s*[,，;；]\s*|\s+/, 2049);
+  if (
+    parts.length < 2 ||
+    parts.length > 2048 ||
+    !parts.every((x) => /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(x))
+  )
+    return value;
+  const numbers = parts.map(Number);
+  return numbers.every(Number.isFinite) ? numbers : value;
+}
 export function gridColumns(
   fields: Field[],
   notes: Resource[],
@@ -141,9 +154,15 @@ export function gridColumns(
   widths: Record<string, number> = {},
   view?: TableView,
   all = fields,
+  media?: ReturnType<typeof gridMedia>,
 ): ColumnsDefine {
   const titles = new Map(notes.map((n) => [n.id, n.title || tr("未命名笔记")]));
   function formatter(f: Field) {
+    if (media && f.type === "attachment")
+      return (row: Record<string, string>) =>
+        media.value(f.id, row.id) ?? row[f.id] ?? "";
+    if (f.type === "text" && f.sparkline)
+      return (row: Record<string, string>) => series(row[f.id] ?? "");
     if (f.type === "check")
       return (row: Record<string, string>) => {
         const checked = row[f.id] === "1";
@@ -185,6 +204,29 @@ export function gridColumns(
       : undefined;
   }
   function cell(f: Field) {
+    if (media && f.type === "attachment")
+      return {
+        cellType: ({ value }: TYPES.CellInfo) =>
+          media.type(value) ?? ("text" as const),
+        keepAspectRatio: true,
+        clickToPreview: false,
+        imageAutoSizing: false,
+      };
+    if (f.type === "text" && f.sparkline)
+      return {
+        cellType: ({ value }: TYPES.CellInfo) =>
+          Array.isArray(value) ? ("sparkline" as const) : ("text" as const),
+        sparklineSpec: () => ({
+          type: "line" as const,
+          pointShowRule: "none" as const,
+          line: {
+            style: {
+              stroke: document.documentElement.dataset.accent ?? "#3b82f6",
+              strokeWidth: 1.6,
+            },
+          },
+        }),
+      };
     const disable = !!view?.readOnly || !!f.system;
     if (f.type === "check") {
       if (f.checkDisplay === "radio")
@@ -218,6 +260,8 @@ export function gridColumns(
       ...(f.type === "check" || f.type === "button"
         ? { textAlign: "center" as const }
         : {}),
+      ...(f.type === "attachment" ? { padding: [5, 10, 5, 10] } : {}),
+      ...(f.sparkline ? { padding: [9, 12, 9, 12] } : {}),
       ...(f.display === "progress"
         ? {
             textAlign: "right" as const,

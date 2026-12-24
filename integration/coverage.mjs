@@ -192,6 +192,7 @@ assert.equal((await both("query_board")).revision, reset.revision);
 const controls = await both("create_table", {
   title: "Cell controls",
   fields: [
+    { type: "text", id: "trend", title: "Trend", sparkline: true },
     { type: "text", id: "label", title: "Name" },
     { type: "number", id: "pct", title: "Progress", display: "progress" },
   ],
@@ -208,6 +209,25 @@ const controlsCreated = await both(
   write(controls, { field: toggle }),
 );
 const controlFields = (await both("list_fields", { id: controls.id })).fields;
+assert.equal(controlFields.find((f) => f.id === "trend").sparkline, true);
+await both(
+  "update_field",
+  write(controlsCreated, { field: { ...toggle, sparkline: true } }),
+  400,
+);
+await both(
+  "update_field",
+  write(controlsCreated, {
+    field: {
+      type: "text",
+      id: "trend",
+      title: "Trend",
+      sparkline: true,
+      multiline: true,
+    },
+  }),
+  400,
+);
 assert.equal(
   controlFields.find((f) => f.id === "ready").checkDisplay,
   "switch",
@@ -223,9 +243,21 @@ await both(
   write(controlsCreated, { field: { ...toggle, type: "text" } }),
   400,
 );
-await both(
+const withRadio = await both(
   "update_field",
   write(controlsCreated, { field: { ...toggle, checkDisplay: "radio" } }),
+);
+await both(
+  "update_field",
+  write(withRadio, {
+    field: { type: "text", id: "trend", title: "Trend", sparkline: false },
+  }),
+);
+assert.equal(
+  (await both("list_fields", { id: controls.id })).fields.find(
+    (f) => f.id === "trend",
+  ).sparkline,
+  false,
 );
 assert.equal(
   (await both("list_fields", { id: controls.id })).fields.find(

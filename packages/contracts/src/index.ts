@@ -37,6 +37,7 @@ export type Row = {
 export type Field = {
   constraints?: import("./constraints").Constraints;
   defaultValue?: string;
+  sparkline?: boolean;
   multiline?: boolean;
   format?: "decimal" | "percent" | "currency";
   currency?: string;

@@ -4,12 +4,11 @@ import { useRef, useEffect, useState, useContext, lazy, Suspense } from "react";
 import { Eye, Paperclip, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   assetBytes,
-  partLength,
   readSheet,
   type Resource,
   type Block,
 } from "@luma/contracts";
-import type { Asset } from "@luma/repository";
+import { urlOf } from "./asset-url";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Dialog, DialogTitle, DialogContent } from "./ui/dialog";
@@ -18,27 +17,6 @@ import { api, files } from "./sync";
 import { tr } from "./i18n";
 import { online, prefix } from "./spaces";
 const Pdf = lazy(() => import("./PdfReader"));
-function urlOf(a: Asset) {
-  const data = a.data.replace(/^data:[^,]+,/, ""),
-    parts: Uint8Array<ArrayBuffer>[] = [];
-  for (let i = 0; i < data.length; i += partLength) {
-    const raw = atob(data.slice(i, i + partLength)),
-      bytes = new Uint8Array(raw.length);
-    for (let n = 0; n < bytes.length; n++) bytes[n] = raw.charCodeAt(n);
-    parts.push(bytes);
-  }
-  const type =
-    /^(image\/(png|gif|jpeg|webp|avif)|video\/(mp4|webm|ogg|quicktime)|application\/pdf)$/.test(
-      a.type,
-    )
-      ? a.type
-      : "application/octet-stream";
-  return {
-    url: URL.createObjectURL(new Blob(parts, { type })),
-    type,
-    name: a.name,
-  };
-}
 function useFile(id: string) {
   const { db } = useContext(Workspace);
   const [file, set] = useState<ReturnType<typeof urlOf>>();
@@ -76,6 +54,17 @@ function Media({
   thumb?: boolean;
 }) {
   const [large, grow] = useState(false);
+  if (file.type.startsWith("audio/"))
+    return thumb ? (
+      <Paperclip />
+    ) : (
+      <audio
+        controls
+        preload="metadata"
+        src={file.url}
+        aria-label={file.name}
+      />
+    );
   if (file.type.startsWith("video/"))
     return (
       <video

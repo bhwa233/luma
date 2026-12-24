@@ -223,6 +223,7 @@ export const fieldSchema = z.looseObject({
   precision: z.number().int().min(0).max(6).optional(),
   format: z.enum(["decimal", "percent", "currency"]).optional(),
   description: z.string().optional(),
+  sparkline: z.boolean().optional(),
   multiline: z.boolean().optional(),
   colors: z.array(z.string()).optional(),
   single: z.boolean().optional(),

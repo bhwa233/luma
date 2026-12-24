@@ -4,6 +4,10 @@
 
 [Google Stitch 项目](https://stitch.withgoogle.com/projects/240401153725006838) · [本轮 37 张补稿的节点](#stitch-原稿)
 
+## 多维表格附件、趋势与选区
+
+[Stitch 设计稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=5c6e1e6e9fbb4b52bb211cde54b86781) · [存档原图](design/Luma-grid-media.png)。采用紧凑行高、无轴折线、轻量列标题高亮和单附件预览。网格文字字段通过已有 shadcn 字段用途选择器启用趋势图。Chrome 核对了深色工作区、浅色分享和 390 像素触屏滚动。趋势线跟随主题强调色。图片与视频使用 VTable 自带预览，音频使用原生图标，文件名和播放控件在原有附件面板内显示。多附件与无法预览的文件保留文件名，未增加稿件中的时长、计数徽标或额外菜单。
+
 ## 多维表格原生单元格
 
 [Stitch 原稿](design/Luma-native-cells.png) · 节点 `ec75de59179c4ab1bdc805659fb3e2e5`。采用居中的布尔控件、右侧带数值的进度条和带边框的操作按钮。字段显示方式沿用现有 shadcn 选择器，配色跟随主题。单选标记按行独立切换。此次未接入稿中的迷你图。Chrome 核对了深色工作区、浅色可编辑和只读分享，以及缩至 375 像素后的控件位置。

@@ -308,7 +308,9 @@ export function FieldEditor({
       : {}),
     ...(type === "check" ? { checkDisplay: config.checkDisplay } : {}),
     ...(type === "date" ? { dateFormat: config.dateFormat } : {}),
-    ...(type === "text" ? { multiline: config.multiline } : {}),
+    ...(type === "text"
+      ? { multiline: config.multiline, sparkline: config.sparkline || undefined }
+      : {}),
     ...(type === "number"
       ? {
           display: config.system ? undefined : config.display,
@@ -509,7 +511,8 @@ export function FieldEditor({
                 <SettingPicker
                   label={tr("字段用途")}
                   value={
-                    config.system ?? (config.multiline ? "long" : "normal")
+                    config.system ??
+                    (config.multiline ? "long" : config.sparkline ? "sparkline" : "normal")
                   }
                   options={[
                     { value: "normal", label: tr("普通字段") },
@@ -517,6 +520,7 @@ export function FieldEditor({
                       ? [{ value: "serial", label: tr("自动编号") }]
                       : [
                           { value: "long", label: tr("长文本") },
+                          { value: "sparkline", label: tr("迷你趋势图") },
                           { value: "creator", label: tr("创建人") },
                           { value: "modifier", label: tr("修改人") },
                           { value: "created", label: tr("创建时间") },
@@ -536,6 +540,7 @@ export function FieldEditor({
                         ? (v as Field["system"])
                         : undefined,
                       multiline: v === "long",
+                      sparkline: v === "sparkline",
                       defaultValue: undefined,
                     })
                   }

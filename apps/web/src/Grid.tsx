@@ -1,3 +1,5 @@
+import { gridMedia } from "./grid-media";
+import { bindHeaderHighlight } from "./grid-highlights";
 import { SearchComponent } from "@visactor/vtable-search";
 import { measureGrid, headerGroups, type GridGeometry } from "./grid-layout";
 import { PageFind, activeDialog, findShortcut } from "./PageFind";
@@ -800,6 +802,13 @@ function SheetGrid(props: Props) {
       : -1;
   const automaticWidths = !columns.some((field) => view.widths?.[field.id]);
   const canReorder = schema && !locked && !view.readOnly && !asList;
+  const media = useMemo(
+    () =>
+      !guest && columns.some((f) => f.type === "attachment")
+        ? gridMedia()
+        : undefined,
+    [guest, columns, table.id],
+  );
   const { host, grid } = useCanvasGrid(
     () => ({
       columns: headerGroups(
@@ -810,6 +819,7 @@ function SheetGrid(props: Props) {
           view.widths,
           view,
           fields,
+          media,
         ),
         columns,
         view,
@@ -820,6 +830,12 @@ function SheetGrid(props: Props) {
           source.row === target.row &&
           source.row === (grid.current?.columnHeaderLevelCount ?? 1) - 1,
       },
+      // The menu consumes range bounds, never a full matrix of selected cells.
+      eventOptions: {
+        preventDefaultContextMenu: true,
+        contextmenuReturnAllSelectedCells: false,
+      },
+      overscrollBehavior: "auto",
       disableDblclickAutoResizeColWidth: true,
       select: { outsideClickDeselect: false, disableHeaderSelect: canReorder },
       groupBy: view.group
@@ -865,7 +881,13 @@ function SheetGrid(props: Props) {
       keyboardOptions: {
         getCopyCellValue: {
           value: (col: number, row: number): string => {
-            const value = grid.current?.getCellValue(col, row);
+            const field = columns[col];
+            const value =
+              field &&
+              (field.sparkline || field.type === "attachment") &&
+              row >= (grid.current?.columnHeaderLevelCount ?? 1)
+                ? grid.current?.getCellOriginValue(col, row)
+                : grid.current?.getCellValue(col, row);
             if (value == null || value instanceof Promise) return "";
             const text = String(value);
             return /[\t\r\n"]/.test(text)
@@ -881,6 +903,13 @@ function SheetGrid(props: Props) {
       },
     }),
     (instance, el) => {
+      const releaseMedia = media?.bind(
+        instance,
+        columns,
+        workspace.db,
+        () => latest.current.table.rows,
+      );
+      const releaseHighlight = bindHeaderHighlight(instance, el);
       // Keep IME candidate confirmation inside the input; VTable otherwise
       // commits the pre-edit text on Enter before compositionend.
       function composing(e: KeyboardEvent) {
@@ -1558,6 +1587,8 @@ function SheetGrid(props: Props) {
         },
       );
       return () => {
+        releaseMedia?.();
+        releaseHighlight();
         sizingEvents?.cleanup();
         window.removeEventListener("keydown", composing, true);
         el.removeEventListener("keydown", key, true);
@@ -1567,6 +1598,7 @@ function SheetGrid(props: Props) {
       };
     },
     [
+      media,
       columns,
       canReorder,
       view.id,
@@ -1591,7 +1623,11 @@ function SheetGrid(props: Props) {
     false,
     columns.some(
       (f) =>
-        f.type === "check" || f.type === "button" || f.display === "progress",
+        f.type === "check" ||
+        f.type === "button" ||
+        f.display === "progress" ||
+        !!f.sparkline ||
+        f.type === "attachment",
     ),
   );
   useLayoutEffect(() => {

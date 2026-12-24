@@ -217,11 +217,13 @@ export function livePage(t: SheetResource, c: LiveConfig) {
         options,
         colors,
         optionIds,
+        sparkline,
         checkDisplay,
         display,
         multiline,
         constraints,
       }) => ({
+        sparkline: type === "text" ? sparkline : undefined,
         checkDisplay: type === "check" ? checkDisplay : undefined,
         display:
           type === "number" && display === "progress" ? display : undefined,
