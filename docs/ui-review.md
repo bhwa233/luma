@@ -4,6 +4,12 @@
 
 [Google Stitch 项目](https://stitch.withgoogle.com/projects/240401153725006838) · [本轮 37 张补稿的节点](#stitch-原稿)
 
+## 独立电子表格
+
+[Stitch 设计稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=05a1af6251e74f40bd1944e117c6d0cf) · [采用原图](design/Luma-workbook.png)
+
+核对导入导出入口、全屏表格、未保存提示及 375px 深色布局。编辑区沿用 VTableSheet 公式栏、行列编号、右键菜单和多表标签。外层用 shadcn 弹窗管理本地文件，使用专用 JSON 扩展名，避免把文件误认作 Excel。
+
 ## 对照阅读
 
 [Stitch 设计稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=d3c23a68a632464cae565eca487e0281) · [采用原图](design/Luma-compare.png)

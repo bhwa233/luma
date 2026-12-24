@@ -46,6 +46,7 @@
     "@visactor/vtable-gantt": "1.26.9",
     "@visactor/vtable-plugins": "1.26.9",
     "@visactor/vtable-search": "1.26.9",
+    "@visactor/vtable-sheet": "1.26.9",
     "ai": "6.0.351",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -67,7 +68,8 @@
     "react-dom": "18.3.1",
     "streamdown": "^2.8.3",
     "tailwind-merge": "^3.4.0",
-    "tailwindcss": "^4.1.0"
+    "tailwindcss": "^4.1.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/leaflet": "^1.9.23",

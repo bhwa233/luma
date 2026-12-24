@@ -66,6 +66,16 @@ Canvas 缺少语义表格，保留共用同一页矩阵的读屏表格和键盘�
 
 运行 pnpm typecheck 和 pnpm test tests/grid.spec.ts tests/column-widths.spec.ts tests/detail.spec.ts tests/live-table.spec.ts。对照 [Stitch 原稿](design/Luma-grid-summary.png) 和 [采用记录](ui-review.md#网格提示和选区统计)。
 
+## 独立工作簿与升级检查
+
+工作区通过 Exchange 打开本地副本，Workbook.tsx 负责文件校验和关闭确认，workbook.html 在独立的同源 iframe 内运行 @visactor/vtable-sheet 1.26.9。该边界用于生命周期管理，不能作为权限边界。workbook-file.ts 仅接受数据、公式和允许的展示配置，插件、菜单、渲染器始终由应用提供。工作簿按 Sheet 激活时同步公式结果与画布，直接读写记录表的流程保持原样。
+
+VTableSheet 内部使用 TableSeriesNumber、ContextMenuPlugin、FilterPlugin 和历史管理器。原网格仍需树形行号、共享筛选及字段权限。禁用 ExcelEditCellKeyboardPlugin，避免同一个工作簿内多工作表键盘监听残留。文档级事件由 iframe 卸载统一回收。Chrome 验证转表头、筛选开关、跨表公式重载、宽度、撤销重做及错误文件保护。公式与布局保存到本地文件，未承诺任意 Excel 样式或宏往返。
+
+- 在依赖升级前运行 `node scripts/vtable-declarations.mjs --save /tmp/before.json`，升级后运行 `node scripts/vtable-declarations.mjs --compare /tmp/before.json`。检查新增、修改、移除的声明文件，差异会返回非零退出码。仓库基线 [vtable-1.26.9.json](vtable-1.26.9.json) 覆盖 9 个包的 617 个 ES 声明文件，比较粒度为文件。另需检查运行时行为。
+- `pnpm exec playwright test tests/vtable-baseline.spec.ts` 记录主页面 JS 传输、首个网格、5000 行导入和滚动、8 次打开关闭工作簿后的回收堆。开发服务器 Chrome 单次隔离前为 43 至 69 MiB，隔离后为 39 至 40 MiB。断言画布回到初始数且第 8 次和第 2 次堆差小于 12 MiB。时间和传输量受缓存、机器与网络影响，不作为硬性门槛。
+- `tests/workbook.spec.ts` 和 `tests/comparison.spec.ts` 覆盖新入口，现有 grid、charts、schedule、calendar、live-table 和 operations 测试覆盖主表、透视、排期和权限。
+
 ## 交互插件评估（1.26.9）
 
 以下为本轮对照发布包源码和现有交互的评估，按插件分别决定接入范围。

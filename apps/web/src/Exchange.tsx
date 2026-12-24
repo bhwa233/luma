@@ -1,5 +1,5 @@
 import { copySheetData } from "./copySheet";
-import { useState, useContext } from "react";
+import { lazy, Suspense, useState, useContext } from "react";
 import { ArrowLeftRight } from "lucide-react";
 import Papa from "papaparse";
 import {
@@ -62,6 +62,7 @@ export function inferField(title: string, values: string[]): Field {
             : "text",
   };
 }
+const Workbook = lazy(() => import("./Workbook"));
 export function Exchange({
   grid,
   table,
@@ -78,6 +79,7 @@ export function Exchange({
   append: (rows: Row[], fields: Field[]) => void;
 }) {
   const { save, open, items } = useContext(Workspace);
+  const [workbook, setWorkbook] = useState<(string | number)[][]>();
   const [visible, toggle] = useState(false),
     [data, load] = useState<string[][]>([]),
     [mapping, map] = useState<string[]>([]),
@@ -232,6 +234,15 @@ export function Exchange({
         <ArrowLeftRight />
         <span>{tr("导入导出")}</span>
       </Button>
+      {workbook && (
+        <Suspense fallback={tr("加载中…")}>
+          <Workbook
+            title={table.title || tr("未命名")}
+            data={workbook}
+            close={() => setWorkbook(undefined)}
+          />
+        </Suspense>
+      )}
       <Dialog open={visible} onOpenChange={toggle}>
         <DialogContent className="studio exchange-config sm:max-w-2xl overflow-auto max-h-[88dvh]">
           <DialogTitle>{tr("数据交换")}</DialogTitle>
@@ -253,6 +264,31 @@ export function Exchange({
               ))}
             </div>
           ))}
+          <Button
+            disabled={busy}
+            onClick={() => {
+              const copy = [
+                columns.map((f) => f.title),
+                ...rows.map((r) =>
+                  columns.map((f) => {
+                    const value = displayValue(f, r[f.id] ?? "", notes);
+                    return f.type === "number" &&
+                      value.trim() &&
+                      Number.isFinite(+value)
+                      ? +value
+                      : value;
+                  }),
+                ),
+              ];
+              toggle(false);
+              setWorkbook(copy);
+            }}
+          >
+            {tr("在电子表格中打开副本")}
+          </Button>
+          <small>
+            {tr("使用当前可见行列创建本地工作簿，不回写原表，不云同步。")}
+          </small>
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => duplicate(false)}>
               {tr("复制表结构")}

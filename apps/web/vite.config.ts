@@ -56,6 +56,14 @@ export default defineConfig({
       builtAt: new Date().toISOString(),
     }),
   },
+  build: {
+    rollupOptions: {
+      input: {
+        index: fileURLToPath(new URL("./index.html", import.meta.url)),
+        workbook: fileURLToPath(new URL("./workbook.html", import.meta.url)),
+      },
+    },
+  },
   worker: { format: "es" },
   optimizeDeps: {
     include: [
@@ -175,6 +183,7 @@ export default defineConfig({
         importScripts: ["/push.js"],
         globPatterns: [
           "index.html",
+          "workbook.html",
           "assets/**/*.{js,css,woff2}",
           "*.{svg,png,webmanifest}",
         ],

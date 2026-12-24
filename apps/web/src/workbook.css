@@ -1,0 +1,38 @@
+.workbook .vtable-sheet-container,
+.workbook .vtable-sheet-top-container,
+.workbook .vtable-sheet-tab-bar,
+.workbook .vtable-sheet-formula-bar,
+.workbook .vtable-sheet-undo-redo,
+.workbook .vtable-sheet-main-menu-actions,
+.workbook .vtable-sheet-nav-buttons,
+.workbook .vtable-sheet-menu-button,
+.workbook .vtable-sheet-main-menu,
+.workbook .vtable-sheet-formula-actions,
+.workbook .vtable-sheet-tab,
+.workbook .vtable-sheet-cell-address,
+.workbook .vtable-sheet-formula-input,
+.workbook .vtable-sheet-formula-icon,
+.workbook .vtable-sheet-main-menu-action,
+.workbook .vtable-sheet-add-button,
+.workbook .vtable-sheet-scroll-button {
+  background-color: var(--bar);
+  color: var(--ink);
+  border-color: var(--line);
+}
+.workbook .vtable-sheet-tab.active,
+.workbook .vtable-sheet-formula-input:focus {
+  background-color: var(--paper);
+  color: var(--blue);
+}
+html,
+body.workbook,
+#sheet-host {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  font:
+    14px system-ui,
+    sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+}
