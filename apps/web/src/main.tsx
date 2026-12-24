@@ -1739,6 +1739,19 @@ function App({
                     >
                       {tr("分享")}
                     </Button>
+                    {page.kind === "note" && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        disabled={!ready || page.pageStyle?.locked}
+                        aria-label={tr("页面设置")}
+                        title={tr("页面设置")}
+                        aria-haspopup="dialog"
+                        onClick={() => stylePage(true)}
+                      >
+                        <Settings />
+                      </Button>
+                    )}
                     <DropdownMenu>
                       <DropdownMenuTrigger
                         className="icon"
@@ -1754,12 +1767,6 @@ function App({
                         {page.kind === "note" && (
                           <>
                             {options(page)}
-                            <DropdownMenuItem
-                              disabled={page.pageStyle?.locked}
-                              onClick={() => stylePage(true)}
-                            >
-                              {tr("页面设置")}
-                            </DropdownMenuItem>
                             <DropdownMenuItem
                               onClick={() =>
                                 applyStyle(page, {

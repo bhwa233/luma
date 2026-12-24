@@ -29,14 +29,18 @@ test("子页转换、预览与还原", async ({ page: p }) => {
 });
 test("页面设置、锁定和正文创建子页", async ({ page: p }) => {
   const more = p.getByLabel("更多", { exact: true });
-  await more.click();
-  await p.getByText("页面设置", { exact: true }).click();
+  const settings = p.locator("main > header").getByRole("button", {
+    name: "页面设置",
+  });
+  await settings.click();
   await p.getByLabel("页面图标").fill("📓");
   await p.getByLabel("海洋").click();
   await p.getByText("全宽", { exact: true }).click();
   await p.getByRole("dialog").getByText("完成").click();
   await more.click();
+  await expect(p.getByRole("menuitem", { name: "页面设置" })).toHaveCount(0);
   await p.getByText("锁定页面", { exact: true }).click();
+  await expect(settings).toBeDisabled();
   await expect(p.getByRole("status")).toHaveText("已保存到本地");
   await p.reload();
   await expect(p.locator(".wide-note .page-cover")).toHaveAttribute(
@@ -102,4 +106,18 @@ test("块链接、反向引用、跨页同步和独立副本", async ({ page: p,
   await expect(p.getByRole("status")).toHaveText("已保存到本地");
   await p.reload();
   await expect(p.getByText("解除同步")).toHaveCount(0);
+});
+
+test("窄屏顶部栏可直接打开页面设置", async ({ page: p }) => {
+  await p.setViewportSize({ width: 320, height: 720 });
+  const header = p.locator("main > header");
+  for (const name of ["分享", "页面设置", "更多"]) {
+    await expect(
+      header.getByRole("button", { name, exact: true }),
+    ).toBeInViewport({
+      ratio: 1,
+    });
+  }
+  await header.getByRole("button", { name: "页面设置" }).click();
+  await expect(p.getByRole("dialog", { name: "页面设置" })).toBeVisible();
 });
