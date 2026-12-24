@@ -339,6 +339,9 @@ form.place-form {
 .place-surface .poi-hot b,
 .place-surface .map-cluster:is(.poi-hot, .selected) {
   outline: 5px solid color-mix(in srgb, var(--blue) 40%, transparent);
+}
+/* Leaflet positions markers with translate. Only scale the inner pin artwork. */
+.place-surface .luma-pin.poi-hot b {
   scale: 1.12;
 }
 .place-surface .poi-hot {

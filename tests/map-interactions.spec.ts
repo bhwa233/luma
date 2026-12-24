@@ -62,6 +62,33 @@ test("悬停仅预览，点击固定且不缩放，列表双向联动，Esc 分�
     "茶社",
   );
 });
+test("鼠标停住时聚合点不偏移，预览持续可见", async ({ page: p }) => {
+  await fixture(p);
+  const cluster = p.locator(".map-cluster").first();
+  await expect(cluster).toBeVisible();
+  const before = await cluster.boundingBox();
+  await cluster.hover();
+  await expect(cluster).toHaveClass(/poi-hot/);
+  expect(await cluster.boundingBox()).toEqual(before);
+  const preview = p.locator(".poi-hover");
+  await expect(preview).toBeVisible();
+  // Observe beyond the 150 ms leave delay and 200 ms preview delay.
+  const stable = await cluster.evaluate(async (el) => {
+    const tip = el
+      .closest(".place-stage")!
+      .querySelector<HTMLElement>(".poi-hover")!;
+    const deadline = performance.now() + 450;
+    while (performance.now() < deadline) {
+      await new Promise(requestAnimationFrame);
+      if (!el.matches(":hover") || tip.hidden) return false;
+    }
+    return true;
+  });
+  expect(stable).toBe(true);
+  await p.mouse.move(1, 1);
+  await expect(preview).toBeHidden();
+  expect(await cluster.boundingBox()).toEqual(before);
+});
 test("聚合点预览，同址选店，展开后可返回原范围", async ({ page: p }) => {
   await fixture(p);
   const groups = p.locator(".map-cluster");
