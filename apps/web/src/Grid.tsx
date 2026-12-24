@@ -284,7 +284,7 @@ function SheetGrid(props: Props) {
   const [menu, setMenu] = useState<
     { left: number; top: number } & (
       | { field: Field; anchor: Target["anchor"]; indices: number[] }
-      | { id: string; cell?: Field }
+      | { id: string; cell?: Field; rangeIds?: string[] }
     )
   >();
   function closeMenu() {
@@ -748,7 +748,11 @@ function SheetGrid(props: Props) {
       !special(f) && !f.system && f.type !== "button" && f.type !== "location",
   );
   const batchField = editable.find((f) => f.id === key) ?? editable[0];
-  function batchWrite(remove = false) {
+  const menuRows =
+    menu && "id" in menu
+      ? (menu.rangeIds ?? (checked.includes(menu.id) ? checked : [menu.id]))
+      : [];
+  function batchWrite(remove = false, selection = checked) {
     const result = remove
       ? undefined
       : parseValue(batchField, value, props.notes);
@@ -756,7 +760,7 @@ function SheetGrid(props: Props) {
       warn(tr("输入格式有误，已保留原值"));
       return;
     }
-    const ids = new Set(checked);
+    const ids = new Set(selection);
     const rows = remove
       ? removeRows(table.rows, ids)
       : table.rows.map((r) =>
@@ -1259,7 +1263,25 @@ function SheetGrid(props: Props) {
           });
         else {
           const id = instance.getCellOriginRecord(col, row)?.id;
-          if (id) setMenu({ ...point, id, cell: field });
+          if (!id) return;
+          const range = selected();
+          let rangeIds: string[] | undefined;
+          if (
+            range &&
+            range.start.row !== range.end.row &&
+            row >= range.start.row &&
+            row <= range.end.row &&
+            col >= range.start.col &&
+            col <= range.end.col
+          ) {
+            const ids = new Set<string>();
+            for (let y = range.start.row; y <= range.end.row; y++) {
+              const key = instance.getCellOriginRecord(col, y)?.id;
+              if (key) ids.add(key);
+            }
+            if (ids.has(id)) rangeIds = [...ids];
+          }
+          setMenu({ ...point, id, cell: field, rangeIds });
         }
       }
       instance.on(TABLE_EVENT_TYPE.CONTEXTMENU_CELL, ({ col, row, event }) => {
@@ -3092,10 +3114,30 @@ function SheetGrid(props: Props) {
                           [
                             {
                               icon: Trash2,
-                              label: tr("删除行"),
+                              label:
+                                menuRows.length > 1
+                                  ? tr("删除选中的 {rows} 行").replace(
+                                      "{rows}",
+                                      String(menuRows.length),
+                                    )
+                                  : tr("删除行"),
                               disabled: view.readOnly,
                               destructive: true,
-                              run: () => rowAction("delete", menu.id),
+                              run: () => {
+                                if (menuRows.length === 1)
+                                  return rowAction("delete", menu.id);
+                                if (
+                                  confirm(
+                                    tr(
+                                      "确认删除选中的 {rows} 条完整记录？",
+                                    ).replace(
+                                      "{rows}",
+                                      String(menuRows.length),
+                                    ),
+                                  )
+                                )
+                                  batchWrite(true, menuRows);
+                              },
                             },
                           ],
                         ]}

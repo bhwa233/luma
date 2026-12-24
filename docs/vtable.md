@@ -21,7 +21,7 @@
 | 迷你趋势图 | 文本列的 sparkline 开关通过动态 cellType 和 sparklineSpec 选用原生折线。只将完整有限的数字序列交给画布，其他值回退文本。原文仍供编辑、筛选、复制和导出 | grid-media.spec 覆盖深色选区、字面值编辑、读写分享 |
 | 附件 | grid-media 按可见行列和冻结列读取工作区单附件，按记录 ID 关联。ListTable 内置 image、video 和 audio 显示本地 Blob，关闭原生 clickToPreview，统一使用 AssetLink。两个并发读取，按原文件体积估算单项 8 MiB、总计 32 MiB，超限用名称。多附件保留名称列表。共享网格禁用本地读取 | 验证滚动后释放 URL、滚回重绘、复制文件名、卸载和音频入口。预算只约束保留的文件字节，不代表渲染器内存总量 |
 | 表头高亮 | 首次选择时加载 HighlightHeaderWhenSelectCellPlugin。由网格转发初始化、选中和清空，并在主题改变时更新，避免插件默认每次鼠标移动都重绘。销毁时解除订阅 | 复测连续框选、跨列和切换主题 |
-| 触摸和上下文菜单 | 1.26.9 的 eventOptions 只控制上下文菜单。关闭整块选区的额外单元格快照，继续用原生范围。触摸滚动由 VTable 监听，overscrollBehavior 取 auto，保留边界处的外层滚动 | 长按列宽和多列右键由 column-widths.spec 验证。grid-media.spec 用触屏事件检查边界未取消、行滚动和无意外写入 |
+| 触摸和上下文菜单 | 1.26.9 的 eventOptions 只控制上下文菜单。关闭整块选区的额外单元格快照，继续用原生范围。右键命中多行选区时，通过 getSelectedCellRanges 和 getCellOriginRecord 取得可见记录 ID，去重并跳过分组标题。确认后复用批量删除，Delete 键仍只清空单元格。触摸滚动由 VTable 监听，overscrollBehavior 取 auto，保留边界处的外层滚动 | 长按列宽和多列右键由 column-widths.spec 验证。grid-media.spec 用触屏事件检查边界未取消、行滚动和无意外写入 |
 | 数值进度条、环 | ListTable 内置 progressbar 以 0–100 绘制，右侧保留百分数，空值隐藏。进度环继续用 SVG | 原始数值、空值和窄列 |
 | 布尔控件 | checkDisplay 选择原生 checkbox、switch 或 radio。radioCheckType 使用 cell，勾选范围为当前记录。fieldFormat 给画布传 checked，复制使用 ☑ 或 ☐。通过已有写入路径保存 | native-cells.spec 覆盖切换样式、复制、只读分享与尺寸变化。1.26.9 自动列宽变化后用 renderWithRecreateCells 重新定位控件 |
 | 手动自动化 | 使用内置 button，指针只响应 BUTTON_CLICK，键盘沿用原有入口。runButton 校验当前记录和已启用的手动流程 | 按钮外点击、重复触发、只读 |

@@ -1405,6 +1405,8 @@ const messages: Record<string, string> = {
   打开详情: "Open details",
   复制行: "Duplicate row",
   删除行: "Delete row",
+  "删除选中的 {rows} 行": "Delete {rows} selected rows",
+  "确认删除选中的 {rows} 条完整记录？": "Delete all {rows} selected records, including every field?",
   未命名笔记: "Untitled note",
   没有符合条件的任务: "No matching tasks",
   暂无任务: "No tasks yet",

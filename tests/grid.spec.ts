@@ -592,3 +592,36 @@ test("筛选空结果与恢复数据", async ({ page: p }) => {
   await expect(p.locator(".grid-summary")).toContainText(/共\s*8\s*条记录/);
   await expect(p.getByText("没有符合条件的记录")).toHaveCount(0);
 });
+
+test("右键框选行可取消、批量删除和撤销，选区外仅操作单行", async ({
+  page: p,
+}) => {
+  const canvas = p.locator(".vgrid canvas").first();
+  const { x, y } = (await canvas.boundingBox())!;
+  async function select() {
+    await p.mouse.move(x + 110, y + 180);
+    await p.mouse.down();
+    await p.mouse.move(x + 55, y + 98, { steps: 12 });
+    await p.mouse.up();
+    await p.mouse.click(x + 80, y + 140, { button: "right" });
+  }
+  const remove = p.getByRole("menuitem", { name: "删除选中的 3 行" });
+  await select();
+  await expect(remove).toBeVisible();
+  p.once("dialog", (d) => d.dismiss());
+  await remove.click();
+  await expect(p.getByText("共 8 条记录")).toBeVisible();
+  await select();
+  p.once("dialog", (d) => d.accept());
+  await remove.click();
+  await expect(p.getByText("共 5 条记录")).toBeVisible();
+  await saved(p);
+  await p.getByRole("button", { name: "撤销", exact: true }).click();
+  await expect(p.getByText("共 8 条记录")).toBeVisible();
+  await select();
+  await p.keyboard.press("Escape");
+  await p.mouse.click(x + 80, y + 55, { button: "right" });
+  await expect(
+    p.getByRole("menuitem", { name: "删除行", exact: true }),
+  ).toBeVisible();
+});

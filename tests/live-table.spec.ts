@@ -43,6 +43,11 @@ for (const [width, mode] of [
           },
         ],
       };
+      if (mode === "full" || mode === "read")
+        payload.rows.push({
+          id: "two",
+          cells: { label: "第二条", alias: "", stocks: "" },
+        });
       let reads = 0;
       await p.route("**/s/links/example", (r) =>
         r.fulfill({ contentType: "text/html", body: publicLinkHtml(payload) }),
@@ -75,7 +80,18 @@ for (const [width, mode] of [
       });
       expect(errors).toEqual([]);
       await expect(p.getByText("自动化", { exact: true })).toHaveCount(0);
+      async function selectRows() {
+        const box = (await p.locator(".vgrid canvas").first().boundingBox())!;
+        await p.mouse.move(box.x + 50, box.y + 55);
+        await p.mouse.down();
+        await p.mouse.move(box.x + 70, box.y + 98, { steps: 10 });
+        await p.mouse.up();
+        await p.mouse.click(box.x + 60, box.y + 55, { button: "right" });
+        return p.getByRole("menuitem", { name: "删除选中的 2 行" });
+      }
       if (mode === "read") {
+        await expect(await selectRows()).toBeDisabled();
+        await p.keyboard.press("Escape");
         await p
           .context()
           .grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -117,6 +133,17 @@ for (const [width, mode] of [
         await p.getByText("创建字段", { exact: true }).click();
         await expect.poll(() => changes.length).toBe(2);
         expect(changes[1].change).toMatchObject({ op: "field", title: "备注" });
+        const remove = await selectRows();
+        p.once("dialog", (d) => d.accept());
+        await remove.click();
+        await expect.poll(() => changes.length).toBe(3);
+        expect(changes[2].change).toEqual({
+          op: "batch",
+          changes: [
+            { op: "delete", row: "one" },
+            { op: "delete", row: "two" },
+          ],
+        });
         expect(errors).toEqual([]);
         return;
       }
