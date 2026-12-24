@@ -1,0 +1,334 @@
+import assert from "node:assert/strict";
+import { randomUUID as uuid } from "node:crypto";
+import { readFileSync } from "node:fs";
+const base = process.env.LUMA_TEST_URL;
+if (!base?.startsWith("http://127.0.0.1:") || !process.env.LUMA_TEST_STATE)
+  throw Error("Use pnpm test:coverage");
+let cookie = "",
+  token = "";
+async function request(path, data) {
+  const r = await fetch(base + path, {
+    method: data ? "POST" : "GET",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      Origin: base,
+      ...(token
+        ? { Authorization: "Bearer " + token }
+        : { "X-Luma": "1", Cookie: cookie }),
+    },
+    body: data && JSON.stringify(data),
+  });
+  if (path === "/api/register")
+    cookie = r.headers
+      .getSetCookie()
+      .map((x) => x.split(";")[0])
+      .join("; ");
+  const result = await r.json();
+  return { status: r.status, result };
+}
+async function access(level, scopes = []) {
+  token = "";
+  const { status, result } = await request("/api/tokens", {
+    level,
+    scopes,
+  });
+  assert.equal(status, 200);
+  token = result.key;
+  assert.ok(token);
+}
+assert.equal(
+  (
+    await request("/api/register", {
+      email: "test@example.org",
+      password: process.env.LUMA_TEST_KEY,
+      name: "Test",
+    })
+  ).status,
+  200,
+);
+await access("read");
+async function rpc(method, params) {
+  const { result } = await request("/mcp", {
+    jsonrpc: "2.0",
+    id: 1,
+    method,
+    params,
+  });
+  assert.ok(result.result, result.error?.message);
+  return result.result;
+}
+const catalog = (await request("/api/v1")).result.operations;
+const tools = (await rpc("tools/list", {})).tools;
+const labels = readFileSync("packages/contracts/src/operationNames.ts", "utf8");
+const names = [...labels.matchAll(/^\s+(\w+):/gm)].map((m) => m[1]).sort();
+assert.deepEqual(tools.map((x) => x.name).sort(), names);
+assert.deepEqual(catalog.map((x) => x.name).sort(), names);
+for (const { name, description, inputSchema, scope } of catalog) {
+  const tool = tools.find((t) => t.name === name);
+  assert.equal(tool.description, description + " [" + scope + "]", name);
+  assert.deepEqual(
+    Object.keys(tool.inputSchema.properties).sort(),
+    Object.keys(inputSchema.properties).sort(),
+    name,
+  );
+  assert.deepEqual(
+    (tool.inputSchema.required ?? []).sort(),
+    (inputSchema.required ?? []).sort(),
+    name,
+  );
+}
+console.log(
+  "HTTP/MCP catalog, permission, parameters and labels",
+  names.length,
+);
+async function both(name, args = {}, status = 200) {
+  const http = await request("/api/v1/" + name, args);
+  assert.equal(http.status, status, name + " " + (http.result.error ?? ""));
+  const mcp = await rpc("tools/call", { name, arguments: args });
+  assert.equal(
+    !!mcp.isError,
+    status !== 200,
+    name + " " + mcp.content[0]?.text.slice(0, 100),
+  );
+  if (status === 200)
+    assert.deepEqual(JSON.parse(mcp.content[0].text), http.result, name);
+  return http.result;
+}
+// No valid operation accepts this extra key. Verify fail-closed dispatch for
+// every name, including calls that would require publishing or purging.
+for (const name of names) {
+  await both(name, { unexpectedCoverageParameter: true }, 400);
+}
+console.log(
+  "Strict input rejection verified via both endpoints for",
+  names.length,
+  "operations",
+);
+const write = (r, props = {}) => ({
+  id: r.id,
+  expectedRevision: r.revision,
+  mutationId: uuid(),
+  ...props,
+});
+await both("ensure_default_board", { mutationId: uuid() }, 403);
+await access("edit");
+const home = await both("ensure_default_board", { mutationId: uuid() });
+assert.equal(home.id, "luma-default-board");
+assert.deepEqual(
+  home,
+  await both("ensure_default_board", { mutationId: uuid() }),
+);
+const original = await both("query_board");
+const add = {
+  op: "add",
+  tile: { id: "sample", title: "Sample", type: "text", w: 4, h: 3 },
+  index: 0,
+};
+const changed = await both("edit_board_tiles", write(home, { edits: [add] }));
+assert.equal(changed.board.tiles[0].id, "sample");
+await both("edit_board_tiles", write(home, { edits: [add] }), 409);
+const update = {
+  op: "update",
+  tileId: "sample",
+  patch: { title: "Edited" },
+  index: 1,
+};
+const remove = { op: "delete", tileId: "sample" };
+await both("edit_board_tiles", write(changed, { edits: [update, add] }), 400);
+assert.deepEqual((await both("query_board")).board, changed.board);
+const moved = await both(
+  "edit_board_tiles",
+  write(changed, { edits: [update] }),
+);
+assert.equal(moved.board.tiles[1].title, "Edited");
+const copy = await both("duplicate_board", {
+  sourceId: home.id,
+  expectedRevision: moved.revision,
+  title: "Copy",
+  mutationId: uuid(),
+});
+assert.deepEqual(
+  (await both("query_board", { id: copy.id })).board,
+  moved.board,
+);
+const removed = await both(
+  "edit_board_tiles",
+  write(moved, { edits: [remove] }),
+);
+const reset = await both("reset_board_layout", write(removed));
+assert.equal(reset.board.tiles.length, original.board.tiles.length);
+const project = await both("create_board", {
+  title: "Project",
+  template: "project",
+  mutationId: uuid(),
+});
+assert.ok((await both("query_board", { id: project.id })).board.tiles.length);
+const note = await both("create_note", {
+  title: "Replace",
+  text: "Word word\nWORD",
+  mutationId: uuid(),
+});
+const search = { query: "word", replacement: "New" };
+assert.equal(
+  (await both("preview_note_replace", { id: note.id, ...search })).changed,
+  3,
+);
+const once = await both(
+  "replace_note_text",
+  write(note, { ...search, occurrence: 2 }),
+);
+assert.equal(once.changed, 1);
+const all = await both("replace_note_text", write(once, search));
+assert.equal(all.changed, 2);
+await both("replace_note_text", write(once, search), 409);
+assert.equal(
+  (await both("preview_note_replace", { id: note.id, ...search })).total,
+  0,
+);
+await access("manage");
+await both("trash_resource", write(reset), 400);
+assert.equal((await both("query_board")).revision, reset.revision);
+const sheet = await both("create_table", {
+  title: "Widths",
+  fields: [
+    { id: "city", title: "城市", type: "text" },
+    { id: "other", title: "备注", type: "text" },
+  ],
+  mutationId: uuid(),
+});
+const row = await both(
+  "create_record",
+  write(sheet, { cells: { city: "一条非常长的餐厅地址用于测试" } }),
+);
+const fit = await both(
+  "fit_columns",
+  write(row, { viewId: "default", fieldIds: ["city"] }),
+);
+assert.ok(fit.widths.city > 100 && !fit.widths.other);
+const fitted = await both("fit_columns", write(fit, { viewId: "default" }));
+assert.equal(Object.keys(fitted.widths).length, 2);
+assert.deepEqual(
+  (await both("list_views", { id: sheet.id })).views[0].widths,
+  fitted.widths,
+);
+console.log(
+  "Persistent home, atomic board operations, note replace and column fitting verified",
+);
+
+await both("create_shortcut", {
+  mutationId: uuid(),
+  target: note.id,
+  title: "Link",
+});
+await both("read_version", { id: note.id, revision: 0 });
+const replaced = await both("replace_note", write(all, { text: "A\nB" }));
+const blocks = await both("list_blocks", { id: note.id });
+const reordered = await both(
+  "move_block",
+  write(replaced, { blockId: blocks.blocks[1].blockId, index: 0 }),
+);
+assert.equal(
+  (await both("list_blocks", { id: note.id })).blocks[0].node.content[0].text,
+  "B",
+);
+const found = await both("search_places", { query: "湖滨" });
+const map = await both("create_map", write(reordered, { title: "Map" }));
+const point = await both(
+  "add_place",
+  write(map, { mapId: map.mapId, place: found.places[0] }),
+);
+const keys = { mapId: map.mapId, placeId: point.placeId };
+const updated = await both(
+  "update_place",
+  write(point, { ...keys, changes: { name: "Edited" } }),
+);
+await both("delete_place", write(updated, keys));
+assert.equal(
+  (await both("list_maps", { id: note.id })).maps[0].places.length,
+  0,
+);
+const view = await both(
+  "create_view",
+  write(fitted, { view: { title: "Custom", id: "custom" } }),
+);
+await both(
+  "set_table_options",
+  write(view, { viewOrder: ["custom", "custom"] }),
+  400,
+);
+const prefs = await both(
+  "set_table_options",
+  write(view, {
+    viewOrder: ["custom", "default"],
+    primary: "other",
+    detailMode: "auto",
+  }),
+);
+assert.equal(
+  (await both("list_views", { id: sheet.id })).views[0].id,
+  "custom",
+);
+const second = await both(
+  "create_record",
+  write(prefs, { cells: { other: "hello" } }),
+);
+const detail = await both(
+  "ensure_record_detail",
+  write(second, { recordId: second.recordId }),
+);
+assert.equal(detail.detailId, "detail-" + sheet.id + "-" + second.recordId);
+await both("list_blocks", { id: detail.detailId });
+const movedRow = await both(
+  "move_record",
+  write(detail, { recordId: second.recordId, index: 0 }),
+);
+await both("delete_field", write(movedRow, { fieldId: "other" }), 400);
+const removedField = await both(
+  "delete_field",
+  write(movedRow, { fieldId: "city" }),
+);
+await both("preview_formula", { id: sheet.id, formula: 'CONCAT({other},"!")' });
+const definition = {
+  name: "Test",
+  trigger: "manual",
+  actions: [{ kind: "set", field: "other", value: "Test" }],
+};
+const draftInput = write(removedField, { definition });
+const drafted = await both("draft_workflow", draftInput);
+const flowId = draftInput.mutationId;
+const draft = await both(
+  "update_workflow",
+  write(drafted, { flowId, definition: { ...definition, name: "Updated" } }),
+);
+const rule = {
+  name: "Set value",
+  enabled: false,
+  trigger: "create",
+  watch: "other",
+  equals: "test",
+  target: "other",
+  value: "ok",
+};
+await both("save_rule", write(draft, { rule }), 403);
+await access("manage", ["publish"]);
+const published = await both("publish_workflow", write(draft, { flowId }));
+const disabled = await both(
+  "set_workflow_enabled",
+  write(published, { flowId, enabled: false }),
+);
+const cleared = await both("delete_workflow", write(disabled, { flowId }));
+const saved = await both("save_rule", write(cleared, { rule }));
+const edited = await both(
+  "save_rule",
+  write(saved, { ruleId: saved.ruleId, rule: { ...rule, name: "New" } }),
+);
+const enabled = await both(
+  "set_rule_enabled",
+  write(edited, { ruleId: saved.ruleId, enabled: true }),
+);
+await both("delete_rule", write(enabled, { ruleId: saved.ruleId }));
+console.log(
+  "Record details, views, notes, fields, maps, rules and automation verified",
+);
+await (await import("./board-sync.mjs")).boardSync(base, both);

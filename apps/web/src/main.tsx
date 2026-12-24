@@ -1,3 +1,5 @@
+import { HOME_BOARD_ID, homeBoard } from "@luma/contracts";
+import { pageRoute } from "./page-route";
 import {
   AccountSummary,
   ConnectionDetails,
@@ -184,16 +186,7 @@ function App({
   useBackups(db, ready);
   const [items, setItems] = useState(initial);
   const current = useRef(new Map(initial.map((r) => [r.id, r])));
-  const [id, setId] = useState(
-    location.hash
-      .slice(1)
-      .split("/block/")[0]
-      .replace(/^memo=/, "") ||
-      localStorage.getItem(prefix + "start-board") ||
-      localStorage.getItem(prefix + "board-last") ||
-      sessionStorage.getItem(prefix + "last-page") ||
-      "intro",
-  );
+  const [id, setId] = useState(() => pageRoute(location.hash));
   const authRequested = useRef(false);
   const [panel, show] = useState("");
   const [tableContext, setTableContext] = useState<Intent>();
@@ -265,7 +258,13 @@ function App({
     return result.reverse();
   };
   const active = useMemo(
-    () => items.filter((r) => !r.detailOf && !path(r).some((x) => x.deleted)),
+    () =>
+      items.filter(
+        (r) =>
+          r.id !== HOME_BOARD_ID &&
+          !r.detailOf &&
+          !path(r).some((x) => x.deleted),
+      ),
     [items],
   );
   const notes = useMemo(
@@ -360,6 +359,24 @@ function App({
   }, [auditLog]);
   const library =
     id === "/all" || id === "/favorites" || id === "/trash" ? id : undefined;
+  const homePage = items.find((r) => r.id === HOME_BOARD_ID);
+  useEffect(() => {
+    if (!ready || !desk || homePage) return;
+    let cancelled = false;
+    db.ensureHome(homeBoard(active, tr))
+      .then((item) => {
+        requestSync();
+        if (cancelled || current.current.has(item.id)) return;
+        current.current.set(item.id, item);
+        setItems([...current.current.values()]);
+      })
+      .catch((e) => {
+        if (!cancelled) fail(e.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [db, ready, desk, homePage, active]);
   const browsing = !!library || home || inbox || desk;
   const libraryTitle = desk
     ? tr("工作台")
@@ -408,8 +425,6 @@ function App({
   useEffect(() => {
     if (ready && page) {
       sessionStorage.setItem(prefix + "last-page", page.id);
-      if (localStorage.getItem(prefix + "board-enabled"))
-        localStorage.setItem(prefix + "board-last", page.id);
       const key = prefix + "board-recent";
       const ids: string[] = JSON.parse(localStorage.getItem(key) || "[]");
       localStorage.setItem(
@@ -463,13 +478,7 @@ function App({
         show(tr("搜索"));
       }
     };
-    const hash = () =>
-      setId(
-        location.hash
-          .slice(1)
-          .split("/block/")[0]
-          .replace(/^memo=/, "") || "intro",
-      );
+    const hash = () => setId(pageRoute(location.hash));
     const media = matchMedia("(max-width: 760px)");
     const resize = () => {
       setMobile(media.matches);
@@ -952,7 +961,8 @@ function App({
       show("");
     } else {
       open(r);
-      requestAnimationFrame(() => title.current?.focus());
+      if (r.kind !== "note" || !r.pageStyle?.board)
+        requestAnimationFrame(() => title.current?.focus());
     }
   }
   function actions(target: string | null) {
@@ -1206,6 +1216,22 @@ function App({
         );
       });
   }
+  const boardPage = page?.kind === "note" && !!page.pageStyle?.board;
+  const pageTitle = page && (
+    <Input
+      readOnly={page.kind === "note" && page.pageStyle?.locked}
+      plain
+      ref={title}
+      aria-label={tr("标题")}
+      placeholder={kinds[page.kind] + tr("标题")}
+      value={page.title}
+      onChange={(e) => patch(page, { title: e.target.value })}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.nativeEvent.isComposing)
+          document.querySelector<HTMLElement>(".tiptap")?.focus();
+      }}
+    />
+  );
   const workspace = (
     <Workspace.Provider
       value={{
@@ -1626,13 +1652,15 @@ function App({
             )}
             <Breadcrumbs
               key={page?.id ?? id}
-              path={page ? path(page) : []}
+              path={page && !boardPage ? path(page) : []}
               section={
-                browsing
-                  ? libraryTitle
-                  : auditing
-                    ? tr(auditLog ? "操作审计" : "AI 变更记录")
-                    : undefined
+                boardPage
+                  ? tr("工作台")
+                  : browsing
+                    ? libraryTitle
+                    : auditing
+                      ? tr(auditLog ? "操作审计" : "AI 变更记录")
+                      : undefined
               }
               items={sorted}
               ready={ready}
@@ -1850,7 +1878,9 @@ function App({
           {desk ? (
             <section className="page-note wide-note">
               <Suspense fallback={null}>
-                <Workbench insert={insert} />
+                {homePage?.kind === "note" && (
+                  <Workbench page={homePage} insert={insert} />
+                )}
               </Suspense>
             </section>
           ) : home ? (
@@ -2023,24 +2053,16 @@ function App({
                   </Dialog>
                 </>
               )}
-              <Input
-                readOnly={page.kind === "note" && page.pageStyle?.locked}
-                plain
-                ref={title}
-                aria-label={tr("标题")}
-                placeholder={kinds[page.kind] + tr("标题")}
-                value={page.title}
-                onChange={(e) => patch(page, { title: e.target.value })}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.nativeEvent.isComposing)
-                    document.querySelector<HTMLElement>(".tiptap")?.focus();
-                }}
-              />
+              {!boardPage && pageTitle}
               {page.kind === "note" && (
                 <>
                   {page.pageStyle?.board ? (
                     <Suspense fallback={null}>
-                      <Workbench page={page} insert={insert} />
+                      <Workbench
+                        page={page}
+                        title={pageTitle}
+                        insert={insert}
+                      />
                     </Suspense>
                   ) : (
                     <Note
@@ -2494,15 +2516,7 @@ async function mount() {
   }
   const cached = await window.lumaStartup;
   delete window.lumaStartup;
-  const id =
-    location.hash
-      .slice(1)
-      .split("/block/")[0]
-      .replace(/^memo=/, "") ||
-    localStorage.getItem(prefix + "start-board") ||
-    localStorage.getItem(prefix + "board-last") ||
-    sessionStorage.getItem(prefix + "last-page") ||
-    "intro";
+  const id = pageRoute(location.hash);
   const note = cached?.path.at(-1);
   const partial =
     !!cached &&

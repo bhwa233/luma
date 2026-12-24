@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 test("切换语言保留用户标题和正文，设置与表格工具栏使用英文", async ({
   page: p,
 }) => {
-  await p.goto("/");
+  await p.goto("/#intro");
   await p.getByLabel("标题", { exact: true }).fill("我自己的标题");
   await expect(p.getByRole("status")).toHaveText("已保存到本地");
   await p.getByLabel("切换工作区").click();

@@ -80,7 +80,7 @@ test("冲突窗口意外退出后仍可将未写入的正文另存为副本", as
   await expect(p.getByText("恢复为副本")).toHaveCount(0);
 });
 test("附件缺失后校验原文件再恢复，保留原引用", async ({ page: p }) => {
-  await p.goto("/");
+  await p.goto("/#intro");
   await p.locator(".tiptap").click();
   const file = {
     name: "restore.txt",

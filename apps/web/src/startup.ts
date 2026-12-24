@@ -1,6 +1,7 @@
 // Inlined by Vite before the application bundle. Keep React and the editor out of this bundle.
 import { databaseVersion } from "@luma/repository/schema";
 import type { DirectoryItem } from "@luma/repository";
+import { pageRoute } from "./page-route";
 import { renderPreview } from "./preview";
 import { paintDirectory } from "./bootDirectory";
 import type { Resource } from "@luma/contracts";
@@ -55,12 +56,7 @@ async function start(): Promise<Snapshot | undefined> {
     : "luma";
   const prefix = profile ? space + ":" : "";
   const hash = location.hash;
-  const id =
-    hash.slice(1).split("/block/")[0] ||
-    localStorage.getItem(prefix + "start-board") ||
-    localStorage.getItem(prefix + "board-last") ||
-    sessionStorage.getItem(prefix + "last-page") ||
-    "intro";
+  const id = pageRoute(hash);
   if (
     id.startsWith("/") ||
     !(await indexedDB.databases()).some(

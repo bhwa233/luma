@@ -6,10 +6,11 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "./ui/dropdown-menu";
-import { BoardSelect } from "./BoardSelect";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { tr } from "./i18n";
 import { useState, useMemo, useContext } from "react";
 import {
+  HOME_BOARD_ID,
   boardRows,
   digest,
   boardSchema,
@@ -35,7 +36,6 @@ import { templates, template } from "./boardModel";
 import BoardAI from "./BoardAI";
 import Settings from "./BoardSettings";
 import BoardCanvas from "./BoardCanvas";
-const start = prefix + "start-board";
 function Quick({ target }: { target?: Resource }) {
   const [v, set] = useState(""),
     [msg, notify] = useState("");
@@ -103,16 +103,18 @@ function Quick({ target }: { target?: Resource }) {
 }
 export default function Workbench({
   page,
+  title,
   insert,
 }: {
-  page?: NoteResource;
+  page: NoteResource;
+  title?: React.ReactNode;
   insert: (r: Resource) => void;
 }) {
   const { items, save, open, ready } = useContext(Workspace);
   const tables = items.filter((r): r is SheetResource => r.kind === "table");
   const boards = items.filter((r) => r.kind === "note" && r.pageStyle?.board);
   const base = useMemo(
-    () => page?.pageStyle?.board ?? template(0, tables),
+    () => page.pageStyle?.board ?? template(0, tables),
     [page, ready, items],
   );
   const [draft, set] = useState<Board>(),
@@ -121,8 +123,7 @@ export default function Workbench({
     [mode, dialog] = useState(""),
     [version, track] = useState(0),
     [error, warn] = useState(""),
-    [preview, show] = useState(false),
-    [startup, setStart] = useState(localStorage.getItem(start) || "");
+    [preview, show] = useState(false);
   const board = draft ?? base;
   const config = useMemo(
     () => (preview ? publicBoard(board) : board),
@@ -141,7 +142,7 @@ export default function Workbench({
       return warn(tr("请检查配置，最多 40 个组件和 10 个数据源"));
     warn("");
     dialog("");
-    if (!draft) track(page?.revision ?? 0);
+    if (!draft) track(page.revision);
     undo([...back.slice(-39), board]);
     redo([]);
     set(result.data);
@@ -152,23 +153,14 @@ export default function Workbench({
     redo([]);
     warn("");
   }
-  function launch(id: string) {
-    setStart(id);
-    localStorage.setItem(prefix + "board-enabled", "1");
-    if (id) localStorage.setItem(start, id);
-    else localStorage.removeItem(start);
-  }
   function make(title: string, b: Board) {
     const n = create("note", null, title);
     if (n.kind !== "note") return;
     n.pageStyle = { fullWidth: true, board: b };
-    if (!startup && !localStorage.getItem(prefix + "board-enabled"))
-      launch(n.id);
     insert(n);
   }
   async function finish() {
     if (!draft) return;
-    if (!page) return make(tr("我的首页"), draft);
     if (version !== page.revision || page.pageStyle?.locked)
       return warn(tr("页面已变化，请取消后重新编辑"));
     if (digest(base) === digest(draft)) return exit();
@@ -255,7 +247,7 @@ export default function Workbench({
           : tr("收藏页面后会出现在这里");
       case "recent":
         return recent
-          .filter((id) => id !== page?.id)
+          .filter((id) => id !== page.id)
           .map((id) => items.find((r) => r.id === id))
           .map((r) => r && link(r));
       case "inbox":
@@ -332,10 +324,23 @@ export default function Workbench({
           : tr("请选择已启用的手动工作流");
     }
   }
+  const current = page.id === HOME_BOARD_ID ? "/desk" : page.id;
+  const browsing = !draft && !preview;
+  const heading = <h1>{title ?? tr("我的首页")}</h1>;
   return (
-    <div className="wb">
-      {!page && <h1>{tr("我的首页")}</h1>}
-      <div className="wb-tools wb-top">
+    <Tabs
+      className="wb block"
+      value={current}
+      onValueChange={(value) => {
+        if (value === "/desk") location.hash = "/desk";
+        else {
+          const target = boards.find((b) => b.id === value);
+          if (target) open(target);
+        }
+      }}
+    >
+      {!browsing && heading}
+      <div className={browsing ? "wb-tools wb-browse" : "wb-tools wb-top"}>
         {preview ? (
           <>
             <b>{tr("访客预览")}</b>
@@ -346,7 +351,7 @@ export default function Workbench({
             <Button onClick={() => dialog("add")}>{tr("＋ 添加组件")}</Button>
             <button onClick={() => dialog("sources")}>{tr("数据源")}</button>
             <BoardAI
-              title={page?.title || tr("默认首页")}
+              title={page.title || tr("默认首页")}
               board={board}
               apply={change}
             />
@@ -383,38 +388,12 @@ export default function Workbench({
           </>
         ) : (
           <>
-            <BoardSelect
-              label={tr("切换工作台")}
-              value={page?.id ?? ""}
-              change={(v) => {
-                const r = boards.find((r) => r.id === v);
-                if (r) open(r);
-                else location.hash = "/desk";
-              }}
-              options={[
-                { value: "", label: tr("默认首页") },
-                ...boards.map((b) => ({ value: b.id, label: b.title })),
-              ]}
-            />
-            <button onClick={() => dialog("new")}>{tr("＋ 新建工作台")}</button>
-            <BoardSelect
-              label={tr("启动页面")}
-              value={startup}
-              change={launch}
-              options={[
-                { value: "", label: tr("恢复上次页面") },
-                { value: "/desk", label: tr("启动 · 默认首页") },
-                ...boards.map((b) => ({
-                  value: b.id,
-                  label: tr("启动 ·") + " " + b.title,
-                })),
-              ]}
-            />
+            {heading}
             <button onClick={() => show(true)}>{tr("访客预览")}</button>
             <Button
-              disabled={!ready || page?.pageStyle?.locked}
+              disabled={!ready || page.pageStyle?.locked}
               onClick={() => {
-                track(page?.revision ?? 0);
+                track(page.revision);
                 set(board);
               }}
             >
@@ -423,136 +402,153 @@ export default function Workbench({
           </>
         )}
       </div>
-      {error && <p role="alert">{error}</p>}
-      {draft && (
-        <p>
-          {tr("拖动标题调整顺序，拖动右下角调整大小。") + " "}
-          {!page && tr("完成后将保存为独立工作台。")}
-        </p>
+      {browsing && (
+        <div className="wb-switch">
+          <TabsList aria-label={tr("切换工作台")}>
+            <TabsTrigger value="/desk">{tr("默认首页")}</TabsTrigger>
+            {boards.map((b) => (
+              <TabsTrigger key={b.id} value={b.id}>
+                {b.title.trim() || tr("未命名笔记")}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="border border-dashed border-border text-muted-foreground"
+            onClick={() => dialog("new")}
+          >
+            {tr("＋ 新建工作台")}
+          </Button>
+        </div>
       )}
-      {!board.sources.length && !preview && (
+      {error && <p role="alert">{error}</p>}
+      {draft && <p>{tr("拖动标题调整顺序，拖动右下角调整大小。") + " "}</p>}
+      {!board.sources.length && draft && (
         <small>{tr("编辑布局 → 数据源，选择表格并设置字段映射。")}</small>
       )}
-      <BoardCanvas
-        key={String(preview)}
-        board={config}
-        rows={rows}
-        notes={
-          items.filter((r) => r.kind === "note" && !r.pageStyle?.board).length
-        }
-        open={preview ? undefined : record}
-        toggle={preview || draft ? undefined : toggle}
-        extra={preview ? undefined : extra}
-        move={
-          draft
-            ? (id, target) => {
-                const tiles = board.tiles.slice(),
-                  from = tiles.findIndex((t) => t.id === id),
-                  to = tiles.findIndex((t) => t.id === target);
-                if (from >= 0 && from !== to) {
-                  tiles.splice(to, 0, tiles.splice(from, 1)[0]);
-                  change({ ...board, tiles });
+      <TabsContent value={current}>
+        <BoardCanvas
+          key={String(preview)}
+          board={config}
+          rows={rows}
+          notes={
+            items.filter((r) => r.kind === "note" && !r.pageStyle?.board).length
+          }
+          open={preview ? undefined : record}
+          toggle={preview || draft ? undefined : toggle}
+          extra={preview ? undefined : extra}
+          move={
+            draft
+              ? (id, target) => {
+                  const tiles = board.tiles.slice(),
+                    from = tiles.findIndex((t) => t.id === id),
+                    to = tiles.findIndex((t) => t.id === target);
+                  if (from >= 0 && from !== to) {
+                    tiles.splice(to, 0, tiles.splice(from, 1)[0]);
+                    change({ ...board, tiles });
+                  }
                 }
-              }
-            : undefined
-        }
-        resize={draft ? (t, w, h) => patch(t, { w, h }) : undefined}
-        edit={
-          draft
-            ? (t) => (
-                <>
-                  <button onClick={() => dialog(t.id)}>{tr("设置")}</button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      aria-label={tr("操作") + " " + t.title}
-                      render={<Button variant="ghost" size="icon-xs" />}
-                    >
-                      <Ellipsis size={16} />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {([-1, 1] as const).map((step) => {
-                        const i = board.tiles.indexOf(t),
-                          j = i + step;
-                        return (
-                          <DropdownMenuItem
-                            key={step}
-                            disabled={!board.tiles[j]}
-                            onClick={() => {
-                              const tiles = board.tiles.slice();
-                              [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
-                              change({ ...board, tiles });
-                            }}
-                          >
-                            {step === -1 ? tr("前移") : tr("后移")}
-                          </DropdownMenuItem>
-                        );
-                      })}
-                      <DropdownMenuItem
-                        onClick={() =>
-                          change({
-                            ...board,
-                            tiles: [
-                              ...board.tiles,
-                              { ...t, id: crypto.randomUUID() },
-                            ],
-                          })
-                        }
+              : undefined
+          }
+          resize={draft ? (t, w, h) => patch(t, { w, h }) : undefined}
+          edit={
+            draft
+              ? (t) => (
+                  <>
+                    <button onClick={() => dialog(t.id)}>{tr("设置")}</button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        aria-label={tr("操作") + " " + t.title}
+                        render={<Button variant="ghost" size="icon-xs" />}
                       >
-                        {tr("复制")}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => patch(t, { hidden: !t.hidden })}
-                      >
-                        {t.hidden ? tr("显示") : tr("隐藏")}
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onClick={() =>
-                          change({
-                            ...board,
-                            tiles: board.tiles.filter((x) => x !== t),
-                          })
-                        }
-                      >
-                        {tr("删除")}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </>
-              )
-            : undefined
-        }
-      />
-      {mode === "new" ? (
-        <Dialog open onOpenChange={() => dialog("")}>
-          <DialogContent>
-            <DialogTitle>{tr("新建工作台")}</DialogTitle>
-            {templates.map((name, i) => (
-              <Button
-                key={name}
-                variant="outline"
-                onClick={() => {
-                  dialog("");
-                  make(name, template(i, tables));
-                }}
-              >
-                {name}
-              </Button>
-            ))}
-          </DialogContent>
-        </Dialog>
-      ) : (
-        mode && (
-          <Settings
-            board={board}
-            mode={mode}
-            items={items}
-            close={() => dialog("")}
-            save={change}
-          />
-        )
+                        <Ellipsis size={16} />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {([-1, 1] as const).map((step) => {
+                          const i = board.tiles.indexOf(t),
+                            j = i + step;
+                          return (
+                            <DropdownMenuItem
+                              key={step}
+                              disabled={!board.tiles[j]}
+                              onClick={() => {
+                                const tiles = board.tiles.slice();
+                                [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
+                                change({ ...board, tiles });
+                              }}
+                            >
+                              {step === -1 ? tr("前移") : tr("后移")}
+                            </DropdownMenuItem>
+                          );
+                        })}
+                        <DropdownMenuItem
+                          onClick={() =>
+                            change({
+                              ...board,
+                              tiles: [
+                                ...board.tiles,
+                                { ...t, id: crypto.randomUUID() },
+                              ],
+                            })
+                          }
+                        >
+                          {tr("复制")}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => patch(t, { hidden: !t.hidden })}
+                        >
+                          {t.hidden ? tr("显示") : tr("隐藏")}
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onClick={() =>
+                            change({
+                              ...board,
+                              tiles: board.tiles.filter((x) => x !== t),
+                            })
+                          }
+                        >
+                          {tr("删除")}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </>
+                )
+              : undefined
+          }
+        />
+      </TabsContent>
+      <Dialog
+        open={mode === "new"}
+        onOpenChange={(open) => !open && dialog("")}
+      >
+        <DialogContent>
+          <DialogTitle>{tr("新建工作台")}</DialogTitle>
+          {templates.map((name, i) => (
+            <Button
+              key={name}
+              variant="outline"
+              onClick={() => {
+                dialog("");
+                make(name, template(i, tables));
+              }}
+            >
+              {name}
+            </Button>
+          ))}
+        </DialogContent>
+      </Dialog>
+      {mode && mode !== "new" && (
+        <Settings
+          board={board}
+          mode={mode}
+          items={items}
+          close={() => dialog("")}
+          save={change}
+        />
       )}
-    </div>
+    </Tabs>
   );
 }

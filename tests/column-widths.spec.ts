@@ -167,3 +167,40 @@ test("手动拖动后隐藏该列，全部自适应保留其宽度", async ({ pa
   await p.keyboard.press("Escape");
   await expect(await width(p)).toHaveValue(String(size));
 });
+test("拖动表头后重载保留列序，右键删除二次确认并可撤销", async ({
+  page: p,
+}) => {
+  const grid = canvas(p);
+  const box = (await grid.boundingBox())!;
+  await menu(p);
+  await expect(p.getByRole("menuitem", { name: "删除字段" })).toHaveCount(0);
+  await p.keyboard.press("Escape");
+  await p.mouse.move(box.x + box.width * 0.43, box.y + 17);
+  await p.mouse.down();
+  await p.mouse.move(box.x + 36, box.y + 17, { steps: 18 });
+  if (process.env.DRAG_SHOT)
+    await p.screenshot({ path: "/tmp/columnmove.png" });
+  await p.mouse.up();
+  await saved(p);
+  await menu(p);
+  await expect(p.getByRole("menu").getByTitle("状态")).toBeVisible();
+  await p.reload();
+  await menu(p);
+  const del = p.getByRole("menuitem", { name: "删除字段", exact: true });
+  await expect(p.getByRole("menu").getByTitle("状态")).toBeVisible();
+  if (process.env.DRAG_SHOT)
+    await p.screenshot({ path: "/tmp/columnmenu.png" });
+  await del.click();
+  await expect(p.getByText("删除字段「状态」？")).toBeVisible();
+  await p.getByRole("button", { name: "取消", exact: true }).click();
+  await menu(p);
+  await del.click();
+  await p.getByText("确认删除字段").click();
+  await saved(p);
+  await menu(p);
+  await expect(p.getByRole("menu").getByTitle("任务")).toBeVisible();
+  await p.keyboard.press("Escape");
+  await p.getByLabel("撤销", { exact: true }).click();
+  await menu(p);
+  await expect(p.getByRole("menu").getByTitle("状态")).toBeVisible();
+});

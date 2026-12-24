@@ -1,3 +1,4 @@
+import { HOME_BOARD_ID } from "@luma/contracts";
 import { databaseName, profile, switchSpace, type Profile } from "./spaces";
 import { mergeHistory } from "./merge";
 import { readBackup } from "@luma/repository";
@@ -240,6 +241,20 @@ export async function sync(db: LocalRepository, allowTableCopy = false) {
         if (handled.has(id)) throw e;
         handled.add(id);
         const group = q.events.filter((a) => a.entry.resourceId === id);
+        // Another device can initialize the same system page before the first push.
+        // A pristine creation has no user edits to fork. Pull its winning baseline.
+        if (
+          id === HOME_BOARD_ID &&
+          group.length === 1 &&
+          group[0].entry.revision === 0 &&
+          b.events.some((e) => e.resourceId === id)
+        ) {
+          pending.splice(
+            pending.findIndex((e) => e.entry.resourceId === id),
+            1,
+          );
+          continue;
+        }
         const { log } = await db.history(id);
         const item = replay(log);
         if (

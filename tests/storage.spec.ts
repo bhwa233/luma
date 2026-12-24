@@ -14,7 +14,7 @@ async function history(p: Page) {
 }
 test.beforeEach(async ({ page: p }, info) => {
   if (info.title.startsWith("升级旧")) return;
-  await p.goto("/");
+  await p.goto("/#intro");
   await saved(p);
 });
 test("本地备份校验、拒绝损坏文件并原子恢复", async ({ page: p }) => {
@@ -192,7 +192,7 @@ test("升级旧 IndexedDB 时保留内容、建立基线并隔离旧操作", asy
     };
     req.onsuccess = () => req.result.close();
   });
-  await p.goto("/");
+  await p.goto("/#intro");
   await expect(title(p)).toHaveValue("旧工作区");
   await title(p).fill("新版本");
   await saved(p);

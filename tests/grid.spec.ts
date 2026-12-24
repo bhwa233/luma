@@ -342,3 +342,21 @@ test("六列空表宽屏铺满，窄屏横向滚动条留在表体", async ({ pa
     .toBeGreaterThan(0.8);
   await openLast();
 });
+test("Ctrl+F 定位网格单元格，保持当前记录集", async ({ page: p }) => {
+  await p.locator(".vgrid canvas").click({ position: { x: 70, y: 55 } });
+  await expect(p.getByText("切换到列表", { exact: true })).toHaveCount(0);
+  await p.keyboard.press("Control+f");
+  const find = p.getByLabel("查找表格", { exact: true });
+  await expect(find).toBeFocused();
+  await find.fill("已完成");
+  const bar = p.getByRole("search");
+  await expect(bar).toContainText("1/3");
+  await expect(find).toBeFocused();
+  await find.press("Shift+Enter");
+  await expect(bar).toContainText("3/3");
+  await find.press("Enter");
+  await expect(bar).toContainText("1/3");
+  await expect(p.getByText("共 8 条记录")).toBeVisible();
+  await find.press("Escape");
+  await expect(find).toHaveCount(0);
+});

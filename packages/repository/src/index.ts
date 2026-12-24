@@ -1,4 +1,4 @@
-import { container } from "@luma/contracts";
+import { HOME_BOARD_ID, validHome, container } from "@luma/contracts";
 import {
   isNoteEdit,
   validateResources,
@@ -30,7 +30,8 @@ function project(
   resource: Resource,
 ) {
   const { id, kind, title, parent, order, favorite } = resource;
-  if (resource.deleted || resource.detailOf) return store.delete(id);
+  if (id === HOME_BOARD_ID || resource.deleted || resource.detailOf)
+    return store.delete(id);
   return store.put({ id, kind, title, parent, order, favorite });
 }
 export type TemplatePage = Extract<Resource, { kind: "note" | "table" }>;
@@ -192,6 +193,7 @@ export class LocalRepository implements Repository {
     relatedLabel = "自动化",
     imported?: Asset[],
   ) {
+    if (![next, ...related].every(validHome)) throw Error("默认首页必须保留");
     next = clean(next);
     for (const t of [next, ...related])
       if (t.kind === "table") assertConstraints(t);
@@ -447,6 +449,48 @@ export class LocalRepository implements Repository {
   }
   async asset(id: string) {
     return (await this.db).get("assets", id);
+  }
+  // Check and create in one transaction so simultaneous tabs share one baseline.
+  async ensureHome(initial: Resource) {
+    if (
+      initial.id !== HOME_BOARD_ID ||
+      !validHome(initial) ||
+      initial.revision !== 0
+    )
+      throw Error("默认首页格式不正确");
+    const tx = (await this.db).transaction(
+      ["resources", "control", "history", "outbox"],
+      "readwrite",
+    );
+    const store = tx.objectStore("resources"),
+      control = tx.objectStore("control");
+    if (((await control.get("epoch")) ?? "") !== this.epoch)
+      throw new RevisionConflict("工作区已变化，请刷新");
+    const existing = await store.get(HOME_BOARD_ID);
+    if (existing && !validHome(existing)) throw Error("默认首页资源冲突");
+    if (existing) return existing;
+    const next = clean(initial);
+    const synced = !!(await control.get("since"));
+    const pristine =
+      !synced && (await control.get("sample")) === digest(await store.getAll());
+    const op: Mutation = {
+      workspaceId: "personal",
+      actorId: "owner",
+      clientId: this.clientId,
+      mutationId: crypto.randomUUID(),
+      source: "web",
+      resourceId: next.id,
+      baseRevision: -1,
+      occurredAt: new Date().toISOString(),
+      schemaVersion: 1,
+      change: { op: "create", initial: next },
+    };
+    await store.add(next);
+    await tx.objectStore("history").add(entry(next, undefined, undefined, op));
+    if (synced) await tx.objectStore("outbox").add(op);
+    if (pristine) await control.put(digest(await store.getAll()), "sample");
+    await tx.done;
+    return next;
   }
   async hasLocalContent() {
     const db = await this.db;

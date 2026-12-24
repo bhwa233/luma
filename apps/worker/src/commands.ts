@@ -1,3 +1,5 @@
+import { replaceNoteText } from "./note-replace";
+import { boardSchema, boardModel, columnLimits } from "@luma/contracts";
 import { checkMap } from "@luma/contracts";
 import { editRange, writeSheet } from "@luma/contracts";
 import {
@@ -238,6 +240,110 @@ export function attachments(item: Resource, remove?: string) {
 import { changeReminder } from "@luma/contracts";
 export function modify(item: Resource, c: Command, all: Resource[]) {
   switch (c.action) {
+    case "replace_note_text":
+      check(item.kind === "note");
+      return replaceNoteText(item, c);
+    case "reset_board_layout":
+    case "edit_board_tiles": {
+      check(
+        item.kind === "note" &&
+          !item.pageStyle?.locked &&
+          item.pageStyle?.board,
+      );
+      const board = item.pageStyle.board;
+      const tiles = board.tiles.slice();
+      if (c.action === "reset_board_layout") {
+        board.tiles = boardModel().template(0, []).tiles;
+      } else {
+        for (const edit of c.edits) {
+          if (edit.op === "add") {
+            check(
+              !tiles.some((t) => t.id === edit.tile.id) &&
+                (edit.index ?? tiles.length) <= tiles.length,
+            );
+            tiles.splice(edit.index ?? tiles.length, 0, edit.tile);
+          } else {
+            const index = tiles.findIndex((t) => t.id === edit.tileId);
+            check(index >= 0);
+            const [before] = tiles.splice(index, 1);
+            if (edit.op === "update") {
+              check((edit.index ?? index) <= tiles.length);
+              tiles.splice(edit.index ?? index, 0, {
+                ...before,
+                ...edit.patch,
+              });
+            }
+          }
+        }
+        board.tiles = tiles;
+      }
+      item.pageStyle.board = boardSchema.parse(board);
+      return { board };
+    }
+    case "fit_columns": {
+      check(item.kind === "table");
+      const table = readSheet(item);
+      const fields = table.fields ?? initialFields;
+      const saved = views(item),
+        view = saved.find((v) => v.id === c.viewId);
+      check(
+        view &&
+          !view.locked &&
+          !view.readOnly &&
+          (!view.layout || view.layout === "grid"),
+      );
+      const hidden = new Set([
+        ...(view.hidden ?? []),
+        ...(view.columnGroups ?? [])
+          .filter((g) => g.collapsed)
+          .flatMap((g) => g.fields),
+      ]);
+      const selected = fields.filter(
+        (f) => !hidden.has(f.id) && (!c.fieldIds || c.fieldIds.includes(f.id)),
+      );
+      check(
+        selected.length &&
+          (!c.fieldIds || selected.length === c.fieldIds.length),
+      );
+      const titles = new Map(all.map((r) => [r.id, r.title]));
+      const byId = new Map(fields.map((f) => [f.id, f]));
+      function display(row: { cells: Record<string, string> }, key: string) {
+        const value = row.cells[key] ?? "";
+        return byId.get(key)?.type === "note"
+          ? (titles.get(value) ?? "")
+          : value;
+      }
+      const rows = selectRows(calculate(table, all), fields, view, display);
+      // Workers have no canvas. Estimate the same bounded widths in CSS pixels.
+      function measure(value: string, cap: number) {
+        let width = 0,
+          max = 0;
+        for (const char of value) {
+          if (char === "\n") {
+            max = Math.max(max, width);
+            width = 0;
+          } else width += char.codePointAt(0)! > 255 ? 14 : 8;
+          if (width >= cap) return cap;
+        }
+        return Math.max(max, width);
+      }
+      const widths: Record<string, number> = {};
+      for (const f of selected) {
+        const [min, max] = columnLimits(f);
+        let width = Math.max(min, measure(f.title, max) + 40);
+        for (const row of rows) {
+          if (width >= max) break;
+          width = Math.max(
+            width,
+            measure(cellText(f, display(row, f.id)), max) + 28,
+          );
+        }
+        widths[f.id] = Math.min(width, max);
+      }
+      view.widths = { ...view.widths, ...widths };
+      item.views = saved;
+      return { viewId: view.id, widths };
+    }
     case "set_detail_layout":
       check(item.kind === "table");
       item.detailLayout = checkLayout(item, c.layout);
@@ -325,6 +431,64 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
       );
       nodes.splice(pos, c.action === "insert_block" ? 0 : 1, node);
       return { blockId: node.attrs!.block_id };
+    }
+    case "set_table_options": {
+      check(
+        item.kind === "table" && (c.primary || c.detailMode || c.viewOrder),
+      );
+      if (c.primary) {
+        check(
+          (item.fields ?? initialFields).some(
+            (f) =>
+              f.id === c.primary &&
+              ["text", "url", "date", "number", "choice"].includes(f.type),
+          ),
+        );
+        item.primary = c.primary;
+      }
+      if (c.detailMode) item.detailMode = c.detailMode;
+      if (c.viewOrder) {
+        const current = views(item);
+        check(
+          c.viewOrder.length === current.length &&
+            new Set(c.viewOrder).size === current.length,
+        );
+        item.views = c.viewOrder.map((key) => {
+          const view = current.find((v) => v.id === key);
+          check(view);
+          return view;
+        });
+      }
+      return {
+        primary: primaryField(item).id,
+        detailMode: item.detailMode ?? "on_demand",
+        viewOrder: views(item).map((v) => v.id),
+      };
+    }
+    case "save_rule":
+    case "delete_rule": {
+      check(item.kind === "table");
+      const rules = (item.rules ??= []);
+      const index = rules.findIndex((r) => r.id === c.ruleId);
+      if (c.ruleId) check(index >= 0);
+      if (c.action === "delete_rule") {
+        rules.splice(index, 1);
+        return { ruleId: c.ruleId };
+      }
+      const simple = (item.fields ?? initialFields).filter(
+        (f) =>
+          !f.system &&
+          !["formula", "attachment", "relation", "note", "lookup"].includes(
+            f.type,
+          ),
+      );
+      const target = simple.find((f) => f.id === c.rule.target);
+      check(target && simple.some((f) => f.id === c.rule.watch));
+      scalar(target, c.rule.value === "@today" ? "2026-01-01" : c.rule.value);
+      const rule = { ...c.rule, id: c.ruleId ?? c.mutationId };
+      if (index < 0) rules.push(rule);
+      else rules[index] = rule;
+      return { ruleId: rule.id };
     }
     case "set_rule_enabled": {
       check(item.kind === "table");

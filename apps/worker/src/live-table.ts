@@ -48,6 +48,7 @@ const changeSchema = z.discriminatedUnion("op", [
     title: name,
     filter: z.string().max(200),
     sort: z.boolean(),
+    order: z.array(name).optional(),
   }),
 ]);
 export const liveMutation = z.strictObject({
@@ -229,7 +230,14 @@ export function livePage(t: SheetResource, c: LiveConfig) {
     ),
     views: t.views
       ?.filter((v) => !v.layout || v.layout === "grid")
-      .map(({ id, title, filter, sort }) => ({ id, title, filter, sort })),
+      .map(({ id, title, filter, sort, order, locked, readOnly }) => ({
+        id,
+        title,
+        filter,
+        sort,
+        locked: locked || readOnly || undefined,
+        order: order?.filter((key) => fields.some((f) => f.id === key)),
+      })),
     rows: t.rows.map((r) => ({
       id: r.id,
       cells: Object.fromEntries(
@@ -345,9 +353,23 @@ function applyOne(
         check(
           v && (!v.layout || v.layout === "grid") && !v.locked && !v.readOnly,
         );
+        if (change.order) {
+          const exposed = new Set(getFields(t).map((f) => f.id));
+          const order = change.order;
+          check(
+            order.length === exposed.size &&
+              new Set(order).size === exposed.size &&
+              order.every((id) => exposed.has(id)),
+          );
+          const keys = new Set(fields.map((f) => f.id));
+          let i = 0;
+          v.order = [...new Set([...(v.order ?? []), ...keys])]
+            .filter((id) => keys.has(id))
+            .map((id) => (exposed.has(id) ? order[i++] : id));
+        }
         Object.assign(v, { title, filter, sort });
       } else {
-        check(views.length < 100);
+        check(!change.order && views.length < 100);
         views.push({
           id: change.createId ?? crypto.randomUUID(),
           title,

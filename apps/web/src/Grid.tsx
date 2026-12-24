@@ -1,3 +1,5 @@
+import { PageFind, activeDialog, findShortcut } from "./PageFind";
+import { ConfirmChange } from "./ConfirmChange";
 import {
   columnWidths,
   selectedColumns,
@@ -9,7 +11,7 @@ import { TransferRecords } from "./TransferRecords";
 import { TableCellsSplit } from "lucide-react";
 import { sequence, dayNumber } from "@luma/contracts";
 import RangeTools, { type RangeTarget } from "./RangeTools";
-import { lazy as lazyView, Suspense as ViewLoader } from "react";
+import { useEffect, lazy as lazyView, Suspense as ViewLoader } from "react";
 const MapView = lazyView(() => import("./MapView"));
 const Timeline = lazyView(() => import("./Timeline"));
 const Charts = lazyView(() => import("./Charts"));
@@ -168,11 +170,20 @@ function SheetGrid(props: Props) {
   );
   const view =
     props.embedded?.view ?? views.find((v) => v.id === active) ?? views[0];
-  const [mobileList, setMobileList] = useState(
-    () =>
-      !props.embedded &&
-      matchMedia("(max-width:760px) and (pointer:coarse)").matches,
+  const phoneMedia = useMemo(
+    () => matchMedia("(max-width:760px) and (pointer:coarse)"),
+    [],
   );
+  const [phone, setPhone] = useState(phoneMedia.matches);
+  useEffect(() => {
+    const update = () => setPhone(phoneMedia.matches);
+    phoneMedia.addEventListener("change", update);
+    update();
+    return () => phoneMedia.removeEventListener("change", update);
+  }, [phoneMedia]);
+  const [mobileList, setMobileList] = useState(true);
+  const canSwitchList =
+    phone && !props.embedded && (!view.layout || view.layout === "grid");
   const locked = view.locked || (!guest && view.readOnly);
   const save: Props["save"] = (t, c) => {
     if (
@@ -198,7 +209,7 @@ function SheetGrid(props: Props) {
       label: field.title,
     });
   }
-  const asList = mobileList && (!view.layout || view.layout === "grid");
+  const asList = canSwitchList && mobileList;
   const primary = primaryField(table);
   const rowHeight = view.height ?? defaultHeight;
   const { filter, sort } = view;
@@ -281,8 +292,16 @@ function SheetGrid(props: Props) {
   useLayoutEffect(() => {
     actions.current = { saveView, view };
   });
+  const [deleting, confirmDelete] = useState<Field>();
   function removeField(id: string) {
-    if (id === primary.id) return;
+    if (
+      guest ||
+      props.embedded ||
+      locked ||
+      id === primary.id ||
+      !fields.some((f) => f.id === id)
+    )
+      return;
     const users = fieldUsers(items, table, id);
     if (users.length) {
       warn(tr("此字段仍被使用 · ") + users.join(" / "));
@@ -303,6 +322,12 @@ function SheetGrid(props: Props) {
       sort: id === "due" ? false : v.sort,
       conditions: v.conditions?.filter((c) => c.field !== id),
       sorts: v.sorts?.filter((c) => c.field !== id),
+      widths:
+        v.widths &&
+        Object.fromEntries(Object.entries(v.widths).filter(([k]) => k !== id)),
+      stats:
+        v.stats &&
+        Object.fromEntries(Object.entries(v.stats).filter(([k]) => k !== id)),
       order: v.order?.filter((x) => x !== id),
       hidden: v.hidden?.filter((x) => x !== id),
     }));
@@ -740,6 +765,7 @@ function SheetGrid(props: Props) {
       ? columns.findIndex((f) => f.id === sizing.fieldId)
       : -1;
   const automaticWidths = !columns.some((field) => view.widths?.[field.id]);
+  const canReorder = schema && !locked && !view.readOnly && !asList;
   const { host, grid } = useCanvasGrid(
     () => ({
       columns: gridColumns(
@@ -750,8 +776,9 @@ function SheetGrid(props: Props) {
         view,
         fields,
       ),
+      dragOrder: { dragHeaderMode: canReorder ? "column" : "none" },
       disableDblclickAutoResizeColWidth: true,
-      select: { outsideClickDeselect: false },
+      select: { outsideClickDeselect: false, disableHeaderSelect: canReorder },
       groupBy: view.group
         ? view.subgroup
           ? ["__group", "__subgroup"]
@@ -959,6 +986,31 @@ function SheetGrid(props: Props) {
             (col) => exactWidth(col, true),
           );
       scroll(0);
+      if (canReorder)
+        instance.on(
+          TABLE_EVENT_TYPE.CHANGE_HEADER_POSITION,
+          ({ source, target }) => {
+            const { view, saveView } = actions.current;
+            if (
+              source.col === target.col ||
+              !columns[source.col] ||
+              !columns[target.col] ||
+              view.locked ||
+              view.readOnly
+            )
+              return;
+            const ids = columns.map((f) => f.id);
+            const visible = new Set(ids);
+            ids.splice(target.col, 0, ...ids.splice(source.col, 1));
+            let n = 0;
+            const order = ordered.map((f) =>
+              visible.has(f.id) ? ids[n++] : f.id,
+            );
+            setTarget(undefined);
+            setMenu(undefined);
+            saveView({ ...view, order });
+          },
+        );
       instance.on(TABLE_EVENT_TYPE.RESIZE_COLUMN_END, ({ col, colWidths }) => {
         const { view, saveView } = actions.current;
         if (
@@ -1289,6 +1341,7 @@ function SheetGrid(props: Props) {
     },
     [
       columns,
+      canReorder,
       view.id,
       view.readOnly,
       view.locked,
@@ -1559,6 +1612,56 @@ function SheetGrid(props: Props) {
       }
   }
   const gridView = !view.layout || view.layout === "grid";
+  const [finding, setFinding] = useState<string | null>(null);
+  const [matches, setMatches] = useState<{ row: number; col: number }[]>([]);
+  const [current, setCurrent] = useState(0);
+  const filterInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (props.embedded || record) return;
+    function open(e: KeyboardEvent) {
+      if (!findShortcut(e) || activeDialog()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (grid.current) setFinding((value) => value ?? "");
+      else setMode(tr("搜索"));
+      const input = grid.current
+        ? document.querySelector<HTMLInputElement>("[data-table-find] input")
+        : filterInput.current;
+      input?.focus();
+      input?.select();
+    }
+    window.addEventListener("keydown", open, true);
+    return () => window.removeEventListener("keydown", open, true);
+  }, [props.embedded, record, grid]);
+  useEffect(() => setFinding(null), [view.id, view.layout, asList, opened]);
+  useEffect(() => {
+    const instance = grid.current;
+    if (finding === null) return;
+    const hits: { row: number; col: number }[] = [];
+    if (instance && finding) {
+      const term = finding.toLowerCase();
+      for (let row = 1; row < instance.rowCount; row++) {
+        const record = instance.getCellOriginRecord(0, row);
+        if (!record?.id) continue;
+        columns.forEach((field, col) => {
+          if (
+            displayValue(field, record[field.id] ?? "", props.notes)
+              .toLowerCase()
+              .includes(term)
+          )
+            hits.push({ row, col });
+        });
+      }
+    }
+    setMatches(hits);
+    setCurrent(0);
+  }, [grid, finding, rows, columns, props.notes]);
+  useEffect(() => {
+    const hit = matches[current];
+    if (!hit || !grid.current || !finding) return;
+    grid.current.scrollToCell(hit);
+    grid.current.selectCell(hit.col, hit.row);
+  }, [grid, matches, current]);
   const addField = (
     <FieldEditor
       compact={gridView}
@@ -1588,6 +1691,21 @@ function SheetGrid(props: Props) {
   );
   return (
     <>
+      {deleting && (
+        <ConfirmChange
+          danger
+          title={tr("删除字段") + "「" + deleting.title + "」？"}
+          description={
+            tr("将删除「") + deleting.title + tr("」及整列数据，影响所有视图。")
+          }
+          confirm="确认删除字段"
+          dismiss={() => confirmDelete(undefined)}
+          accept={() => {
+            confirmDelete(undefined);
+            removeField(deleting.id);
+          }}
+        />
+      )}
       {sizing && !locked && sizingCol >= 0 && (
         <WidthDialog
           target={sizing}
@@ -1693,6 +1811,25 @@ function SheetGrid(props: Props) {
         />,
         mount,
       )}
+      {finding !== null && gridView && !asList && (
+        <div data-table-find="">
+          <PageFind
+            label={tr("查找表格")}
+            needle={finding}
+            change={setFinding}
+            index={current}
+            total={matches.length}
+            step={(d) => {
+              if (matches.length)
+                setCurrent((i) => (i + d + matches.length) % matches.length);
+            }}
+            close={() => {
+              setFinding(null);
+              grid.current?.getElement().focus({ preventScroll: true });
+            }}
+          />
+        </div>
+      )}
       {!guest && !props.embedded && !view.readOnly && (
         <div className="table-actions">
           <ViewLoader fallback={null}>
@@ -1728,9 +1865,8 @@ function SheetGrid(props: Props) {
             <FormStudio table={table} view={view} save={saveView} />
           </ViewLoader>
         )}
-        {!props.embedded && gridView && (
+        {canSwitchList && (
           <Button
-            className="md:hidden"
             variant="outline"
             size="sm"
             onClick={() => setMobileList(!mobileList)}
@@ -1955,6 +2091,7 @@ function SheetGrid(props: Props) {
           {(mode === tr("搜索") || query) && (
             <Input
               autoFocus
+              ref={filterInput}
               className="max-w-60"
               value={query}
               onChange={(e) => search(e.target.value)}
@@ -2300,6 +2437,20 @@ function SheetGrid(props: Props) {
                             },
                           },
                         ],
+                        guest || props.embedded || menu.field.id === primary.id
+                          ? []
+                          : [
+                              {
+                                icon: Trash2,
+                                label: tr("删除字段"),
+                                destructive: true,
+                                disabled: !!locked,
+                                run: () => {
+                                  setMenu(undefined);
+                                  confirmDelete(menu.field);
+                                },
+                              },
+                            ],
                       ]}
                     />
                   ) : (

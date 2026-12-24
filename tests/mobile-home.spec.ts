@@ -16,6 +16,11 @@ test("移动首页快速创建待办和表格视图切换", async ({ page: p }) 
   await expect(p.getByText("完成多维表视图切换交互")).toBeVisible();
   await p.getByText("切换到网格").tap();
   await expect(p.locator(".vgrid canvas")).toBeVisible();
+  await p.getByText("切换到列表").tap();
+  await expect(p.getByText("切换到网格")).toBeVisible();
+  await p.setViewportSize({ width: 1200, height: 800 });
+  await expect(p.getByText(/切换到(网格|列表)/)).toHaveCount(0);
+  await expect(p.locator(".vgrid canvas")).toBeVisible();
 });
 
 test("手机从底栏打开 AI，沿用当前笔记和表格视图，放宽窗口后回到顶部", async ({

@@ -18,7 +18,6 @@
 .wb-picker > svg {
   color: var(--muted);
 }
-.wb-position,
 [data-base-ui-portal] :has(> .wb-options) {
   z-index: 2100;
 }
@@ -38,15 +37,6 @@
     13px/1.5 system-ui,
     sans-serif;
   box-shadow: 0 5px 20px #0002;
-  transition:
-    opacity 0.12s,
-    transform 0.12s;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .wb-options:is([data-starting-style], [data-ending-style]) {
-    opacity: 0;
-    transform: translateY(-2px);
-  }
 }
 .wb-options [data-slot="select-item"],
 .wb-option {
@@ -68,7 +58,7 @@
 .wb-options [role="option"] svg {
   color: var(--blue);
 }
-.wb-position .wb-options {
+.wb-options[data-slot="combobox-content"] {
   min-width: min(224px, var(--available-width));
 }
 .wb-options input {

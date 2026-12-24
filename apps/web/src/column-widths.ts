@@ -1,3 +1,4 @@
+import { columnLimits as limits } from "@luma/contracts";
 import type { Field } from "@luma/contracts";
 import type { ListTable } from "@visactor/vtable";
 // VTable 1.26's double-click uses this same routine. Keep the internal import
@@ -7,28 +8,6 @@ import { computeColWidth } from "@visactor/vtable/es/scenegraph/layout/compute-c
 export type WidthAction = "fit" | "equal" | "window" | "reset";
 export const minWidth = 64,
   maxWidth = 2000;
-
-function limits(field: Field) {
-  switch (field.type) {
-    case "check":
-      return [64, 100];
-    case "number":
-      return [85, 180];
-    case "date":
-      return [110, 210];
-    case "choice":
-      return [90, 220];
-    case "multi":
-      return [120, 320];
-    case "url":
-    case "location":
-      return [120, 360];
-    case "attachment":
-      return [100, 300];
-    default:
-      return field.multiline ? [160, 480] : [100, 400];
-  }
-}
 
 export function selectedColumns(grid: ListTable, col: number) {
   const selected = new Set<number>();

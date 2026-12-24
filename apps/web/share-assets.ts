@@ -1,6 +1,31 @@
 import { build } from "esbuild";
+import { compile } from "tailwindcss";
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 import type { Plugin } from "vite";
 import { fileURLToPath } from "node:url";
+
+// Public entries bypass Vite's Tailwind plugin. Compile just the animation
+// utilities used by the shared shadcn popups, without workspace styles or Preflight.
+async function popupUtilities() {
+  const resolve = createRequire(import.meta.url).resolve;
+  const css = await compile(
+    readFileSync(resolve("tailwindcss/theme.css"), "utf8") +
+      readFileSync(resolve("tw-animate-css"), "utf8") +
+      "@tailwind utilities;",
+  );
+  const classes = ["combobox", "select", "dropdown-menu", "popover", "dialog"]
+    .flatMap((name) =>
+      readFileSync(
+        new URL(`./src/ui/${name}.tsx`, import.meta.url),
+        "utf8",
+      ).split(/[\s"']+/),
+    )
+    .filter((token) =>
+      /(?:^|:)(?:animate-|slide-|fade-|zoom-|duration-|origin-)/.test(token),
+    );
+  return css.build(classes);
+}
 
 // No workspace bootstrap, local database, or service worker on public links.
 async function bundle() {
@@ -22,6 +47,11 @@ async function bundle() {
     assetNames: "share-font",
     define: { "process.env.NODE_ENV": '"production"' },
   });
+  const utilities = await popupUtilities();
+  for (const file of outputFiles) {
+    if (file.path.endsWith(".css") && !file.path.endsWith("share-links.css"))
+      file.contents = Buffer.from(file.text + utilities);
+  }
   return outputFiles;
 }
 export function shareAssets(): Plugin {

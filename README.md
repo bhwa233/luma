@@ -126,7 +126,7 @@ Cloudflare Workers Builds 的 Luma Production 监听 bhwa233/luma 的 main 分�
 
 ## 工作台
 
-在侧边栏点击「工作台」进入默认首页，也可访问 `#/desk`。第一次点「编辑布局」并完成时，Luma 会把默认首页保存为独立页面。也可以从「新建工作台」选择个人首页、项目管理、数据分析、美食地图、旅行计划、知识管理或空白模板。首次创建的工作台成为这台设备的启动页，可改选其他工作台或「恢复上次页面」。访问明确的页面链接优先。未使用过工作台的设备保留原有启动流程。
+在侧边栏点击「工作台」进入默认首页，也可访问 `#/desk`。首次打开时，Luma 会在当前工作区初始化固定 ID 为 `luma-default-board` 的首页。完成布局编辑会原地保存，已连接的工作区会同步布局。该页面不能删除，旧版已另存的工作台继续保留。也可以从「新建工作台」选择个人首页、项目管理、数据分析、美食地图、旅行计划、知识管理或空白模板。直接打开 Luma 时始终进入默认首页。创建或切换工作台不会改变启动页，直达链接仍打开指定页面。
 
 - 点击「编辑布局」，拖动卡片标题或使用前移、后移。拖动右下角调整宽高，也可在「设置」输入尺寸与手机顺序。组件支持复制、隐藏、全屏和删除。编辑期间可撤销、重做，点「完成」保存。取消或离开页面会放弃布局草稿。已保存的工作台沿用笔记的收藏、复制、版本历史、回收站和完整备份。
 - 在「数据源」选择原表和已保存视图，按列映射标题、日期、状态、分组、分类、数值和位置。最多 10 张表、40 个组件。一个工作台共用这些来源。数据按行合并，不会复制原记录。勾选任务会写回原表，单选状态需检查完成和取消时的目标值。只读视图不能写回。日期统计按本地日期和映射的日期字段计算。
@@ -136,7 +136,31 @@ Cloudflare Workers Builds 的 Luma Production 监听 bhwa233/luma 的 main 分�
 
 ### 工作台 HTTP v1 与 MCP
 
-两套入口共用以下操作和权限。先用 create_note 创建空白页，再通过 set_page_style 写入 style.board 和 style.fullWidth。该编辑操作替换整份工作台配置，写入需要 id、expectedRevision 和 UUID mutationId。query_board 只读，接受 id、offset 和 limit，返回 revision、board、total 和合并后的 rows。记录增改通过原表的记录操作，使用原表 revision。create_share 和 revoke_share 单独要求分享权限，创建布局不会自动公开。
+两套入口共用以下操作和权限。使用 create_board 创建工作台。已有页面用 set_page_style 写入 style.board 和 style.fullWidth。该编辑操作替换整份工作台配置，写入需要 id、expectedRevision 和 UUID mutationId。query_board 只读，接受 id、offset 和 limit，返回 revision、board、total 和合并后的 rows。记录增改通过原表的记录操作，使用原表 revision。create_share 和 revoke_share 单独要求分享权限，创建布局不会自动公开。
+
+### 工作台和编辑操作
+
+MCP 工具名与 `POST /api/v1/{操作名}` 一致。写入提供 UUID mutationId，同一次重试保持参数和 UUID 不变。修改已有资源时提供 id、expectedRevision。只在本机保存的内容需要先同步到账号，接口才能访问。
+
+| 操作 | 权限 | 参数和行为 |
+| --- | --- | --- |
+| ensure_default_board | edit | 只传 mutationId，已有首页返回原 id 和 revision。首次通过接口访问旧工作区时，先初始化再用 query_board 查询 |
+| create_board | edit | title、可选 parent，提供 template 或完整 board，省略两者时创建空白布局。模板可选 home、project、analytics、food、travel、knowledge、blank |
+| duplicate_board | edit | sourceId、expectedRevision、title、可选 parent。复制布局和引用，原表仍共用，分享链接独立 |
+| edit_board_tiles | edit | edits 按顺序执行 1 至 80 项。add 提供 tile，update 提供 tileId 和 patch，两者可指定从零开始的 index。delete 提供 tileId。失败时整批回滚 |
+| reset_board_layout | edit | 恢复默认组件，保留数据源和公开范围 |
+| preview_note_replace | read | id、query、replacement，可选 caseSensitive、occurrence、offset、limit。返回版本、匹配数和位置 |
+| replace_note_text | edit | 沿用预览版本和匹配参数。occurrence 从 1 开始，省略时替换全部。正文按字面匹配，可跨行内样式，继承首段格式，不跨段落、硬换行或嵌入块 |
+| fit_columns | manage | viewId、可选 fieldIds，默认处理当前网格全部可见列。服务端按字符估算，复用浏览器列宽限制，可能与字体实测值略有差异 |
+| set_table_options | manage | 可更新 primary、detailMode 和 viewOrder。排序需要提供全部视图 ID |
+| ensure_record_detail | edit | recordId，返回详情页 detailId 和 detailRevision |
+| save_rule、delete_rule | publish | 保存快捷规则传 rule，更新及删除指定 ruleId |
+
+### 操作覆盖检查
+
+`pnpm typecheck` 同时检查操作注册、名称、集成用例引用、Change 类型和可静态识别的 Web 命令标签。新增操作要同步更新脚本映射和集成用例。动态命令、同名操作的参数分支仍需补充业务用例。
+
+`pnpm test:coverage` 使用临时本地工作区，比对 HTTP 与 MCP 的操作名称、说明、权限、参数名及必填项，逐项验证非法参数被拒绝。另测上述业务写入、权限、重试、冲突和跨浏览器同步。配合 `pnpm test:operations` 回归其他业务流程。账号凭据与会话管理、未同步本地数据和界面临时状态不属于业务令牌的访问范围。
 
 | 配置项 | 内容 |
 | --- | --- |
@@ -426,6 +450,14 @@ MCP 与 HTTP v1 共用 create_view 和 update_view，layout 取 chart 或 dashbo
 启用顺延后，安排任务或保存排期设置时会检查整表，前置任务结束后的下一工作日为后续任务最早开始时间。已经满足约束的任务保持原日期。直接在网格里编辑日期后点击「按依赖顺延」。默认周一到周五工作，可输入逗号分隔的日期指定节假日和调休工作日。嵌入的排期视图可查看，修改排期需打开原表。
 
 MCP 与 HTTP v1 通过 create_view、update_view 配置 timeline 或 gantt 的 schedule。query_schedule 按 id、viewId、offset、limit 返回任务。schedule_task 接收 task 的 id、start、end 和可选 progress、predecessors、color、milestone。reschedule_tasks 重新检查依赖。写入沿用版本校验和幂等键。
+
+## 笔记内查找和表格列操作
+
+笔记或记录详情正文中按 Ctrl+F（Mac 按 Cmd+F）打开当前正文查找，再按一次选中查询词。Enter 和 Shift+Enter 跳转，Esc 退出。可编辑笔记可展开替换，锁定笔记只能查找。独立网格中使用相同快捷键逐格定位当前视图内的匹配项，不改变筛选条件。手机窄屏触控设备默认以列表打开网格视图，可在列表和网格之间切换。列表模式下查找会打开现有搜索筛选。
+
+拖动网格表头中间改变当前视图列序，拖动边界调整宽度。隐藏列、折叠列保留位置。工作区表格右键非主字段，选择「删除字段」并确认后删除该列及数据，影响所有视图。仍被依赖的字段不能删除。可用撤销恢复。
+
+MCP 与 HTTP v1 通过 `update_view` 的 `view.order` 字段 ID 列表保存顺序，`delete_field` 使用 `fieldId` 指定字段。两者需要管理权限、预期版本和幂等键。实时分享只有完全编辑权限能持久化拖动顺序，访客不能删列。访客的 view 操作提交全部公开字段 ID 的排列，服务端保留未公开列的位置。
 
 ## 表格选区和跨表移动
 

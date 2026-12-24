@@ -174,3 +174,15 @@ test("记录详情可唤起对应正文的 AI 面板", async ({ page: p }) => {
   await expect(p.locator(".ai-panel")).toContainText("记录详情");
   await expect(p.locator(".tiptap")).toHaveCount(0);
 });
+
+test("记录详情正文使用当前弹窗的查找框", async ({ page: p }) => {
+  await open(p);
+  await p.locator(".tiptap").click();
+  await p.keyboard.insertText("正文搜索测试");
+  await saved(p);
+  await p.keyboard.press("Control+f");
+  const search = p.getByRole("dialog").getByLabel("查找正文");
+  await expect(search).toBeFocused();
+  await search.fill("搜索");
+  await expect(p.locator(".find-current")).toHaveText("搜索");
+});

@@ -78,11 +78,28 @@ for (const [width, mode] of [
         return;
       }
       if (mode === "full") {
+        const grid = p.locator(".vgrid canvas").first();
+        const box = (await grid.boundingBox())!;
+        await p.mouse.move(box.x + box.width * 0.5, box.y + 16);
+        await p.mouse.down();
+        await p.mouse.move(box.x + 42, box.y + 16, { steps: 15 });
+        await p.mouse.up();
+        await expect.poll(() => changes.length).toBe(1);
+        expect(changes[0].change).toMatchObject({
+          op: "view",
+          order: ["alias", "label", "stocks"],
+        });
+        await grid.click({ position: { x: 40, y: 16 }, button: "right" });
+        await expect(p.getByRole("menu", { name: "字段操作" })).toBeVisible();
+        await expect(p.getByRole("menuitem", { name: "删除字段" })).toHaveCount(
+          0,
+        );
+        await p.keyboard.press("Escape");
         await p.getByLabel("新增字段").click();
         await p.getByLabel("字段名称").fill("备注");
         await p.getByText("创建字段", { exact: true }).click();
-        await expect.poll(() => changes.length).toBe(1);
-        expect(changes[0].change).toMatchObject({ op: "field", title: "备注" });
+        await expect.poll(() => changes.length).toBe(2);
+        expect(changes[1].change).toMatchObject({ op: "field", title: "备注" });
         expect(errors).toEqual([]);
         return;
       }
@@ -271,3 +288,38 @@ for (const touch of [false, true]) {
     });
   });
 }
+
+test("共享列重排仅调整公开字段，校验权限、重复列与私有字段", async () => {
+  const { applyLive, livePage } = await import("../apps/worker/src/live-table");
+  const v = {
+    id: "default",
+    title: "视图",
+    filter: "",
+    sort: false,
+    order: ["a", "private", "b"],
+  };
+  const table: import("../packages/contracts/src").SheetResource = {
+    kind: "table",
+    id: "table",
+    parent: null,
+    title: "表格",
+    revision: 0,
+    fields: [
+      { id: "a", title: "A", type: "text" },
+      { id: "private", title: "隐藏", type: "attachment" },
+      { id: "b", title: "B", type: "text" },
+    ],
+    views: [v],
+    rows: [],
+  };
+  const config = { mode: "full", api: "off" } as const;
+  const change = { ...v, op: "view" as const, order: ["b", "a"] };
+  expect(() => applyLive(table, { ...config, mode: "edit" }, change)).toThrow();
+  for (const order of [["a", "private"], ["a", "a"], ["b"]])
+    expect(() => applyLive(table, config, { ...change, order })).toThrow();
+  applyLive(table, config, change);
+  expect(v.order).toEqual(["b", "private", "a"]);
+  const data = livePage(table, config);
+  expect(data.views![0].order).toEqual(["b", "a"]);
+  expect(JSON.stringify(data)).not.toContain("private");
+});

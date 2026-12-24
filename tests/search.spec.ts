@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 test("全局搜索键盘选中、预览开关、跳转及正文命中", async ({ page: p }) => {
-  await p.goto("/");
+  await p.goto("/#intro");
   const title = p.getByLabel("标题", { exact: true });
   await expect(title).toHaveValue("产品设计原则");
   await p.keyboard.press("Control+k");
@@ -35,7 +35,7 @@ test("全局搜索键盘选中、预览开关、跳转及正文命中", async ({
   await expect(title).toHaveValue("迭代计划");
 });
 test("搜索筛选排序与无结果重置", async ({ page: p }) => {
-  await p.goto("/");
+  await p.goto("/#intro");
   await p.getByLabel("标题", { exact: true }).waitFor();
   await p.keyboard.press("Control+k");
   const dialog = p.getByRole("dialog");
@@ -55,7 +55,7 @@ test("搜索筛选排序与无结果重置", async ({ page: p }) => {
 test("英文窄屏点选搜索结果进入预览，返回后保留检索词", async ({ page: p }) => {
   await p.setViewportSize({ width: 360, height: 640 });
   await p.addInitScript(() => localStorage.setItem("luma-language", "en"));
-  await p.goto("/");
+  await p.goto("/#intro");
   await p.getByLabel("Title", { exact: true }).waitFor();
   await p.keyboard.press("Control+k");
   const dialog = p.getByRole("dialog"),

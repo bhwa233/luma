@@ -152,7 +152,7 @@ body:has(> #board) .wb-options {
   opacity: 0.4;
   cursor: default;
 }
-.wb-tools :is(input, button:not([data-slot])),
+.wb-tools :is(input:not(:where(h1 > input)), button:not([data-slot])),
 .wb-dialog input:not([type="checkbox"]),
 .wb textarea,
 .wb-dialog textarea {
@@ -376,4 +376,72 @@ body:has(> #board) .wb-options {
   color: var(--ink);
   font-size: 13px;
   font-weight: 400;
+}
+
+.wb-browse {
+  justify-content: flex-end;
+  margin-bottom: 16px;
+}
+.wb h1 > input {
+  width: 100%;
+  font: inherit;
+  outline: none;
+  text-overflow: ellipsis;
+}
+.wb-browse h1 {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0 auto 0 0;
+}
+.wb-switch {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  margin-bottom: 14px;
+}
+.wb-switch [role="tablist"] {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  max-width: 100%;
+  height: auto;
+  padding: 0;
+  gap: 4px;
+  background: transparent;
+}
+.wb-switch [role="tab"] {
+  flex: none;
+  min-height: 30px;
+  height: auto;
+  max-width: 100%;
+  padding: 4px 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.wb-switch [role="tab"][aria-selected="true"] {
+  background: var(--hover);
+  color: var(--ink);
+  box-shadow: inset 0 -2px var(--blue);
+}
+@container (max-width: 600px) {
+  .wb-browse {
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .wb-browse h1 {
+    flex-basis: 100%;
+    margin-bottom: 6px;
+  }
+  .wb-switch [role="tab"],
+  .wb .wb-browse button {
+    padding: 5px 7px;
+    font-size: 12px;
+  }
 }

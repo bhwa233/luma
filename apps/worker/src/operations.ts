@@ -1,3 +1,4 @@
+import { HOME_BOARD_ID, boardSchema, boardTile } from "@luma/contracts";
 import { mapChoices, importPlaces } from "@luma/contracts";
 import { rangeOperation, rangeScope } from "@luma/contracts";
 import { taskEdit } from "@luma/contracts";
@@ -115,11 +116,105 @@ const transfer = {
   parent: id.nullable().default(null),
 };
 import { config, decision, group } from "./directory";
-import {liveConfig} from './live-table'
+import { liveConfig } from "./live-table";
+const findText = {
+  query: z.string().min(1).max(500),
+  replacement: z.string().max(4000),
+  caseSensitive: z.boolean().default(false),
+  occurrence: z.number().int().positive().optional(),
+};
+const boardTemplate = z.enum([
+  "home",
+  "project",
+  "analytics",
+  "food",
+  "travel",
+  "knowledge",
+  "blank",
+]);
 export const extraTools = {
- live_table_status:op('share','查询实时表格分享和 API 配置',{id}),
- set_live_table:op('share','发布、变更或撤销实时表格',{...write,version:revision,config:liveConfig.nullable(),rotate:z.boolean().optional()}),
- flatten_directory:op('share','将已发布三字段关联清单转换为单表，原链接改为可编辑',{...write,version:revision,libraryRevision:revision,aliasTitle:title}),
+  ensure_default_board: op(
+    "edit",
+    "初始化默认首页，已存在时返回原 ID 和版本，不覆盖",
+    { mutationId },
+  ),
+  create_board: op("edit", "按模板或完整配置创建工作台", {
+    ...create,
+    template: boardTemplate.optional(),
+    board: boardSchema.optional(),
+  }),
+  duplicate_board: op("edit", "按版本复制工作台布局和数据源，不复制分享权限", {
+    ...create,
+    sourceId: id,
+    expectedRevision: revision,
+  }),
+  edit_board_tiles: op(
+    "edit",
+    "原子新增、更新、移动或删除组件。index 从 0 开始，更新保留未指定属性",
+    {
+      ...write,
+      edits: z
+        .array(
+          z.discriminatedUnion("op", [
+            z.strictObject({
+              op: z.literal("add"),
+              tile: boardTile,
+              index: revision.optional(),
+            }),
+            z.strictObject({
+              op: z.literal("update"),
+              tileId: id,
+              patch: boardTile.omit({ id: true }).partial(),
+              index: revision.optional(),
+            }),
+            z.strictObject({ op: z.literal("delete"), tileId: id }),
+          ]),
+        )
+        .min(1)
+        .max(80),
+    },
+  ),
+  reset_board_layout: op(
+    "edit",
+    "恢复工作台默认组件布局，保留数据源及公开范围设置",
+    write,
+  ),
+  fit_columns: op(
+    "manage",
+    "按当前视图内容估算并保存列宽，省略 fieldIds 时处理全部可见列",
+    {
+      ...write,
+      viewId: id,
+      fieldIds: z.array(id).min(1).max(500).optional(),
+    },
+  ),
+  preview_note_replace: op(
+    "read",
+    "预览正文文字替换，occurrence 从 1 开始，省略表示全部",
+    { id, ...findText, ...page },
+  ),
+  replace_note_text: op(
+    "edit",
+    "按版本原子替换正文文字，occurrence 从 1 开始，省略表示全部",
+    { ...write, ...findText },
+  ),
+  live_table_status: op("share", "查询实时表格分享和 API 配置", { id }),
+  set_live_table: op("share", "发布、变更或撤销实时表格", {
+    ...write,
+    version: revision,
+    config: liveConfig.nullable(),
+    rotate: z.boolean().optional(),
+  }),
+  flatten_directory: op(
+    "share",
+    "将已发布三字段关联清单转换为单表，原链接改为可编辑",
+    {
+      ...write,
+      version: revision,
+      libraryRevision: revision,
+      aliasTitle: title,
+    },
+  ),
   import_directory: op("edit", "原子导入标签、别名及有序关联库", {
     mutationId,
     title,
@@ -517,6 +612,35 @@ export const extraTools = {
     definition: definitionSchema,
   }),
   publish_workflow: op("publish", "发布并启用已审核的工作流草稿", flow),
+  save_rule: op("publish", "新增快捷规则或按 ruleId 更新已有规则", {
+    ...write,
+    ruleId: id.optional(),
+    rule: z.strictObject({
+      name: title,
+      enabled: z.boolean(),
+      trigger: z.enum(["create", "change"]),
+      watch: id,
+      equals: text,
+      target: id,
+      value: text,
+    }),
+  }),
+  delete_rule: op("publish", "按 ID 删除快捷规则", { ...write, ruleId: id }),
+  set_table_options: op(
+    "manage",
+    "修改主字段、行详情模式或视图顺序（全部视图 ID 的排列）",
+    {
+      ...write,
+      primary: id.optional(),
+      detailMode: z.enum(["off", "on_demand", "auto"]).optional(),
+      viewOrder: z.array(id).nonempty().optional(),
+    },
+  ),
+  ensure_record_detail: op(
+    "edit",
+    "创建或取得指定行的详情笔记，后续按 detailId 与 detailRevision 编辑",
+    { ...write, recordId: id },
+  ),
   set_rule_enabled: op("publish", "启用或停用表格快捷规则", {
     ...write,
     ruleId: id,
@@ -580,10 +704,14 @@ export const extraTools = {
   activity_detail: op("read", "查看操作变更详情", {
     seq: z.number().int().positive(),
   }),
-  query_board: op("read", "读取工作台布局、字段映射及合并记录", {
-    id,
-    ...page,
-  }),
+  query_board: op(
+    "read",
+    "读取工作台布局、字段映射及合并记录，默认读取默认首页",
+    {
+      id: id.default(HOME_BOARD_ID),
+      ...page,
+    },
+  ),
   query_map: op("read", "按视图读取地理位置与卡片数据", {
     id,
     viewId: id,

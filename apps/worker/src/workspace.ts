@@ -21,7 +21,16 @@ import {
 } from "@luma/contracts";
 import { detailLayout } from "@luma/contracts";
 import { referencesTo, sourceNode, independentBlock } from "@luma/contracts";
-import { boardRows } from "@luma/contracts";
+import { replaceNoteText } from "./note-replace";
+import {
+  detailId,
+  boardSchema,
+  HOME_BOARD_ID,
+  validHome,
+  homeBoard,
+  boardModel,
+  boardRows,
+} from "@luma/contracts";
 import { container, toPage, toBlocks, pageStyle } from "@luma/contracts";
 import { aliases, pipeline, previewRequest, failureReason } from "./external";
 import { Assistant } from "./ai";
@@ -287,6 +296,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       e = entry(next, prev.item, prev.event, rebase);
     } else throw new Conflict(e.resourceId);
     if (
+      !validHome(next) ||
       !resourceSchema.safeParse(next).success ||
       next.id !== e.resourceId ||
       next.revision !== e.revision ||
@@ -1534,6 +1544,8 @@ export class WorkspaceDO extends DurableObject<Env> {
         const item = this.head(input.id)?.item;
         if (!item || !this.visible(item))
           return new Response(null, { status: 404 });
+        if (q.action === "preview_note_replace" && item.kind === "note")
+          return Response.json(replaceNoteText(item, q));
         if (q.action === "export_resource")
           return Response.json(
             await encodeFile(
@@ -1568,6 +1580,8 @@ export class WorkspaceDO extends DurableObject<Env> {
             return Response.json({
               revision: item.revision,
               fields: item.fields ?? initialFields,
+              primary: item.primary ?? (item.fields ?? initialFields)[0].id,
+              detailMode: item.detailMode ?? "on_demand",
               detailLayout: detailLayout(item),
             });
           if (q.action === "list_views")
@@ -1825,7 +1839,9 @@ export class WorkspaceDO extends DurableObject<Env> {
         const create = path === "/mcp-create";
         const mutationId = z.string().uuid().parse(input.mutationId);
         const id = create
-          ? "mcp-" + mutationId
+          ? input.action === "ensure_default_board"
+            ? HOME_BOARD_ID
+            : "mcp-" + mutationId
           : (input.id ?? input.templateId ?? input.targets?.[0]?.id);
         const { channel, importAssets, ...args } = input;
         const fingerprint = digest({ path, input: args });
@@ -1893,6 +1909,17 @@ export class WorkspaceDO extends DurableObject<Env> {
             .toArray().length
         )
           throw new Conflict(id);
+        if (create && input.action === "ensure_default_board" && prev) {
+          if (!validHome(prev.item)) throw Error("invalid home");
+          const result = { id, revision: prev.item.revision };
+          this.sql.exec(
+            "INSERT INTO mcp_receipts VALUES(?,?,?)",
+            mutationId,
+            fingerprint,
+            JSON.stringify(result),
+          );
+          return Response.json(result);
+        }
         if (input.action === "commit_import") {
           if (input.parent) {
             const folder = this.head(input.parent)?.item;
@@ -2121,9 +2148,55 @@ export class WorkspaceDO extends DurableObject<Env> {
           !this.visible(this.head(base.parent)!.item)
         )
           throw Error("parent");
+        let newBoard: z.infer<typeof boardSchema> | undefined;
+        if (create && input.action === "duplicate_board") {
+          const source = this.head(input.sourceId)?.item;
+          if (
+            source?.kind !== "note" ||
+            !source.pageStyle?.board ||
+            !this.visible(source)
+          )
+            throw Error("board");
+          if (source.revision !== input.expectedRevision)
+            throw new Conflict(source.id);
+          newBoard = boardSchema.parse(source.pageStyle.board);
+        } else if (create && input.action === "create_board") {
+          if (input.template && input.board) throw Error("template");
+          const index = [
+            "home",
+            "project",
+            "analytics",
+            "food",
+            "travel",
+            "knowledge",
+            "blank",
+          ].indexOf(input.template ?? "blank");
+          newBoard = boardSchema.parse(
+            input.board ??
+              boardModel().template(
+                index,
+                this.list().filter(
+                  (t): t is Extract<Resource, { kind: "table" }> =>
+                    t.kind === "table" && this.visible(t),
+                ),
+              ),
+          );
+        }
+        const defaults =
+          create && input.action === "ensure_default_board"
+            ? homeBoard(this.list().filter((r) => this.visible(r)))
+            : undefined;
         function newItem(
           templates: ReturnType<WorkspaceDO["templates"]>,
         ): Resource {
+          if (defaults) return defaults;
+          if (newBoard)
+            return {
+              ...base,
+              kind: "note",
+              doc: { type: "doc", content: [{ type: "paragraph" }] },
+              pageStyle: { fullWidth: true, board: newBoard },
+            };
           if (input.action === "create_folder")
             return { ...base, kind: "folder" };
           if (input.action === "create_shortcut")
@@ -2196,7 +2269,29 @@ export class WorkspaceDO extends DurableObject<Env> {
             ].includes(input.action)
           )
             throw Error("locked");
-          if (input.action === "embed_table") {
+          if (input.action === "ensure_record_detail") {
+            if (
+              item.kind !== "table" ||
+              item.detailMode === "off" ||
+              !item.rows.some((row) => row.id === input.recordId)
+            )
+              throw Error("record");
+            const key = detailId(item.id, input.recordId);
+            const existing = this.head(key)?.item;
+            if (
+              existing &&
+              (existing.kind !== "note" ||
+                existing.deleted ||
+                existing.detailOf?.table !== item.id ||
+                existing.detailOf.row !== input.recordId)
+            )
+              throw Error("detail");
+            if (!existing) templateNote = emptyDetail(item.id, input.recordId);
+            mapResult = {
+              detailId: key,
+              detailRevision: existing?.revision ?? 0,
+            };
+          } else if (input.action === "embed_table") {
             const table = this.head(input.tableId)?.item;
             if (
               item.kind !== "note" ||
@@ -2271,6 +2366,8 @@ export class WorkspaceDO extends DurableObject<Env> {
             item.kind === "note" &&
             !item.detailOf
           ) {
+            if (item.pageStyle?.locked && input.style.board)
+              throw Error("locked");
             item.pageStyle = {
               ...item.pageStyle,
               ...pageStyle.parse(input.style),
@@ -2584,6 +2681,23 @@ export class WorkspaceDO extends DurableObject<Env> {
             );
           if (effects) this.storeRelated(effects.related, op);
           if (templateNote) this.storeRelated([templateNote], op);
+          if (
+            item.kind === "table" &&
+            item.detailMode === "auto" &&
+            prev?.item.kind === "table"
+          ) {
+            const prior = new Set(prev.item.rows.map((r) => r.id));
+            const created = item.rows.filter(
+              (r) =>
+                !prior.has(r.id) &&
+                !this.head(detailId(item.id, r.id)) &&
+                !mergeTargets?.some((t) => t.id === detailId(item.id, r.id)),
+            );
+            this.storeRelated(
+              created.map((r) => emptyDetail(item.id, r.id)),
+              op,
+            );
+          }
           if (mergeTargets) this.storeRelated(mergeTargets, op);
           validateResources(this.list());
           this.sql.exec(
@@ -2636,4 +2750,21 @@ export class WorkspaceDO extends DurableObject<Env> {
     if ([1005, 1006, 1015].includes(code)) ws.close();
     else ws.close(code, reason);
   }
+}
+
+function emptyDetail(table: string, row: string): Resource {
+  return {
+    kind: "note",
+    title: "记录详情",
+    id: detailId(table, row),
+    parent: null,
+    revision: 0,
+    detailOf: { table, row },
+    doc: {
+      type: "doc",
+      content: [
+        { type: "paragraph", attrs: { block_id: crypto.randomUUID() } },
+      ],
+    },
+  };
 }

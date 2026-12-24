@@ -107,7 +107,8 @@ try {
       throw Error("本地 Worker 启动失败");
     await sleep(250);
   }
-  if (process.env.LUMA_CASE) await import("./accounts.mjs");
+  if (process.env.LUMA_CASE === "coverage") await import("./coverage.mjs");
+  else if (process.env.LUMA_CASE) await import("./accounts.mjs");
   else await import("./cloud.mjs");
 } finally {
   photon.close();

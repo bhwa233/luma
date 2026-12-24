@@ -55,7 +55,10 @@ test("个人首页任务写回、创建工作台与保存布局", async ({ page:
   await p.route("https://tile.openstreetmap.org/**", (r) => r.abort());
   await p.goto("/");
   const btn = (name: string) => p.getByRole("button", { name, exact: true });
-  await btn("工作台").click();
+  await expect(p.getByRole("tab", { name: "默认首页" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await expect(p.locator(".wb-tile")).toHaveCount(9);
   const task = p.locator(".wb input[type=checkbox]").first();
   await expect(task).toBeChecked();
@@ -68,7 +71,13 @@ test("个人首页任务写回、创建工作台与保存布局", async ({ page:
   await p.getByPlaceholder("正文", { exact: true }).fill("整理旅行攻略");
   await btn("添加到工作台").click();
   await btn("完成").click();
-  await expect(p.getByLabel("标题", { exact: true })).toHaveValue("我的首页");
+  await expect(p.getByRole("tab", { name: "默认首页" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(
+    p.getByRole("tablist", { name: "切换工作台" }).getByRole("tab"),
+  ).toHaveCount(1);
   await expect(p.getByText("整理旅行攻略", { exact: true })).toBeVisible();
   await p.reload();
   await expect(p.getByText("整理旅行攻略", { exact: true })).toBeVisible();
@@ -173,19 +182,9 @@ test("餐厅地图导入转表后在工作台筛选、定位并隐藏备注", as
   await expect(p.locator(".place-stage")).toBeVisible();
 });
 
-test("工作台深色启动菜单支持键盘，卡片操作使用菜单", async ({ page: p }) => {
+test("工作台深色卡片菜单与统计方式键盘操作", async ({ page: p }) => {
   await p.emulateMedia({ colorScheme: "dark" });
   await p.goto("/#/desk");
-  const startup = p.getByLabel("启动页面", { exact: true });
-  await startup.click();
-  await expect(
-    p.getByRole("option", { name: "恢复上次页面" }).locator("svg"),
-  ).toBeVisible();
-  await p.keyboard.press("ArrowDown");
-  await p.keyboard.press("Enter");
-  await expect(startup).toContainText("启动 · 默认首页");
-  await p.reload();
-  await expect(startup).toContainText("启动 · 默认首页");
   await p.getByRole("button", { name: "编辑布局" }).click();
   await p.getByLabel("操作 今日待办").click();
   await p.getByRole("menuitem", { name: "复制" }).click();
@@ -218,6 +217,7 @@ test("独立分享页的长筛选列表可以搜索、键盘选择和清除", as
   await trigger.click();
   const input = p.getByLabel("搜索 分类", { exact: true });
   await expect(p.locator(".wb-options .luma-thumb")).toBeAttached();
+  await expect(p.locator(".wb-options")).toHaveCSS("animation-name", "enter");
   await input.fill("类型28");
   await expect(p.getByRole("option")).toHaveCount(1);
   await input.press("ArrowDown");
@@ -226,4 +226,110 @@ test("独立分享页的长筛选列表可以搜索、键盘选择和清除", as
   await trigger.click();
   await p.getByRole("option", { name: "分类 · 全部" }).click();
   await expect(trigger).toContainText("全部");
+});
+
+test("工作台标签全部展示，窄屏换行，切换不改变启动页", async ({ page: p }) => {
+  await p.goto("/#/desk");
+  const list = p.getByRole("tablist", { name: "切换工作台" });
+  const tab = (name: string) => list.getByRole("tab", { name, exact: true });
+  await expect(tab("默认首页")).toHaveAttribute("aria-selected", "true");
+  const names = ["项目管理", "数据分析", "旅行计划", "知识管理", "空白工作台"];
+  for (const name of names) {
+    await p.getByRole("button", { name: "＋ 新建工作台" }).click();
+    await p
+      .getByRole("dialog")
+      .getByRole("button", { name, exact: true })
+      .click();
+    await expect(tab(name)).toHaveAttribute("aria-selected", "true");
+  }
+  await p.setViewportSize({ width: 390, height: 800 });
+  await expect(list.getByRole("tab")).toHaveCount(names.length + 1);
+  for (const name of ["默认首页", ...names])
+    await expect(tab(name)).toBeInViewport({ ratio: 1 });
+  await tab("项目管理").click();
+  await expect(tab("项目管理")).toHaveAttribute("aria-selected", "true");
+  await tab("默认首页").click();
+  await expect(p).toHaveURL(/#\/desk$/);
+  await expect(tab("默认首页")).toHaveAttribute("aria-selected", "true");
+  await p.goto("/");
+  await expect(tab("默认首页")).toHaveAttribute("aria-selected", "true");
+});
+
+test("下拉使用 shadcn 进出动画", async ({ page: p }) => {
+  await p.goto("/#/desk");
+  await p.getByRole("button", { name: "编辑布局" }).click();
+  const trigger = p.getByLabel("操作 今日待办");
+  const popup = p.locator('[data-slot="dropdown-menu-content"]');
+  await p.evaluate(() => {
+    document.addEventListener("animationstart", (e) => {
+      if (
+        e.target instanceof HTMLElement &&
+        e.target.dataset.slot === "dropdown-menu-content"
+      )
+        document.body.dataset.lastPopupAnimation = e.animationName;
+    });
+  });
+  await trigger.click();
+  await expect(p.locator("body")).toHaveAttribute(
+    "data-last-popup-animation",
+    "enter",
+  );
+  await p.keyboard.press("Escape");
+  await expect(p.locator("body")).toHaveAttribute(
+    "data-last-popup-animation",
+    "exit",
+  );
+  await expect(popup).toBeHidden();
+});
+test("默认首页与自建工作台切换时页头和卡片对齐", async ({ page: p }) => {
+  await p.goto("/#/desk");
+  const tab = (name: string) => p.getByRole("tab", { name, exact: true });
+  await p.getByRole("button", { name: "＋ 新建工作台" }).click();
+  await p.getByRole("dialog").getByRole("button", { name: "项目管理" }).click();
+  const title = p.getByLabel("标题", { exact: true });
+  await expect(title).toHaveValue("项目管理");
+  await title.fill("研发周报");
+  await title.blur();
+  const positions = async () =>
+    p
+      .locator(".wb")
+      .evaluate((el) =>
+        [".wb-browse h1", ".wb-browse button", ".wb-switch", ".wb-grid"].map(
+          (s) => el.querySelector(s)!.getBoundingClientRect().top,
+        ),
+      );
+  for (const width of [1280, 390]) {
+    await p.setViewportSize({ width, height: 800 });
+    await tab("默认首页").click();
+    await expect(tab("默认首页")).toHaveAttribute("aria-selected", "true");
+    const home = await positions();
+    await expect(p.locator(".page-note")).toHaveCSS("padding-top", "0px");
+    await tab("研发周报").click();
+    await expect(tab("研发周报")).toHaveAttribute("aria-selected", "true");
+    await expect(title).toHaveValue("研发周报");
+    await expect(p.getByRole("group", { name: "页面路径" })).toContainText(
+      "工作台",
+    );
+    await expect.poll(positions).toEqual(home);
+  }
+});
+
+test("忽略旧启动设置，直达链接和浏览器后退保持可用", async ({ page: p }) => {
+  await p.addInitScript(() => {
+    localStorage.setItem("start-board", "plan");
+    localStorage.setItem("board-last", "intro");
+    sessionStorage.setItem("last-page", "intro");
+  });
+  await p.goto("/");
+  const home = p.getByRole("tab", { name: "默认首页" });
+  await expect(home).toHaveAttribute("aria-selected", "true");
+  await expect(p.getByLabel("启动页面")).toHaveCount(0);
+  await p.goto("/#plan");
+  await expect(p.locator(".vgrid canvas")).toBeVisible();
+  await p.goBack();
+  await expect(home).toHaveAttribute("aria-selected", "true");
+  await p.goto("/#intro");
+  await expect(p.getByLabel("标题", { exact: true })).toHaveValue(
+    "产品设计原则",
+  );
 });

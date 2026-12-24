@@ -69,6 +69,7 @@ function mutations(
     const v = change.after;
     if (
       !change.before ||
+      JSON.stringify(change.before.order) !== JSON.stringify(v.order) ||
       ["title", "filter", "sort"].some(
         (k) => change.before![k as keyof TableView] !== v[k as keyof TableView],
       )
@@ -79,6 +80,10 @@ function mutations(
         title: v.title,
         filter: v.filter,
         sort: v.sort,
+        ...(change.before &&
+        JSON.stringify(change.before.order) !== JSON.stringify(v.order)
+          ? { order: v.order }
+          : {}),
       });
   }
   const prior = new Map(before.rows.map((r) => [r.id, r]));

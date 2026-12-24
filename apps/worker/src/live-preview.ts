@@ -40,6 +40,7 @@ const style = `
 
 function preview(p: Page) {
   const view = p.views?.[0] ?? {
+    order: undefined,
     id: "default",
     title: "默认视图",
     filter: "",
@@ -51,7 +52,11 @@ function preview(p: Page) {
   const value = (row: Row, id: string) => row.cells[id] ?? "";
   const shown = selectRows(rows, fields, view, value).slice(0, 20);
   // Bound the extra markup even for very wide tables and long text cells.
-  const columns = fields.slice(0, 16);
+  const byId = new Map(fields.map((f) => [f.id, f]));
+  const columns = [...new Set([...(view.order ?? []), ...byId.keys()])]
+    .map((k) => byId.get(k))
+    .filter((f): f is Field => !!f)
+    .slice(0, 16);
   const widths =
     fields.length === 5
       ? "36fr 15fr 12fr 17fr 20fr"

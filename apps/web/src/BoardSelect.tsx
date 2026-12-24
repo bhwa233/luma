@@ -1,3 +1,4 @@
+import { ComboboxContent } from "./ui/combobox";
 import "./picker.css";
 import { Children, isValidElement, useState, type ReactNode } from "react";
 import { Combobox } from "@base-ui/react/combobox";
@@ -76,42 +77,34 @@ export function BoardSelect({
           <span>{current && optionLabel(current)}</span>
           <ChevronDown size={15} />
         </Combobox.Trigger>
-        <Combobox.Portal>
-          <Combobox.Positioner
-            align="start"
-            sideOffset={4}
-            className="wb-position"
-          >
-            <Combobox.Popup className="wb-options">
-              <Combobox.Input
-                render={<Input />}
-                aria-label={searchLabel + " " + (label ?? "")}
-                placeholder={searchLabel}
-              />
-              <Combobox.Empty className="wb-empty">
-                {english ? "No matching records" : "暂无匹配记录"}
-              </Combobox.Empty>
-              <ScrollArea className="wb-results">
-                <Combobox.List>
-                  {(o: Option) => (
-                    <Combobox.Item
-                      key={o.value}
-                      disabled={o.disabled}
-                      data-value={o.value}
-                      value={o}
-                      className="wb-option"
-                    >
-                      <span>{optionLabel(o)}</span>
-                      <Combobox.ItemIndicator>
-                        <Check size={15} />
-                      </Combobox.ItemIndicator>
-                    </Combobox.Item>
-                  )}
-                </Combobox.List>
-              </ScrollArea>
-            </Combobox.Popup>
-          </Combobox.Positioner>
-        </Combobox.Portal>
+        <ComboboxContent sideOffset={4} className="wb-options">
+          <Combobox.Input
+            render={<Input />}
+            aria-label={searchLabel + " " + (label ?? "")}
+            placeholder={searchLabel}
+          />
+          <Combobox.Empty className="wb-empty">
+            {english ? "No matching records" : "暂无匹配记录"}
+          </Combobox.Empty>
+          <ScrollArea className="wb-results">
+            <Combobox.List>
+              {(o: Option) => (
+                <Combobox.Item
+                  key={o.value}
+                  disabled={o.disabled}
+                  data-value={o.value}
+                  value={o}
+                  className="wb-option"
+                >
+                  <span>{optionLabel(o)}</span>
+                  <Combobox.ItemIndicator>
+                    <Check size={15} />
+                  </Combobox.ItemIndicator>
+                </Combobox.Item>
+              )}
+            </Combobox.List>
+          </ScrollArea>
+        </ComboboxContent>
       </Combobox.Root>
     );
   }

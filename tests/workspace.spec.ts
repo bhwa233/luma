@@ -18,7 +18,7 @@ async function operations(p: Page) {
   });
 }
 test.beforeEach(async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#intro");
   await saved(page);
 });
 test("笔记编辑、本地增量和重载", async ({ page: p }) => {
@@ -91,7 +91,7 @@ test("目录、新建、搜索、收藏和回收站", async ({ page: p }) => {
 });
 test("双窗口写入冲突不会静默覆盖", async ({ page: p, context }) => {
   const other = await context.newPage();
-  await other.goto("/");
+  await other.goto("/#intro");
   await saved(other);
   await p.getByLabel("标题", { exact: true }).fill("已保存版本");
   await saved(p);

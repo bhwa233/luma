@@ -1,4 +1,5 @@
 import {
+  HOME_BOARD_ID,
   detailId,
   digest,
   initialFields,
@@ -14,7 +15,12 @@ import type { Backup } from "@luma/repository";
 export function mergeHistory(local: Backup, remote: Entry[]) {
   const hashes = new Set(remote.map((e) => e.hash));
   const heads = new Map(remote.map((e) => [e.resourceId, e]));
-  const missing = local.history.filter((e) => !hashes.has(e.hash));
+  const skipHome =
+    heads.has(HOME_BOARD_ID) &&
+    local.resources.some((r) => r.id === HOME_BOARD_ID && r.revision === 0);
+  const missing = local.history.filter(
+    (e) => !hashes.has(e.hash) && !(skipHome && e.resourceId === HOME_BOARD_ID),
+  );
   const fork = missing.some((e) => {
     const head = heads.get(e.resourceId);
     return head && e.revision <= head.revision;
@@ -79,28 +85,30 @@ export function mergeHistory(local: Backup, remote: Entry[]) {
     string,
     { original: Resource; value: Resource; head: Entry }
   >();
-  const events = local.history.map((e) => {
-    const prev = prior.get(e.resourceId);
-    const original =
-      e.snapshot ??
-      (patches.patch(prev!.original, structuredClone(e.delta)) as Resource);
-    const value = remap(structuredClone(original));
-    const { hash, ...data } = e;
-    const next = {
-      ...data,
-      id: copy(e.id),
-      resourceId: value.id,
-      parent: prev?.head.hash ?? null,
-      restoredFrom: e.restoredFrom ? copy(e.restoredFrom) : undefined,
-      beforeHash: prev?.head.afterHash ?? "",
-      afterHash: digest(value),
-      snapshot: e.snapshot ? value : undefined,
-      delta: prev ? patches.diff(prev.value, value) : undefined,
-    };
-    const head = { ...next, hash: digest(next) };
-    prior.set(e.resourceId, { original, value, head });
-    return head;
-  });
+  const events = local.history
+    .filter((e) => !skipHome || e.resourceId !== HOME_BOARD_ID)
+    .map((e) => {
+      const prev = prior.get(e.resourceId);
+      const original =
+        e.snapshot ??
+        (patches.patch(prev!.original, structuredClone(e.delta)) as Resource);
+      const value = remap(structuredClone(original));
+      const { hash, ...data } = e;
+      const next = {
+        ...data,
+        id: copy(e.id),
+        resourceId: value.id,
+        parent: prev?.head.hash ?? null,
+        restoredFrom: e.restoredFrom ? copy(e.restoredFrom) : undefined,
+        beforeHash: prev?.head.afterHash ?? "",
+        afterHash: digest(value),
+        snapshot: e.snapshot ? value : undefined,
+        delta: prev ? patches.diff(prev.value, value) : undefined,
+      };
+      const head = { ...next, hash: digest(next) };
+      prior.set(e.resourceId, { original, value, head });
+      return head;
+    });
   return {
     events,
     marks: local.annotations.map((m) => ({ ...m, id: copy(m.id) })),

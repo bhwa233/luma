@@ -31,7 +31,7 @@ async function runCloud() {
           new URL(r.url()).pathname.split("/")[2],
         );
     });
-    await p.goto(base);
+    await p.goto(base + "/#intro");
     if (replace) {
       await p.getByLabel("标题", { exact: true }).fill("第二台设备的本地内容");
       await expect(p.getByRole("status")).toHaveText("已保存到本地");

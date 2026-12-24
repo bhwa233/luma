@@ -52,7 +52,7 @@ export const kinds = [
   "web",
   "button",
 ] as const;
-const tile = z.strictObject({
+export const boardTile = z.strictObject({
   id: key,
   type: z.enum(kinds),
   title: label,
@@ -84,7 +84,7 @@ const tile = z.strictObject({
 });
 export const boardSchema = z
   .strictObject({
-    tiles: z.array(tile).max(40),
+    tiles: z.array(boardTile).max(40),
     excluded: z.array(z.enum(roles)).max(7).optional(),
     sources: z.array(source).max(10),
     address: z.boolean().optional(),
@@ -99,7 +99,7 @@ export const boardSchema = z
       new Set(b.sources.map((x) => x.table)).size === b.sources.length,
   );
 export type Board = z.infer<typeof boardSchema>;
-export type Tile = z.infer<typeof tile>;
+export type Tile = z.infer<typeof boardTile>;
 export type Source = z.infer<typeof source>;
 export type BoardRow = {
   id: string;

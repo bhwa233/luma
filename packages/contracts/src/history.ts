@@ -1,3 +1,4 @@
+import { validHome } from "./boardModel";
 import { mapStyle } from "./mapViews";
 import { scheduleSchema } from "./schedule";
 import { chartSchema } from "./charts";
@@ -453,7 +454,8 @@ export function validateResources(items: Resource[]) {
   if (!items.length || map.size !== items.length)
     throw Error("资源为空或 ID 重复");
   for (const item of items) {
-    if (!resourceSchema.safeParse(item).success) throw Error("资源格式不正确");
+    if (!validHome(item) || !resourceSchema.safeParse(item).success)
+      throw Error("资源格式不正确");
     if (item.purged && !item.deleted) throw Error("Invalid tombstone");
     if (item.kind === "note") mapsIn(item.doc);
     if (item.kind === "table") {

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 @theme inline {
   --color-destructive: var(--destructive);
   --color-secondary: var(--selected);
@@ -1625,6 +1626,9 @@ button[role="checkbox"][aria-checked="true"] > span:first-child {
 }
 .inline-resize:is(:hover, :focus-visible)::after {
   background: var(--muted);
+}
+.page-note:has(> .wb) {
+  padding-top: 0;
 }
 .page-note.wide-note {
   max-width: none;

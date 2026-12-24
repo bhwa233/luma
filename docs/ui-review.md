@@ -212,3 +212,23 @@ Chrome 1320px 浅色、390px 深色对照已检查。桌面多选用共用弹窗
 ### 实时分享复用工作区表格
 
 沿用「通用实时表格」的 Stitch 分享外壳及工作区既有「字段类型与多选」「视图和记录详情」稿件。原稿独立新增入口已由 Grid 底部新增行替代。Chrome 桌面和 390px 窄屏验证行内编辑，393px 触屏验证列表与 RecordDetail。访客只显示授权字段及操作。
+
+## 表头拖动与删除字段（2026-12-24，已采用）
+
+[Stitch 设计稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=10c984517afd4f2785564543e9f98097) · [原图](design/Luma-column-drag.png)
+
+Grid 使用 VTable 的表头拖动和落点指示线，拖动表头边界仍调宽。GridMenu 最末一组使用 shadcn 危险操作样式，ConfirmChange 标出字段名、整列数据和全部视图的影响。Chrome 实测拖动、菜单、确认和撤销。与稿件的差异是沿用表格主题的插入线和原生拖动反馈，不额外叠加浮动标签。删除可撤销，确认框没有使用稿件中的不可恢复提示。
+
+## 笔记与表格页内查找
+
+[Stitch 设计稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=717663bfb55a4dc5b38c8388d6f0fcee) · [原图](design/Luma-page-find.png)
+
+PageFind 复用 shadcn 输入框与按钮。右上角单行显示查询词、计数与跳转，编辑笔记时可展开替换。网格通过 VTable 选中当前匹配单元格。
+
+已采用并在 Chrome 核对展开状态和窄屏宽度。按钮沿用工作区主题色，网格采用原生选区边框，未在画布内逐字标黄。手机列表沿用现有搜索筛选。桌面网格隐藏列表切换入口。
+
+## 工作台标签切换
+
+[Stitch 设计稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=7470fe625164416882e1cbcc453ec7fa) · [原图](design/Luma-desk-tabs.png)
+
+已采用。我的首页和独立工作台共用 shadcn Tabs，标签全部展开并自动换行。Chrome 在 1280px 和 390px 下核对。强调色沿用主题，按用户要求去掉启动偏好下拉，保留卡片和标题内容，未增加日期与趋势图。

@@ -1,3 +1,4 @@
+import { activeDialog, findShortcut } from "./PageFind";
 import { BlockBatch } from "./BlockBatch";
 import { columns } from "@luma/contracts";
 import { widgetNames } from "./NoteWidget";
@@ -268,29 +269,22 @@ export function Note({
   useEffect(() => {
     if (!editor) return;
     const key = (e: KeyboardEvent) => {
-      if (
-        e.isComposing ||
-        !(e.metaKey || e.ctrlKey) ||
-        e.defaultPrevented ||
-        (document.activeElement?.closest(".ProseMirror") &&
-          !editor.view.dom.contains(document.activeElement)) ||
-        e.key.toLowerCase() !== "f" ||
-        panel
-      )
-        return;
-      if (
-        document.querySelector('[role="dialog"]') &&
-        !editor.view.dom.closest('[role="dialog"]')
-      )
+      if (!findShortcut(e) || panel || editor.isDestroyed) return;
+      const host = editor.view.dom.closest(".note-host");
+      const dialog = activeDialog();
+      if (!host?.getClientRects().length || (dialog && !dialog.contains(host)))
         return;
       e.preventDefault();
+      e.stopPropagation();
       find(true);
-      document
-        .querySelector<HTMLInputElement>(".note-host [role=search] input")
-        ?.select();
+      const input = host.querySelector<HTMLInputElement>(
+        ":scope > [role=search] input",
+      );
+      input?.focus({ preventScroll: true });
+      input?.select();
     };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
   }, [editor, panel, item.pageStyle?.locked]);
 
   useEffect(() => {

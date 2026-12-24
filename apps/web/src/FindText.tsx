@@ -3,7 +3,7 @@ import { Extension, type Editor } from "@tiptap/react";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node } from "@tiptap/pm/model";
-import { ChevronUp, ChevronDown, X } from "lucide-react";
+import { PageFind } from "./PageFind";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { tr } from "./i18n";
@@ -72,11 +72,9 @@ export function FindText({
   const [replacement, update] = useState("");
   const [index, select] = useState(0);
   const [hits, setHits] = useState<Hit[]>([]);
-  const input = useRef<HTMLInputElement>(null);
   const after = useRef<number>();
   const scroll = useRef(true);
   useEffect(() => {
-    input.current?.select();
     return () => {
       if (!editor.isDestroyed)
         editor.view.dispatch(
@@ -119,6 +117,12 @@ export function FindText({
       ?.scrollIntoView({ block: "center" });
   }, [editor, hits, index]);
   function step(d: number) {
+    if (hits.length === 1) {
+      editor.view.dom
+        .querySelector(".find-current")
+        ?.scrollIntoView({ block: "center" });
+      return;
+    }
     scroll.current = true;
     if (hits.length) select((index + d + hits.length) % hits.length);
   }
@@ -142,66 +146,22 @@ export function FindText({
     editor.view.dispatch(tx.setMeta("luma-batch", true));
   }
   return (
-    <div
-      className="sticky top-[68px] ml-auto z-20 bg-popover border border-border shadow-md rounded-lg grid p-2 gap-2 mb-3 max-w-sm"
-      role="search"
-      aria-label={tr("查找替换")}
-      onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing) return;
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          close();
-          editor.commands.focus();
-        }
-        if (e.key === "Enter" && e.target === input.current) {
-          e.preventDefault();
-          step(e.shiftKey ? -1 : 1);
-        }
+    <PageFind
+      label={tr("查找正文")}
+      needle={needle}
+      change={(value) => {
+        scroll.current = true;
+        select(0);
+        search(value);
+      }}
+      index={index}
+      total={hits.length}
+      step={step}
+      close={() => {
+        close();
+        editor.commands.focus(undefined, { scrollIntoView: false });
       }}
     >
-      <div className="flex items-center gap-1">
-        <Input
-          autoFocus
-          ref={input}
-          aria-label={tr("查找正文")}
-          placeholder={tr("查找正文")}
-          value={needle}
-          onChange={(e) => {
-            scroll.current = true;
-            select(0);
-            search(e.target.value);
-          }}
-        />
-        <small className="shrink-0 tabular-nums" aria-live="polite">
-          {hits.length ? index + 1 : 0}/{hits.length}
-        </small>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={tr("上一处")}
-          disabled={!hits.length}
-          onClick={() => step(-1)}
-        >
-          <ChevronUp />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={tr("下一处")}
-          disabled={!hits.length}
-          onClick={() => step(1)}
-        >
-          <ChevronDown />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={tr("关闭查找")}
-          onClick={close}
-        >
-          <X />
-        </Button>
-      </div>
       {editor.isEditable && (
         <div className="flex gap-1">
           <Input
@@ -227,6 +187,6 @@ export function FindText({
           </Button>
         </div>
       )}
-    </div>
+    </PageFind>
   );
 }
