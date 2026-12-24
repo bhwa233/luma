@@ -191,6 +191,7 @@ test("看板拖动、月历和画册共用记录并记住布局", async ({ page:
   await expect(lane).toContainText("完成多维表");
   await p.clock.setFixedTime(new Date("2025-05-12T12:00:00"));
   await create("看板", "月历");
+  await expect(p.locator(".month-view canvas").first()).toBeVisible();
   await card.dragTo(p.locator('[data-lane="2025-05-13"]'));
   await expect(p.locator('[data-lane="2025-05-13"]')).toContainText(
     "完成多维表",

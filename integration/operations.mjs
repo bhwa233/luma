@@ -403,6 +403,18 @@ export async function operations(one, base, api) {
       "item1",
     ]);
     expect((await rest("query_chart", filtered)).total).toBe(2);
+    const month = change(sheet, {
+      view: { id: "month", title: "Calendar", layout: "calendar", layoutField: "due" },
+    });
+    sheet = await tool("create_view", month);
+    expect(await rest("create_view", month)).toEqual(sheet);
+    for (const due of ["2026-03-08", "", "2026-02-02"]) {
+      const move = change(sheet, { recordId: "item0", cells: { due } });
+      sheet = await rest("update_record", move);
+      expect(await tool("update_record", move)).toEqual(sheet);
+      const records = await tool("list_records", { id: sheet.id });
+      expect(records.rows.find((r) => r.id === "item0").cells.due ?? "").toBe(due);
+    }
     const gantt = {
       id: "roadmap",
       title: "Roadmap",

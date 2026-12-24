@@ -116,6 +116,8 @@ Cloudflare Workers Builds 的 Luma Production 监听 bhwa233/luma 的 main 分�
 - MCP 和 HTTP v1 的 create_view、update_view 支持可选的 view.autoRowHeight（默认 false），开启时优先于固定 height。view.columnGroups 沿用 title、fields 和 collapsed。实时分享仅展示成员字段全部公开的列组。
 - MCP 和 HTTP v1 的 create_view、update_view 接受 view.frozen（左侧）和 view.rightFrozenColCount（右侧），均为非负整数，默认 0。先通过 list_views 读取完整配置，再携带版本和幂等键替换目标视图。
 - 点击平铺的视图标签切换视图，点击当前标签管理视图，用加号新建视图。新增视图和字段留空时按类型自动命名，重名时追加序号。单选和多选支持搜索并创建选项，多选点击「完成」提交。看板使用单选字段，月历使用日期字段。拖放卡片会修改对应单元格。筛选保留隐藏行的位置，排序或分组时禁用行号拖动。
+- 月历与周历按本地日期从周一开始。用日期旁的加号新建记录，点击事件打开详情，点击「更多」展开当天记录。将事件拖到其他日期即可改期，拖到「未排期」会清空日期，可撤销。手机可横向滚动日历，未排期记录在下方。
+- MCP 和 HTTP v1 通过 create_view 或 update_view 设置 layout 为 calendar，layoutField 指向日期字段。通过 update_record 设置该字段为 YYYY-MM-DD 或空字符串。月周切换只影响当前浏览器的展示。
 - 公式支持四则运算、比较、SUM、IF、CONCAT、TODAY 和 DATE_DIFF。例如 `DATE_DIFF({截止日期}, TODAY())`。引用以字段 ID 保存。查找列通过关联记录读取对应目标列的值。笔记与表格附件单个最大 200 MiB。
 - Markdown 交换保留单独成行的 Luma 资源链接。目标和附件需要已存在于工作区。跨实例完整迁移使用 .luma 或 ZIP。
 - 内置扩展经 apps/web/src/contributions.ts 注册，支持命令、菜单位置、编辑器扩展、字段格式化和主题。只在构建时装入可信模块。注册表不提供第三方代码沙箱。

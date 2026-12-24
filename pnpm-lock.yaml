@@ -288,6 +288,9 @@ importers:
       '@visactor/vtable':
         specifier: 1.26.9
         version: 1.26.9
+      '@visactor/vtable-calendar':
+        specifier: 1.26.9
+        version: 1.26.9
       '@visactor/vtable-editors':
         specifier: 1.26.9
         version: 1.26.9
@@ -2581,6 +2584,9 @@ packages:
   '@visactor/vscale@1.0.29':
     resolution: {integrity: sha512-QxwU88qcnN8Miy7BZ5frE/ejhxyTZSiuAOLwVjsByKtxmCYpvpr5EmfK0zlCc74fIB5zoFbaYnzQH9YQbXuJtA==}
 
+  '@visactor/vtable-calendar@1.26.9':
+    resolution: {integrity: sha512-R1aatX1fheevTAz1SqGfgYjpeZW8OgfXHfbt1w3cV/PCpG0XnDx1xrs8PdYbSJ7YrigVGgl3w8JGGwAJ/+8Spw==}
+
   '@visactor/vtable-editors@1.26.9':
     resolution: {integrity: sha512-18GXTi9YE3r0fMWGgE+zPllEM9Jh8jW+tu7Qh79FxlngCCfcmJpGUvw5vniEHypQlNKh7CwM0O0+pYERvx8c8Q==}
 
@@ -3078,6 +3084,9 @@ packages:
   data-view-byte-offset@1.0.1:
     resolution: {integrity: sha512-BS8PfmtDGnrgYdOonGZQdLZslWIeCGFP9tpan0hi1Co2Zr2NKADsvGYA8XxuG/4UWgJ6Cjtv+YJnB6MM69QGlQ==}
     engines: {node: '>= 0.4'}
+
+  date-fns@3.6.0:
+    resolution: {integrity: sha512-fRHTG8g/Gif+kSh50gaGEdToemgfj74aRX3swtiouboip5JDLAyDE9F11nHMIcvOaXeOC6D7SpNhi7uFyB7Uww==}
 
   date-fns@4.4.0:
     resolution: {integrity: sha512-+1UMbeh68lH1SegH83CGWwpb6OHHbpSgr3+s5Eww5M4CAgswBpoWS0AjTOfEJ33HiYKz1hdj/KTFprzXHmq/6w==}
@@ -7290,6 +7299,12 @@ snapshots:
     dependencies:
       '@visactor/vutils': 1.0.29
 
+  '@visactor/vtable-calendar@1.26.9':
+    dependencies:
+      '@visactor/vtable': 1.26.9
+      '@visactor/vutils': 1.0.29
+      date-fns: 3.6.0
+
   '@visactor/vtable-editors@1.26.9': {}
 
   '@visactor/vtable-export@1.26.9':
@@ -7824,6 +7839,8 @@ snapshots:
       call-bound: 1.0.4
       es-errors: 1.3.0
       is-data-view: 1.0.3
+
+  date-fns@3.6.0: {}
 
   date-fns@4.4.0: {}
 

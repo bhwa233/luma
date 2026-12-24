@@ -37,6 +37,12 @@
 
 - Charts 的透视表由 Plot 按需加载 @visactor/react-vtable 1.26.9 的 PivotTable。官方组件管理实例、重绘和卸载。行列树使用内部序号，headerFormat 显示标签，防止用户字段名与合计或对象属性冲突。指标保留原值，dataConfig 采用 NONE。Gantt、Sheet 独立评估。
 
+### 记录日历
+
+Layouts 按需加载 RecordCalendar。采用 @visactor/vtable-calendar 1.26.9 的 Calendar、内置列表事件、日期格几何和自定义单元格样式。月视图展示六周，周视图一周。按日期建索引，只提交窗口内能显示的事件。溢出时 shadcn Popover 展开该日全部记录。原生日历没有 HTML 拖放与可聚焦的事件按钮，按 getCellRelativeRect 和 getCellCustomEventByLocation 对齐透明交互层，使用共享的新增、编辑和记录详情流程。
+
+锁定版本按周日开始，getCellLocation 对周六多进一行。MondayCalendar 覆写日期映射，用本地日历日计算，避免夏令时偏差。原生滚动定位和 _updateMonthCustomStyle 假设完整月份，固定周窗口中会越界读取 Sun。适配器仅在此处关闭两者，使用 registerCustomCellStyle 标记今天和其他月份。升级时复查该内部方法、日期偏移、事件行高与命中区域。tests/calendar.spec.ts 覆盖纽约夏令时、上海本地日、跨月周末、溢出、改期、撤销、拖放来源校验、重载与新增。tests/grid.spec.ts 核对跨视图数据。integration/operations.mjs 对照两种接口的日期写入与清除。
+
 ### 透视图与图表单元格
 
 PivotBars 仅在选择透视图时加载官方 React PivotChart 和 VChart 2.1.3。锁定版本的 PivotChart 模块已调用 registerChartCell，复用 registerChartModule 注册柱图、坐标轴和标签。竖直柱用行指标，保留指标路径以供 VTable 解析坐标轴。VChart 的 ESM 子路径与 VTable 依赖的渲染引擎版本须在升级时一起验证。

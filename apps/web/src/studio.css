@@ -140,21 +140,6 @@
 .schedule-board .sticky {
   font-size: 13px;
 }
-.month-view [data-lane] {
-  min-width: 0;
-  gap: 4px;
-}
-.month-view [data-today] {
-  background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--blue);
-}
-.month-view [draggable] {
-  background: var(--accent-soft);
-  color: var(--blue);
-  padding: 4px 7px;
-  border: 0;
-  border-radius: 5px;
-}
 .gallery-view > button {
   border-radius: 12px;
   gap: 8px;

@@ -5,21 +5,13 @@ import { Workspace } from "./workspace-context";
 import { useContext, useEffect } from "react";
 import { ids, type Sheet } from "./derived";
 import { tr } from "./i18n";
-import { useState } from "react";
-import {
-  format,
-  addMonths,
-  addDays,
-  startOfWeek,
-  startOfMonth,
-  isToday,
-  isSameMonth,
-} from "date-fns";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { lazy, Suspense, useCallback, useState } from "react";
+import { Plus } from "lucide-react";
 import type { TableView, Field, Resource } from "@luma/contracts";
 import { Button } from "./ui/button";
 import { displayValue } from "./field-values";
 import { optionColor } from "./optionColors";
+const RecordCalendar = lazy(() => import("./RecordCalendar"));
 type Card = Record<string, string> & { id: string };
 function Cover({ id, label }: { id?: string; label: string }) {
   const { db } = useContext(Workspace),
@@ -164,19 +156,19 @@ export function Layouts({
   notes: Resource[];
   open: (id: string) => void;
 }) {
-  const [month, setMonth] = useState(() => new Date());
-  const [week, weekly] = useState(false),
-    [fold, collapse] = useState<string[]>([]);
+  const [fold, collapse] = useState<string[]>([]);
   const calendar = view.layout === "calendar",
     gallery = view.layout === "gallery";
   const field = fields.find(
     (f) =>
       f.id === view.layoutField && f.type === (calendar ? "date" : "choice"),
   );
-  const start = startOfWeek(week ? month : startOfMonth(month), {
-    weekStartsOn: 1,
-  });
   const title = columns.find((f) => f.id === primary.id) ?? columns[0];
+  const eventLabel = useCallback(
+    (r: Card) =>
+      displayValue(title, r[title.id] ?? "", notes) || tr("未命名记录"),
+    [title, notes],
+  );
   function card(r: Card) {
     const value = (f: Field) => displayValue(f, r[f.id] ?? "", notes);
     const label = value(title) || tr("未命名记录");
@@ -204,20 +196,18 @@ export function Layouts({
           />
         )}
         <span className="w-full truncate text-left">{label}</span>
-        {!calendar && (
-          <span className="w-full truncate text-left font-normal text-muted-foreground">
-            {columns
-              .filter((f) => f.id !== title.id)
-              .filter((f) => gallery || f !== field)
-              .filter((f) => value(f))
-              .map((f, i) => (
-                <span key={f.id}>
-                  {i > 0 && " · "}
-                  <OptionValue value={value(f)} field={f} />
-                </span>
-              ))}
-          </span>
-        )}
+        <span className="w-full truncate text-left font-normal text-muted-foreground">
+          {columns
+            .filter((f) => f.id !== title.id)
+            .filter((f) => gallery || f !== field)
+            .filter((f) => value(f))
+            .map((f, i) => (
+              <span key={f.id}>
+                {i > 0 && " · "}
+                <OptionValue value={value(f)} field={f} />
+              </span>
+            ))}
+        </span>
       </Button>
     );
   }
@@ -269,22 +259,28 @@ export function Layouts({
       </div>
     );
   if (!field) return <p role="alert">{tr("布局字段不可用，请编辑当前视图")}</p>;
-  function lane(key: string, day?: Date, index = 0) {
+  if (calendar)
+    return (
+      <Suspense fallback={<div aria-busy="true" />}>
+        <RecordCalendar
+          rows={rows}
+          dateField={field.id}
+          readOnly={!!view.readOnly}
+          label={eventLabel}
+          open={open}
+          add={(date) => add({ [field.id]: date })}
+          move={(id, date) => write(id, field.id, date)}
+        />
+      </Suspense>
+    );
+  function lane(key: string, index = 0) {
     const list = rows.filter((r) => (r[field!.id] || "") === key);
-    if (!calendar && view.hideEmptyGroups && !list.length) return null;
+    if (view.hideEmptyGroups && !list.length) return null;
     return (
       <section
         key={key}
-        data-today={
-          day?.toDateString() === new Date().toDateString() || undefined
-        }
         data-lane={key}
-        className={
-          "flex flex-col gap-1 border-border p-2 " +
-          (day
-            ? "border-r border-b min-h-28"
-            : "min-w-60 flex-1 bg-muted/40 rounded-lg")
-        }
+        className="flex flex-col gap-1 border-border p-2 min-w-60 flex-1 bg-muted/40 rounded-lg"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
@@ -297,43 +293,26 @@ export function Layouts({
         }}
       >
         <div className="flex items-center gap-2 text-xs">
-          {day ? (
-            <time
-              dateTime={key}
-              className={
-                isToday(day)
-                  ? "text-[var(--blue)] font-bold"
-                  : isSameMonth(month, day)
-                    ? ""
-                    : "text-muted-foreground"
-              }
-            >
-              {day.getDate()}
-            </time>
-          ) : (
-            <>
-              <span
-                className="size-2 rounded-full"
-                style={{
-                  background: key ? optionColor(field!, index) : "gray",
-                }}
-              />
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-expanded={!fold.includes(key)}
-                onClick={() =>
-                  collapse(
-                    fold.includes(key)
-                      ? fold.filter((k) => k !== key)
-                      : [...fold, key],
-                  )
-                }
-              >
-                {key || tr("未填写")} · {list.length}
-              </Button>
-            </>
-          )}
+          <span
+            className="size-2 rounded-full"
+            style={{
+              background: key ? optionColor(field!, index) : "gray",
+            }}
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={!fold.includes(key)}
+            onClick={() =>
+              collapse(
+                fold.includes(key)
+                  ? fold.filter((k) => k !== key)
+                  : [...fold, key],
+              )
+            }
+          >
+            {key || tr("未填写")} · {list.length}
+          </Button>
           <Button
             variant="ghost"
             size="icon-xs"
@@ -345,73 +324,19 @@ export function Layouts({
             <Plus />
           </Button>
         </div>
-        {(calendar || !fold.includes(key)) && list.map(card)}
+        {!fold.includes(key) && list.map(card)}
       </section>
     );
   }
-  if (!calendar)
-    return (
-      <div className="flex gap-2 p-3">
-        {[
-          ...new Set([
-            ...(field.options ?? []),
-            "",
-            ...rows.map((r) => r[field.id] || ""),
-          ]),
-        ].map((key, i) => lane(key, undefined, i))}
-      </div>
-    );
   return (
-    <div className="month-view min-w-[720px] p-2">
-      <div className="flex gap-2 items-center mb-2 text-sm">
-        {format(month, tr("yyyy 年 M 月"))}
-        <Button size="sm" variant="outline" onClick={() => weekly(!week)}>
-          {tr(week ? "月历" : "周历")}
-        </Button>
-        <Button
-          className="ml-auto"
-          size="icon-xs"
-          variant="outline"
-          aria-label={tr(week ? "上一周" : "上个月")}
-          onClick={() =>
-            setMonth(week ? addDays(month, -7) : addMonths(month, -1))
-          }
-        >
-          <ChevronLeft />
-        </Button>
-        <Button
-          size="xs"
-          variant="outline"
-          onClick={() => setMonth(new Date())}
-        >
-          {tr("今天")}
-        </Button>
-        <Button
-          size="icon-xs"
-          aria-label={tr(week ? "下一周" : "下个月")}
-          variant="outline"
-          onClick={() =>
-            setMonth(week ? addDays(month, 7) : addMonths(month, 1))
-          }
-        >
-          <ChevronRight />
-        </Button>
-      </div>
-      <div className="grid grid-cols-7 border-t border-l border-border">
-        {Array.from(tr("一二三四五六日")).map((d, i) => (
-          <span
-            className="text-center text-xs py-2 border-r border-b border-border"
-            key={i}
-          >
-            {d}
-          </span>
-        ))}
-        {Array.from({ length: week ? 7 : 42 }, (_, i) => {
-          const day = addDays(start, i);
-          return lane(format(day, "yyyy-MM-dd"), day);
-        })}
-      </div>
-      {lane("")}
+    <div className="flex gap-2 p-3">
+      {[
+        ...new Set([
+          ...(field.options ?? []),
+          "",
+          ...rows.map((r) => r[field.id] || ""),
+        ]),
+      ].map((key, i) => lane(key, i))}
     </div>
   );
 }
