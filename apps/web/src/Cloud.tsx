@@ -1,4 +1,5 @@
-import {DirectorySettings} from "./DirectorySettings"
+import { LiveSettings } from "./LiveSettings";
+import { DirectorySettings } from "./DirectorySettings";
 import { NoteShare } from "./NoteShare";
 import { publicBoard, type MapOptions } from "@luma/contracts";
 import {
@@ -595,7 +596,17 @@ function ScopedShare({ item, synced, items }: ShareProps) {
           <Eye className="size-3.5" />
         </span>
       </div>
-      {table&&<DirectorySettings key={table.id} table={table} synced={synced} library={id=>items.find(t=>t.id===id)?.title??"关联库"}/>}
+      {table && (
+        <>
+          <LiveSettings key={"live" + table.id} table={table} synced={synced} />
+          <DirectorySettings
+            key={table.id}
+            table={table}
+            synced={synced}
+            library={(id) => items.find((t) => t.id === id)?.title ?? "关联库"}
+          />
+        </>
+      )}
       {item.kind === "note" && item.pageStyle?.board && (
         <div className="text-sm max-h-52 overflow-auto">
           <b>{tr("公开工作台")}</b>

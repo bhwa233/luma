@@ -190,3 +190,13 @@ Chrome 桌面和 390px 模拟触屏截图已对照。保留现有主题配色和
 | [批量添加](design/Luma-directory-mobile.png) | [手机](https://stitch.withgoogle.com/projects/240401153725006838?node-id=489e466b26444d09bd730fabda127516) | share-links |
 
 Chrome 用示例数据核对桌面和 390px 模拟手机。权限用互斥选项避免矛盾组合。审核列表置于现有分享面板内。桌面标注复用 Dialog，移动端改为底部展示。保留主题配色，不展示无数据来源的股票代码、行情或认证标识。
+
+### 通用实时表格
+
+采用 Google Stitch 项目 240401153725006838 的以下三个稿件。
+
+- [分享设置](design/Luma-live-settings.png) e9e3cfb4b1da48929fa27c5dde98a9ab。工作区表格分享入口使用 LiveSettings，含权限、警告、只读 API、映射和撤销。
+- [桌面访客](design/Luma-live-visitor.png) ee18d1f285e94b1f8873d9e68a4d8462。LiveTable 复用 VTable 和 ChoicePicker，已选区支持拖动或左右键排序。
+- [手机访客](design/Luma-live-mobile.png) 9640d72dac454d91913e1a533a8be5f5。搜索、筛选、排序、新增和底部面板。
+
+Chrome 1320px 浅色、390px 深色对照已检查。桌面多选用共用弹窗承载，避免表格边缘裁切。视图只支持普通表格，超宽选项列表显示剩余数量，打开记录可看全部。没有增加稿件之外的看板或访客授权管理。

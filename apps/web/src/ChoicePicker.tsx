@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type CSSProperties } from "react";
 import { Check, Plus, Search } from "lucide-react";
-import type { Field } from "@luma/contracts";
+import { appendOptions, type Field } from "@luma/contracts";
 import { tr } from "./i18n";
 import { appendOption, optionColor } from "./optionColors";
 import { Button } from "./ui/button";
@@ -13,12 +13,14 @@ export function ChoicePicker({
   field,
   value,
   anchor,
+  inline,
   save,
   close,
 }: {
   field: Field;
   value: string;
   anchor: CSSProperties;
+  inline?: boolean;
   save: ChoiceSave;
   close: () => void;
 }) {
@@ -27,6 +29,7 @@ export function ChoicePicker({
   const [values, setValues] = useState(value ? value.split("，") : []);
   const [query, search] = useState("");
   const [focus, highlight] = useState<number>();
+  const touchFrom = useRef<number | undefined>(undefined);
   const input = useRef<HTMLInputElement>(null);
   const list = useId();
   const name = query.trim();
@@ -53,7 +56,7 @@ export function ChoicePicker({
       : -1);
   function finish(next: Field, selected: string) {
     save(selected, next === field ? undefined : next);
-    close();
+    if (!inline) close();
   }
   function choose(label: string) {
     const next =
@@ -70,11 +73,214 @@ export function ChoicePicker({
     highlight(undefined);
     input.current?.focus();
   }
+  function move(from: number, to: number) {
+    if (
+      !Number.isInteger(from) ||
+      from < 0 ||
+      from >= values.length ||
+      from === to ||
+      to < 0 ||
+      to >= values.length
+    )
+      return;
+    const next = [...values];
+    next.splice(to, 0, ...next.splice(from, 1));
+    setValues(next);
+  }
+  const content = (
+    <>
+      <div className="choice-title">
+        <strong>{field.title}</strong>
+        <Button size="sm" variant="ghost" onClick={close}>
+          {tr("取消")}
+        </Button>
+      </div>
+      <div className="flex items-center gap-2 px-2 border-b border-border pb-1">
+        <Search className="size-3.5 shrink-0 text-muted-foreground" />
+        <Input
+          ref={input}
+          plain
+          className="min-w-0 w-full h-8 text-sm outline-none"
+          role={multiple ? undefined : "combobox"}
+          aria-expanded={multiple ? undefined : true}
+          aria-controls={list}
+          aria-activedescendant={
+            entries[active] ? list + "-" + active : undefined
+          }
+          autoComplete="off"
+          aria-label={tr("查找或创建选项")}
+          placeholder={tr("查找或创建选项")}
+          value={query}
+          onPaste={(e) => {
+            if (!multiple) return;
+            const labels = e.clipboardData
+              .getData("text")
+              .split(/[，,、;；\n\t]+/)
+              .map((s) => s.trim())
+              .filter(Boolean);
+            if (labels.length < 2) return;
+            e.preventDefault();
+            const known = new Map(options.map((s) => [s.toLowerCase(), s]));
+            const result = new Set(values);
+            const added: string[] = [];
+            for (const label of labels) {
+              const key = label.toLowerCase();
+              if (!known.has(key)) {
+                added.push(label);
+                known.set(key, label);
+              }
+              result.add(known.get(key)!);
+            }
+            setValues([...result]);
+            setDraft(appendOptions(draft, added));
+            search("");
+            highlight(undefined);
+          }}
+          onChange={(e) => {
+            search(e.target.value);
+            highlight(undefined);
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              if (!entries.length) return;
+              const i =
+                active < 0
+                  ? e.key === "ArrowUp"
+                    ? entries.length - 1
+                    : 0
+                  : (active + (e.key === "ArrowUp" ? -1 : 1) + entries.length) %
+                    entries.length;
+              highlight(i);
+              document
+                .getElementById(list + "-" + i)
+                ?.scrollIntoView({ block: "nearest" });
+            } else if (e.key === "Enter") {
+              e.preventDefault();
+              if (entries[active]) choose(entries[active].label);
+              else if (multiple && !name) finish(draft, values.join("，"));
+            }
+          }}
+        />
+      </div>
+      {multiple && values.length > 0 && (
+        <div className="choice-order flex shrink-0 gap-1 overflow-x-auto p-1">
+          {values.map((v, i) => (
+            <Button
+              key={v}
+              size="xs"
+              variant="secondary"
+              draggable
+              data-choice-order={i}
+              onTouchStart={() => {
+                touchFrom.current = i;
+              }}
+              onTouchEnd={(e) => {
+                const point = e.changedTouches[0];
+                const target = document
+                  .elementFromPoint(point.clientX, point.clientY)
+                  ?.closest("[data-choice-order]");
+                const to = target?.getAttribute("data-choice-order");
+                if (
+                  touchFrom.current !== undefined &&
+                  to != null &&
+                  Number(to) !== i
+                ) {
+                  e.preventDefault();
+                  move(touchFrom.current, Number(to));
+                }
+                touchFrom.current = undefined;
+              }}
+              title="拖动排序，点击移除"
+              aria-label={"移除 " + v}
+              onClick={() => choose(v)}
+              onDragStart={(e) =>
+                e.dataTransfer.setData("application/x-luma-index", String(i))
+              }
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const from = e.dataTransfer.getData("application/x-luma-index");
+                if (from) move(Number(from), i);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                  e.preventDefault();
+                  move(i, i + (e.key === "ArrowLeft" ? -1 : 1));
+                }
+              }}
+            >
+              {v} ×
+            </Button>
+          ))}
+        </div>
+      )}
+      <div
+        id={list}
+        role={multiple ? "group" : "listbox"}
+        aria-label={field.title}
+        className="overflow-y-auto min-h-0"
+      >
+        {entries.map(({ label, color }, i) => {
+          const selected = multiple ? values.includes(label) : value === label;
+          const isNew = !!label && !color;
+          return (
+            <Button
+              type="button"
+              key={label}
+              id={list + "-" + i}
+              role={multiple ? "button" : "option"}
+              aria-selected={multiple ? undefined : selected}
+              aria-pressed={multiple ? selected : undefined}
+              variant="ghost"
+              size="sm"
+              className="choice-entry w-full h-8 justify-start gap-2 px-2 text-sm font-normal"
+              data-active={i === active || undefined}
+              onClick={() => choose(label)}
+            >
+              {isNew ? (
+                <Plus />
+              ) : color ? (
+                <span
+                  aria-hidden
+                  className="size-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: color }}
+                />
+              ) : null}
+              <span className="truncate">
+                {isNew ? tr("创建") + "「" + label + "」" : label || tr("清空")}
+              </span>
+              {selected && !isNew && <Check className="ml-auto" />}
+            </Button>
+          );
+        })}
+      </div>
+      {invalid && (
+        <small className="px-2 py-1 text-muted-foreground">
+          {tr("选项名称不能包含逗号")}
+        </small>
+      )}
+      {multiple && (
+        <Button size="sm" onClick={() => finish(draft, values.join("，"))}>
+          {tr("完成")}
+        </Button>
+      )}
+    </>
+  );
+  if (inline) return <div className="inline-choice">{content}</div>;
   return (
     <Popover
       open
-      onOpenChange={(open) => {
-        if (!open) close();
+      onOpenChange={(open, details) => {
+        if (
+          !open &&
+          multiple &&
+          details.reason === "outside-press" &&
+          (values.join("，") !== value || draft !== field)
+        )
+          finish(draft, values.join("，"));
+        else if (!open) close();
       }}
     >
       <PopoverTrigger
@@ -88,112 +294,7 @@ export function ChoicePicker({
         className="choice-sheet w-56 gap-1 max-h-[min(360px,var(--available-height))] p-1 overflow-hidden"
         initialFocus={input}
       >
-        <div className="choice-title">
-          <strong>{field.title}</strong>
-          <Button size="sm" variant="ghost" onClick={close}>
-            {tr("取消")}
-          </Button>
-        </div>
-        <div className="flex items-center gap-2 px-2 border-b border-border pb-1">
-          <Search className="size-3.5 shrink-0 text-muted-foreground" />
-          <Input
-            ref={input}
-            plain
-            className="min-w-0 w-full h-8 text-sm outline-none"
-            role={multiple ? undefined : "combobox"}
-            aria-expanded={multiple ? undefined : true}
-            aria-controls={list}
-            aria-activedescendant={
-              entries[active] ? list + "-" + active : undefined
-            }
-            autoComplete="off"
-            aria-label={tr("查找或创建选项")}
-            placeholder={tr("查找或创建选项")}
-            value={query}
-            onChange={(e) => {
-              search(e.target.value);
-              highlight(undefined);
-            }}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                e.preventDefault();
-                if (!entries.length) return;
-                const i =
-                  active < 0
-                    ? e.key === "ArrowUp"
-                      ? entries.length - 1
-                      : 0
-                    : (active +
-                        (e.key === "ArrowUp" ? -1 : 1) +
-                        entries.length) %
-                      entries.length;
-                highlight(i);
-                document
-                  .getElementById(list + "-" + i)
-                  ?.scrollIntoView({ block: "nearest" });
-              } else if (e.key === "Enter") {
-                e.preventDefault();
-                if (entries[active]) choose(entries[active].label);
-                else if (multiple && !name) finish(draft, values.join("，"));
-              }
-            }}
-          />
-        </div>
-        <div
-          id={list}
-          role={multiple ? "group" : "listbox"}
-          aria-label={field.title}
-          className="overflow-y-auto min-h-0"
-        >
-          {entries.map(({ label, color }, i) => {
-            const selected = multiple
-              ? values.includes(label)
-              : value === label;
-            const isNew = !!label && !color;
-            return (
-              <Button
-                type="button"
-                key={label}
-                id={list + "-" + i}
-                role={multiple ? "button" : "option"}
-                aria-selected={multiple ? undefined : selected}
-                aria-pressed={multiple ? selected : undefined}
-                variant="ghost"
-                size="sm"
-                className="choice-entry w-full h-8 justify-start gap-2 px-2 text-sm font-normal"
-                data-active={i === active || undefined}
-                onClick={() => choose(label)}
-              >
-                {isNew ? (
-                  <Plus />
-                ) : color ? (
-                  <span
-                    aria-hidden
-                    className="size-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: color }}
-                  />
-                ) : null}
-                <span className="truncate">
-                  {isNew
-                    ? tr("创建") + "「" + label + "」"
-                    : label || tr("清空")}
-                </span>
-                {selected && !isNew && <Check className="ml-auto" />}
-              </Button>
-            );
-          })}
-        </div>
-        {invalid && (
-          <small className="px-2 py-1 text-muted-foreground">
-            {tr("选项名称不能包含逗号")}
-          </small>
-        )}
-        {multiple && (
-          <Button size="sm" onClick={() => finish(draft, values.join("，"))}>
-            {tr("完成")}
-          </Button>
-        )}
+        {content}
       </PopoverContent>
     </Popover>
   );

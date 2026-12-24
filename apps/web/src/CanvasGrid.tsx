@@ -6,7 +6,7 @@ import {
   type CSSProperties,
 } from "react";
 import { ListTable, type ListTableConstructorOptions } from "@visactor/vtable";
-import { gridTheme, headerHeight } from "./table-adapter";
+import { gridTheme, headerHeight } from "./grid-theme";
 
 // The caller supplies the interaction policy. Neither resource lists nor
 // embedded grids should inherit the spreadsheet's keyboard/paste handlers.

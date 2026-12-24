@@ -115,7 +115,11 @@ const transfer = {
   parent: id.nullable().default(null),
 };
 import { config, decision, group } from "./directory";
+import {liveConfig} from './live-table'
 export const extraTools = {
+ live_table_status:op('share','查询实时表格分享和 API 配置',{id}),
+ set_live_table:op('share','发布、变更或撤销实时表格',{...write,version:revision,config:liveConfig.nullable(),rotate:z.boolean().optional()}),
+ flatten_directory:op('share','将已发布三字段关联清单转换为单表，原链接改为可编辑',{...write,version:revision,libraryRevision:revision,aliasTitle:title}),
   import_directory: op("edit", "原子导入标签、别名及有序关联库", {
     mutationId,
     title,

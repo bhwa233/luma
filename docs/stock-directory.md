@@ -34,3 +34,19 @@
 ## 验证
 
 将只读脚本输出保存为 JSON，设置 STOCK_FIXTURE 为该文件的绝对路径后执行 pnpm test:operations。集成测试仅操作隔离的本地工作区。浏览器测试见 tests/directory.spec.ts。
+
+## 单表实时协作
+
+新表在「分享 → 实时表格 · 协作与 API」发布。普通分享快照、实时表格、只读 API 的访问地址各自独立。保存才会公开。默认可编辑，允许任何持有者增删记录和创建选项，不要求登录或审核。完全编辑还可以新建基础字段、重命名字段、新建表格视图和调整名称、搜索词、首列排序。访客不能管理分享。撤销分享同时停用协作地址和只读 API，重置更换两条地址。关闭 API 单独废止读地址。
+
+公开范围覆盖所有记录，包含被筛掉的行、隐藏的基础字段及将来的新增数据。支持文本、单选、多选、数字、日期、网址和复选框。系统字段、附件、关联、计算字段、自动化配置和行评论不下发。删除记录会删除完整原行，包括未展示的列。分享前检查公开范围和链接持有人。视图按钮仅应用搜索词与首列排序，不作为权限边界。访客保存后重新加载，其他打开的页面约每 15 秒刷新。并发冲突需重新打开原记录核对，避免覆盖其他人的修改。
+
+### 接口
+
+MCP 与 POST /api/v1/{操作名} 使用同一契约。以下操作要求管理级令牌和 share 授权。
+
+- live_table_status 接受 id，返回 revision、version、协作配置和已开启的地址令牌。legacy 为真说明仍使用旧清单。
+- set_live_table 接受 id、expectedRevision、version、mutationId、config 和可选 rotate。config 为 null 表示撤销。mode 为 read、edit 或 full，api 为 off、records、map 或 csv。map 需指定文本字段 key、值字段 value，可传多选字段 aliases，均填字段 ID。键及所有别名必须非空且全局唯一。多选按已选顺序输出数组。已有链接默认保留，rotate 为真时更换链接。
+- flatten_directory 接受 id、expectedRevision、version、libraryRevision、mutationId、aliasTitle。仅支持已开启编辑且无过期时间、无待审核建议的三字段清单。转换前核对两张表的版本及历史标注。操作将旧链接直接升级为可增删原表记录的协作链接，执行前需明确授权。保留主表 ID、行 ID、原有两条地址和原关联库，别名与关联值变为有序多选，迁移后旧库不再同步。旧清单的标注和审核历史不会显示在新表中。
+
+浏览器访问 /s/links/{slug}。独立只读地址 GET /api/public/links/{reader} 返回按列名组织的记录数组、键值 JSON 或 CSV。映射支持 key 精确查询键及其别名、value 反查值、q 模糊查询，兼容原有 tag 和 stock 参数。访客写入只在协作地址的令牌下生效，要求版本和幂等键。常规记录、字段和视图的受权业务操作继续使用原有 MCP 与 HTTP v1 接口。

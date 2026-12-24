@@ -1,8 +1,19 @@
+import {
+  applyLive,
+  exportLive,
+  liveMutation,
+  livePage,
+  flatten,
+  type LiveConfig,
+} from "./live-table";
 import type { Command } from "./operations";
 export type DirectoryCommand = Extract<
   Command,
   {
     action:
+      | "live_table_status"
+      | "set_live_table"
+      | "flatten_directory"
       | "import_directory"
       | "set_directory"
       | "directory_status"
@@ -334,6 +345,92 @@ export class Directory {
     const link = this.sql
       .exec<Link>("SELECT * FROM directories WHERE id=?", cmd.id)
       .toArray()[0];
+    const current = link?.settings ? JSON.parse(link.settings) : undefined;
+    if (cmd.action === "live_table_status")
+      return {
+        revision: table.revision,
+        version: link?.version ?? 0,
+        legacy: !!current && !current.live,
+        ...(current?.live
+          ? {
+              config: current.live,
+              slug: link.slug,
+              reader: current.live.api === "off" ? undefined : link.reader,
+            }
+          : {}),
+      };
+    if (cmd.action === "set_live_table" || cmd.action === "flatten_directory") {
+      return this.once("live:" + cmd.mutationId, cmd, () => {
+        check(
+          table.revision === cmd.expectedRevision &&
+            (link?.version ?? 0) === cmd.version,
+        );
+        let config: LiveConfig | null;
+        let rotate = false;
+        if (cmd.action === "flatten_directory") {
+          check(
+            current &&
+              !current.live &&
+              current.aliases &&
+              current.mode === "edit" &&
+              !current.expires &&
+              !this.history(link.slug).some((e) => e.state === "pending"),
+          );
+          const data = this.resolve(link);
+          check(this.read(data.target).revision === cmd.libraryRevision);
+          const { label, aliases, relation } = current;
+          flatten(
+            table,
+            label,
+            aliases,
+            relation,
+            cmd.aliasTitle,
+            data.rows,
+            data.items,
+          );
+          config = {
+            mode: "edit",
+            api: "map",
+            key: label,
+            aliases,
+            value: relation,
+          };
+          this.save(table, "转换为单表", false);
+        } else {
+          check(!current || current.live);
+          config = cmd.config;
+          rotate = !!cmd.rotate;
+        }
+        if (config) exportLive(table, config);
+        const slug =
+          current && !rotate && config ? link.slug : crypto.randomUUID();
+        const reader =
+          current &&
+          !rotate &&
+          config &&
+          config.api !== "off" &&
+          current.live?.api !== "off"
+            ? link.reader
+            : crypto.randomUUID();
+        const version = cmd.version + 1;
+        this.sql.exec(
+          "INSERT OR REPLACE INTO directories VALUES(?,?,?,?,?)",
+          table.id,
+          slug,
+          reader,
+          config ? JSON.stringify({ live: config }) : "",
+          version,
+        );
+        return {
+          version,
+          revision: table.revision,
+          ...(config
+            ? { slug, reader: config.api === "off" ? undefined : reader }
+            : {}),
+        };
+      });
+    }
+    check(!current?.live);
     if (cmd.action === "directory_status")
       return {
         revision: table.revision,
@@ -419,6 +516,22 @@ export class Directory {
       )
       .toArray()[0];
     check(link?.settings);
+    const live: LiveConfig | undefined = JSON.parse(link.settings).live;
+    if (live) {
+      const t = this.read(link.id);
+      if (slug === link.reader) {
+        check(body === undefined && live.api !== "off");
+        return exportLive(t, live, query);
+      }
+      if (body === undefined) return livePage(t, live);
+      const data = liveMutation.parse(body);
+      return this.once("table:" + slug + data.mutationId, data, () => {
+        check(data.expectedRevision === t.revision);
+        applyLive(t, live, data.change);
+        this.save(t, "访客编辑表格 · " + data.change.op, true);
+        return { revision: t.revision };
+      });
+    }
     const { table, c, rows, items } = this.resolve(link);
     const visitor = slug === link.slug;
     if (body !== undefined) {

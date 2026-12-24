@@ -1289,10 +1289,17 @@ export class WorkspaceDO extends DurableObject<Env> {
             return Response.json({ error: "请求过于频繁" }, { status: 429 });
         }
         const result = this.ctx.storage.transactionSync(() => {
-          if (guest) return directory.public(input);
+          if (guest) {
+ const response=directory.public(input)
+ if(seq!==this.last())validateResources(this.list())
+ return response
+}
           const { action, channel, ...data } = input;
           if (
             ![
+              "live_table_status",
+              "set_live_table",
+              "flatten_directory",
               "set_directory",
               "review_directory",
               "directory_status",
@@ -1305,7 +1312,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             ...z.object(op.inputSchema).parse(data),
             action,
           } as DirectoryCommand);
-          if (action === "import_directory") validateResources(this.list());
+          if (action === "import_directory"||action==="flatten_directory") validateResources(this.list());
           return out;
         });
         if (seq !== this.last()) await this.notify();

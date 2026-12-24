@@ -514,6 +514,11 @@ async function gateway(c: Context<AppEnv>) {
     )
       return fail(403, "缺少管理权限");
     switch (cmd.action) {
+      case "flatten_directory":
+        if (!trace.scopes.includes("manage")) return fail(403,"缺少管理权限")
+        return call("/mcp-directory",cmd)
+      case "live_table_status":
+      case "set_live_table":
       case "import_directory":
       case "directory_status":
       case "set_directory":
@@ -815,7 +820,9 @@ app.on(["GET", "POST"], "/api/public/links/:slug", async (c) => {
     "/directory",
     post ? { ...data, body: await c.req.json() } : data,
   );
-  return c.json(await result.json(), result.status as 200);
+  const content=await result.json()
+  if(typeof content==="string"&&result.ok)return c.body(content,200,{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":"attachment; filename=records.csv"})
+  return c.json(content, result.status as 200);
 });
 app.route("/api", accounts);
 app.post("/api/directory", async (c) =>

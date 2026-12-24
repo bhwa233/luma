@@ -1,4 +1,7 @@
 export const operationNames = {
+ live_table_status:'查询实时表格分享',
+ set_live_table:'配置实时表格分享',
+ flatten_directory:'关联清单转单表',
   comment_record: "记录备注",
   list_reminders: "查询提醒",
   change_reminder: "更新提醒",

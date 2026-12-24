@@ -121,8 +121,10 @@ export async function directories(base, rest, tool) {
   });
   expect((await fetch(url(link.reader))).ok).toBe(false);
   expect((await post(link.slug, data)).ok).toBe(false);
-  if (process.env.STOCK_FIXTURE) {
-    const payload = JSON.parse(readFileSync(process.env.STOCK_FIXTURE, "utf8"));
+  {
+    const payload = process.env.STOCK_FIXTURE
+      ? JSON.parse(readFileSync(process.env.STOCK_FIXTURE, "utf8"))
+      : { ...input, mutationId: uuid() };
     const migrated = await rest("import_directory", payload);
     const live = await rest("set_directory", {
       ...publish,
@@ -137,6 +139,123 @@ export async function directories(base, rest, tool) {
       ),
     );
     console.log("Stock fixture verified", migrated.rows, migrated.items);
+    const convert = {
+      id: migrated.id,
+      expectedRevision: 0,
+      version: 1,
+      libraryRevision: 0,
+      aliasTitle: "昵称",
+      mutationId: uuid(),
+    };
+    const before = await read(live.reader);
+    const converted = await rest("flatten_directory", convert);
+    expect(await tool("flatten_directory", convert)).toEqual(converted);
+    expect(converted.reader).toBe(live.reader);
+    expect(converted.slug).toBe(live.slug);
+    expect(await read(live.reader)).toEqual(before);
+    const page = await read(live.slug);
+    expect(page.fields.map((f) => f.title)).toEqual(["标签", "昵称", "股票"]);
+    const save = {
+      expectedRevision: 1,
+      mutationId: uuid(),
+      change: {
+        op: "save",
+        cells: { label: "测试", aliases: "别称", stocks: "甲，乙，甲" },
+      },
+    };
+    expect((await post(live.reader, save)).ok).toBe(false);
+    expect((await post(live.slug, save)).ok).toBe(true);
+    expect((await post(live.slug, save)).ok).toBe(true);
+    expect((await post(live.slug, { ...save, mutationId: uuid() })).ok).toBe(
+      false,
+    );
+    expect((await read(live.reader + "?tag=别称")).测试).toEqual(["甲", "乙"]);
+    expect(await read(live.reader + "?key=测试")).toEqual(
+      await read(live.reader + "?value=乙"),
+    );
+    const duplicate = {
+      expectedRevision: 2,
+      mutationId: uuid(),
+      change: {
+        op: "save",
+        cells: { label: page.rows[0].cells.label, stocks: "不应写入" },
+      },
+    };
+    expect((await post(live.slug, duplicate)).ok).toBe(false);
+    expect((await read(live.slug)).fields[2].options).not.toContain("不应写入");
+    const field = {
+      expectedRevision: 2,
+      mutationId: uuid(),
+      change: { op: "field", title: "备注", type: "text" },
+    };
+    expect((await post(live.slug, field)).ok).toBe(false);
+    const state = await rest("live_table_status", { id: migrated.id });
+    expect(await tool("live_table_status", { id: migrated.id })).toEqual(state);
+    const update = {
+      id: migrated.id,
+      expectedRevision: 2,
+      version: state.version,
+      config: { mode: "full", api: "records" },
+      mutationId: uuid(),
+    };
+    const full = await tool("set_live_table", update);
+    expect(await rest("set_live_table", update)).toEqual(full);
+    expect((await post(live.slug, field)).ok).toBe(true);
+    expect((await read(live.reader)).at(-1).股票).toEqual(["甲", "乙"]);
+    const view = {
+      expectedRevision: 3,
+      mutationId: uuid(),
+      change: { op: "view", title: "公开视图", filter: "测试", sort: true },
+    };
+    expect((await post(live.slug, view)).ok).toBe(true);
+    expect((await read(live.slug)).views.at(-1).filter).toBe("测试");
+    const edit = {
+      expectedRevision: 4,
+      mutationId: uuid(),
+      change: {
+        op: "save",
+        row: page.rows[0].id,
+        cells: { label: "名称更新" },
+      },
+    };
+    expect((await post(live.slug, edit)).ok).toBe(true);
+    const remove = {
+      expectedRevision: 5,
+      mutationId: uuid(),
+      change: { op: "delete", row: page.rows[0].id },
+    };
+    expect((await post(live.slug, remove)).ok).toBe(true);
+    expect((await read(live.slug)).rows.length).toEqual(page.rows.length);
+    const readOnly = await rest("set_live_table", {
+      ...update,
+      expectedRevision: 6,
+      version: full.version,
+      config: { mode: "read", api: "csv" },
+      mutationId: uuid(),
+    });
+    expect(
+      (await (await fetch(url(live.reader))).text()).startsWith(
+        '"标签","昵称","股票"',
+      ),
+    ).toBe(true);
+    const del = {
+      expectedRevision: 6,
+      mutationId: uuid(),
+      change: { op: "delete", row: page.rows[1].id },
+    };
+    expect((await post(live.slug, del)).ok).toBe(false);
+    await tool("set_live_table", {
+      ...update,
+      version: readOnly.version,
+      expectedRevision: 6,
+      mutationId: uuid(),
+      config: null,
+    });
+    expect((await fetch(url(live.reader))).ok).toBe(false);
+    expect((await fetch(url(live.slug))).ok).toBe(false);
+    console.log(
+      "Live tables: single-table conversion, permissions, edits, fields, views, three API formats and revocation verified",
+    );
   }
   console.log(
     "Directory links, aliases, approvals, undo and revocation verified",

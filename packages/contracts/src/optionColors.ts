@@ -175,3 +175,21 @@ export function valueColors(field: Field | undefined, value: string) {
     return index < 0 ? "" : optionColor(field, index);
   });
 }
+
+// Extend the option dictionary in a single pass without changing saved IDs or colors.
+export function appendOptions(field: Field, values: string[]): Field {
+  const known = new Set(field.options);
+  const added = [...new Set(values)].filter((v) => !known.has(v));
+  if (!added.length) return field;
+  const options = field.options ?? [];
+  const next = {
+    ...field,
+    options: [...options, ...added],
+    optionIds: [
+      ...(field.optionIds ?? options.map(() => crypto.randomUUID())),
+      ...added.map(() => crypto.randomUUID()),
+    ],
+  };
+  assignOptionColors(next, field);
+  return next;
+}
