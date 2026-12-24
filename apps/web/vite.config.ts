@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { shareAssets } from "./share-assets";
 import { defineConfig } from "vite";
 import { build } from "esbuild";
@@ -80,6 +80,29 @@ export default defineConfig({
           fileName: "live-grid.js",
           id: fileURLToPath(new URL("./src/live-entry.ts", import.meta.url)),
         });
+      },
+      writeBundle(_, bundle) {
+        // Follow only the initial import. Further dynamic imports are editors
+        // and dialogs which must stay off the first-paint path.
+        const assets = new Set<string>();
+        function collect(file: string) {
+          const chunk = bundle[file];
+          if (!chunk || chunk.type !== "chunk" || assets.has(file)) return;
+          assets.add(file);
+          chunk.viteMetadata?.importedCss.forEach((css) => assets.add(css));
+          chunk.imports.forEach(collect);
+        }
+        const entry = bundle["live-grid.js"];
+        if (entry?.type === "chunk") {
+          entry.imports.forEach(collect);
+          entry.dynamicImports.forEach(collect);
+        }
+        writeFileSync(
+          new URL("../worker/src/live-assets.ts", import.meta.url),
+          "export const liveAssets: string[] = " +
+            JSON.stringify([...assets]) +
+            ";\n",
+        );
       },
     },
     {

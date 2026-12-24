@@ -1,5 +1,4 @@
 /// <reference types="@cloudflare/workers-types" />
-import { publicLinkHtml } from "./public-link-html";
 import type { NoteEmbeds } from "./shared-note";
 import { projection, renderBoard } from "./shared-board";
 import { grantMaps, sharedMaps } from "./shared-maps";
@@ -806,6 +805,7 @@ app.get("/s/links/:slug", async (c) => {
     "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src blob: data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
   );
   c.header("Cache-Control", "private, no-store");
+  const start = Date.now();
   const result = await workspace(c.env, "/directory", {
     slug: c.req.param("slug"),
     ip: c.req.header("CF-Connecting-IP") ?? "local",
@@ -816,7 +816,9 @@ app.get("/s/links/:slug", async (c) => {
     return result.status === 429
       ? c.text("访问频繁，请稍后刷新", 429)
       : c.text("分享已失效或不可用", 404);
-  return c.html(publicLinkHtml(await result.json()));
+  c.header("Server-Timing", "workspace;dur=" + (Date.now() - start));
+  c.header("Content-Type", "text/html; charset=utf-8");
+  return c.body(result.body!);
 });
 app.on(["GET", "POST"], "/api/public/links/:slug", async (c) => {
   const data = {

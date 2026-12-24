@@ -27,6 +27,7 @@ import { aliases, pipeline, previewRequest, failureReason } from "./external";
 import { Assistant } from "./ai";
 import { Notifications } from "./notifications";
 import { remindersOf } from "@luma/contracts";
+import { publicLinkHtml } from "./public-link-html";
 import { Directory, type DirectoryCommand } from "./directory";
 import { extraTools } from "./operations";
 import { Forms } from "./forms";
@@ -1356,6 +1357,9 @@ export class WorkspaceDO extends DurableObject<Env> {
           return out;
         });
         if (seq !== this.last()) await this.notify();
+        // Render directly from the visitor projection to avoid serializing the
+        // entire table across the DO boundary and parsing it a second time.
+        if (guest && input.visitorPage) return new Response(publicLinkHtml(result));
         return Response.json(result);
       }
       if (path === "/mcp-form") return this.forms.owner(input);

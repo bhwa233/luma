@@ -205,3 +205,69 @@ test("分享首屏转义用户正文", () => {
       .title,
   ).toEqual(title);
 });
+
+for (const touch of [false, true]) {
+  test.describe("分享直出 " + (touch ? "手机" : "桌面"), () => {
+    test.use({
+      hasTouch: touch,
+      viewport: { width: touch ? 393 : 1320, height: 845 },
+      colorScheme: "dark",
+    });
+    test("脚本到达之前可读，接管保留首行位置", async ({ page }) => {
+      const payload = {
+        live: true,
+        title: "题材 <示例>",
+        mode: "edit",
+        revision: 1,
+        primary: "label",
+        fields: [
+          { id: "label", title: "标签", type: "text" },
+          { id: "due", title: "日期", type: "text" },
+          { id: "status", title: "状态", type: "text" },
+        ],
+        views: [{ id: "first", title: "题材", filter: "公开", sort: true }],
+        rows: [
+          { id: "skip", cells: { label: "筛掉的记录", status: "隐藏" } },
+          ...Array.from({ length: 25 }, (_, i) => ({
+            id: String(i),
+            cells: {
+              label: "记录" + i + "<img src=x>",
+              status: "公开",
+              due: String(25 - i),
+            },
+          })),
+        ],
+      };
+      let resume!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        resume = resolve;
+      });
+      await page.route("**/s/links/preview", (r) =>
+        r.fulfill({ contentType: "text/html", body: publicLinkHtml(payload) }),
+      );
+      await page.route("**/live-grid.js", async (r) => {
+        await gate;
+        await r.continue();
+      });
+      await page.goto("/s/links/preview", { waitUntil: "commit" });
+      const preview = page.locator("#live-preview");
+      const rows = preview.locator(
+        touch ? ".lp-card" : ".lp-row:not(.lp-head)",
+      );
+      await expect(rows).toHaveCount(20);
+      await expect(rows.first()).toBeVisible();
+      await expect(rows.first()).toContainText("记录24<img src=x>");
+      await expect(preview).not.toContainText("筛掉的记录");
+      await expect(preview.locator("img")).toHaveCount(0);
+      const start = (await rows.first().boundingBox())!;
+      resume();
+      const ready = page
+        .locator(touch ? ".page-table .scroll button" : ".vgrid canvas")
+        .first();
+      await expect(ready).toBeVisible({ timeout: 16000 });
+      await expect(preview).toHaveCount(0);
+      const end = (await ready.boundingBox())!;
+      expect(Math.abs(end.y + (touch ? 0 : 36) - start.y)).toBeLessThan(3);
+    });
+  });
+}

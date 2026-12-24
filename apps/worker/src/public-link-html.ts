@@ -1,3 +1,4 @@
+import { liveShell } from "./live-preview";
 // Only the visitor projection belongs here, never the underlying workspace resource.
 export function publicLinkHtml(data: unknown) {
   const live = (data as { live?: boolean }).live === true;
@@ -7,7 +8,7 @@ export function publicLinkHtml(data: unknown) {
   const initial =
     '<script id="public-data" type="application/json">' + payload + "</script>";
   const shell = live
-    ? '<title>共享表格 · Luma</title><link rel="modulepreload" href="/live-grid.js"><style>html,html body{margin:0;background:#fff;color:#171717}#root>p[role=status]{margin:0;padding:16px;font:14px/1.5 system-ui}@media(prefers-color-scheme:dark){html,html body{background:#111;color:#ededed}}</style></head><body><div id="root"><p role="status">正在加载表格…</p></div>'
+    ? liveShell(data as Parameters<typeof liveShell>[0])
     : '<title>关联清单 · Luma</title><link rel="stylesheet" href="/share.css"><link rel="stylesheet" href="/share-links.css"></head><body><main id="links"></main>';
   return (
     "<!doctype html>" +

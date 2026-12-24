@@ -172,6 +172,8 @@ export async function directories(base, rest, tool) {
     expect(shell.headers.get("cache-control")).toContain("no-store");
     const html = await shell.text();
     expect(html).toContain("/live-grid.js");
+    expect(html).toContain('id="live-preview"');
+    expect(shell.headers.get("server-timing")).toContain("workspace;dur=");
     expect(html).not.toContain("/share-links.js");
     expect((await fetch(base + "/s/links/" + live.reader)).ok).toBe(false);
     const page = await read(live.slug);

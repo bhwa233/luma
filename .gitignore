@@ -6,3 +6,4 @@ dist/
 test-results/
 playwright-report/
 *.log
+/apps/worker/src/live-assets.ts
