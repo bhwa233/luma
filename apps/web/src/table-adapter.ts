@@ -3,7 +3,7 @@ import { richValue } from "./RichFields";
 import { contributions } from "./contributions";
 import { tr } from "./i18n";
 import { TYPES, type ColumnsDefine } from "@visactor/vtable";
-import { InputEditor } from "@visactor/vtable-editors";
+import { InputEditor, TextAreaEditor } from "@visactor/vtable-editors";
 import type { Resource, Field } from "@luma/contracts";
 
 import { dots } from "./grid-theme";
@@ -11,6 +11,22 @@ export { headerHeight, rowHeight, gridTheme } from "./grid-theme";
 export { initialFields } from "@luma/contracts";
 // VTable owns focus, IME preparation and placement. React owns the shadcn input.
 function editor(field: Field, mount: HTMLDivElement) {
+  if (
+    field.type === "text" &&
+    field.multiline &&
+    !field.system &&
+    !field.display
+  )
+    return new (class extends TextAreaEditor {
+      override createElement() {
+        super.createElement();
+        this.element?.setAttribute("aria-label", field.title);
+        this.element?.setAttribute(
+          "aria-keyshortcuts",
+          "Shift+Enter Enter Escape",
+        );
+      }
+    })();
   if (
     field.display ||
     field.system ||
@@ -21,8 +37,12 @@ function editor(field: Field, mount: HTMLDivElement) {
   return new (class extends InputEditor {
     override prepareEdit(ctx: Parameters<InputEditor["prepareEdit"]>[0]) {
       // VTable defers IME preparation after selection, including right-clicks.
-      // Do not let its invisible input take focus from the open menu.
-      if (ctx.container.closest("[data-menu-open]")) return;
+      // Do not let its invisible input steal focus from menus or PageFind.
+      if (
+        !ctx.container.isConnected ||
+        ctx.container.closest("[data-suspend-grid-ime]")
+      )
+        return;
       super.prepareEdit(ctx);
       if (this.element?.style.opacity === "0")
         this.element.removeAttribute("aria-label");

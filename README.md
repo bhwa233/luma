@@ -109,6 +109,9 @@ Cloudflare Workers Builds 的 Luma Production 监听 bhwa233/luma 的 main 分�
 
 - 在「个人设置」切换简体中文或 English。语言偏好保存在本机。切换后保留已经创建的内容、字段标题及选项名称。
 - 在「视图设置」的字段行点击左侧或右侧冻结图标，固定从该侧到当前列的可见字段。再次点击边界解除该侧冻结。隐藏、折叠后按可见列数收缩，优先保留左侧并留出至少一列。手机切换到网格查看效果。实时分享页按公开列数显示，访客不能修改冻结设置。
+- 在未按行分组的可编辑工作区网格里，拖动单元格下边缘可单独调整该条记录的行高。手动值优先于自动或固定行高。「视图设置 → 恢复默认行高」清空本视图所有手动值，继续使用原有行高模式。分享页展示指定高度，访客无法改动。
+- MCP 与 HTTP v1 的 create_view、update_view 支持 view.rowHeights，以记录 ID 为键，高度为 32 至 640 的整数像素值。用 list_views 读取后修改，传空对象可重置。沿用视图管理权限、版本与幂等校验。
+- 双击长文本原地编辑，Shift+Enter 换行，Enter 保存，Esc 取消。拖动数字、日期或同前缀编号文本的选区填充柄向上或向下扩展时，可选「复制单元格」或「填充序列」。数字按趋势延续，日期按日计算，编号保留前导零。其他类型重复原值。MCP 与 HTTP v1 可通过 preview_range、edit_range 的 sequence 指定步长，或 paste 一次写入给定矩阵。
 - 网格的「视图设置 → 行高 → 自适应内容」按内容换行并增高。选固定高度即可退出。通过「视图样式 → 列分组」显示双层表头。Ctrl/Cmd + F 查找，Enter 和 Shift + Enter 切换结果。底栏可横向滚动。
 - MCP 和 HTTP v1 的 create_view、update_view 支持可选的 view.autoRowHeight（默认 false），开启时优先于固定 height。view.columnGroups 沿用 title、fields 和 collapsed。实时分享仅展示成员字段全部公开的列组。
 - MCP 和 HTTP v1 的 create_view、update_view 接受 view.frozen（左侧）和 view.rightFrozenColCount（右侧），均为非负整数，默认 0。先通过 list_views 读取完整配置，再携带版本和幂等键替换目标视图。

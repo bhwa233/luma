@@ -201,6 +201,7 @@ export function exportLive(
 }
 export function livePage(t: SheetResource, c: LiveConfig) {
   const fields = getFields(t);
+  const recordIds = new Set(t.rows.map((row) => row.id));
   return {
     live: true,
     title: t.title,
@@ -244,6 +245,7 @@ export function livePage(t: SheetResource, c: LiveConfig) {
           rightFrozenColCount,
           height,
           autoRowHeight,
+          rowHeights,
           columnGroups,
         }) => {
           const counts = frozenColumns(
@@ -253,6 +255,13 @@ export function livePage(t: SheetResource, c: LiveConfig) {
           return {
             height,
             autoRowHeight,
+            rowHeights:
+              rowHeights &&
+              Object.fromEntries(
+                Object.entries(rowHeights).filter(([key]) =>
+                  recordIds.has(key),
+                ),
+              ),
             // Never leak group labels associated with non-public fields.
             columnGroups: columnGroups
               ?.filter((g) =>

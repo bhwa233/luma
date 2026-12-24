@@ -116,6 +116,7 @@ export type TableView = {
   columnGroups?: { title: string; fields: string[]; collapsed: boolean }[];
   form?: import("./forms").FormConfig;
   autoRowHeight?: boolean;
+  rowHeights?: Record<string, number>;
   height?: number;
   hideEmptyGroups?: boolean;
   subgroup?: string;

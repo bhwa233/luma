@@ -411,19 +411,171 @@ test("自适应行高、列分组与查找共用可见行坐标", async ({ page:
   await saved(p);
   await p.reload();
   await expect(canvas).toBeVisible();
-  await expect
-    .poll(
-      async () =>
-        (await row(1).boundingBox())!.y - (await canvas.boundingBox())!.y,
-    )
-    .toBeGreaterThan(65);
-  const y =
-    (await row(2).boundingBox())!.y - (await canvas.boundingBox())!.y + 12;
+  // The viewport may be scrolling to restore its position after reload.
+  // Read both rectangles in one frame and target the middle of each cell.
+  const position = (index: number) =>
+    row(index).evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      const top = el
+        .closest(".canvas-sheet")!
+        .querySelector("canvas")!
+        .getBoundingClientRect().top;
+      return { top: rect.top - top, center: rect.top - top + rect.height / 2 };
+    });
+  await expect.poll(async () => (await position(1)).top).toBeCloseTo(72, 0);
   await expect(p.locator(".grid-summary")).toBeInViewport();
-  expect(await value(p, y)).not.toBe(long);
-  expect(await value(p, 86)).toBe(long);
+  expect(await value(p, (await position(2)).center)).toContain("优化编辑器");
+  expect(await value(p, (await position(1)).center)).toBe(long);
   await p.keyboard.press("Control+f");
   await p.getByLabel("查找表格", { exact: true }).fill("里程碑");
   await expect(p.getByRole("search")).toContainText("1/1");
   if (process.env.LIVE_SHOTS) await p.screenshot({ path: "/tmp/height.png" });
+});
+
+test("拖动行高跟随记录，重载并恢复默认行高", async ({ page: p }) => {
+  const canvas = p.locator(".vgrid canvas");
+  const first = p.getByLabel("第 1 行操作");
+  const box = (await canvas.boundingBox())!;
+  const cell = (await first.boundingBox())!;
+  const y = cell.y + cell.height - 1;
+  await p.mouse.move(box.x + 95, y);
+  await p.mouse.down();
+  await p.mouse.move(box.x + 95, y + 50, { steps: 10 });
+  await expect
+    .poll(async () => (await first.boundingBox())?.height)
+    .toBeGreaterThan(86);
+  if (process.env.LIVE_SHOTS) await p.screenshot({ path: "/tmp/sizing.png" });
+  await p.mouse.up();
+  const height = async (n: number) =>
+    (await p.getByLabel("第 " + n + " 行操作").boundingBox())?.height;
+  await expect.poll(() => height(1)).toBeGreaterThan(80);
+  await saved(p);
+  await p.reload();
+  await expect(canvas).toBeVisible();
+  await expect.poll(() => height(1)).toBeGreaterThan(80);
+  await first.dragTo(p.getByLabel("第 3 行操作"));
+  await expect.poll(() => height(1)).toBe(42);
+  await expect.poll(() => height(3)).toBeGreaterThan(80);
+  await p.getByText("视图设置", { exact: true }).click();
+  await p.getByRole("button", { name: "恢复默认行高" }).click();
+  await expect.poll(() => height(3)).toBe(42);
+});
+
+test("长文本原地换行、取消和重载", async ({ page: p }) => {
+  const canvas = p.locator(".vgrid canvas");
+  await canvas.click({ position: { x: 75, y: 16 } });
+  await p.getByLabel("字段用途").click();
+  await p.getByRole("option", { name: "长文本", exact: true }).click();
+  await p.getByRole("button", { name: "保存", exact: true }).click();
+  await saved(p);
+  const open = () => canvas.dblclick({ position: { x: 75, y: 55 } });
+  await open();
+  const field = p.locator('.vgrid textarea[aria-label="任务"]');
+  await field.fill("第一行");
+  await field.press("Shift+Enter");
+  await field.pressSequentially("second");
+  await expect(field).toHaveValue("第一行\nsecond");
+  if (process.env.LIVE_SHOTS)
+    await p.screenshot({ path: "/tmp/multiline.png" });
+  await field.press("Enter");
+  await expect(field).toHaveCount(0);
+  await saved(p);
+  await p.reload();
+  await open();
+  await expect(field).toHaveValue("第一行\nsecond");
+  await field.fill("取消");
+  await field.press("Escape");
+  await open();
+  await expect(field).toHaveValue("第一行\nsecond");
+});
+
+test("填充柄允许复制或智能续编，整批撤销", async ({ page: p }) => {
+  const canvas = p.locator(".vgrid canvas");
+  await canvas.dblclick({ position: { x: 75, y: 55 } });
+  await input(p).fill("任务009");
+  await input(p).press("Enter");
+  await saved(p);
+  const drag = async () => {
+    await canvas.click({ position: { x: 80, y: 55 } });
+    const rect = (await canvas.boundingBox())!;
+    const x = rect.x + Math.round(rect.width * 0.36) - 1,
+      y = rect.y + 77;
+    await p.mouse.move(x, y);
+    await p.mouse.down();
+    await p.mouse.move(x, y + 84, { steps: 12 });
+    await p.mouse.up();
+  };
+  await drag();
+  if (process.env.LIVE_SHOTS) await p.screenshot({ path: "/tmp/fillopts.png" });
+  await p.getByRole("menuitem", { name: "填充序列" }).click({ timeout: 4500 });
+  await expect(p.getByRole("menu", { name: "填充选区" })).toBeHidden();
+  await saved(p);
+  await expect.poll(() => value(p, 140)).toBe("任务011");
+  await p.getByLabel("撤销", { exact: true }).click();
+  await saved(p);
+  expect(await value(p, 98)).not.toBe("任务010");
+  expect(await value(p, 55)).toBe("任务009");
+  await p.reload();
+  await expect(canvas).toBeVisible();
+  await drag();
+  await p.getByRole("menuitem", { name: "复制单元格" }).click();
+  await saved(p);
+  expect(await value(p, 140)).toBe("任务009");
+});
+
+test("官方序列规则处理日期、向上、负步长和补零编号", async ({ page: p }) => {
+  const result = await p.evaluate(async () => {
+    const moduleUrl = "/src/fill-series.ts";
+    const { fillSeries } = await import(moduleUrl);
+    return [
+      fillSeries({ type: "number" }, ["0.000001", "0.000003"], 1, false),
+      fillSeries({ type: "number" }, ["3", "5"], 2, true),
+      fillSeries({ type: "number" }, ["8", "5"], 2, false),
+      fillSeries({ type: "date" }, ["2024-02-28"], 2, false),
+      fillSeries({ type: "text" }, ["餐厅009", "餐厅011"], 2, false),
+    ];
+  });
+  expect(result).toEqual([
+    ["0.000005"],
+    ["-1", "1"],
+    ["2", "-1"],
+    ["2024-02-29", "2024-03-01"],
+    ["餐厅013", "餐厅015"],
+  ]);
+});
+
+test("选项搜索和日期校验保留取消与持久化", async ({ page: p }) => {
+  const canvas = p.locator(".vgrid canvas");
+  const click = async (at: number) =>
+    canvas.click({
+      position: {
+        x: Math.round((await canvas.boundingBox())!.width * at),
+        y: 55,
+      },
+    });
+  await click(0.44);
+  const find = p.getByRole("combobox", { name: "查找或创建选项" });
+  await find.fill("进行");
+  await p.getByRole("option", { name: "进行中", exact: true }).click();
+  await saved(p);
+  await click(0.7);
+  const input = p.getByPlaceholder("YYYY-MM-DD");
+  await input.fill("2026-02-30");
+  await input.press("Enter");
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+  await input.press("Escape");
+  await click(0.7);
+  await expect(input).toHaveValue("2025-05-12");
+  await input.fill("2026-03-01");
+  await input.press("Enter");
+  await saved(p);
+  await p.reload();
+  await expect(canvas).toBeVisible();
+  await click(0.7);
+  await expect(input).toHaveValue("2026-03-01");
+  await input.press("Escape");
+  await click(0.44);
+  await expect(
+    p.getByRole("option", { name: "进行中", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
 });

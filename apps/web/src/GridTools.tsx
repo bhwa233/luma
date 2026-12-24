@@ -324,6 +324,15 @@ export function ColumnTools({
             change={changePrimary}
           />
           <RowHeight auto view={view} save={save} />
+          {!!view.rowHeights && Object.keys(view.rowHeights).length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => save({ ...view, rowHeights: undefined })}
+            >
+              {tr("恢复默认行高")}
+            </Button>
+          )}
           {resize && <WidthSettings resize={resize} />}
           <small>{tr("行详情模式")}</small>
           <Picker

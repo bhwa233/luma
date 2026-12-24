@@ -11,7 +11,7 @@ import {
 import { WidthDialog, widthMenu, type SizeTarget } from "./ColumnSizing";
 import { TransferRecords } from "./TransferRecords";
 import { TableCellsSplit } from "lucide-react";
-import { frozenColumns, sequence, dayNumber } from "@luma/contracts";
+import { frozenColumns } from "@luma/contracts";
 import RangeTools, { type RangeTarget } from "./RangeTools";
 import { useEffect, lazy as lazyView, Suspense as ViewLoader } from "react";
 const MapView = lazyView(() => import("./MapView"));
@@ -231,10 +231,16 @@ function SheetGrid(props: Props) {
   const asList = canSwitchList && mobileList;
   const primary = primaryField(table);
   const rowHeight = view.height ?? defaultHeight;
+  const manualHeights =
+    !!view.rowHeights && Object.keys(view.rowHeights).length > 0;
+  const canSizeRows = !guest && !locked && !view.group;
   const [geometry, setGeometry] = useState<GridGeometry>();
   const variable =
-    !!view.autoRowHeight || !!view.columnGroups?.some((g) => !g.collapsed);
-  const layout = variable ? geometry : undefined;
+    manualHeights ||
+    !!view.autoRowHeight ||
+    !!view.columnGroups?.some((g) => !g.collapsed);
+  const [resizingRow, setResizingRow] = useState<GridGeometry>();
+  const layout = resizingRow ?? (variable ? geometry : undefined);
   const { filter, sort } = view;
   const ordered = useMemo(() => {
     const map = new Map(fields.map((f) => [f.id, f]));
@@ -260,6 +266,11 @@ function SheetGrid(props: Props) {
   const [rangeTarget, rangeDialog] = useState<RangeTarget>();
   const [temporary, quick] = useState<{ field: string; value: string }>();
   const [warning, warn] = useState("");
+  const [fillMenu, setFillMenu] = useState<{
+    left: number;
+    top: number;
+    run: (series: boolean) => void;
+  }>();
   const [menu, setMenu] = useState<
     { left: number; top: number } & (
       | { field: Field; anchor: Target["anchor"]; indices: number[] }
@@ -819,14 +830,25 @@ function SheetGrid(props: Props) {
       excelOptions: { fillHandle: !view.group && !view.readOnly },
       hierarchyExpandLevel: 3,
       ...frozenColumns(view, columns.length),
+      limitMinHeight: 32,
+      resize: { rowResizeMode: canSizeRows ? "body" : "none" },
       defaultRowHeight: view.autoRowHeight ? "auto" : rowHeight,
-      autoWrapText: !!view.autoRowHeight || rowHeight > 42,
-      customComputeRowHeight: view.autoRowHeight
-        ? ({ row, table, realHeight }) =>
-            row < table.columnHeaderLevelCount
-              ? headerHeight
-              : Math.max(defaultHeight, (realHeight ?? 0) + 12)
-        : undefined,
+      autoWrapText: manualHeights || !!view.autoRowHeight || rowHeight > 42,
+      customComputeRowHeight:
+        view.autoRowHeight || manualHeights
+          ? (args) => {
+              const { row, table } = args;
+              if (row < table.columnHeaderLevelCount) return headerHeight;
+              if (manualHeights) {
+                const id = table.getCellOriginRecord(0, row)?.id;
+                const height = id && view.rowHeights?.[id];
+                if (typeof height === "number") return height;
+              }
+              return view.autoRowHeight
+                ? Math.max(defaultHeight, (args.realHeight ?? 0) + 12)
+                : rowHeight;
+            }
+          : undefined,
       hover: { highlightMode: "cell" },
       tooltip: {
         // Short grids clip native bubbles when neither side fits the canvas.
@@ -851,8 +873,8 @@ function SheetGrid(props: Props) {
       function composing(e: KeyboardEvent) {
         if (
           (e.isComposing || e.keyCode === 229) &&
-          e.target instanceof HTMLInputElement &&
-          mount.contains(e.target)
+          ((e.target instanceof HTMLInputElement && mount.contains(e.target)) ||
+            (e.target instanceof HTMLTextAreaElement && el.contains(e.target)))
         )
           e.stopImmediatePropagation();
       }
@@ -881,9 +903,12 @@ function SheetGrid(props: Props) {
         };
       }
       let source: Range | undefined;
-      function applyRange(fill?: Range) {
-        if (view.readOnly) return;
-        const range = selected();
+      function applyRange(
+        fill?: Range,
+        range = selected(),
+        series?: Map<number, string[]>,
+      ) {
+        if (actions.current.view.readOnly) return;
         if (!range) return;
         const edits = new Map<string, Record<string, string>>();
         for (let y = range.start.row; y <= range.end.row; y++) {
@@ -912,32 +937,14 @@ function SheetGrid(props: Props) {
                 r = wrap(y, fill.start.row, fill.end.row);
               raw =
                 instance.getCellOriginRecord(col, r)?.[columns[col].id] ?? "";
-              if (
-                col === x &&
-                fill.end.row === fill.start.row + 1 &&
-                ["date", "number", "text"].includes(f.type)
-              ) {
-                const a =
-                  instance.getCellOriginRecord(col, fill.start.row)?.[f.id] ??
-                  "";
-                const b =
-                  instance.getCellOriginRecord(col, fill.end.row)?.[f.id] ?? "";
-                const amount = (s: string) =>
-                  f.type === "date"
-                    ? dayNumber(s)
-                    : f.type === "text"
-                      ? Number(/\d+$/.exec(s)?.[0])
-                      : Number(s);
-                const step = amount(b) - amount(a);
-                if (a && b && Number.isFinite(step)) {
-                  try {
-                    if (sequence(f, a, step, 1) === b)
-                      raw = sequence(f, a, step, y - fill.start.row);
-                  } catch {
-                    /* keep repeated seeds */
-                  }
-                }
-              }
+              const values = series?.get(x);
+              if (values)
+                raw =
+                  values[
+                    y < fill.start.row
+                      ? y - range.start.row
+                      : y - fill.end.row - 1
+                  ];
             }
             const parsed = parseValue(f, raw, latest.current.notes);
             if (parsed === undefined)
@@ -963,8 +970,81 @@ function SheetGrid(props: Props) {
         source = structuredClone(selected());
       });
       instance.on(TABLE_EVENT_TYPE.DRAG_FILL_HANDLE_END, () => {
-        if (source) applyRange(source);
+        const fill = source,
+          range = selected();
         source = undefined;
+        if (!fill || !range || view.readOnly || view.group) return;
+        const up = range.start.row < fill.start.row;
+        const length = up
+          ? fill.start.row - range.start.row
+          : range.end.row - fill.end.row;
+        if (
+          length <= 0 ||
+          range.start.col !== fill.start.col ||
+          range.end.col !== fill.end.col
+        )
+          return applyRange(fill, range);
+        const inputs = new Map<number, string[]>();
+        for (let col = fill.start.col; col <= fill.end.col; col++) {
+          const f = columns[col];
+          if (
+            !f ||
+            !["number", "date", "text"].includes(f.type) ||
+            special(f) ||
+            f.system
+          )
+            continue;
+          const values = Array.from(
+            { length: fill.end.row - fill.start.row + 1 },
+            (_, i) =>
+              String(
+                instance.getCellOriginRecord(col, fill.start.row + i)?.[f.id] ??
+                  "",
+              ),
+          );
+          if (values.some((v) => !v.trim())) continue;
+          if (
+            f.type === "text" &&
+            (!/\d+$/.test(values[0]) ||
+              values.some(
+                (v) =>
+                  !v.match(/\d+$/) ||
+                  v.replace(/\d+$/, "") !== values[0].replace(/\d+$/, ""),
+              ))
+          )
+            continue;
+          inputs.set(col, values);
+        }
+        if (!inputs.size) return applyRange(fill, range);
+        const { left, top, width, height } = instance.getCellRelativeRect(
+          range.end.col,
+          up ? range.start.row : range.end.row,
+        );
+        const snapshot = latest.current.table;
+        const records = instance.records;
+        const valid = () =>
+          instance === grid.current &&
+          latest.current.table === snapshot &&
+          instance.records === records;
+        setFillMenu({
+          left: left + width,
+          top: top + height,
+          run: async (series) => {
+            setFillMenu(undefined);
+            if (!valid()) return;
+            if (!series) return applyRange(fill, range);
+            try {
+              const { fillSeries } = await import("./fill-series");
+              if (!valid()) return;
+              const values = new Map<number, string[]>();
+              for (const [col, seeds] of inputs)
+                values.set(col, fillSeries(columns[col], seeds, length, up));
+              applyRange(fill, range, values);
+            } catch {
+              warn(tr("输入格式有误，已保留原值"));
+            }
+          },
+        });
       });
       instance.on(TABLE_EVENT_TYPE.SELECTED_CLEAR, () => showStats(""));
       instance.on(TABLE_EVENT_TYPE.SELECTED_CELL, () => {
@@ -1085,6 +1165,31 @@ function SheetGrid(props: Props) {
             saveView({ ...view, order });
           },
         );
+      if (canSizeRows)
+        instance.on(TABLE_EVENT_TYPE.AFTER_RENDER, () => {
+          if (instance.stateManager.isResizeRow())
+            setResizingRow(measureGrid(instance));
+        });
+      if (canSizeRows)
+        instance.on(TABLE_EVENT_TYPE.RESIZE_ROW_END, ({ row, rowHeight }) => {
+          setResizingRow(undefined);
+          const { view, saveView } = actions.current;
+          const id = instance.getCellOriginRecord(0, row)?.id;
+          if (
+            !id ||
+            view.locked ||
+            view.readOnly ||
+            !Number.isFinite(rowHeight)
+          )
+            return;
+          const height = Math.max(32, Math.min(640, Math.round(rowHeight)));
+          if (height !== rowHeight) instance.setRowHeight(row, height);
+          if (height !== view.rowHeights?.[id])
+            saveView({
+              ...view,
+              rowHeights: { ...view.rowHeights, [id]: height },
+            });
+        });
       instance.on(TABLE_EVENT_TYPE.RESIZE_COLUMN_END, ({ col, colWidths }) => {
         const { view, saveView } = actions.current;
         if (
@@ -1150,6 +1255,7 @@ function SheetGrid(props: Props) {
         if (
           !el?.contains(target) ||
           target.isContentEditable ||
+          target instanceof HTMLTextAreaElement ||
           (target instanceof HTMLInputElement && target.style.opacity !== "0")
         )
           return;
@@ -1301,6 +1407,8 @@ function SheetGrid(props: Props) {
             return true;
           }
           if (field.system) return true;
+          if (field.multiline && field.type === "text" && !field.display)
+            return false;
           if (field.multiline) {
             showDetail(record.id);
             return true;
@@ -1340,6 +1448,7 @@ function SheetGrid(props: Props) {
           : showCell(col, row, event as MouseEvent),
       );
       function key(e: KeyboardEvent) {
+        if (e.target instanceof HTMLTextAreaElement) return;
         if (
           (e.ctrlKey || e.metaKey) &&
           e.key.toLowerCase() === "h" &&
@@ -1443,6 +1552,8 @@ function SheetGrid(props: Props) {
       view.frozen,
       view.rightFrozenColCount,
       view.autoRowHeight,
+      canSizeRows,
+      view.rowHeights,
       view.columnGroups,
       view.widths,
       view.layout,
@@ -1466,8 +1577,14 @@ function SheetGrid(props: Props) {
       }
     };
     const listener = instance.on(TABLE_EVENT_TYPE.AFTER_RENDER, measure);
+    // A first observer delivery can arrive while a user is editing.
+    // The canvas already owns width-only refits in useCanvasGrid.
+    let lastHeight = el.clientHeight;
     const resize = new ResizeObserver(() => {
-      instance.resize();
+      if (el.clientHeight !== lastHeight) {
+        lastHeight = el.clientHeight;
+        instance.resize();
+      }
       measure();
     });
     resize.observe(el);
@@ -1753,6 +1870,10 @@ function SheetGrid(props: Props) {
     window.addEventListener("keydown", open, true);
     return () => window.removeEventListener("keydown", open, true);
   }, [props.embedded, record, grid]);
+  useEffect(() => {
+    setFillMenu(undefined);
+    setResizingRow(undefined);
+  }, [rows, columns, view.id, asList]);
   useEffect(() => setFinding(null), [view.id, view.layout, asList, opened]);
   function showHit(result: ReturnType<SearchComponent["search"]>) {
     setTotalHits(result.results.length);
@@ -2477,7 +2598,9 @@ function SheetGrid(props: Props) {
                 <div
                   ref={host}
                   className="vgrid"
-                  data-menu-open={menu ? true : undefined}
+                  data-suspend-grid-ime={
+                    menu || fillMenu || finding !== null ? true : undefined
+                  }
                   role="region"
                   aria-label={tr("任务表格，方向键选择，回车编辑")}
                   style={{
@@ -2505,6 +2628,28 @@ function SheetGrid(props: Props) {
                       ? tr("没有符合条件的记录")
                       : tr("暂无记录")}
                   </p>
+                )}
+                {fillMenu && (
+                  <GridMenu
+                    point={fillMenu}
+                    title={tr("填充选区")}
+                    close={() => setFillMenu(undefined)}
+                    restoreFocus={() => grid.current?.getElement().focus()}
+                    groups={[
+                      [
+                        {
+                          label: tr("复制单元格"),
+                          icon: Copy,
+                          run: () => fillMenu.run(false),
+                        },
+                        {
+                          label: tr("填充序列"),
+                          icon: ArrowDownUp,
+                          run: () => fillMenu.run(true),
+                        },
+                      ],
+                    ]}
+                  />
                 )}
                 {menu &&
                   ("field" in menu ? (

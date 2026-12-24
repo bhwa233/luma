@@ -256,6 +256,7 @@ const view = await both(
       id: "custom",
       rightFrozenColCount: 1,
       autoRowHeight: true,
+      rowHeights: { [row.recordId]: 96 },
       columnGroups: [
         { title: "Details", fields: ["city", "other"], collapsed: false },
       ],
@@ -272,6 +273,15 @@ const custom = (await both("list_views", { id: sheet.id })).views.find(
 );
 assert.equal(custom.rightFrozenColCount, 1);
 assert.equal(custom.autoRowHeight, true);
+assert.equal(custom.rowHeights[row.recordId], 96);
+for (const invalid of [31, 640.5, 641])
+  await both(
+    "update_view",
+    write(view, {
+      view: { ...custom, rowHeights: { [row.recordId]: invalid } },
+    }),
+    400,
+  );
 assert.equal(custom.columnGroups[0].title, "Details");
 await both(
   "update_view",
@@ -285,13 +295,19 @@ await both(
 );
 const unfrozen = await both(
   "update_view",
-  write(view, { view: { ...custom, rightFrozenColCount: 0 } }),
+  write(view, { view: { ...custom, rightFrozenColCount: 0, rowHeights: {} } }),
 );
 assert.equal(
   (await both("list_views", { id: sheet.id })).views.find(
     (v) => v.id === "custom",
   ).rightFrozenColCount,
   0,
+);
+assert.deepEqual(
+  (await both("list_views", { id: sheet.id })).views.find(
+    (v) => v.id === "custom",
+  ).rowHeights,
+  {},
 );
 const prefs = await both(
   "set_table_options",

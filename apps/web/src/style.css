@@ -508,6 +508,7 @@ form input {
   max-height: max(260px, calc(100dvh - 320px));
   background: var(--paper);
 }
+.vgrid textarea,
 .vgrid input {
   background: var(--paper) !important;
   color: var(--ink) !important;

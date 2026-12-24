@@ -302,6 +302,7 @@ test("共享列重排仅调整公开字段，校验权限、重复列与私有�
     sort: false,
     order: ["a", "private", "b"],
     autoRowHeight: true,
+    rowHeights: { private: 96, one: 104 },
     columnGroups: [
       { title: "private", fields: ["a", "private"], collapsed: false },
       { title: "公开", fields: ["b"], collapsed: false },
@@ -320,7 +321,7 @@ test("共享列重排仅调整公开字段，校验权限、重复列与私有�
       { id: "b", title: "B", type: "text" },
     ],
     views: [v],
-    rows: [],
+    rows: [{ id: "one", cells: { a: "1" } }],
   };
   const config = { mode: "full", api: "off" } as const;
   const change = { ...v, op: "view" as const, order: ["b", "a"] };
@@ -330,6 +331,7 @@ test("共享列重排仅调整公开字段，校验权限、重复列与私有�
   applyLive(table, config, change);
   expect(v.order).toEqual(["b", "private", "a"]);
   const data = livePage(table, config);
+  expect(data.views![0].rowHeights).toEqual({ one: 104 });
   expect(data.views![0].autoRowHeight).toBe(true);
   expect(data.views![0].columnGroups).toEqual([v.columnGroups[1]]);
   expect(data.views![0].order).toEqual(["b", "a"]);
@@ -479,8 +481,123 @@ test("可编辑分享页自适应行高和分组表头保留搜索定位与底�
     .toBeGreaterThan(60);
   await canvas.click({ position: { x: 80, y: 95 } });
   await p.keyboard.press("Control+f");
+  await expect(p.getByLabel("查找表格", { exact: true })).toBeFocused();
   await p.getByLabel("查找表格", { exact: true }).fill("任务47");
   await expect(p.getByRole("search")).toContainText("1/1");
   await expect(p.getByLabel("第 48 行操作")).toBeInViewport();
   await expect(p.locator(".grid-summary")).toBeInViewport();
+});
+for (const mode of ["edit", "read"])
+  test("分享页手动行高只读与长文本编辑 " + mode, async ({ page: p }) => {
+    const payload = {
+      live: true,
+      title: "清单",
+      mode,
+      keyField: "a",
+      revision: 0,
+      fields: [{ id: "a", title: "正文", type: "text", multiline: true }],
+      views: [
+        {
+          id: "default",
+          title: "默认",
+          filter: "",
+          sort: false,
+          rowHeights: { r1: 92 },
+        },
+      ],
+      rows: [
+        { id: "r1", cells: { a: "第一行" } },
+        { id: "r2", cells: { a: "第二行" } },
+      ],
+    };
+    const changes: any[] = [];
+    await p.route("**/s/links/example", (r) =>
+      r.fulfill({ contentType: "text/html", body: publicLinkHtml(payload) }),
+    );
+    await p.route("**/api/public/links/example", (r) => {
+      if (r.request().method() === "POST") {
+        changes.push(r.request().postDataJSON().change);
+        return r.fulfill({ json: { revision: changes.length } });
+      }
+      return r.fulfill({ json: payload });
+    });
+    await p.goto("/s/links/example");
+    const canvas = p.locator(".vgrid canvas").first();
+    await expect(canvas).toBeVisible({ timeout: 16000 });
+    const row = p.getByLabel("第 1 行操作");
+    await expect.poll(async () => (await row.boundingBox())?.height).toBe(92);
+    const box = (await canvas.boundingBox())!;
+    await p.mouse.move(box.x + 65, box.y + 127);
+    await p.mouse.down();
+    await p.mouse.move(box.x + 65, box.y + 168, { steps: 8 });
+    await p.mouse.up();
+    expect((await row.boundingBox())?.height).toBe(92);
+    await canvas.dblclick({ position: { x: 60, y: 80 } });
+    const field = p.locator(".vgrid textarea");
+    if (mode === "read") {
+      await expect(field).toHaveCount(0);
+      expect(changes).toEqual([]);
+      return;
+    }
+    await field.fill("正文一\n正文二");
+    await field.press("Enter");
+    await expect.poll(() => changes.length).toBe(1);
+    expect(changes[0].cells.a).toBe("正文一\n正文二");
+  });
+
+test("分享表格按数字步长填充只发送一次批量请求", async ({ page: p }) => {
+  const payload = {
+    live: true,
+    title: "清单",
+    mode: "edit",
+    keyField: "b",
+    revision: 0,
+    fields: [
+      { id: "a", title: "数量", type: "number" },
+      { id: "b", title: "任务", type: "text" },
+    ],
+    rows: ["2", "5", "", ""].map((a, i) => ({
+      id: "r" + i,
+      cells: { a, b: "任务" },
+    })),
+  };
+  const changes: any[] = [];
+  await p.route("**/s/links/example", (r) =>
+    r.fulfill({ contentType: "text/html", body: publicLinkHtml(payload) }),
+  );
+  await p.route("**/api/public/links/example", (r) => {
+    if (r.request().method() === "POST") {
+      changes.push(r.request().postDataJSON().change);
+      return r.fulfill({ json: { revision: changes.length } });
+    }
+    return r.fulfill({ json: payload });
+  });
+  await p.goto("/s/links/example");
+  const canvas = p.locator(".vgrid canvas").first();
+  await expect(canvas).toBeVisible({ timeout: 16000 });
+  const box = (await canvas.boundingBox())!;
+  await p.mouse.move(box.x + 50, box.y + 54);
+  await p.mouse.down();
+  await p.mouse.move(box.x + 60, box.y + 98, { steps: 9 });
+  await p.mouse.up();
+  await expect(p.getByText(/计数 2\s+求和 7/)).toBeVisible();
+  const current = (await canvas.boundingBox())!;
+  const second = (await p.getByLabel("第 2 行操作").boundingBox())!;
+  const fourth = (await p.getByLabel("第 4 行操作").boundingBox())!;
+  const x = current.x + Math.round(current.width / 2) - 5;
+  await p.mouse.move(x, second.y + second.height - 5);
+  await p.mouse.down();
+  await p.mouse.move(x, fourth.y + fourth.height / 2, { steps: 12 });
+  await p.mouse.up();
+  await p.getByRole("menuitem", { name: "填充序列" }).click({ timeout: 4000 });
+  await expect.poll(() => changes.length).toBe(1);
+  expect(changes).toEqual([
+    {
+      op: "batch",
+      changes: [
+        { op: "save", row: "r2", cells: { a: "8" } },
+        { op: "save", row: "r3", cells: { a: "11" } },
+      ],
+    },
+  ]);
 });

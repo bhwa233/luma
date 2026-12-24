@@ -1,6 +1,6 @@
 # VTable 复用审计
 
-2026-12-24，依据当前锁定的 @visactor/vtable、@visactor/vtable-search 和 @visactor/vtable-editors 1.26.9、[官方组件目录](https://github.com/VisActor/VTable) 和本地实现。范围是共享 Grid、表格适配器及相邻业务模块。这里只列已核对的行为，未逐项验证整个插件生态。
+2026-12-24，依据当前锁定的 @visactor/vtable、@visactor/vtable-search、@visactor/vtable-plugins 和 @visactor/vtable-editors 1.26.9、[官方组件目录](https://github.com/VisActor/VTable) 和本地实现。范围是共享 Grid、表格适配器及相邻业务模块。这里只列已核对的行为，未逐项验证整个插件生态。
 
 ## 已接入和保留项
 
@@ -16,6 +16,9 @@
 | 数值进度条、环 | table-adapter 使用图标与数值并排显示。原生 progressbar 是整格布局，圆环仍需另一种实现 | 保留现有布局，升级需检查主题、空值及极值 |
 
 | 查找 | @visactor/vtable-search 1.26.9 SearchComponent 替代手写双层遍历、匹配数组与循环跳转。queryMethod 复用显示值规则，跳过表头。PageFind 管焦点，selectCell 同步选区 | grid.spec 反向循环、输入焦点，live-table.spec 跨屏查找 |
+| 拖动行高 | resize.rowResizeMode 使用 body。RESIZE_ROW_END 按记录 ID 保存像素值，优先于默认高度。1.26.9 在画布内拖动时 RESIZE_ROW 不能覆盖所有移动，AFTER_RENDER 读取 stateManager.isResizeRow 同步行号 | stateManager 属于版本敏感边界，升级复测拖动中行号对齐、重排、树折叠、分享只读和重置 |
+| 文本与选择 | 多行文本复用 TextAreaEditor，DOM 由插件维护，沿用网格主题与输入法保护。DateInputEditor 仅有浏览器日期输入，ListEditor 创建原生 select，均无法完整覆盖现有面板交互。保留 DateCell 和 ChoicePicker | 维护现有 shadcn 面板与校验，回归日期错误、取消、选项查找、长文本 Enter 与分享权限 |
+| 填充 | 原生 fillHandle 配合按需加载的官方 numberRule。日期用 UTC 日序号，编号沿用共享 sequence。1.26.9 的 forecast 舍入到五位小数，更高精度等差值走共享计算。AutoFillPlugin 与 WpsFillHandlePlugin 会直接改写画布，不能在写入前完成整批验证，故只调用纯规则，用 GridMenu 选择模式 | 升级复测规则导出、精度、向上填充、闰日、补零、撤销、分享整批仅一次请求 |
 | 自动行高 | autoWrapText、defaultRowHeight 和 customComputeRowHeight 测量。GridGutter 与 TreeGutter 从 getBodyVisibleRowRange、getCellRelativeRect 同步可见行，保留拖动和层级操作 | 升级检查长文本、滚动、第二行编辑和固定高度回退 |
 | 多级表头 | columnGroups 映射为原生嵌套 columns，按连续可见列分段，不改存储顺序。列组不整组拖动，叶列继续按字段重排 | 回归表头层数、折叠、重载、分享字段白名单 |
 | 底部统计 | bottomFrozenRowCount 会冻结真实数据行。保留可交互的汇总菜单及共享 aggregate 计算，使用 sticky 固定在滚动区域底部，窄屏可横向滚动 | 维护滚动容器和浮层，检查选区、分组汇总、查找跳转后的可见性 |
@@ -28,3 +31,17 @@
 ## 验证
 
 运行 pnpm typecheck 和 pnpm test tests/grid.spec.ts tests/column-widths.spec.ts tests/detail.spec.ts tests/live-table.spec.ts。对照 [Stitch 原稿](design/Luma-grid-summary.png) 和 [采用记录](ui-review.md#网格提示和选区统计)。
+
+## 交互插件评估（1.26.9）
+
+以下为本轮对照发布包源码和现有交互的评估，未将这些插件注册到网格。
+
+| 插件 | 取舍及原因 | 保留能力与验证 |
+| --- | --- | --- |
+| ExcelEditCellKeyboardPlugin | 注册 document 键盘事件使用 bind(this)，release 卸载时传入另一个函数引用。多次切换视图存在监听残留风险，删除还会直接改画布 | 继续用 keyboardOptions 和网格作用域的按键处理。验证切换视图、中文输入、查找框焦点和撤销 |
+| PasteAddRowColumnPlugin | 添加回调后会直接调用 changeCellValues，不能在新增字段、校验和写入间等候用户确认 | 保留原有追加行、矩阵预览与整批拒绝逻辑。超列粘贴的字段创建仍待实现 |
+| FilterPlugin | filter-engine 直接调用 updateFilterRules，产生仅画布可见的第二套筛选结果 | 保留共享条件与 selectRows，核对编辑、工作台、分享及 API 结果 |
+| TableSeriesNumber | 组件会管理选区状态，无法直接承载树缩进、折叠、指标与拖放位置 | 保留 GridGutter 与 TreeGutter，复用 VTable 可见行几何，回归树形和行高 |
+| ContextMenuPlugin | 创建独立 DOM 菜单和全局点击处理，与现有 shadcn 菜单重叠。优先保留已验证的键盘操作与权限控制 | VTable CONTEXTMENU_CELL 提供命中，GridMenu 复用列宽、填充及行操作，验证窄屏和撤销 |
+| MasterDetailPlugin | 插件会扩展表格私有行高方法，需要另外处理可见行、详情正文权限和拖动 | 保留 RecordDetail，行内展开仍待单独评估。现有回归覆盖正文创建、只读和关闭 |
+| AddRowColumnPlugin | 支持回调，采用独立的 document.body 悬停控件 | 可进一步评估接入已有字段、必填校验和新增记录流程。需覆盖嵌入表格与权限 |

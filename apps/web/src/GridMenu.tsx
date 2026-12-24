@@ -48,18 +48,20 @@ type Action = {
 };
 export function GridMenu({
   point,
+  title,
   field,
   groups,
   close,
   restoreFocus,
 }: {
   point: { left: number; top: number };
+  title?: string;
   field?: Field;
   groups: Action[][];
   close: () => void;
   restoreFocus: () => void;
 }) {
-  const label = tr(field ? "字段操作" : "当前行");
+  const label = title ?? tr(field ? "字段操作" : "当前行");
   const Icon = field && icons[field.type];
   return (
     <DropdownMenu

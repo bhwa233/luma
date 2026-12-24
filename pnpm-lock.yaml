@@ -285,6 +285,9 @@ importers:
       '@visactor/vtable-editors':
         specifier: 1.26.9
         version: 1.26.9
+      '@visactor/vtable-plugins':
+        specifier: 1.26.9
+        version: 1.26.9(@visactor/vtable@1.26.9)
       '@visactor/vtable-search':
         specifier: 1.26.9
         version: 1.26.9
@@ -2458,6 +2461,9 @@ packages:
   '@types/estree@1.0.11':
     resolution: {integrity: sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==}
 
+  '@types/file-saver@2.0.7':
+    resolution: {integrity: sha512-dNKVfHd/jk0SkR/exKGj2ggkB45MAkzvWCaqLUUgkyjITkGNzH8H+yUwr+BLJUBjZOe9w8X3wgmXhZDRg1ED6A==}
+
   '@types/geojson@7946.0.16':
     resolution: {integrity: sha512-6C8nqWur3j98U6+lXDfTUWIfgvZU+EumvpHKcYjujKH7woYyLj2sUmff0tRhrqM7BohUw7Pz3ZB1jj2gW9Fvmg==}
 
@@ -2556,6 +2562,15 @@ packages:
 
   '@visactor/vtable-editors@1.26.9':
     resolution: {integrity: sha512-18GXTi9YE3r0fMWGgE+zPllEM9Jh8jW+tu7Qh79FxlngCCfcmJpGUvw5vniEHypQlNKh7CwM0O0+pYERvx8c8Q==}
+
+  '@visactor/vtable-plugins@1.26.9':
+    resolution: {integrity: sha512-rV7LsPCn880y1xVCBjt1AZxKJikkX3qUmKvP9VyKmMS04sE4PGG/wlHTFurrdncCDYH/e0oslupEqs5EtTLh7g==}
+    peerDependencies:
+      '@visactor/vtable': 1.26.9
+      '@visactor/vtable-gantt': 1.26.9
+    peerDependenciesMeta:
+      '@visactor/vtable-gantt':
+        optional: true
 
   '@visactor/vtable-search@1.26.9':
     resolution: {integrity: sha512-yG9XVxV+Pfvv7Lct2fJOIfPoSmf/JjPc+VtSZQjUm5HQOnRguyfFn0ag85R+kqisYhxoILNlPOqmHYfsx1U9ig==}
@@ -2805,6 +2820,9 @@ packages:
     peerDependenciesMeta:
       zod:
         optional: true
+
+  big.js@6.2.2:
+    resolution: {integrity: sha512-y/ie+Faknx7sZA5MfGA2xKlu0GDv8RWrXGsmlteyJQ2lvoKv9GBK/fpRMc2qlSoBAgNxrixICFCBefIq8WCQpQ==}
 
   bl@4.1.0:
     resolution: {integrity: sha512-1W07cM9gS6DcLperZfFSj+bWLtaPGSOHWhPiGzXmvVJbRLdG82sH/Kn8EtW1VqWVA54AKf2h5k5BbnIbwF3h6w==}
@@ -3268,6 +3286,9 @@ packages:
 
   fflate@0.8.4:
     resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
+
+  file-saver@2.0.5:
+    resolution: {integrity: sha512-P9bmyZ3h/PRG+Nzga+rbdI4OEpNDzAVyy74uVO9ATgzLK6VtAsYybF/+TOCvrc0MO793d6+42lLyZTw7/ArVzA==}
 
   file-source@0.6.1:
     resolution: {integrity: sha512-1R1KneL7eTXmXfKxC10V/9NeGOdbsAXJ+lQ//fvvcHUgtaZcZDWNJNblxAoVOyV1cj45pOtUrR3vZTBwqcW8XA==}
@@ -3879,6 +3900,9 @@ packages:
 
   lodash.uniq@4.5.0:
     resolution: {integrity: sha512-xfBaXQd9ryd9dlSDvnvI0lvxfLJlYAZzXomUYzLKtUeOQvOP5piqAWuGtrhWeqaXK9hhoM/iyJc5AV+XfsX3HQ==}
+
+  lodash@4.17.21:
+    resolution: {integrity: sha512-v2kDEe57lecTulaDIuNTPy3Ry4gLGJ6Z1O3vE1krgXZNrsQ+LFTGHVxVjcXPs17LhbZVGedAJv8XZ1tvj5FvSg==}
 
   lodash@4.18.1:
     resolution: {integrity: sha512-dMInicTPVE8d1e5otfwmmjlxkZoUpiVLwyeTdUsi/Caj/gfzzblBcCE5sRHV/AsjuCmxWrte2TNGSYuCeCq+0Q==}
@@ -7065,6 +7089,8 @@ snapshots:
 
   '@types/estree@1.0.11': {}
 
+  '@types/file-saver@2.0.7': {}
+
   '@types/geojson@7946.0.16': {}
 
   '@types/hast@3.0.5':
@@ -7199,6 +7225,16 @@ snapshots:
       '@visactor/vutils': 1.0.29
 
   '@visactor/vtable-editors@1.26.9': {}
+
+  '@visactor/vtable-plugins@1.26.9(@visactor/vtable@1.26.9)':
+    dependencies:
+      '@types/file-saver': 2.0.7
+      '@visactor/vtable': 1.26.9
+      '@visactor/vutils': 1.0.29
+      big.js: 6.2.2
+      exceljs: 4.4.0
+      file-saver: 2.0.5
+      lodash: 4.17.21
 
   '@visactor/vtable-search@1.26.9':
     dependencies:
@@ -7464,6 +7500,8 @@ snapshots:
       set-cookie-parser: 3.2.3
     optionalDependencies:
       zod: 4.6.7
+
+  big.js@6.2.2: {}
 
   bl@4.1.0:
     dependencies:
@@ -8019,6 +8057,8 @@ snapshots:
       picomatch: 4.0.7
 
   fflate@0.8.4: {}
+
+  file-saver@2.0.5: {}
 
   file-source@0.6.1:
     dependencies:
@@ -8651,6 +8691,8 @@ snapshots:
   lodash.union@4.6.0: {}
 
   lodash.uniq@4.5.0: {}
+
+  lodash@4.17.21: {}
 
   lodash@4.18.1: {}
 

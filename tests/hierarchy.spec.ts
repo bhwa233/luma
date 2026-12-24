@@ -79,3 +79,27 @@ test("在表格中缩进、展开、拖动、创建子记录，刷新后保留�
   await p.getByRole("button", { name: "展开全部记录" }).click();
   await expect(row(9)).toBeVisible();
 });
+
+test("手动行高随树形子记录折叠及展开", async ({ page: p }) => {
+  await p.goto("/#plan");
+  const canvas = p.locator(".vgrid canvas");
+  const row = (n: number) =>
+    p.getByLabel("第 " + n + " 行操作", { exact: true });
+  await p.getByLabel("视图样式", { exact: true }).click();
+  await p.getByRole("switch", { name: "树形记录" }).click();
+  await p.keyboard.press("Escape");
+  await row(2).click();
+  await p.getByRole("menuitem", { name: "缩进为子记录", exact: true }).click();
+  const box = (await canvas.boundingBox())!;
+  const y = box.y + 119;
+  await p.mouse.move(box.x + 64, y);
+  await p.mouse.down();
+  await p.mouse.move(box.x + 64, y + 50, { steps: 10 });
+  await p.mouse.up();
+  const height = async () => (await row(2).boundingBox())?.height;
+  await expect.poll(height).toBeGreaterThan(85);
+  await p.getByRole("button", { name: "折叠子记录 · 第 1 行" }).click();
+  await expect.poll(height).toBe(42);
+  await p.getByRole("button", { name: "展开子记录 · 第 1 行" }).click();
+  await expect.poll(height).toBeGreaterThan(85);
+});
