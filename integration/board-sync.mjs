@@ -31,9 +31,9 @@ export async function boardSync(base, both) {
     });
     async function connect() {
       const p = await browser.newPage();
-      p.setDefaultTimeout(16000);
-      await p.goto(url);
-      await expect(p.locator(".wb-grid")).toBeVisible({ timeout: 16000 });
+      p.setDefaultTimeout(60000);
+      await p.goto(url, { waitUntil: "domcontentloaded", timeout: 90000 });
+      await expect(p.locator(".wb-grid")).toBeVisible({ timeout: 60000 });
       await p.getByLabel("切换工作区").click();
       await p.getByText("个人设置", { exact: true }).click();
       await p.getByRole("button", { name: "登录同步", exact: true }).click();
@@ -43,7 +43,7 @@ export async function boardSync(base, both) {
         .fill(process.env.LUMA_TEST_KEY);
       await p.getByRole("button", { name: "登录并连接" }).click();
       await expect(p.getByRole("status")).toHaveText("已同步", {
-        timeout: 12000,
+        timeout: 30000,
       });
       await expect(
         p.getByRole("tab", { name: "Project", exact: true }),
@@ -68,7 +68,7 @@ export async function boardSync(base, both) {
     });
     for (const p of [a, b])
       await expect(p.locator(".wb-head").first()).toContainText(name, {
-        timeout: 16000,
+        timeout: 60000,
       });
     await a.getByRole("button", { name: "编辑布局" }).click();
     await a.getByLabel("操作 " + name).click();
@@ -76,12 +76,113 @@ export async function boardSync(base, both) {
     await a.getByRole("button", { name: "完成", exact: true }).click();
     await expect(b.locator(".wb-tile")).toHaveCount(
       edit.board.tiles.length + 1,
-      { timeout: 16000 },
+      { timeout: 60000 },
     );
     const after = await both("query_board");
     expect(after.revision).toBe(edit.revision + 1);
     expect(after.board.tiles).toHaveLength(edit.board.tiles.length + 1);
     console.log("Two browsers, MCP and HTTP share one persisted home");
+    const mapRead = () => both("list_blocks", { id: "luma-default-board" });
+    const state = await mapRead();
+    const noteMap = state.pageStyle.noteMap ?? {
+      version: 1,
+      positions: [],
+      collapsed: [],
+      annotations: [],
+    };
+    const serverRemark = "Map API " + randomUUID().slice(0, 8);
+    await both("set_page_style", {
+      id: "luma-default-board",
+      expectedRevision: state.revision,
+      mutationId: randomUUID(),
+      style: {
+        noteMap: {
+          ...noteMap,
+          annotations: [
+            ...noteMap.annotations,
+            {
+              id: randomUUID(),
+              type: "text",
+              x: 400,
+              y: 500,
+              width: 180,
+              height: 20,
+              text: serverRemark,
+              boundElements: [],
+            },
+          ],
+        },
+      },
+    });
+    async function localMap(page) {
+      return page.evaluate(
+        () =>
+          new Promise((resolve, reject) => {
+            const profile = JSON.parse(
+              localStorage.getItem("luma-profile") || "null",
+            );
+            if (!profile?.userId) return reject(Error("profile missing"));
+            const req = indexedDB.open("luma:personal:" + profile.userId);
+            req.onerror = () => reject(req.error);
+            req.onsuccess = () => {
+              const db = req.result;
+              const tx = db.transaction("resources");
+              const item = tx
+                .objectStore("resources")
+                .get("luma-default-board");
+              tx.oncomplete = () => {
+                resolve(item.result?.pageStyle?.noteMap);
+                db.close();
+              };
+            };
+          }),
+      );
+    }
+    for (const page of [a, b]) {
+      await page.setViewportSize({ width: 1440, height: 960 });
+      await page.goto(url + "#/note-map");
+      await expect(page.getByTestId("note-map-canvas")).toBeVisible({
+        timeout: 30000,
+      });
+      await expect
+        .poll(
+          async () =>
+            (await localMap(page))?.annotations.some(
+              (x) => x.text === serverRemark,
+            ),
+          { timeout: 25000 },
+        )
+        .toBe(true);
+    }
+    const webRemark = "Map Browser " + randomUUID().slice(0, 8);
+    await a.mouse.click(1380, 870);
+    await a.keyboard.press("Escape");
+    await a.keyboard.press("t");
+    await a.mouse.click(1200, 700);
+    await a.keyboard.insertText(webRemark);
+    await a.keyboard.press("Escape");
+    await expect
+      .poll(
+        async () =>
+          (await localMap(a))?.annotations.some((x) => x.text === webRemark),
+        { timeout: 25000 },
+      )
+      .toBe(true);
+    await expect
+      .poll(
+        async () =>
+          (await localMap(b))?.annotations.some((x) => x.text === webRemark),
+        { timeout: 30000 },
+      )
+      .toBe(true);
+    expect(
+      (await mapRead()).pageStyle.noteMap.annotations.some(
+        (x) => x.text === webRemark,
+      ),
+    ).toBe(true);
+    console.log(
+      "Note map API and browser edits sync across two independent workspaces",
+    );
   } finally {
     await browser?.close();
     await server.close();

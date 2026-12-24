@@ -40,6 +40,8 @@ import { Combobox } from "@base-ui/react/combobox";
 import { ComboboxContent } from "./ui/combobox";
 import { Button } from "./ui/button";
 import { locale, tr } from "./i18n";
+import { prefix } from "./spaces";
+import { download } from "./download";
 import "./note-map.css";
 
 const cardId = (id: string) => `luma-card:${id}`;
@@ -47,6 +49,33 @@ const edgeId = (id: string) => `luma-edge:${id}`;
 const mapLink = (id: string) =>
   `https://luma.invalid/notes/${encodeURIComponent(id)}`;
 const serialize = (x: Layout) => JSON.stringify(x);
+// A tab-scoped safety draft keeps the debounce window recoverable on reload.
+// It is never applied over a changed resource revision/scene.
+const draftKey = prefix + "note-map-draft-v1";
+type Draft = { base: string; state: Layout };
+function readDraft(): Draft | undefined {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(draftKey) || "null");
+    if (!raw || typeof raw.base !== "string" || raw.base.length > 450000)
+      return;
+    const state = noteMapSchema.safeParse(raw.state);
+    if (state.success) return { base: raw.base, state: state.data };
+  } catch {}
+}
+function keepDraft(base: string, state: Layout) {
+  try {
+    sessionStorage.setItem(draftKey, JSON.stringify({ base, state }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+function clearDraft() {
+  try {
+    sessionStorage.removeItem(draftKey);
+  } catch {}
+}
+
 const typeName = (r: Resource) =>
   tr(
     r.kind === "folder"
@@ -147,10 +176,28 @@ export default function NoteMap({
     () => noteMapSchema.safeParse(initial),
     [initial],
   );
-  const map = useRef<Layout>(
-    initialState.success ? initialState.data : emptyNoteMap(),
+  const [boot] = useState(() => {
+    const state = initialState.success ? initialState.data : emptyNoteMap();
+    const base = serialize(state),
+      draft = readDraft();
+    if (draft && serialize(draft.state) === base) clearDraft();
+    const recovery =
+      draft && serialize(draft.state) !== base ? draft : undefined;
+    return {
+      state: recovery?.base === base ? recovery.state : state,
+      base,
+      conflict: recovery && recovery.base !== base ? recovery : undefined,
+    };
+  });
+  const map = useRef<Layout>(boot.state);
+  const saved = useRef(boot.base);
+  const [draftConflict, setDraftConflict] = useState<Draft | undefined>(
+    boot.conflict,
   );
-  const saved = useRef(serialize(map.current));
+  const conflictRef = useRef(draftConflict);
+  conflictRef.current = draftConflict;
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const lastDraft = useRef("");
   const [collapsed, setCollapsed] = useState(map.current.collapsed);
   const [selected, select] = useState<string>();
   const [api, setApi] = useState<ExcalidrawImperativeAPI>();
@@ -159,7 +206,7 @@ export default function NoteMap({
   const apiRef = useRef<ExcalidrawImperativeAPI>();
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const writing = useRef(false);
-  const dirty = useRef(false);
+  const dirty = useRef(serialize(boot.state) !== boot.base);
   const live = useRef(true);
   const updating = useRef(false);
   const persistRef = useRef(persist);
@@ -211,11 +258,13 @@ export default function NoteMap({
   if (!start.current) start.current = scene(nodes, map.current);
 
   const flush = useCallback(async () => {
-    if (writing.current || !dirty.current) return;
+    if (writing.current || !dirty.current || conflictRef.current) return;
     const state = map.current,
       signature = serialize(state);
     if (signature === saved.current) {
       dirty.current = false;
+      clearDraft();
+      lastDraft.current = "";
       return;
     }
     writing.current = true;
@@ -224,6 +273,13 @@ export default function NoteMap({
       if (ok) {
         saved.current = signature;
         dirty.current = serialize(map.current) !== signature;
+        if (dirty.current) {
+          keepDraft(signature, map.current);
+          lastDraft.current = serialize(map.current);
+        } else {
+          clearDraft();
+          lastDraft.current = "";
+        }
         if (live.current) setError("");
       } else if (live.current) setError(tr("笔记地图未保存，请重试"));
     } catch {
@@ -234,9 +290,29 @@ export default function NoteMap({
     if (dirty.current && serialize(map.current) !== signature) void flush();
   }, []);
   const schedule = useCallback(() => {
-    dirty.current = serialize(map.current) !== saved.current;
+    if (conflictRef.current) return;
+    const signature = serialize(map.current);
+    dirty.current = signature !== saved.current;
+    if (!dirty.current) {
+      clearTimeout(timer.current);
+      if (!writing.current) {
+        clearDraft();
+        lastDraft.current = "";
+      }
+      return;
+    }
+    // AppState-only events must not postpone an actual pending write.
+    if (signature === lastDraft.current && timer.current) return;
     clearTimeout(timer.current);
-    if (dirty.current) timer.current = setTimeout(() => void flush(), 500);
+    lastDraft.current = signature;
+    if (!keepDraft(saved.current, map.current)) {
+      void flush();
+      return;
+    }
+    timer.current = setTimeout(() => {
+      timer.current = undefined;
+      void flush();
+    }, 500);
   }, [flush]);
 
   const rebuild = useCallback((nextNodes = nodesRef.current) => {
@@ -251,7 +327,7 @@ export default function NoteMap({
   }, []);
   const capture = useCallback(
     (elements: readonly ExcalidrawElement[]) => {
-      if (!apiRef.current || updating.current) return;
+      if (!apiRef.current || updating.current || conflictRef.current) return;
       const visible = new Map(nodesRef.current.map((n) => [n.resource.id, n]));
       const allowed = new Set(visible.keys());
       const positions = new Map(map.current.positions.map((p) => [p.id, p]));
@@ -322,12 +398,21 @@ export default function NoteMap({
   );
   useEffect(() => {
     live.current = true;
+    if (dirty.current) schedule();
+    const leave = (event: BeforeUnloadEvent) => {
+      if (dirty.current && !conflictRef.current) {
+        keepDraft(saved.current, map.current);
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("beforeunload", leave);
     return () => {
       live.current = false;
+      window.removeEventListener("beforeunload", leave);
       clearTimeout(timer.current);
       void flush();
     };
-  }, [flush]);
+  }, [flush, schedule]);
   useEffect(() => {
     if (api) {
       rebuild(nodes);
@@ -344,12 +429,29 @@ export default function NoteMap({
     }
   }, [api, nodes, rebuild]);
   useEffect(() => {
-    if (!initialState.success || dirty.current || writing.current) return;
+    if (!initialState.success || writing.current) return;
     const sig = serialize(initialState.data);
     if (sig === saved.current) return;
-    map.current = initialState.data;
-    saved.current = sig;
-    setCollapsed([...map.current.collapsed]);
+    if (dirty.current && sig === serialize(map.current)) {
+      saved.current = sig;
+      dirty.current = false;
+      clearDraft();
+      lastDraft.current = "";
+      return;
+    }
+    if (dirty.current && sig !== serialize(map.current)) {
+      const conflict = { base: saved.current, state: map.current };
+      keepDraft(conflict.base, conflict.state);
+      conflictRef.current = conflict;
+      setDraftConflict(conflict);
+      dirty.current = false;
+      clearTimeout(timer.current);
+    }
+    if (!dirty.current || conflictRef.current) {
+      map.current = initialState.data;
+      saved.current = sig;
+      setCollapsed([...map.current.collapsed]);
+    }
   }, [initialState]);
   const change = (elements: readonly ExcalidrawElement[], state: AppState) => {
     const ids = Object.keys(state.selectedElementIds);
@@ -364,7 +466,10 @@ export default function NoteMap({
       ancestors.add(x.parent);
       x = byId.get(x.parent);
     }
-    if (map.current.collapsed.some((id) => ancestors.has(id))) {
+    if (
+      !conflictRef.current &&
+      map.current.collapsed.some((id) => ancestors.has(id))
+    ) {
       map.current = {
         ...map.current,
         collapsed: map.current.collapsed.filter((id) => !ancestors.has(id)),
@@ -393,6 +498,7 @@ export default function NoteMap({
     });
   };
   const toggle = (id: string) => {
+    if (conflictRef.current) return;
     map.current = {
       ...map.current,
       collapsed: map.current.collapsed.includes(id)
@@ -403,6 +509,7 @@ export default function NoteMap({
     schedule();
   };
   const reset = () => {
+    if (conflictRef.current) return;
     map.current = { ...map.current, positions: [] };
     rebuild(noteMapLayout(resources, map.current));
     schedule();
@@ -500,7 +607,38 @@ export default function NoteMap({
             </span>
           </Button>
         )}
-        {error && (
+        {draftConflict && (
+          <div role="alert" className="note-map-conflict">
+            <span>{tr("笔记地图有冲突草稿，请先导出或丢弃")}</span>
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() =>
+                download("note-map-draft.json", serialize(draftConflict.state))
+              }
+            >
+              {tr("导出草稿")}
+            </Button>
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => {
+                if (!confirmDiscard) {
+                  setConfirmDiscard(true);
+                  return;
+                }
+                clearDraft();
+                setConfirmDiscard(false);
+                conflictRef.current = undefined;
+                setDraftConflict(undefined);
+                setError("");
+              }}
+            >
+              {tr(confirmDiscard ? "确认丢弃" : "丢弃草稿")}
+            </Button>
+          </div>
+        )}
+        {error && !draftConflict && (
           <Button
             variant="destructive"
             size="sm"
@@ -528,6 +666,7 @@ export default function NoteMap({
           theme={dark ? "dark" : "light"}
           langCode={locale === "en" ? "en" : "zh-CN"}
           gridModeEnabled
+          viewModeEnabled={!!draftConflict}
           handleKeyboardGlobally={false}
           aiEnabled={false}
           validateEmbeddable={(link) => links.has(link)}

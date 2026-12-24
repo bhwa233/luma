@@ -2,6 +2,7 @@ export const locale =
   localStorage.getItem("luma-language") === "en" ? "en" : "zh-CN";
 document.documentElement.lang = locale;
 const messages: Record<string, string> = {
+  "笔记地图有冲突草稿，请先导出或丢弃": "Conflicting note map draft. Export or discard it first.",
   "笔记地图": "Note map",
   "定位节点…": "Find node…",
   "重排布局": "Auto layout",

@@ -39,7 +39,7 @@ import {
 } from "@luma/contracts";
 import { Activity } from "./Activity";
 import { ChangeFeed } from "./ChangeFeed";
-import { copyNote, type NoteResource } from "@luma/contracts";
+import { copyNote, copyDraftNote, type NoteResource } from "@luma/contracts";
 import { RevisionConflict } from "@luma/repository";
 import { contributions } from "./contributions";
 import { Templates } from "./Templates";
@@ -1231,7 +1231,7 @@ function App({
     if (local?.kind !== "note") return;
     setPending((n) => n + 1);
     try {
-      const copy = copyNote(local, local.title + tr("（冲突副本）"), null);
+      const copy = copyDraftNote(local, local.title + tr("（冲突副本）"));
       await db.commit(copy, { op: "create", initial: copy });
       const original = await db.current(id);
       if (current.current.get(id) !== local) {

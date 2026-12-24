@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import {
   emptyNoteMap,
+  copyDraftNote,
   homeBoard,
   noteMapLayout,
   noteMapSchema,
@@ -67,6 +68,16 @@ test("笔记地图投影、折叠、坐标和注释约束", () => {
     ],
   });
   expect(valid.annotations[0]).not.toHaveProperty("link");
+  const home = homeBoard(items);
+  const backup = copyDraftNote(
+    { ...home, pageStyle: { ...home.pageStyle, noteMap: valid } },
+    "Recovered",
+  );
+  expect(backup.pageStyle).toBeUndefined();
+  expect(validHome(backup)).toBe(true);
+  expect(
+    JSON.parse(backup.doc.content?.at(-1)?.content?.[0]?.text ?? "{}").noteMap,
+  ).toEqual(valid);
   expect(
     validHome({
       ...homeBoard(items),
@@ -173,4 +184,204 @@ test("工作区地图拖动、中文备注、重载、打开与目录移动", as
       page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     )
     .toBe(true);
+});
+
+test("画布工具、折叠、回滚、清除坐标、快速刷新和暗色触屏", async ({ page }) => {
+  test.setTimeout(150000);
+  await page.setViewportSize({ width: 1440, height: 960 });
+  page.on("dialog", (dialog) => dialog.accept());
+  const card = (id: string) => page.locator(`[data-resource-id="${id}"]`);
+  const btn = (name: string) =>
+    page.getByRole("button", { name, exact: true }).first();
+  const select = async (name: string) => {
+    await page.getByLabel("定位节点…", { exact: true }).fill(name);
+    await page.getByRole("option", { name, exact: true }).click();
+  };
+  const draw = async (
+    key: string,
+    x: number,
+    y: number,
+    x2: number,
+    y2: number,
+  ) => {
+    await page.mouse.click(1370, 893);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press(key);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x2, y2, { steps: 10 });
+    await page.mouse.up();
+    await page.keyboard.press("Escape");
+  };
+  const remark = async (label: string, x: number, y: number) => {
+    await page.mouse.click(1370, 893);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("t");
+    await page.mouse.click(x, y);
+    await page.keyboard.insertText(label);
+    await page.keyboard.press("Escape");
+  };
+  await page.goto("/#/note-map");
+  await expect(card("luma")).toBeVisible({ timeout: 60000 });
+  await btn("适应屏幕").click();
+  await expect(page.locator(".note-map-card")).toHaveCount(7);
+  await select("Luma");
+  await btn("折叠分支").click();
+  await expect(card("intro")).toHaveCount(0);
+  await expect
+    .poll(async () => (await localMap(page)).map?.collapsed.includes("luma"))
+    .toBe(true);
+  await page.reload();
+  await expect(card("luma")).toBeVisible({ timeout: 30000 });
+  await expect(card("intro")).toHaveCount(0);
+  await select("产品设计原则");
+  await expect(card("intro")).toBeVisible();
+  await expect
+    .poll(async () => (await localMap(page)).map?.collapsed.includes("luma"))
+    .toBe(false);
+  const box = await card("intro").boundingBox();
+  if (!box) throw Error("card missing");
+  await page.mouse.click(box.x + 10, box.y + 10);
+  await page.keyboard.press("Delete");
+  await expect(card("intro")).toBeVisible();
+  expect((await localMap(page)).parent).toBe("luma");
+  await btn("适应屏幕").click();
+  await page.waitForTimeout(600);
+  await draw("2", 1160, 690, 1250, 748);
+  await draw("5", 1050, 770, 1260, 770);
+  await draw("7", 1050, 820, 1250, 860);
+  for (const kind of ["rectangle", "arrow", "freedraw"])
+    await expect
+      .poll(async () =>
+        (await localMap(page)).map?.annotations.some((a) => a.type === kind),
+      )
+      .toBe(true);
+  await remark("测试备注中文", 1110, 620);
+  await expect
+    .poll(async () =>
+      (await localMap(page)).map?.annotations.some(
+        (a) => a.text === "测试备注中文",
+      ),
+    )
+    .toBe(true);
+  await page.keyboard.press("Control+z");
+  await expect
+    .poll(async () =>
+      (await localMap(page)).map?.annotations.some(
+        (a) => a.text === "测试备注中文",
+      ),
+    )
+    .toBe(false);
+  await page.keyboard.press("Control+Shift+z");
+  await expect
+    .poll(async () =>
+      (await localMap(page)).map?.annotations.some(
+        (a) => a.text === "测试备注中文",
+      ),
+    )
+    .toBe(true);
+  await select("产品设计原则");
+  const dragged = await card("intro").boundingBox();
+  if (!dragged) throw Error("card missing");
+  await page.mouse.move(dragged.x + 10, dragged.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(dragged.x + 75, dragged.y + 40, { steps: 8 });
+  await page.mouse.up();
+  await expect
+    .poll(async () =>
+      (await localMap(page)).map?.positions.some((p) => p.id === "intro"),
+    )
+    .toBe(true);
+  await btn("重排布局").click();
+  await expect
+    .poll(async () => (await localMap(page)).map?.positions.length)
+    .toBe(0);
+  await btn("适应屏幕").click();
+  await page.waitForTimeout(500);
+  await remark("立即刷新测试", 1120, 585);
+  await page.reload();
+  await expect(card("luma")).toBeVisible({ timeout: 30000 });
+  await expect
+    .poll(async () =>
+      (await localMap(page)).map?.annotations.some(
+        (a) => a.text === "立即刷新测试",
+      ),
+    )
+    .toBe(true);
+  await select("Luma");
+  await btn("移动资源").click();
+  await expect(
+    page
+      .getByRole("dialog")
+      .getByRole("button", { name: "工作项目 / Luma", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("dialog").getByRole("button", {
+      name: "工作项目 / Luma / 产品设计原则",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.reload();
+  await expect(page.locator(".excalidraw.theme--dark")).toBeVisible({
+    timeout: 30000,
+  });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await select("产品设计原则");
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBe(390);
+});
+
+test("不同版本的未保存地图草稿不会覆盖已保存地图", async ({ page }) => {
+  test.setTimeout(90000);
+  await page.goto("/#/note-map");
+  await expect(page.getByTestId("note-map-canvas")).toBeVisible({
+    timeout: 60000,
+  });
+  const prior = await localMap(page);
+  // Inject only a synthetic stale tab draft; never overwrite IndexedDB.
+  await page.evaluate(() =>
+    sessionStorage.setItem(
+      "note-map-draft-v1",
+      JSON.stringify({
+        base: "stale-scene",
+        state: {
+          version: 1,
+          positions: [],
+          collapsed: [],
+          annotations: [
+            {
+              id: "draft",
+              type: "text",
+              x: 0,
+              y: 0,
+              width: 100,
+              height: 20,
+              text: "仅草稿",
+              boundElements: [],
+            },
+          ],
+        },
+      }),
+    ),
+  );
+  await page.reload();
+  await expect(
+    page.getByText("笔记地图有冲突草稿，请先导出或丢弃"),
+  ).toBeVisible({ timeout: 30000 });
+  expect(await localMap(page)).toEqual(prior);
+  const exported = page.waitForEvent("download");
+  await page.getByRole("button", { name: "导出草稿", exact: true }).click();
+  expect((await exported).suggestedFilename()).toBe("note-map-draft.json");
+  await page.getByRole("button", { name: "丢弃草稿", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "确认丢弃", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "确认丢弃", exact: true }).click();
+  await expect(
+    page.getByText("笔记地图有冲突草稿，请先导出或丢弃"),
+  ).toHaveCount(0);
+  expect(await localMap(page)).toEqual(prior);
 });
