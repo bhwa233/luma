@@ -301,6 +301,7 @@ test("共享列重排仅调整公开字段，校验权限、重复列与私有�
     filter: "",
     sort: false,
     order: ["a", "private", "b"],
+    rightFrozenColCount: 2,
   };
   const table: import("../packages/contracts/src").SheetResource = {
     kind: "table",
@@ -325,6 +326,7 @@ test("共享列重排仅调整公开字段，校验权限、重复列与私有�
   expect(v.order).toEqual(["b", "private", "a"]);
   const data = livePage(table, config);
   expect(data.views![0].order).toEqual(["b", "a"]);
+  expect(data.views![0].rightFrozenColCount).toBe(1);
   expect(JSON.stringify(data)).not.toContain("private");
 });
 
@@ -375,4 +377,54 @@ test("可编辑分享页原生溢出提示和选区统计只读展示", async ({
   await grid.click({ position: { x: 45, y: 98 } });
   await expect(summary).toHaveCount(0);
   expect(writes).toEqual([]);
+});
+
+test("可编辑分享页横向滚动时右侧字段仍能命中原记录", async ({ page: p }) => {
+  await p.setViewportSize({ width: 1080, height: 800 });
+  const fields = Array.from({ length: 14 }, (_, i) => ({
+    id: "f" + i,
+    title: "字段" + i,
+    type: "text",
+  }));
+  const payload = {
+    live: true,
+    title: "冻结测试",
+    mode: "edit",
+    revision: 0,
+    fields,
+    views: [
+      {
+        id: "default",
+        title: "默认视图",
+        sort: false,
+        filter: "",
+        frozen: 1,
+        rightFrozenColCount: 1,
+      },
+    ],
+    rows: [
+      {
+        id: "one",
+        cells: Object.fromEntries(fields.map((f) => [f.id, f.title])),
+      },
+    ],
+  };
+  await p.route("**/s/links/example", (r) =>
+    r.fulfill({ contentType: "text/html", body: publicLinkHtml(payload) }),
+  );
+  await p.route("**/api/public/links/example", (r) =>
+    r.fulfill({ json: payload }),
+  );
+  await p.goto("/s/links/example");
+  const grid = p.locator(".vgrid canvas").first();
+  await expect(grid).toBeVisible({ timeout: 12000 });
+  const b = (await grid.boundingBox())!;
+  for (const dx of [0, 400]) {
+    await grid.hover({ position: { x: 400, y: 56 } });
+    if (dx) await p.mouse.wheel(dx, 0);
+    await grid.dblclick({ position: { x: b.width - 75, y: 56 } });
+    const input = p.getByRole("textbox", { name: "字段13", exact: true });
+    await expect(input).toHaveValue("字段13");
+    await input.press("Escape");
+  }
 });

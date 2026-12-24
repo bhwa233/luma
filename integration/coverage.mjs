@@ -250,16 +250,37 @@ assert.equal(
 );
 const view = await both(
   "create_view",
-  write(fitted, { view: { title: "Custom", id: "custom" } }),
+  write(fitted, {
+    view: { title: "Custom", id: "custom", rightFrozenColCount: 1 },
+  }),
 );
 await both(
   "set_table_options",
   write(view, { viewOrder: ["custom", "custom"] }),
   400,
 );
+const custom = (await both("list_views", { id: sheet.id })).views.find(
+  (v) => v.id === "custom",
+);
+assert.equal(custom.rightFrozenColCount, 1);
+await both(
+  "update_view",
+  write(view, { view: { ...custom, rightFrozenColCount: -1 } }),
+  400,
+);
+const unfrozen = await both(
+  "update_view",
+  write(view, { view: { ...custom, rightFrozenColCount: 0 } }),
+);
+assert.equal(
+  (await both("list_views", { id: sheet.id })).views.find(
+    (v) => v.id === "custom",
+  ).rightFrozenColCount,
+  0,
+);
 const prefs = await both(
   "set_table_options",
-  write(view, {
+  write(unfrozen, {
     viewOrder: ["custom", "default"],
     primary: "other",
     detailMode: "auto",

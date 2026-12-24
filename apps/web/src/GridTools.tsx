@@ -2,7 +2,12 @@ import { WidthSettings } from "./ColumnSizing";
 import type { WidthAction } from "./column-widths";
 import { tr } from "./i18n";
 import { useState } from "react";
-import type { Field, TableView, Condition } from "@luma/contracts";
+import {
+  frozenColumns,
+  type Field,
+  type TableView,
+  type Condition,
+} from "@luma/contracts";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
@@ -16,7 +21,8 @@ import {
   EyeOff,
   GripVertical,
   Trash2,
-  Pin,
+  PanelLeft,
+  PanelRight,
   Plus,
   X,
   Filter,
@@ -230,6 +236,7 @@ export function Rules({
 export function ColumnTools({
   resize,
   fields,
+  visible,
   view,
   save,
   remove,
@@ -238,6 +245,7 @@ export function ColumnTools({
   mode,
   setMode,
 }: Props & {
+  visible: Field[];
   resize?: (mode: WidthAction) => void;
   mode: string;
   setMode: (v: string) => void;
@@ -247,7 +255,14 @@ export function ColumnTools({
 }) {
   const [deleting, set] = useState("");
   const hidden = view.hidden ?? [];
-  const visible = fields.filter((f) => !hidden.includes(f.id));
+  const { frozenColCount: left, rightFrozenColCount: right } = frozenColumns(
+    view,
+    visible.length,
+  );
+  const fixed = view.locked || view.readOnly;
+  const pinStyle =
+    "aria-pressed:bg-[var(--blue)]/10 aria-pressed:text-[var(--blue)] text-muted-foreground";
+
   function move(id: string, to: number) {
     const order = fields.map((f) => f.id);
     const index = order.indexOf(id);
@@ -295,7 +310,7 @@ export function ColumnTools({
         <PopoverContent
           align="end"
           aria-label={tr("视图设置")}
-          className="view-options max-h-[70vh] overflow-y-auto"
+          className="view-options w-80 max-w-[calc(100vw-24px)] max-h-[70vh] overflow-y-auto"
         >
           <small>{tr("主字段")}</small>
           <Picker
@@ -321,9 +336,20 @@ export function ColumnTools({
             ]}
             change={setMode}
           />
+          <div className="flex gap-4 border-t border-border text-xs text-muted-foreground">
+            <span className="flex items-center gap-1">
+              <PanelLeft size={13} />
+              {tr("左侧冻结")}
+            </span>
+            <span className="flex items-center gap-1">
+              <PanelRight size={13} />
+              {tr("右侧冻结")}
+            </span>
+          </div>
           {fields.map((f, i) => {
             const show = !hidden.includes(f.id);
-            const n = visible.indexOf(f) + 1;
+            const n = visible.findIndex((x) => x.id === f.id) + 1;
+            const end = visible.length - n + 1;
             return (
               <div
                 key={f.id}
@@ -355,20 +381,37 @@ export function ColumnTools({
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  aria-pressed={!!n && n <= (view.frozen ?? 0)}
-                  disabled={!show || n === visible.length}
+                  className={pinStyle}
+                  aria-pressed={!!n && n <= left}
+                  disabled={fixed || !n || n + right >= visible.length}
                   aria-label={tr("冻结至") + f.title}
+                  title={tr("冻结至") + f.title}
+                  onClick={() => save({ ...view, frozen: left === n ? 0 : n })}
+                >
+                  <PanelLeft />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  className={pinStyle}
+                  aria-pressed={!!n && end <= right}
+                  disabled={fixed || !n || end + left >= visible.length}
+                  aria-label={tr("从右冻结到") + f.title}
+                  title={tr("从右冻结到") + f.title}
                   onClick={() =>
-                    save({ ...view, frozen: view.frozen === n ? 0 : n })
+                    save({
+                      ...view,
+                      rightFrozenColCount: right === end ? 0 : end,
+                    })
                   }
                 >
-                  <Pin />
+                  <PanelRight />
                 </Button>
                 <Button
                   variant="ghost"
                   size="icon-xs"
                   aria-label={(show ? tr("隐藏") : tr("显示")) + f.title}
-                  disabled={show && visible.length === 1}
+                  disabled={show && !!n && visible.length === 1}
                   onClick={() =>
                     save({
                       ...view,
@@ -380,7 +423,9 @@ export function ColumnTools({
                 >
                   {show ? <Eye /> : <EyeOff />}
                 </Button>
-                {f.id !== primary && (
+                {f.id === primary ? (
+                  <span aria-hidden="true" className="size-6 shrink-0" />
+                ) : (
                   <Button
                     variant="ghost"
                     size="icon-xs"

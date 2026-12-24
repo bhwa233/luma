@@ -236,3 +236,7 @@ PageFind 复用 shadcn 输入框与按钮。右上角单行显示查询词、计
 ## 网格提示和选区统计
 
 采用 [Stitch 网格状态](https://stitch.withgoogle.com/projects/240401153725006838?node-id=9e140443290343e09357e6577ab46c73) 的[设计原图](design/Luma-grid-summary.png)。工作区、嵌入及实时表格共用 Grid。Chrome 核对截断文本、短表浮层和选区统计。延续当前明暗主题和左侧字段统计，右侧显示选区计数、求和及平均值。VTable 根据空间选择浮层方向，手机无悬停时保留详情入口。
+
+## 网格双侧冻结
+
+采用 [Stitch 双侧冻结稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=5e12998d15c14af782142f98d2c6eb1a) 的[原图](design/Luma-freeze.png)中字段列表、左右图标及状态说明。入口为多维表格的「视图设置」。Chrome 核对 1280px 桌面和 375px 触屏，字段操作保持单行。沿用原有 shadcn 弹层、行详情选择器和主题强调色，手机沿用原弹层容器，未替换为底部抽屉。

@@ -145,6 +145,7 @@ export type TableView = {
   hidden?: string[];
   order?: string[];
   frozen?: number;
+  rightFrozenColCount?: number;
   widths?: Record<string, number>;
   id: string;
   title: string;

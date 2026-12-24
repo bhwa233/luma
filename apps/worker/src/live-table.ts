@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   initialFields,
+  frozenColumns,
   cellText,
   cellWire,
   appendOptions,
@@ -230,14 +231,34 @@ export function livePage(t: SheetResource, c: LiveConfig) {
     ),
     views: t.views
       ?.filter((v) => !v.layout || v.layout === "grid")
-      .map(({ id, title, filter, sort, order, locked, readOnly }) => ({
-        id,
-        title,
-        filter,
-        sort,
-        locked: locked || readOnly || undefined,
-        order: order?.filter((key) => fields.some((f) => f.id === key)),
-      })),
+      .map(
+        ({
+          id,
+          title,
+          filter,
+          sort,
+          order,
+          locked,
+          readOnly,
+          frozen,
+          rightFrozenColCount,
+        }) => {
+          const counts = frozenColumns(
+            { frozen, rightFrozenColCount },
+            fields.length,
+          );
+          return {
+            frozen: counts.frozenColCount,
+            rightFrozenColCount: counts.rightFrozenColCount,
+            id,
+            title,
+            filter,
+            sort,
+            locked: locked || readOnly || undefined,
+            order: order?.filter((key) => fields.some((f) => f.id === key)),
+          };
+        },
+      ),
     rows: t.rows.map((r) => ({
       id: r.id,
       cells: Object.fromEntries(

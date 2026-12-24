@@ -9,7 +9,7 @@ import {
 import { WidthDialog, widthMenu, type SizeTarget } from "./ColumnSizing";
 import { TransferRecords } from "./TransferRecords";
 import { TableCellsSplit } from "lucide-react";
-import { sequence, dayNumber } from "@luma/contracts";
+import { frozenColumns, sequence, dayNumber } from "@luma/contracts";
 import RangeTools, { type RangeTarget } from "./RangeTools";
 import { useEffect, lazy as lazyView, Suspense as ViewLoader } from "react";
 const MapView = lazyView(() => import("./MapView"));
@@ -803,7 +803,7 @@ function SheetGrid(props: Props) {
         : undefined,
       excelOptions: { fillHandle: !view.group && !view.readOnly },
       hierarchyExpandLevel: 3,
-      frozenColCount: Math.min(view.frozen ?? 0, columns.length - 1),
+      ...frozenColumns(view, columns.length),
       defaultRowHeight: rowHeight,
       autoWrapText: rowHeight > 42,
       hover: { highlightMode: "cell" },
@@ -1390,6 +1390,7 @@ function SheetGrid(props: Props) {
       view.subgroup,
       view.group,
       view.frozen,
+      view.rightFrozenColCount,
       view.widths,
       view.layout,
       asList,
@@ -1978,6 +1979,7 @@ function SheetGrid(props: Props) {
             </div>
             {!guest && (
               <ColumnTools
+                visible={columns}
                 resize={gridView && !asList ? resizeColumns : undefined}
                 fields={ordered}
                 view={view}

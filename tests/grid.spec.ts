@@ -360,3 +360,32 @@ test("Ctrl+F 定位网格单元格，保持当前记录集", async ({ page: p })
   await find.press("Escape");
   await expect(find).toHaveCount(0);
 });
+
+test("双侧冻结保留中间列，隐藏后收缩，重载恢复，点击边界解除", async ({
+  page: p,
+}) => {
+  const open = () => p.getByText("视图设置", { exact: true }).click();
+  const left = p.getByLabel("冻结至任务", { exact: true });
+  const right = p.getByLabel("从右冻结到截止日期", { exact: true });
+  await open();
+  await left.click();
+  await right.click();
+  await expect(right).toHaveAttribute("aria-pressed", "true");
+  await expect(p.getByLabel("从右冻结到状态")).toBeDisabled();
+  await p.getByLabel("隐藏优先级").click();
+  await expect(p.getByLabel("从右冻结到优先级")).toBeDisabled();
+  await p.keyboard.press("Escape");
+  await saved(p);
+  await p.reload();
+  await open();
+  await expect(left).toHaveAttribute("aria-pressed", "true");
+  await expect(right).toHaveAttribute("aria-pressed", "true");
+  await p.getByLabel("显示优先级").click();
+  if (process.env.FREEZE_SHOT)
+    await p
+      .getByLabel("视图设置", { exact: true })
+      .screenshot({ path: "/tmp/freeze-ui.png" });
+  await right.click();
+  await expect(right).toHaveAttribute("aria-pressed", "false");
+  await expect(left).toHaveAttribute("aria-pressed", "true");
+});

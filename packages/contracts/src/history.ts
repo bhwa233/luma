@@ -325,6 +325,7 @@ export const viewSchema = z.looseObject({
   hidden: z.array(id).optional(),
   order: z.array(id).optional(),
   frozen: z.number().int().nonnegative().optional(),
+  rightFrozenColCount: z.number().int().nonnegative().optional(),
   widths: z.record(id, z.number().positive()).optional(),
   filter: z.string(),
 });
