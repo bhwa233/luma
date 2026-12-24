@@ -171,7 +171,7 @@ export function FieldEditor({
     renames: Map<string, string>,
   ) => void;
 }) {
-  const [open, setOpen] = useState(!!field);
+  const [open, setOpen] = useState(!!field || !!anchor);
   const [problem, report] = useState("");
   const [name, setName] = useState(field?.title ?? "");
   const [type, setType] = useState<Field["type"]>(field?.type ?? "text");
@@ -438,10 +438,10 @@ export function FieldEditor({
       <PopoverTrigger
         id={field?.id}
         render={<Button variant="ghost" size="sm" />}
-        title={field ? undefined : tr("新增字段")}
+        title={field || anchor ? undefined : tr("新增字段")}
         style={anchor}
         className={anchor ? "absolute opacity-0" : ""}
-        aria-label={field ? tr("编辑字段") : tr("新增字段")}
+        aria-label={field ? tr("编辑字段") : anchor ? tr("插入列") : tr("新增字段")}
       >
         {!field && (
           <>

@@ -1,7 +1,7 @@
 import { replaceNoteText } from "./note-replace";
 import { boardSchema, boardModel, columnLimits } from "@luma/contracts";
 import { checkMap } from "@luma/contracts";
-import { editRange, writeSheet } from "@luma/contracts";
+import { editRange, writeSheet, insertFieldOrder } from "@luma/contracts";
 import {
   changeSchedule,
   defaultSchedule,
@@ -643,11 +643,19 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
     case "edit_range": {
       const sheet = readSheet(item);
       const plan = editRange(sheet.rows, fields, c, c.operation);
+      if (plan.addedFields.length) {
+        fields.push(...plan.addedFields);
+        validateFields(item, all);
+      }
       item.rows = writeSheet(
-        { ...sheet, rows: plan.rows },
+        { ...sheet, fields, rows: plan.rows },
         { op: "command", label: "edit_range" },
       )[0].rows;
-      return { count: plan.changes.length, added: plan.added };
+      return {
+        count: plan.changes.length,
+        added: plan.added,
+        ...(plan.addedFields.length ? { addedFields: plan.addedFields } : {}),
+      };
     }
     case "schedule_task":
     case "reschedule_tasks": {
@@ -733,7 +741,16 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
           const pos = item.rows.findIndex((r) => r.id === rowId);
           check(pos >= 0);
           item.rows = removeRows(item.rows, new Set([rowId]));
-        } else assignRecord(item, rowId, change.cells, change.op === "insert");
+        } else {
+          assignRecord(item, rowId, change.cells, change.op === "insert");
+          if (change.op === "insert" && change.beforeRecordId) {
+            const index = item.rows.findIndex(
+              (r) => r.id === change.beforeRecordId,
+            );
+            check(index >= 0 && index < item.rows.length - 1);
+            item.rows.splice(index, 0, item.rows.pop()!);
+          }
+        }
         ids.push(rowId);
       }
       return { recordIds: ids };
@@ -806,6 +823,18 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
         idx = fields.findIndex((g) => g.id === f.id);
       if (c.action === "create_field") {
         check(idx < 0);
+        if (c.position) {
+          const list = views(item);
+          const view = list.find((v) => v.id === c.position!.viewId);
+          check(view && !view.readOnly && !view.locked);
+          view.order = insertFieldOrder(
+            fields,
+            view.order,
+            c.position.beforeFieldId,
+            f.id,
+          );
+          item.views = list;
+        }
         assignOptionColors(f);
         fields.push(f);
       } else {

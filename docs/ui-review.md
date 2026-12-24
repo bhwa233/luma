@@ -4,6 +4,12 @@
 
 [Google Stitch 项目](https://stitch.withgoogle.com/projects/240401153725006838) · [本轮 37 张补稿的节点](#stitch-原稿)
 
+## 网格快速插入与扩列粘贴
+
+[Stitch 设计稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=d9932de01231471481d130240ced6829) · [采用原图](design/Luma-quick-insert.png)
+
+桌面网格使用 VTable 边缘蓝点、加号和位置线。插列打开已有字段编辑器，扩列复用 shadcn 确认框，说明字段名和新增数量。Chrome 核对插入位置与刷新后的顺序，触控设备沿用原有新增入口。
+
 ## 多维表格附件、趋势与选区
 
 [Stitch 设计稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=5c6e1e6e9fbb4b52bb211cde54b86781) · [存档原图](design/Luma-grid-media.png)。采用紧凑行高、无轴折线、轻量列标题高亮和单附件预览。网格文字字段通过已有 shadcn 字段用途选择器启用趋势图。Chrome 核对了深色工作区、浅色分享和 390 像素触屏滚动。趋势线跟随主题强调色。图片与视频使用 VTable 自带预览，音频使用原生图标，文件名和播放控件在原有附件面板内显示。多附件与无法预览的文件保留文件名，未增加稿件中的时长、计数徽标或额外菜单。

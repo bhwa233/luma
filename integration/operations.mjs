@@ -197,6 +197,13 @@ export async function operations(one, base, api) {
     refs: [{ id: a.id }],
   });
   const t = await rest("create_table", { ...right(), title: "API table" });
+  const expandPaste = {
+    kind: "paste", matrix: [["A","abc"],["B","def"]],
+    transpose:false,skipEmpty:false,headers:false,append:true,expandColumns:true,
+  };
+  const deniedExpand=change(t,{operation:expandPaste,recordIds:[],fieldIds:["task"]});
+  await rest("edit_range",deniedExpand,403);
+  await tool("edit_range",deniedExpand,true);
   const simulation = {
     id: t.id,
     definition: {
@@ -242,6 +249,36 @@ export async function operations(one, base, api) {
   token = await make("manage");
   n = await tool("remove_attachment", change(n, { assetId: a.assetId }));
   let table = await tool("create_field", change(t, { field }));
+  {
+    let test = await rest("create_table", { ...right(), title: "Quick insert" });
+    const insert=change(test,{changes:[
+      {op:"insert", recordId:"bottom",cells:{task:"bottom"}},
+      {op:"insert", beforeRecordId:"bottom", recordId:"top",cells:{task:"top"}},
+    ]});
+    test=await tool("batch_records",insert);
+    expect(await rest("batch_records",insert)).toEqual(test);
+    expect((await rest("list_records",{id:test.id})).rows.map(r=>r.id)).toEqual(["top","bottom"]);
+    const position={viewId:"default",beforeFieldId:"task"};
+    const added=change(test,{field:{id:"qty",type:"number",title:"字段 1"},position});
+    test=await rest("create_field",added);
+    expect(await tool("create_field",added)).toEqual(test);
+    expect((await tool("list_views",{id:test.id})).views[0].order.slice(0,2)).toEqual(["qty","task"]);
+    const scope={recordIds:["bottom"],fieldIds:["task"],operation:expandPaste};
+    const preview={id:test.id,...scope};
+    const plan=await rest("preview_range",preview);
+    expect(await tool("preview_range",preview)).toEqual(plan);
+    expect(plan.addedFields).toEqual(["字段 2"]);
+    expect(plan.added).toBe(1);
+    await rest("edit_range",change(test,{...scope,fieldIds:["qty"]}),400);
+    const edit=change(test,scope);
+    const updated=await tool("edit_range",edit);
+    expect(await rest("edit_range",edit)).toEqual(updated);
+    const items=(await tool("list_records",{id:test.id})).rows;
+    const columns=(await rest("list_fields",{id:test.id})).fields;
+    const extra=columns.find(f=>f.title==="字段 2").id;
+    expect(items.map(r=>r.cells[extra])).toEqual([undefined,"abc","def"]);
+    expect(columns.filter(f=>f.title==="字段 2")).toHaveLength(1);
+  }
   {
     let grid = await rest("create_table", { ...right(), title: "Ranges" });
     const to = await tool("create_table", { ...right(), title: "Destination" });

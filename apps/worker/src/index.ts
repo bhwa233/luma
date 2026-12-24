@@ -510,8 +510,8 @@ async function gateway(c: Context<AppEnv>) {
     if ("fieldId" in cmd) trace.field = cmd.fieldId;
     if ("field" in cmd) trace.field = cmd.field.id;
     if (
-      cmd.action === "batch_records" &&
-      cmd.changes.some((v) => v.op === "delete") &&
+      ((cmd.action === "batch_records" && cmd.changes.some((v) => v.op === "delete")) ||
+        (cmd.action === "edit_range" && cmd.operation.kind === "paste" && cmd.operation.expandColumns)) &&
       !trace.scopes.includes("manage")
     )
       return fail(403, "缺少管理权限");

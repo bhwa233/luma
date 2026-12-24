@@ -86,7 +86,39 @@ function mutations(
           : {}),
       });
   }
+  if (page.mode === "full") {
+    if (change.op === "command") {
+      const existing = new Set(before.fields?.map((f) => f.id));
+      for (const f of next.fields ?? [])
+        if (!existing.has(f.id) && f.type === "text")
+          out.push({
+            op: "field",
+            createId: f.id,
+            title: f.title,
+            type: f.type,
+          });
+    }
+    if (change.op === "field" && !change.before) {
+      for (const { after: v } of change.viewChanges)
+        if (v.order)
+          out.push({
+            op: "view",
+            id: v.id,
+            title: v.title,
+            filter: v.filter,
+            sort: v.sort,
+            order: v.order,
+          });
+    }
+  }
   const prior = new Map(before.rows.map((r) => [r.id, r]));
+  const anchors = new Map<string, string>();
+  let right: string | undefined;
+  for (let i = next.rows.length - 1; i >= 0; i--) {
+    const id = next.rows[i].id;
+    if (prior.has(id)) right = id;
+    else if (right) anchors.set(id, right);
+  }
   for (const r of next.rows) {
     const old = prior.get(r.id);
     prior.delete(r.id);
@@ -101,7 +133,9 @@ function mutations(
     if (Object.keys(cells).length)
       out.push({
         op: "save",
-        ...(old ? { row: r.id } : { createId: r.id }),
+        ...(old
+          ? { row: r.id }
+          : { createId: r.id, beforeRecordId: anchors.get(r.id) }),
         cells,
       });
   }
@@ -275,6 +309,7 @@ function SharedGrid({ initial }: { initial: Page }) {
             <h1 className="mb-3 text-xl font-semibold">{table.title}</h1>
             <Grid
               key={p.mode}
+              requiredKey={p.keyField}
               table={table}
               notes={[]}
               open={unavailable}

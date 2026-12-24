@@ -1630,8 +1630,13 @@ export class WorkspaceDO extends DurableObject<Env> {
               revision: item.revision,
               count: plan.changes.length,
               added: plan.added.length,
+              ...(plan.addedFields.length ? {addedFields:plan.addedFields.map(f=>f.title)}:{}),
               changes: plan.changes
                 .slice(q.offset, q.offset + q.limit)
+                .map((v)=>{
+                  const index=plan.addedFields.findIndex(f=>f.id===v.fieldId)
+                  return index<0?v:{...v,fieldId:null,newColumnIndex:index}
+                })
                 .map((v) =>
                   plan.added.includes(v.recordId)
                     ? {

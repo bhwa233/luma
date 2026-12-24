@@ -69,6 +69,7 @@ const changes = z
     z.discriminatedUnion("op", [
       z.object({
         op: z.literal("insert"),
+        beforeRecordId: id.optional(),
         recordId: id.optional(),
         cells: z.record(id, text),
       }),
@@ -517,11 +518,15 @@ export const extraTools = {
     operation: rangeOperation,
     ...page,
   }),
-  edit_range: op("edit", "按所给记录与字段顺序一次性应用选区编辑", {
-    ...write,
-    ...rangeScope,
-    operation: rangeOperation,
-  }),
+  edit_range: op(
+    "edit",
+    "按指定顺序原子编辑选区，paste.expandColumns 新增文本字段需要管理权限",
+    {
+      ...write,
+      ...rangeScope,
+      operation: rangeOperation,
+    },
+  ),
   copy_range: op("read", "按所给记录和字段顺序导出选区", {
     id,
     ...rangeScope,
@@ -589,8 +594,9 @@ export const extraTools = {
   ),
   create_field: op(
     "manage",
-    "新增字段，选项由 options 指定，defaultValue 用选项名称，多选以逗号分隔",
+    "新增字段，可用 position 指定视图及右邻字段，defaultValue 用选项名称，多选以逗号分隔",
     {
+      position: z.object({ viewId: id, beforeFieldId: id }).optional(),
       ...write,
       field,
     },

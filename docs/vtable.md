@@ -67,14 +67,14 @@ Canvas 缺少语义表格，保留共用同一页矩阵的读屏表格和键盘�
 
 ## 交互插件评估（1.26.9）
 
-以下为本轮对照发布包源码和现有交互的评估，未将这些插件注册到网格。
+以下为本轮对照发布包源码和现有交互的评估，按插件分别决定接入范围。
 
 | 插件 | 取舍及原因 | 保留能力与验证 |
 | --- | --- | --- |
 | ExcelEditCellKeyboardPlugin | 注册 document 键盘事件使用 bind(this)，release 卸载时传入另一个函数引用。多次切换视图存在监听残留风险，删除还会直接改画布 | 继续用 keyboardOptions 和网格作用域的按键处理。验证切换视图、中文输入、查找框焦点和撤销 |
-| PasteAddRowColumnPlugin | 添加回调后会直接调用 changeCellValues，不能在新增字段、校验和写入间等候用户确认 | 保留原有追加行、矩阵预览与整批拒绝逻辑。超列粘贴的字段创建仍待实现 |
+| PasteAddRowColumnPlugin | 添加回调后会直接调用 changeCellValues，不能在新增字段、校验和写入间等候用户确认 | 在隔离对象上执行插件计算新增行列，确认扩列后走原有校验和单次保存。quick-insert.spec.ts 覆盖取消、错误值、撤销、重做和三种分享权限 |
 | FilterPlugin | filter-engine 直接调用 updateFilterRules，产生仅画布可见的第二套筛选结果 | 保留共享条件与 selectRows，核对编辑、工作台、分享及 API 结果 |
 | TableSeriesNumber | 组件会管理选区状态，无法直接承载树缩进、折叠、指标与拖放位置 | 保留 GridGutter 与 TreeGutter，复用 VTable 可见行几何，回归树形和行高 |
 | ContextMenuPlugin | 创建独立 DOM 菜单和全局点击处理，与现有 shadcn 菜单重叠。优先保留已验证的键盘操作与权限控制 | VTable CONTEXTMENU_CELL 提供命中，GridMenu 复用列宽、填充及行操作，验证窄屏和撤销 |
 | MasterDetailPlugin | 插件会扩展表格私有行高方法，需要另外处理可见行、详情正文权限和拖动 | 保留 RecordDetail，行内展开仍待单独评估。现有回归覆盖正文创建、只读和关闭 |
-| AddRowColumnPlugin | 支持回调，采用独立的 document.body 悬停控件 | 可进一步评估接入已有字段、必填校验和新增记录流程。需覆盖嵌入表格与权限 |
+| AddRowColumnPlugin | 支持回调，采用独立的 document.body 悬停控件 | grid-insert.ts 按权限启用边缘控件，复用 FieldEditor 和新增记录。滚动时隐藏，切换实例释放。嵌入网格禁用插列，排序、分组和树形禁用行插入 |

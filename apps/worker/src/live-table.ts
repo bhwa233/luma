@@ -31,6 +31,7 @@ const changeSchema = z.discriminatedUnion("op", [
   z.strictObject({
     op: z.literal("save"),
     row: name.optional(),
+    beforeRecordId: name.optional(),
     createId: z.string().uuid().optional(),
     cells,
   }),
@@ -324,6 +325,7 @@ function applyOne(
   const fields = (t.fields ??= structuredClone(initialFields));
   switch (change.op) {
     case "save": {
+      check(!change.beforeRecordId || !change.row);
       const row = change.row
         ? t.rows.find((r) => r.id === change.row)
         : {
@@ -363,7 +365,11 @@ function applyOne(
       }
       if (!change.row) {
         check(t.rows.length < 5000 && !t.rows.some((r) => r.id === row.id));
-        t.rows.push(row);
+        const index = change.beforeRecordId
+          ? t.rows.findIndex((r) => r.id === change.beforeRecordId)
+          : t.rows.length;
+        check(index >= 0);
+        t.rows.splice(index, 0, row);
       }
       break;
     }
@@ -385,7 +391,9 @@ function applyOne(
         check(f && allowed(f) && f.type === change.type);
         f.title = change.title;
       } else {
-        check(fields.length < 100);
+        check(
+          fields.length < 100 && !fields.some((f) => f.id === change.createId),
+        );
         fields.push({
           id: change.createId ?? crypto.randomUUID(),
           title: change.title,

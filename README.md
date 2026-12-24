@@ -486,6 +486,10 @@ MCP 与 HTTP v1 通过 create_view、update_view 配置 timeline 或 gantt 的 s
 
 MCP 与 HTTP v1 通过 `update_view` 的 `view.order` 字段 ID 列表保存顺序，`delete_field` 使用 `fieldId` 指定字段。两者需要管理权限、预期版本和幂等键。实时分享只有完全编辑权限能持久化拖动顺序，访客不能删列。访客的 view 操作提交全部公开字段 ID 的排列，服务端保留未公开列的位置。
 
+悬停网格边缘的蓝点，点击加号可在相邻行或列之间插入。行插入适用于显示全部记录且未排序、未分组的平面网格。插列需要字段管理权限，嵌入表格不提供此入口。直接粘贴超出可见列时，检查新增文本字段和记录数量，确认后整批保存。实时分享需完全编辑权限才能扩列。
+
+MCP 与 HTTP v1 的 `batch_records` 插入可带 `beforeRecordId`，`create_field` 可用 `position.viewId` 和 `position.beforeFieldId` 指定插入位置。无表头粘贴可在 `preview_range` 和 `edit_range` 的 `operation` 传 `expandColumns: true`。预览返回 `addedFields` 和新列的 `newColumnIndex`，提交扩列需管理权限。未启用时保持越界拒绝。
+
 ## 表格选区和跨表移动
 
 通过工具栏、字段或记录右键菜单打开选区工具。在网格内按 Ctrl 或 Cmd 加 H 查找替换。可以定位记录、按列批改、填充序列，按顺序或表头粘贴数据，复制带表头的 TSV、CSV 或 JSON。批量提交前检查预览。快速筛选只在当前界面生效。分组表格可隐藏分组字段为空的记录。看板可隐藏没有记录的列，两者使用视图设置 hideEmptyGroups。

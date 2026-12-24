@@ -1,3 +1,5 @@
+import { bindQuickInsert, pasteExpansion } from "./grid-insert";
+import { additionalTextFields, insertFieldOrder } from "@luma/contracts";
 import { overflowTooltip } from "./grid-theme";
 import { gridMedia } from "./grid-media";
 import { bindHeaderHighlight } from "./grid-highlights";
@@ -133,6 +135,7 @@ type Target = {
 };
 type TableData = Extract<Resource, { kind: "table" }>;
 type Props = {
+  requiredKey?: string;
   onContext?: (value: Intent) => void;
   embedded?: {
     picker: React.ReactNode;
@@ -438,10 +441,22 @@ function SheetGrid(props: Props) {
   }
 
   const [target, setTarget] = useState<Target>();
+  const [inserting, positionField] = useState<{
+    anchor: Target["anchor"];
+    before?: string;
+    viewId: string;
+  }>();
+  const [expansion, confirmExpansion] = useState<{
+    description: string;
+    apply: () => void;
+  }>();
+
   const reveal = useRef(false);
   function select(id: string) {
     if (!guest) localStorage.setItem(viewKey, id);
     setActive(id);
+    positionField(undefined);
+    confirmExpansion(undefined);
     quick(undefined);
     rangeDialog(undefined);
     setBatch(false);
@@ -485,6 +500,7 @@ function SheetGrid(props: Props) {
     after: Field,
     edits: Extract<Change, { op: "field" }>["edits"],
     renames: Map<string, string>,
+    beforeId?: string,
   ) {
     const before = fields.find((f) => f.id === after.id) ?? null;
     if (
@@ -505,9 +521,16 @@ function SheetGrid(props: Props) {
         return;
       }
     }
-    reveal.current = !before;
+    if (beforeId && (!fields.some((f) => f.id === beforeId) || locked))
+      return warn(tr("选区已变化"));
+    reveal.current = !before && !beforeId;
     const values = new Map(edits.map((e) => [e.recordId, e.after]));
     const nextViews = views.map((v) => {
+      if (beforeId && v.id === view.id)
+        v = {
+          ...v,
+          order: insertFieldOrder(fields, v.order, beforeId, after.id),
+        };
       const rename = (c: import("@luma/contracts").Condition) => {
         if (c.field !== after.id) return c;
         const value =
@@ -804,6 +827,15 @@ function SheetGrid(props: Props) {
       ? columns.findIndex((f) => f.id === sizing.fieldId)
       : -1;
   const automaticWidths = !columns.some((field) => view.widths?.[field.id]);
+  const quickRow =
+    !tree &&
+    !view.readOnly &&
+    !view.group &&
+    !view.sort &&
+    !view.sorts?.length &&
+    rows.length === table.rows.length;
+  const addAt = useRef(add);
+  addAt.current = add;
   const canReorder = schema && !locked && !view.readOnly && !asList;
   const media = useMemo(
     () =>
@@ -940,6 +972,35 @@ function SheetGrid(props: Props) {
         () => latest.current.table.rows,
       );
       const releaseHighlight = bindHeaderHighlight(instance, el);
+      const releaseInsert = bindQuickInsert(
+        instance,
+        quickRow
+          ? (index) => {
+              if (index >= 0 && index <= latest.current.table.rows.length)
+                addAt.current({}, undefined, undefined, undefined, index);
+            }
+          : undefined,
+        canReorder && !props.embedded
+          ? (index) => {
+              if (index < 0 || index > columns.length) return;
+              const { left, width, height, top } = instance.getCellRelativeRect(
+                Math.min(columns.length - 1, index),
+                0,
+              );
+              positionField({
+                viewId: view.id,
+                before: columns[index]?.id,
+                anchor: {
+                  left: columns[index] ? left : left + width - 1,
+                  top,
+                  width: 1,
+                  height,
+                },
+              });
+            }
+          : undefined,
+      );
+
       // Keep IME candidate confirmation inside the input; VTable otherwise
       // commits the pre-edit text on Enter before compositionend.
       function composing(e: KeyboardEvent) {
@@ -1321,7 +1382,7 @@ function SheetGrid(props: Props) {
       }
       el.addEventListener("dragover", dragFiles);
       el.addEventListener("drop", dropFiles);
-      function paste(e: ClipboardEvent) {
+      async function paste(e: ClipboardEvent) {
         if (actions.current.view.readOnly) return;
         const target = e.target as HTMLElement;
         if (
@@ -1373,11 +1434,45 @@ function SheetGrid(props: Props) {
         );
         const x = Math.min(range.start.col, range.end.col),
           y = Math.min(range.start.row, range.end.row);
-        if (
-          x + width > columns.length ||
-          parsed.data.some((r) => r.length !== parsed.data[0].length)
-        )
-          return warn(tr("粘贴区域超出可见列或列数不一致"));
+        if (parsed.data.some((r) => r.length !== parsed.data[0].length))
+          return warn(tr("粘贴列数不一致"));
+        if (x + width > columns.length && (!canReorder || props.embedded))
+          return warn(tr("扩展列需要字段管理权限"));
+        const current = () =>
+          grid.current === instance &&
+          latest.current.table === table &&
+          actions.current.view === view;
+        let added: Field[] = [];
+        let extraRows = 0;
+        if (x + width > columns.length || y + height > instance.rowCount) {
+          if (width > 500 || height > 50000) return warn(tr("请分批修改"));
+          try {
+            const plan = await pasteExpansion(
+              instance.rowCount,
+              columns.length,
+              y,
+              x,
+              parsed.data,
+            );
+            if (!current()) return warn(tr("选区已变化"));
+            extraRows = plan.rows;
+            if (
+              guest &&
+              (plan.columns + fields.length > 100 ||
+                plan.rows + table.rows.length > 5000 ||
+                height + plan.columns > 500)
+            )
+              return warn(tr("请分批修改"));
+            added = additionalTextFields(
+              table.fields ?? initialFields,
+              plan.columns,
+              tr("字段"),
+            );
+          } catch {
+            return warn(tr("剪贴板内容格式错误"));
+          }
+        }
+        const targets = columns.concat(added);
         for (let i = 0; i < height; i++) {
           const source = parsed.data[i % parsed.data.length];
           const id =
@@ -1412,7 +1507,7 @@ function SheetGrid(props: Props) {
             }
           }
           for (let j = 0; j < width; j++) {
-            const f = columns[x + j];
+            const f = targets[x + j];
             if (special(f) || f.system)
               return warn(tr("关联、附件和计算字段不支持粘贴"));
             const value = parseValue(f, source[j % source.length], notes);
@@ -1429,14 +1524,46 @@ function SheetGrid(props: Props) {
           list[index] = { ...record, cells };
         }
         warn("");
-        save(
-          { ...table, rows: list },
-          {
-            op: "command",
-            label: tr("批量粘贴 ") + height + tr(" 行"),
-            ...(seeded ? { recordTemplateId: template?.id } : {}),
-          },
-        );
+        if (
+          props.requiredKey &&
+          list
+            .slice(table.rows.length)
+            .some((r) => !r.cells[props.requiredKey!]?.trim())
+        )
+          return warn(tr("新增记录缺少键字段"));
+        function apply() {
+          confirmExpansion(undefined);
+          if (!current()) return warn(tr("选区已变化"));
+          save(
+            {
+              ...table,
+              rows: list,
+              ...(added.length
+                ? { fields: [...(table.fields ?? initialFields), ...added] }
+                : {}),
+            },
+            {
+              op: "command",
+              label: tr("批量粘贴 ") + height + tr(" 行"),
+              ...(seeded ? { recordTemplateId: template?.id } : {}),
+            },
+          );
+        }
+        if (!added.length) return apply();
+        confirmExpansion({
+          apply,
+          description:
+            tr("将新增 {columns} 个文本字段和 {rows} 条记录。")
+              .replace("{columns}", String(added.length))
+              .replace("{rows}", String(extraRows)) +
+            " " +
+            added
+              .slice(0, 6)
+              .map((f) => f.title)
+              .join("、") +
+            (added.length > 6 ? "…" : "") +
+            (guest ? "" : " · " + tr("整批保存，可撤销。")),
+        });
       }
       document.addEventListener("paste", paste, true);
 
@@ -1619,6 +1746,7 @@ function SheetGrid(props: Props) {
       return () => {
         releaseMedia?.();
         releaseHighlight();
+        releaseInsert?.();
         sizingEvents?.cleanup();
         window.removeEventListener("keydown", composing, true);
         el.removeEventListener("keydown", key, true);
@@ -1631,6 +1759,8 @@ function SheetGrid(props: Props) {
       media,
       columns,
       canReorder,
+      quickRow,
+      !!props.embedded,
       view.id,
       view.readOnly,
       view.locked,
@@ -2048,6 +2178,15 @@ function SheetGrid(props: Props) {
   );
   return (
     <>
+      {expansion && (
+        <ConfirmChange
+          title="扩展表格并粘贴？"
+          description={expansion.description}
+          confirm="扩展并粘贴"
+          accept={expansion.apply}
+          dismiss={() => confirmExpansion(undefined)}
+        />
+      )}
       {deleting && (
         <ConfirmChange
           danger
@@ -2943,6 +3082,19 @@ function SheetGrid(props: Props) {
                       />
                     )
                   ))}
+                {inserting && inserting.viewId === view.id && canReorder && (
+                  <FieldEditor
+                    tableId={table.id}
+                    rows={table.rows}
+                    notes={props.notes}
+                    fields={fields}
+                    anchor={inserting.anchor}
+                    close={() => positionField(undefined)}
+                    save={(field, edits, renames) =>
+                      saveField(field, edits, renames, inserting.before)
+                    }
+                  />
+                )}
                 {target &&
                   (target.recordId &&
                   (target.field.type === "location" || target.field.display) ? (

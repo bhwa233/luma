@@ -29,6 +29,7 @@ export const rangeOperation = z.discriminatedUnion("kind", [
     skipEmpty: z.boolean(),
     headers: z.boolean(),
     append: z.boolean(),
+    expandColumns: z.boolean().optional(),
   }),
 ]);
 export type RangeOperation = z.infer<typeof rangeOperation>;
@@ -89,12 +90,42 @@ export function replaceText(
     return op.replacement;
   });
 }
+export function additionalTextFields(
+  fields: Field[],
+  count: number,
+  base = "字段",
+): Field[] {
+  const used = new Set(fields.map((f) => f.title.trim()));
+  let n = 1;
+  return Array.from({ length: count }, () => {
+    while (used.has(base + " " + n)) n++;
+    return { id: crypto.randomUUID(), title: base + " " + n++, type: "text" };
+  });
+}
+
+export function insertFieldOrder(
+  fields: Field[],
+  order: string[] | undefined,
+  before: string,
+  newId: string,
+) {
+  const keys = new Set(fields.map((f) => f.id));
+  const result = [...new Set([...(order ?? []), ...keys])].filter((k) =>
+    keys.has(k),
+  );
+  const at = result.indexOf(before);
+  if (at < 0) throw Error("选区已变化");
+  result.splice(at, 0, newId);
+  return result;
+}
+
 export function editRange(
   rows: Row[],
   fields: Field[],
   scope: RangeScope,
   op: RangeOperation,
 ) {
+  const addedFields: Field[] = [];
   const selected = resolve(rows, scope.recordIds);
   let columns = resolve(fields, scope.fieldIds);
   const changes: {
@@ -163,6 +194,18 @@ export function editRange(
         });
         if (new Set(columns).size !== columns.length) throw Error("表头重复");
       }
+      if (
+        op.expandColumns &&
+        !op.headers &&
+        matrix.length &&
+        matrix[0].length > columns.length
+      ) {
+        if (matrix[0].length > 500) throw Error("请分批修改");
+        addedFields.push(
+          ...additionalTextFields(fields, matrix[0].length - columns.length),
+        );
+        columns = columns.concat(addedFields);
+      }
       if (!matrix.length || matrix[0].length > columns.length)
         throw Error("粘贴区域超出可见列或列数不一致");
       if (!op.append && matrix.length > selected.length)
@@ -180,6 +223,7 @@ export function editRange(
   return {
     rows: [...rows, ...added].map((row) => edits.get(row.id) ?? row),
     changes,
+    addedFields,
     added: added.map((r) => r.id),
   };
 }
