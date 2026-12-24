@@ -34,7 +34,11 @@ for (const [width, mode] of [
         rows: [
           {
             id: "one",
-            cells: { label: "示例", alias: "示范", stocks: "甲，乙" },
+            cells: {
+              label: mode === "read" ? "示例\t多行\n第二行" : "示例",
+              alias: "示范",
+              stocks: "甲，乙",
+            },
           },
         ],
       };
@@ -71,6 +75,18 @@ for (const [width, mode] of [
       expect(errors).toEqual([]);
       await expect(p.getByText("自动化", { exact: true })).toHaveCount(0);
       if (mode === "read") {
+        await p
+          .context()
+          .grantPermissions(["clipboard-read", "clipboard-write"]);
+        await p
+          .locator(".vgrid canvas")
+          .first()
+          .click({ position: { x: 64, y: 55 } });
+        await p.keyboard.press("Control+c");
+        await expect
+          .poll(() => p.evaluate(() => navigator.clipboard.readText()))
+          .toBe('"示例\t多行\n第二行"');
+        await expect(p.getByLabel("导入导出")).toHaveCount(0);
         await expect(p.getByText("新增行", { exact: true })).toBeDisabled();
         await expect(p.getByLabel("新增字段")).toHaveCount(0);
         await expect(p.getByText("筛选", { exact: true })).toBeVisible();

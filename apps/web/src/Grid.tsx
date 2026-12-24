@@ -859,7 +859,20 @@ function SheetGrid(props: Props) {
         position: TYPES.Placement.bottom,
       },
       editCellTrigger: ["doubleclick", "keydown"],
+      // VTable joins rows with CRLF. Use one line ending for records and
+      // quoted multiline fields so clipboard parsers agree on the boundary.
+      formatCopyValue: (value: string) => value.replace(/\r\n?/g, "\n"),
       keyboardOptions: {
+        getCopyCellValue: {
+          value: (col: number, row: number): string => {
+            const value = grid.current?.getCellValue(col, row);
+            if (value == null || value instanceof Promise) return "";
+            const text = String(value);
+            return /[\t\r\n"]/.test(text)
+              ? Papa.unparse([[text]], { delimiter: "\t" })
+              : text;
+          },
+        },
         editCellOnEnter: true,
         moveFocusCellOnEnter: false,
         moveSelectedCellOnArrowKeys: true,
@@ -2121,6 +2134,7 @@ function SheetGrid(props: Props) {
               }
             />
             <Exchange
+              grid={grid}
               table={table}
               rows={rows}
               all={projected}

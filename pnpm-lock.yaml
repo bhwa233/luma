@@ -285,6 +285,9 @@ importers:
       '@visactor/vtable-editors':
         specifier: 1.26.9
         version: 1.26.9
+      '@visactor/vtable-export':
+        specifier: 1.26.9
+        version: 1.26.9
       '@visactor/vtable-plugins':
         specifier: 1.26.9
         version: 1.26.9(@visactor/vtable@1.26.9)
@@ -2562,6 +2565,9 @@ packages:
 
   '@visactor/vtable-editors@1.26.9':
     resolution: {integrity: sha512-18GXTi9YE3r0fMWGgE+zPllEM9Jh8jW+tu7Qh79FxlngCCfcmJpGUvw5vniEHypQlNKh7CwM0O0+pYERvx8c8Q==}
+
+  '@visactor/vtable-export@1.26.9':
+    resolution: {integrity: sha512-yfqC+GmlFlXN7UeiG9I1pvzgeESoPsgx4O0RHOAdmT/ZvuQ3ze9DcWHLb9El9iG45xBxzjAPnt90UbPtkXoV3g==}
 
   '@visactor/vtable-plugins@1.26.9':
     resolution: {integrity: sha512-rV7LsPCn880y1xVCBjt1AZxKJikkX3qUmKvP9VyKmMS04sE4PGG/wlHTFurrdncCDYH/e0oslupEqs5EtTLh7g==}
@@ -7225,6 +7231,14 @@ snapshots:
       '@visactor/vutils': 1.0.29
 
   '@visactor/vtable-editors@1.26.9': {}
+
+  '@visactor/vtable-export@1.26.9':
+    dependencies:
+      '@types/file-saver': 2.0.7
+      '@visactor/vtable': 1.26.9
+      '@visactor/vutils': 1.0.29
+      exceljs: 4.4.0
+      file-saver: 2.0.5
 
   '@visactor/vtable-plugins@1.26.9(@visactor/vtable@1.26.9)':
     dependencies:

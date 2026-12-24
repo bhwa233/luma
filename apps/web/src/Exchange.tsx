@@ -16,7 +16,8 @@ import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { tr } from "./i18n";
-import { download } from "./Storage";
+import { downloadTable } from "./table-files";
+import type { ListTable } from "@visactor/vtable";
 import { displayValue, dateValue, parseValue } from "./field-values";
 import { special } from "./derived";
 export async function importRows(file: File): Promise<string[][]> {
@@ -62,12 +63,14 @@ export function inferField(title: string, values: string[]): Field {
   };
 }
 export function Exchange({
+  grid,
   table,
   columns,
   rows,
   all,
   append,
 }: {
+  grid: React.RefObject<ListTable | null>;
   table: SheetResource;
   columns: Field[];
   rows: (Record<string, string> & { id: string })[];
@@ -98,23 +101,22 @@ export function Exchange({
         ),
       ];
       const base = table.title || tr("未命名");
-      if (excel) {
-        const { Workbook } = await import("exceljs");
-        const book = new Workbook();
-        const sheet = book.addWorksheet("Luma");
-        sheet.addRows(lines);
-        const buffer = await book.xlsx.writeBuffer();
-        download(
-          base + ".xlsx",
-          buffer as ArrayBuffer,
-          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        );
-      } else
-        download(
-          base + ".csv",
-          "\ufeff" + Papa.unparse(lines, { escapeFormulae: true }),
-          "text/csv;charset=utf-8",
-        );
+      await downloadTable(base, lines, excel, () => {
+        const instance = grid.current;
+        const aligned =
+          !full &&
+          instance &&
+          !instance.isReleased &&
+          !instance.options.groupBy &&
+          instance.columnHeaderLevelCount === 1 &&
+          instance.colCount === columns.length &&
+          instance.rowCount === lines.length &&
+          columns.every((f, i) => instance.getTableIndexByField(f.id) === i) &&
+          rows.every(
+            (r, i) => instance.getCellOriginRecord(0, i + 1)?.id === r.id,
+          );
+        return aligned ? instance : null;
+      });
     } catch {
       report(tr("表头或数据无效"));
     } finally {

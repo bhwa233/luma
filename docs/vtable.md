@@ -9,6 +9,10 @@
 | 画布、主题、输入 | CanvasGrid 创建 ListTable，table-adapter 继承 InputEditor。选项、关联、附件需要跨资源选择和校验，继续复用应用编辑器 | grid.spec 中文输入法、live-table.spec 访客编辑 |
 | 表头、分组、冻结 | Grid 使用 dragOrder、groupBy、frozenColCount 和 rightFrozenColCount。Luma 维护视图顺序及不可见字段，分享端仅能调整已投影的字段 | column-widths.spec 拖动和撤销、live-table.spec 隐藏列 |
 | 列宽 | column-widths 已调用 VTable 内部 computeColWidth。公开双击不能直接提供按字段分段测量后一次保存的流程。保留多列捕获、取消过期请求和上限。Worker 无画布，fit_columns 只估算宽度 | 内部路径升级易变，跑多列双击、屏外文本、窄屏、手调和重载 |
+| 文件导出 | Exchange 和 table-files 按需加载 @visactor/vtable-export 1.26.9。核对单层表头、列顺序、行数和记录 ID 后用 exportVTableToExcel 或 exportVTableToCsv。formatExportOutput 使用点击时的显示值。downloadCsv 和 downloadExcel 负责下载 | table-files.spec 检查筛选、隐藏、中文、日期、Excel 列宽、首张表和整表。升级检查 CSV 末尾多出的分隔符与 BOM |
+| 数据交换边界 | 1.26.9 CSV 回调只在字符串外加引号，每行末尾多一个逗号。仅处理单行常规值，其他交给 Papa 处理转义与公式前缀。分组、非网格、整表导出用原有矩阵路径，避免把虚拟行写入文件 | 维护矩阵回退，服务端 export_resource、import_resource 继续使用独立的共享数据实现 |
+| Excel 导入 | 实测 ExcelImportPlugin.importExcelToVTableData 将「店铺、城市、城市」合并为两列，末列全空时无法推断原始列数。保留 ExcelJS 读取原始表头与首张表，沿用预览和整批校验 | 升级复测末尾重名、空表头、日期与稀疏记录，再决定是否切换 |
+| 剪贴板格式 | keyboardOptions.getCopyCellValue.value 读取显示值，特殊单元格用 Papa 按 TSV 引用。formatCopyValue 统一行分隔符。VTable 负责选区与监听生命周期 | table-files.spec 复测多行多列往返，live-table.spec 验证只读复制，native-cells.spec 验证布尔值 |
 | 定位 | 新增和查找结果共用 getCellAddress，校验返回记录 ID。分组时原始记录索引不等于展开后的可见行号，按 getTableIndexByField 和可见行校验，折叠记录不误选 | 新增行、列重排、分组、过滤后定位 |
 | 溢出提示 | 采用 tooltip.isShowOverflowTextTooltip、tooltipStyle 与原生纯文本渲染。只在支持悬停的设备上显示。挂到 body 避免短表裁切 | column-widths.spec 与 live-table.spec 长文本和短表 |
 | 选区、复制、填充 | VTable 提供选区、剪贴板复制和填充柄。统计读取首个矩形选区，计数排除空值，求和与平均值只用数字及数值型计算结果。写入仍需权限校验、批量原子保存和撤销 | grid.spec 粘贴与复制、live-table.spec 零值、取消选区和无写入 |
@@ -27,7 +31,7 @@
 
 ## 后续评估
 
-- Charts 和 Plot 已有透视结果。试用 PivotTable、PivotChart 前须核对空值、聚合、钻取、数据权限和按需加载。Gantt、Sheet、导出插件独立评估，未引入新依赖。
+- Charts 和 Plot 已有透视结果。试用 PivotTable、PivotChart 前须核对空值、聚合、钻取、数据权限和按需加载。Gantt、Sheet 独立评估。
 - 双侧冻结按视图保存，旧视图缺少 rightFrozenColCount 时默认关闭右侧冻结，无需数据迁移。选区不是共享视图状态。
 
 ## 验证
