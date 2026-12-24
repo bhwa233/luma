@@ -52,6 +52,7 @@ async function create(p: Page, name: string) {
   await expect(p.locator("article").first()).toBeVisible();
 }
 test("仪表盘联动、下钻与正文嵌入", async ({ page: p }) => {
+  await p.emulateMedia({ colorScheme: "dark" });
   await create(p, "仪表盘");
   const metric = p.getByRole("article", { name: /指标卡/ });
   await expect(metric).toContainText("8");
@@ -68,6 +69,23 @@ test("仪表盘联动、下钻与正文嵌入", async ({ page: p }) => {
   await pickOption(p.getByLabel("图表类型"), "pivot");
   await pickOption(p.getByLabel("列字段"), "priority");
   await p.getByText("保存图表").click();
+  const canvas = p.locator("article[data-chart=pivot] canvas").first();
+  await canvas.click({ position: { x: 168, y: 54 } });
+  await expect(p.getByRole("dialog").getByRole("heading")).toContainText(
+    "待处理 · P0 · 1",
+  );
+  await p.keyboard.press("Escape");
+  const firstTotal = p
+    .locator("article table tbody tr")
+    .first()
+    .getByRole("button")
+    .last();
+  await firstTotal.focus();
+  await p.keyboard.press("Enter");
+  await expect(p.getByRole("dialog").getByRole("heading")).toContainText(
+    "待处理 · 3",
+  );
+  await p.keyboard.press("Escape");
   await expect(p.locator("article table")).toContainText("P0");
   await expect(p.getByRole("status")).toHaveText("已保存到本地");
   await p.reload();
@@ -80,6 +98,9 @@ test("仪表盘联动、下钻与正文嵌入", async ({ page: p }) => {
   await dialog.getByLabel("搜索多维表格").fill("迭代");
   await dialog.getByLabel("选择视图或记录 · 迭代计划").click();
   await dialog.getByText("交付进展", { exact: true }).click();
+  await expect(
+    p.locator(".inline-grid-host article canvas").first(),
+  ).toBeVisible();
   await expect(p.locator(".inline-grid-host article table")).toContainText(
     "P0",
   );
@@ -92,7 +113,7 @@ test("切换九种图表与日期粒度", async ({ page: p }) => {
     area: "svg polygon",
     pie: "svg circle",
     donut: "svg circle",
-    pivot: "table",
+    pivot: "canvas",
     rank: "button",
     bar: "button",
     metric: "button",
@@ -115,4 +136,73 @@ test("切换九种图表与日期粒度", async ({ page: p }) => {
     if (type === "column")
       await expect(p.getByRole("button", { name: /2025-05/ })).toBeVisible();
   }
+});
+test("透视表双向翻页保留全局去重合计与同名分组下钻", async ({ page: p }) => {
+  await p.addInitScript(() => {
+    const draw = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+      if (this.canvas.closest("article[data-chart=pivot]")) {
+        if (text === "__proto__" || text === "C12")
+          this.canvas.dataset.lastColumn = text;
+      }
+      return draw.call(this, text, ...args);
+    };
+  });
+  await p.goto("/#plan");
+  await p.getByLabel("导入导出").click();
+  const lines = Array.from(
+    { length: 60 },
+    (_, i) => "北京" + i + ",C" + (i % 20) + ",A",
+  );
+  lines.push("合计,__proto__,B", "合计,__proto__,B");
+  await p.getByLabel("导入预览").setInputFiles({
+    name: "分组.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("项目,渠道,客户\n" + lines.join("\n")),
+  });
+  await p.getByRole("button", { name: "导入 · 62 条记录" }).click();
+  await expect(p.getByLabel("标题", { exact: true })).toHaveValue("分组");
+  await p.getByRole("button", { name: "新建视图", exact: true }).click();
+  await p.getByLabel("视图名称").fill("客户分析");
+  await p.getByLabel("视图布局").click();
+  await p.getByRole("option", { name: "图表", exact: true }).click();
+  await p.getByText("创建视图", { exact: true }).click();
+  await p.getByText("图表设置", { exact: true }).click();
+  await pickOption(p.getByLabel("图表类型"), "pivot");
+  async function field(name: string, title: string) {
+    await p.getByLabel(name).click();
+    await p.getByRole("option", { name: title, exact: true }).click();
+  }
+  await p.locator(".chart-preview canvas").first().waitFor();
+  await field("列字段", "渠道");
+  await pickOption(p.getByLabel("聚合方式"), "distinct");
+  await field("指标字段", "客户");
+  await p.getByText("保存图表").click();
+  const a = p.locator("article[data-chart=pivot]");
+  await expect(a.locator("tr").last().locator("td").last()).toHaveText("2");
+  await p.setViewportSize({ width: 375, height: 820 });
+  const canvas = a.locator("canvas").first();
+  await canvas.hover();
+  await canvas.evaluate((el) => el.removeAttribute("data-last-column"));
+  await p.mouse.wheel(850, 0);
+  await expect(canvas).toHaveAttribute("data-last-column", "C12");
+  await expect
+    .poll(() => canvas.evaluate((el) => el.getBoundingClientRect().width))
+    .toBeLessThan(375);
+  await a.getByText("›", { exact: true }).first().click();
+  await a.getByText("›", { exact: true }).last().click();
+
+  await expect(canvas).toHaveAttribute("data-last-column", "__proto__");
+  await expect(a.locator("th").nth(1)).toHaveText("__proto__");
+  await expect(a.locator("tr").last().locator("td").last()).toHaveText("2");
+  await expect
+    .poll(() => a.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeLessThanOrEqual(1);
+  await a
+    .locator("canvas")
+    .first()
+    .click({ position: { x: 166, y: 54 } });
+  await expect(p.getByRole("dialog").getByRole("heading")).toContainText(
+    "合计 · __proto__ · 2",
+  );
 });

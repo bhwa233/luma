@@ -37,6 +37,7 @@
     "@tiptap/react": "^3.20.0",
     "@tiptap/starter-kit": "^3.20.0",
     "@tiptap/static-renderer": "3.35.3",
+    "@visactor/react-vtable": "1.26.9",
     "@visactor/vtable": "1.26.9",
     "@visactor/vtable-editors": "1.26.9",
     "@visactor/vtable-export": "1.26.9",

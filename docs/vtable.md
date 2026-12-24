@@ -35,7 +35,13 @@
 
 ## 后续评估
 
-- Charts 和 Plot 已有透视结果。试用 PivotTable、PivotChart 前须核对空值、聚合、钻取、数据权限和按需加载。Gantt、Sheet 独立评估。
+- Charts 的透视表由 Plot 按需加载 @visactor/react-vtable 1.26.9 的 PivotTable。官方组件管理实例、重绘和卸载。行列树使用内部序号，headerFormat 显示标签，防止用户字段名与合计或对象属性冲突。指标保留原值，dataConfig 采用 NONE。PivotChart、Gantt、Sheet 独立评估。
+
+### 透视表边界
+
+VTable 在当前页重新聚合会改变 limit、去重和加权平均的结果。保留 aggregateChart 生成的行、列及全局合计，按 60 行和 20 列切页，每页显式添加合计行列。透视实例仅接收维度代号与可见指标，不接收来源记录。点击已有交点或行合计时由 Charts 根据授权记录下钻。无记录的交点和数值为空的交点都显示破折号，只有后者能下钻。
+
+Canvas 缺少语义表格，保留共用同一页矩阵的读屏表格和键盘入口。升级时检查单层表头偏移、合计映射、空值、主题和焦点。tests/charts.spec.ts 覆盖跨页去重、同名分组、375px 横滚、嵌入、键盘与画布点击。integration/operations.mjs 对照两个接口查询限组的透视数据。
 - 双侧冻结按视图保存，旧视图缺少 rightFrozenColCount 时默认关闭右侧冻结，无需数据迁移。选区不是共享视图状态。
 
 ## 验证

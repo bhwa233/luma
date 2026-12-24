@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import type { aggregateChart, Chart } from "@luma/contracts";
 import { Button } from "./ui/button";
 import { tr, locale } from "./i18n";
+const Pivot = lazy(() => import("./Pivot"));
 type Result = ReturnType<typeof aggregateChart>;
 type Group = Result["data"][number];
 const colors = [
@@ -14,62 +15,25 @@ const colors = [
   "#80a347",
   "#ba774f",
 ];
+const numberFormat = new Intl.NumberFormat(locale, {
+  maximumFractionDigits: 4,
+});
 export const pretty = (n: number | null) =>
-  n === null
-    ? "—"
-    : new Intl.NumberFormat(locale, { maximumFractionDigits: 4 }).format(n);
+  n === null ? "—" : numberFormat.format(n);
 export const label = (s: string) => s || tr("未填写");
 export default function Plot({
   chart,
+  groupTitle,
   result,
   drill,
 }: {
   chart: Chart;
+  groupTitle?: string;
   result: Result;
   drill: (g: Group, key?: string) => void;
 }) {
   const [active, hover] = useState<number>();
   const { data, total } = result;
-  const [rowPage, rowsTo] = useState(0),
-    [colPage, colsTo] = useState(0);
-  function page<T>(
-    list: T[],
-    index: number,
-    set: (n: number) => void,
-    size: number,
-    name: string,
-  ) {
-    const end = Math.max(0, Math.ceil(list.length / size) - 1);
-    const pos = Math.min(index, end);
-    return {
-      list: list.slice(pos * size, pos * size + size),
-      controls: end > 0 && (
-        <div className="flex gap-2 items-center text-sm">
-          <span>
-            {name} {pos + 1} / {end + 1}
-          </span>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!pos}
-            onClick={() => set(pos - 1)}
-          >
-            ‹
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={pos === end}
-            onClick={() => set(pos + 1)}
-          >
-            ›
-          </Button>
-        </div>
-      ),
-    };
-  }
-  const pivotRows = page(data, rowPage, rowsTo, 60, tr("行")),
-    pivotColumns = page(result.series, colPage, colsTo, 20, tr("列"));
   const focus = active === undefined ? undefined : data[active];
   const metric = chart.type === "metric";
   const pie = chart.type === "pie" || chart.type === "donut";
@@ -95,71 +59,14 @@ export default function Plot({
     );
   if (chart.type === "pivot")
     return (
-      <div className="overflow-auto max-h-96">
-        <div className="flex gap-2 sticky left-0">
-          {pivotRows.controls}
-          {pivotColumns.controls}
-        </div>
-        <table className="text-right min-w-full text-sm whitespace-nowrap">
-          <thead className="sticky top-0 bg-background">
-            <tr>
-              <th />
-              {chart.split &&
-                pivotColumns.list.map((s) => (
-                  <th key={s.key} className="px-3">
-                    {label(s.key)}
-                  </th>
-                ))}
-              <th>{tr("合计")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {pivotRows.list.map((g) => {
-              const cells = new Map(g.series.map((s) => [s.key, s]));
-              return (
-                <tr key={g.label} className="border-t">
-                  <th className="text-left">{label(g.label)}</th>
-                  {chart.split &&
-                    pivotColumns.list.map((s) => {
-                      const c = cells.get(s.key);
-                      return (
-                        <td key={s.key}>
-                          {c ? (
-                            <Button
-                              variant="ghost"
-                              onClick={() => drill(g, s.key)}
-                            >
-                              {pretty(c.value)}
-                            </Button>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                      );
-                    })}
-                  <td>
-                    <Button variant="ghost" onClick={() => drill(g)}>
-                      {pretty(g.value)}
-                    </Button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-          <tfoot>
-            <tr className="border-t">
-              <th>{tr("合计")}</th>
-              {chart.split &&
-                pivotColumns.list.map((s) => (
-                  <td key={s.key} className="px-3">
-                    {pretty(s.value)}
-                  </td>
-                ))}
-              <th>{pretty(total)}</th>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
+      <Suspense fallback={<div className="h-36" aria-busy="true" />}>
+        <Pivot
+          result={result}
+          split={!!chart.split}
+          drill={drill}
+          groupTitle={groupTitle}
+        />
+      </Suspense>
     );
   const width = Math.max(500, data.length * 62 + 70),
     zero = 215 - (180 * (0 - min)) / range;

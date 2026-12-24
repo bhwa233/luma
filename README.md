@@ -457,6 +457,8 @@ MCP 和 HTTP v1 的 list_fields 返回 detailLayout。用 set_detail_layout 提�
 
 图表设置支持指标卡、柱状图、条形图、折线图、面积图、饼图、环形图、透视表和排行榜。日期可按日、周一开始的周、月、季度和年分组。数值聚合忽略空值，去重计数忽略空字符串。透视表合计从全部筛选结果计算，显示前几组不会改变总计。占比图按可见分组计算，要求非负且合计大于零。
 
+透视表按需加载 VTable PivotTable，冻结行标题，列宽随内容调整。每页最多显示 60 行、20 列。点击交点或行合计可查看来源记录，键盘聚焦后按 Enter 也可打开。合计跨页计算。已有视图无需迁移，访客实时分享仍仅提供获准的网格视图。
+
 MCP 与 HTTP v1 共用 create_view 和 update_view，layout 取 chart 或 dashboard，charts 记录各图表的 id、title、type、group、aggregate 和可选 value、bucket、split、order、limit。query_chart 传表 id 和 viewId，可指定 chartId 和临时 filters。结果包含 total、count、分组、透视列与各组来源记录 ID。
 
 ## 时间线和甘特图

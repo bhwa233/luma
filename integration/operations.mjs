@@ -352,6 +352,17 @@ export async function operations(one, base, api) {
           bucket: "month",
           aggregate: "count",
         },
+        {
+          id: "matrix",
+          title: "Monthly tasks",
+          type: "pivot",
+          group: "due",
+          bucket: "month",
+          split: "task",
+          aggregate: "distinct",
+          value: "task",
+          limit: 1,
+        },
       ],
     };
     const args = change(sheet, { view });
@@ -361,6 +372,13 @@ export async function operations(one, base, api) {
     const result = await rest("query_chart", request);
     expect(await tool("query_chart", request)).toEqual(result);
     expect(result.data.map((g) => g.value)).toEqual([2, 1]);
+    const pivot = { ...request, chartId: "matrix" };
+    const matrix = await rest("query_chart", pivot);
+    expect(await tool("query_chart", pivot)).toEqual(matrix);
+    expect(matrix.total).toBe(3);
+    expect(matrix.data.map((g) => g.value)).toEqual([2]);
+    expect(matrix.series.map((s) => s.value)).toEqual([1, 1, 1]);
+    expect(matrix.data[0].series[0].ids).toEqual(["item0"]);
     const filtered = {
       ...request,
       filters: [{ field: "due", bucket: "month", label: "2026-02" }],

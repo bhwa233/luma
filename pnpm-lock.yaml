@@ -279,6 +279,9 @@ importers:
       '@tiptap/static-renderer':
         specifier: 3.35.3
         version: 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@types/react@18.3.33)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@visactor/react-vtable':
+        specifier: 1.26.9
+        version: 1.26.9(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@visactor/vtable':
         specifier: 1.26.9
         version: 1.26.9
@@ -2542,6 +2545,12 @@ packages:
     resolution: {integrity: sha512-UycprH3T6n3jH0k44NHMa7pnFHGu/N05MjojYr+Mc6I7obkoLIJujSWwin1pCvdy/eOxrI/l3uDLQsmcrOb4ug==}
     engines: {node: '>= 20'}
 
+  '@visactor/react-vtable@1.26.9':
+    resolution: {integrity: sha512-FtUYlx/v2gQGlsT+kgrHx9xObWzDv7Gw5IHtxLelnVWnRX+gKZsOMmv6QDn1uZ1EtD5DhfqPa8zVqwk5wPXm+w==}
+    peerDependencies:
+      react: ^18.2.0 || ^19.0.0
+      react-dom: ^18.2.0 || ^19.0.0
+
   '@visactor/vdataset@1.0.29':
     resolution: {integrity: sha512-C78B0bo8CInBcKuOjn8CUTvQ7lT9g1ZsX+uo91eNoc+9OTWxIkjNBM26Ohmvvjy7c4nCCkojFBvmsKzRSCGHcQ==}
 
@@ -4421,6 +4430,15 @@ packages:
     resolution: {integrity: sha512-5m4nQKp+rZRb09LNH59GM4BxTh9251/ylbKIbpe7TpGxfJ+9kv6BLkLBXIjjspbgbnIBNqlI23tRnTWT0snUIw==}
     peerDependencies:
       react: ^18.3.1
+
+  react-is@18.3.1:
+    resolution: {integrity: sha512-/LLMVyas0ljjAtoYiPqYiL8VWXzUUdThrmU5+n20DZv+a+ClRoevUzw5JxU+Ieh5/c87ytoTBV9G1FiKfNJdmg==}
+
+  react-reconciler@0.29.0:
+    resolution: {integrity: sha512-wa0fGj7Zht1EYMRhKWwoo1H9GApxYLBuhoAuXN0TlltESAjDssB+Apf0T/DngVqaMyPypDmabL37vw/2aRM98Q==}
+    engines: {node: '>=0.10.0'}
+    peerDependencies:
+      react: ^18.2.0
 
   react-refresh@0.18.0:
     resolution: {integrity: sha512-QgT5//D3jfjJb6Gsjxv0Slpj23ip+HtOpnNgnb2S5zU3CB26G/IDPGoy4RJB42wzFE46DRsstbW6tKHoKbhAxw==}
@@ -7171,6 +7189,15 @@ snapshots:
 
   '@vercel/oidc@3.2.0': {}
 
+  '@visactor/react-vtable@1.26.9(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
+    dependencies:
+      '@visactor/vtable': 1.26.9
+      '@visactor/vutils': 1.0.29
+      react: 18.3.1
+      react-dom: 18.3.1(react@18.3.1)
+      react-is: 18.3.1
+      react-reconciler: 0.29.0(react@18.3.1)
+
   '@visactor/vdataset@1.0.29':
     dependencies:
       '@turf/flatten': 6.5.0
@@ -9431,6 +9458,14 @@ snapshots:
       '@types/react': 18.3.33
 
   react-dom@18.3.1(react@18.3.1):
+    dependencies:
+      loose-envify: 1.4.0
+      react: 18.3.1
+      scheduler: 0.23.2
+
+  react-is@18.3.1: {}
+
+  react-reconciler@0.29.0(react@18.3.1):
     dependencies:
       loose-envify: 1.4.0
       react: 18.3.1

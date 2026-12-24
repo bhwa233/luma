@@ -258,7 +258,12 @@ function Settings({
                   if (el) el.inert = true;
                 }}
               >
-                <Plot chart={c} result={preview} drill={() => {}} />
+                <Plot
+                  groupTitle={fields.find((f) => f.id === c.group)?.title}
+                  chart={c}
+                  result={preview}
+                  drill={() => {}}
+                />
               </div>
             ) : (
               <p>{tr("请检查图表字段")}</p>
@@ -399,6 +404,7 @@ export default function Charts({
                 )}
               </header>
               <Plot
+                groupTitle={fields.find((f) => f.id === c.group)?.title}
                 chart={c}
                 result={result}
                 drill={(g, key) => {

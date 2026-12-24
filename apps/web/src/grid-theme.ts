@@ -45,6 +45,18 @@ export function gridTheme(host: HTMLElement, list = false) {
       color: color("muted"),
       hover: { ...common.hover, inlineRowBgColor: color("bar") },
     },
+    cornerHeaderStyle: {
+      ...common,
+      bgColor: color("bar"),
+      fontSize: 13,
+      color: color("muted"),
+    },
+    rowHeaderStyle: {
+      ...common,
+      bgColor: paper,
+      fontSize: 14,
+      color: color("ink"),
+    },
     bodyStyle: { ...common, bgColor: paper, fontSize: 14, color: color("ink") },
     frameStyle: { borderLineWidth: 0 },
     selectionStyle: {
