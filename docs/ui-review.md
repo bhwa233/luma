@@ -206,3 +206,7 @@ Chrome 1320px 浅色、390px 深色对照已检查。桌面多选用共用弹窗
 [Stitch 原稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=78089cb0727a4939b5613bca321b18b9) · [原图](design/Luma-confirm-changes.png)
 
 表单设置关闭时的草稿保护、视图菜单删除、关联清单保留链接更新，共用 ConfirmChange 和现有 shadcn Dialog、Button。Chrome 桌面实测三条路径。与深色样稿相比，浏览器实测采用浅色主题，沿用产品字体、遮罩与按钮尺寸。动态显示真实视图名，更新说明补充了 API 地址和别名的影响。手机沿用同一弹窗，未另加导航。
+
+### 实时分享复用工作区表格
+
+沿用「通用实时表格」的 Stitch 分享外壳及工作区既有「字段类型与多选」「视图和记录详情」稿件。原稿独立新增入口已由 Grid 底部新增行替代。Chrome 桌面和 390px 窄屏验证行内编辑，393px 触屏验证列表与 RecordDetail。访客只显示授权字段及操作。

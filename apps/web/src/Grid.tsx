@@ -122,7 +122,9 @@ export default function Grid(props: Props) {
 }
 function SheetGrid(props: Props) {
   const { table } = props;
-  const { items, db } = useContext(Workspace);
+  const workspace = useContext(Workspace);
+  const { items, guest } = workspace;
+  const schema = !guest || guest === "full";
   const cache = useMemo(() => new FormulaCache(), [table.id]);
   const projected = useMemo(
     () => calculate(table, items, cache),
@@ -130,6 +132,7 @@ function SheetGrid(props: Props) {
   );
   const [opened, showDetail] = useState<string>();
   useLayoutEffect(() => {
+    if (guest) return;
     function consume() {
       const key = prefix + "reminder-row:" + table.id;
       const row = sessionStorage.getItem(key);
@@ -141,7 +144,7 @@ function SheetGrid(props: Props) {
     consume();
     window.addEventListener("luma-record", consume);
     return () => window.removeEventListener("luma-record", consume);
-  }, [table.id, props.embedded]);
+  }, [table.id, props.embedded, guest]);
   const record = table.rows.find((r) => r.id === opened);
   const [mount] = useState(() => document.createElement("div"));
 
@@ -150,7 +153,9 @@ function SheetGrid(props: Props) {
   const fields = table.fields ?? initialFields;
   const views = table.views ?? defaults;
   const viewKey = prefix + "table-view:" + table.id;
-  const [active, setActive] = useState(() => localStorage.getItem(viewKey));
+  const [active, setActive] = useState(() =>
+    guest ? null : localStorage.getItem(viewKey),
+  );
   const view =
     props.embedded?.view ?? views.find((v) => v.id === active) ?? views[0];
   const [mobileList, setMobileList] = useState(
@@ -158,9 +163,12 @@ function SheetGrid(props: Props) {
       !props.embedded &&
       matchMedia("(max-width:760px) and (pointer:coarse)").matches,
   );
-  const locked = view.locked || view.readOnly;
+  const locked = view.locked || (!guest && view.readOnly);
   const save: Props["save"] = (t, c) => {
-    if (view.readOnly || (locked && c.op === "view")) {
+    if (
+      (view.readOnly && !(guest && c.op === "view")) ||
+      (locked && c.op === "view")
+    ) {
       warn(tr("请先解锁视图"));
       return;
     }
@@ -358,7 +366,7 @@ function SheetGrid(props: Props) {
   const [target, setTarget] = useState<Target>();
   const reveal = useRef(false);
   function select(id: string) {
-    localStorage.setItem(viewKey, id);
+    if (!guest) localStorage.setItem(viewKey, id);
     setActive(id);
     quick(undefined);
     rangeDialog(undefined);
@@ -666,6 +674,7 @@ function SheetGrid(props: Props) {
     warn("");
   }
   const canMove =
+    !guest &&
     !view.readOnly &&
     rows.length === table.rows.length &&
     !view.group &&
@@ -900,7 +909,7 @@ function SheetGrid(props: Props) {
         event?: MouseEvent | PointerEvent | TouchEvent,
       ) {
         const field = columns[col];
-        if (view.readOnly && row === 0) return;
+        if ((view.readOnly || !schema) && row === 0) return;
         if (!field || row < 0) return;
         const { left, top, width, height } = instance.getCellRelativeRect(
           col,
@@ -962,7 +971,7 @@ function SheetGrid(props: Props) {
         try {
           const list: string[] = [];
           for (const file of files) {
-            const a = await db.putAsset(file);
+            const a = await workspace.db.putAsset(file);
             list.push(a.id, a.name);
           }
           const current = latest.current.table;
@@ -1119,7 +1128,7 @@ function SheetGrid(props: Props) {
 
       function showCell(col: number, row: number, event?: MouseEvent) {
         const field = columns[col];
-        if (!field || row < 0) return false;
+        if (!field || row < 0 || (!schema && row === 0)) return false;
         const record = instance.getCellOriginRecord(col, row);
         if (view.readOnly) {
           if (row > 0 && record?.id && field.type === "attachment")
@@ -1672,7 +1681,7 @@ function SheetGrid(props: Props) {
         />,
         mount,
       )}
-      {!props.embedded && !view.readOnly && (
+      {!guest && !props.embedded && !view.readOnly && (
         <div className="table-actions">
           <Recycle resource={table} />
           <Automation
@@ -1729,7 +1738,7 @@ function SheetGrid(props: Props) {
           />
         )}
         <span />
-        {!view.readOnly && view.layout !== "form" && (
+        {!guest && !view.readOnly && view.layout !== "form" && (
           <RecordTemplates
             key={"templates-" + view.id}
             table={table}
@@ -1737,13 +1746,15 @@ function SheetGrid(props: Props) {
             add={(id) => add({}, undefined, id)}
           />
         )}
-        <ViewStyle
-          key={view.id}
-          fields={fields}
-          view={view}
-          save={(v) => saveView(v, true)}
-        />
-        {!gridView && !view.readOnly && addField}
+        {!guest && (
+          <ViewStyle
+            key={view.id}
+            fields={fields}
+            view={view}
+            save={(v) => saveView(v, true)}
+          />
+        )}
+        {schema && !gridView && !view.readOnly && addField}
         {gridView && view.group && batchToggle}
         {!locked && (
           <>
@@ -1775,30 +1786,32 @@ function SheetGrid(props: Props) {
               </Button>
               <Rules sort fields={fields} view={view} save={saveView} />
             </div>
-            <ColumnTools
-              resize={gridView && !asList ? resizeColumns : undefined}
-              fields={ordered}
-              view={view}
-              save={saveView}
-              mode={table.detailMode ?? "on_demand"}
-              setMode={(v) =>
-                save(
-                  {
-                    ...table,
-                    detailMode: v as import("@luma/contracts").DetailMode,
-                  },
-                  { op: "command", label: tr("设置行详情模式") },
-                )
-              }
-              primary={primary.id}
-              changePrimary={(primary) =>
-                save(
-                  { ...table, primary },
-                  { op: "command", label: tr("主字段") },
-                )
-              }
-              remove={removeField}
-            />
+            {!guest && (
+              <ColumnTools
+                resize={gridView && !asList ? resizeColumns : undefined}
+                fields={ordered}
+                view={view}
+                save={saveView}
+                mode={table.detailMode ?? "on_demand"}
+                setMode={(v) =>
+                  save(
+                    {
+                      ...table,
+                      detailMode: v as import("@luma/contracts").DetailMode,
+                    },
+                    { op: "command", label: tr("设置行详情模式") },
+                  )
+                }
+                primary={primary.id}
+                changePrimary={(primary) =>
+                  save(
+                    { ...table, primary },
+                    { op: "command", label: tr("主字段") },
+                  )
+                }
+                remove={removeField}
+              />
+            )}
           </>
         )}
         {gridView && !asList && (
@@ -1964,7 +1977,7 @@ function SheetGrid(props: Props) {
           >
             {tr("选择当前结果")} ({checked.length})
           </Button>
-          {!view.readOnly && (
+          {!guest && !view.readOnly && (
             <Button
               variant="outline"
               size="sm"
@@ -2214,7 +2227,7 @@ function SheetGrid(props: Props) {
                               });
                             },
                           },
-                          ...(props.embedded
+                          ...(guest || props.embedded
                             ? []
                             : [
                                 {
@@ -2225,7 +2238,7 @@ function SheetGrid(props: Props) {
                                 },
                               ]),
                         ],
-                        props.embedded
+                        guest || props.embedded
                           ? []
                           : [
                               {
@@ -2335,7 +2348,7 @@ function SheetGrid(props: Props) {
                             {
                               icon: SquareArrowOutUpRight,
                               label: tr("跨表移动"),
-                              disabled: view.readOnly,
+                              disabled: !!guest || view.readOnly,
                               run: () => {
                                 transfer(
                                   checked.includes(menu.id)
@@ -2482,7 +2495,9 @@ function SheetGrid(props: Props) {
                     />
                   ))}
               </div>
-              {!view.readOnly && <div className="field-column">{addField}</div>}
+              {schema && !view.readOnly && (
+                <div className="field-column">{addField}</div>
+              )}
             </div>
             <Button
               variant="ghost"

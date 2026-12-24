@@ -49,11 +49,13 @@ const groups: [string, Kind[]][] = [
   [tr("高级"), ["note", "relation", "lookup", "formula", "location", "button"]],
 ];
 export function TypeMenu({
+  allowed,
   value,
   labels,
   change,
 }: {
   value: Kind;
+  allowed?: Kind[];
   labels: Record<Kind, string>;
   change: (v: Kind) => void;
 }) {
@@ -61,6 +63,7 @@ export function TypeMenu({
   const [query, search] = useState("");
   const Icon = fieldIcons[value];
   const matches = (kind: Kind) =>
+    (!allowed || allowed.includes(kind)) &&
     labels[kind].toLowerCase().includes(query.trim().toLowerCase());
   const first = groups.flatMap(([, types]) => types).find(matches);
   function choose(kind: Kind) {

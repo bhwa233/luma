@@ -1,7 +1,8 @@
 export type Profile = { userId: string; name: string; email: string };
-export const profile: Profile | null = JSON.parse(
-  localStorage.getItem("luma-profile") || "null",
-);
+const publicGrid = location.pathname.startsWith("/s/links/");
+export const profile: Profile | null = publicGrid
+  ? null
+  : JSON.parse(localStorage.getItem("luma-profile") || "null");
 export const online = !!profile && localStorage.cloud === profile.userId;
 export const databaseName = (id: string) => "luma:personal:" + id;
 export async function clearAccountDatabases(userId: string) {
@@ -28,7 +29,8 @@ export function switchSpace(user: Profile | null, sync = false) {
   } else localStorage.removeItem("luma-profile");
   location.reload();
 }
-window.addEventListener("storage", (event) => {
-  if (!event.key || ["cloud", "luma-profile"].includes(event.key))
-    location.reload();
-});
+if (!publicGrid)
+  window.addEventListener("storage", (event) => {
+    if (!event.key || ["cloud", "luma-profile"].includes(event.key))
+      location.reload();
+  });

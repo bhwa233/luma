@@ -33,7 +33,8 @@ const proxy = {
   "/s/": "http://localhost:8788",
 };
 function commitId() {
-  const sha = process.env.WORKERS_CI_COMMIT_SHA || process.env.CF_PAGES_COMMIT_SHA;
+  const sha =
+    process.env.WORKERS_CI_COMMIT_SHA || process.env.CF_PAGES_COMMIT_SHA;
   if (sha && /^[a-f0-9]{40}$/i.test(sha)) return sha;
   try {
     return execFileSync("git", ["rev-parse", "HEAD"], {
@@ -70,6 +71,31 @@ export default defineConfig({
   },
   plugins: [
     shareAssets(),
+    {
+      name: "shared-grid",
+      apply: "build",
+      buildStart() {
+        this.emitFile({
+          type: "chunk",
+          fileName: "live-grid.js",
+          id: fileURLToPath(new URL("./src/live-entry.ts", import.meta.url)),
+        });
+      },
+    },
+    {
+      name: "shared-grid-dev",
+      apply: "serve",
+      configureServer(server) {
+        server.middlewares.use("/live-grid.js", (_req, res) => {
+          res.setHeader("Content-Type", "text/javascript");
+          res.end(`import RefreshRuntime from '/@react-refresh';
+          RefreshRuntime.injectIntoGlobalHook(window);
+          window.$RefreshReg$=()=>{};window.$RefreshSig$=()=>type=>type;
+          window.__vite_plugin_react_preamble_installed__=true;
+          import('/src/live-entry.ts');`);
+        });
+      },
+    },
     react(),
     tailwind(),
     {

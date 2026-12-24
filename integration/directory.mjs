@@ -233,11 +233,47 @@ export async function directories(base, rest, tool) {
         cells: { label: "名称更新" },
       },
     };
-    expect((await post(live.slug, edit)).ok).toBe(true);
+    const createId = uuid();
+    const batch = {
+      ...edit,
+      change: {
+        op: "batch",
+        changes: [
+          edit.change,
+          {
+            op: "save",
+            createId,
+            cells: { label: "批量记录", stocks: "乙，甲" },
+          },
+        ],
+      },
+    };
+    const bad = {
+      ...batch,
+      mutationId: uuid(),
+      change: {
+        op: "batch",
+        changes: [edit.change, { op: "delete", row: "missing" }],
+      },
+    };
+    expect((await post(live.slug, bad)).ok).toBe(false);
+    expect((await read(live.slug)).rows[0].cells.label).toBe(
+      page.rows[0].cells.label,
+    );
+    expect((await post(live.slug, batch)).ok).toBe(true);
+    expect((await read(live.slug)).rows.at(-1).id).toBe(createId);
+    expect((await read(live.reader)).at(-1).股票).toEqual(["乙", "甲"]);
+
     const remove = {
       expectedRevision: 5,
       mutationId: uuid(),
-      change: { op: "delete", row: page.rows[0].id },
+      change: {
+        op: "batch",
+        changes: [
+          { op: "delete", row: createId },
+          { op: "delete", row: page.rows[0].id },
+        ],
+      },
     };
     expect((await post(live.slug, remove)).ok).toBe(true);
     expect((await read(live.slug)).rows.length).toEqual(page.rows.length);

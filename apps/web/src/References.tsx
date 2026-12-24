@@ -33,6 +33,7 @@ import {
   Check,
 } from "lucide-react";
 export const Workspace = createContext<{
+  guest?: "read" | "edit" | "full";
   db: LocalRepository;
   items: Resource[];
   all: Resource[];

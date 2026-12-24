@@ -26,24 +26,38 @@ const types = z.enum([
   "check",
 ]);
 const cells = z.record(name, z.string().max(12000));
+const changeSchema = z.discriminatedUnion("op", [
+  z.strictObject({
+    op: z.literal("save"),
+    row: name.optional(),
+    createId: z.string().uuid().optional(),
+    cells,
+  }),
+  z.strictObject({ op: z.literal("delete"), row: name }),
+  z.strictObject({
+    op: z.literal("field"),
+    id: name.optional(),
+    createId: z.string().uuid().optional(),
+    title: name,
+    type: types,
+  }),
+  z.strictObject({
+    op: z.literal("view"),
+    id: name.optional(),
+    createId: z.string().uuid().optional(),
+    title: name,
+    filter: z.string().max(200),
+    sort: z.boolean(),
+  }),
+]);
 export const liveMutation = z.strictObject({
   mutationId: z.string().uuid(),
   expectedRevision: z.number().int().nonnegative(),
-  change: z.discriminatedUnion("op", [
-    z.strictObject({ op: z.literal("save"), row: name.optional(), cells }),
-    z.strictObject({ op: z.literal("delete"), row: name }),
+  change: z.union([
+    changeSchema,
     z.strictObject({
-      op: z.literal("field"),
-      id: name.optional(),
-      title: name,
-      type: types,
-    }),
-    z.strictObject({
-      op: z.literal("view"),
-      id: name.optional(),
-      title: name,
-      filter: z.string().max(200),
-      sort: z.boolean(),
+      op: z.literal("batch"),
+      changes: z.array(changeSchema).min(1).max(500),
     }),
   ]),
 });
@@ -106,7 +120,7 @@ function value(f: Field, s: string) {
   const v = cellText(f, s || "");
   if (f.type === "multi") return v ? v.split("，") : [];
   if (f.type === "number" && v && Number.isFinite(Number(v))) return Number(v);
-  if (f.type === "check") return v === "true";
+  if (f.type === "check") return v === "true" || v === "1";
   return v;
 }
 function csv(s: unknown) {
@@ -190,21 +204,43 @@ export function livePage(t: SheetResource, c: LiveConfig) {
     title: t.title,
     revision: t.revision,
     mode: c.mode,
-    fields: fields.map(({ id, title, type, options, colors, optionIds }) => ({
-      id,
-      title,
-      type,
-      options,
-      colors,
-      optionIds,
-    })),
+    primary: fields.some((f) => f.id === t.primary) ? t.primary : fields[0]?.id,
+    keyField: c.api === "map" ? c.key : undefined,
+    fields: fields.map(
+      ({
+        id,
+        title,
+        type,
+        options,
+        colors,
+        optionIds,
+        multiline,
+        constraints,
+      }) => ({
+        multiline,
+        constraints: constraints?.when ? undefined : constraints,
+        id,
+        title,
+        type,
+        options,
+        colors,
+        optionIds,
+      }),
+    ),
     views: t.views
       ?.filter((v) => !v.layout || v.layout === "grid")
       .map(({ id, title, filter, sort }) => ({ id, title, filter, sort })),
     rows: t.rows.map((r) => ({
       id: r.id,
       cells: Object.fromEntries(
-        fields.map((f) => [f.id, cellText(f, r.cells[f.id] || "")]),
+        fields.map((f) => [
+          f.id,
+          f.type === "check"
+            ? ["true", "1"].includes(r.cells[f.id])
+              ? "1"
+              : ""
+            : cellText(f, r.cells[f.id] || ""),
+        ]),
       ),
     })),
   };
@@ -215,12 +251,25 @@ export function applyLive(
   change: z.infer<typeof liveMutation>["change"],
 ) {
   check(c.mode !== "read");
+  for (const item of change.op === "batch" ? change.changes : [change])
+    applyOne(t, c, item);
+  exportLive(t, c);
+  t.revision++;
+}
+function applyOne(
+  t: SheetResource,
+  c: LiveConfig,
+  change: z.infer<typeof changeSchema>,
+) {
   const fields = (t.fields ??= structuredClone(initialFields));
   switch (change.op) {
     case "save": {
       const row = change.row
         ? t.rows.find((r) => r.id === change.row)
-        : { id: crypto.randomUUID(), cells: {} as Record<string, string> };
+        : {
+            id: change.createId ?? crypto.randomUUID(),
+            cells: {} as Record<string, string>,
+          };
       check(row && Object.keys(change.cells).length);
       for (const [id, input] of Object.entries(change.cells)) {
         const f = fields.find((f) => f.id === id);
@@ -245,12 +294,15 @@ export function applyLive(
           check(s.trim() && Number.isFinite(Number(s)));
         if (f.type === "date" && s)
           check(/^\d{4}-\d\d-\d\d$/.test(s) && Number.isFinite(Date.parse(s)));
-        if (f.type === "check") check(["true", "false", ""].includes(s));
+        if (f.type === "check") {
+          check(["1", "true", "false", ""].includes(s));
+          s = s === "1" || s === "true" ? "1" : "";
+        }
         if (f.type === "url" && s) check(/^https?:\/\//i.test(s));
         row.cells[id] = cellWire(f, s);
       }
       if (!change.row) {
-        check(t.rows.length < 5000);
+        check(t.rows.length < 5000 && !t.rows.some((r) => r.id === row.id));
         t.rows.push(row);
       }
       break;
@@ -275,7 +327,7 @@ export function applyLive(
       } else {
         check(fields.length < 100);
         fields.push({
-          id: crypto.randomUUID(),
+          id: change.createId ?? crypto.randomUUID(),
           title: change.title,
           type: change.type,
         });
@@ -296,11 +348,14 @@ export function applyLive(
         Object.assign(v, { title, filter, sort });
       } else {
         check(views.length < 100);
-        views.push({ id: crypto.randomUUID(), title, filter, sort });
+        views.push({
+          id: change.createId ?? crypto.randomUUID(),
+          title,
+          filter,
+          sort,
+        });
       }
       break;
     }
   }
-  exportLive(t, c);
-  t.revision++;
 }

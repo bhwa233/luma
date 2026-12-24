@@ -234,7 +234,8 @@ export function RecordDetail({
   write: (id: string, key: string, value: string, updated?: Field) => void;
   close: () => void;
 }) {
-  const { all, save, db } = useContext(Workspace);
+  const workspace = useContext(Workspace);
+  const { all, save, guest } = workspace;
   const [draft] = useState(() => detail(table.id, row.id));
   const children = new Map<string, string[]>();
   if (parentChange)
@@ -265,7 +266,7 @@ export function RecordDetail({
     );
   }
   const allowNote =
-    !readOnly && table.kind === "table" && table.detailMode !== "off";
+    !guest && !readOnly && table.kind === "table" && table.detailMode !== "off";
   const stored = all.find((r) => r.id === detailId(table.id, row.id));
   const doc = stored?.kind === "note" ? stored : draft;
   useEffect(() => {
@@ -309,7 +310,7 @@ export function RecordDetail({
         <div className="flex flex-wrap gap-1">
           {[
             tr("详情"),
-            tr("记录历史"),
+            ...(!guest ? [tr("记录历史")] : []),
             ...(allowNote ? [tr("正文历史")] : []),
           ].map((t) => (
             <Button
@@ -334,7 +335,7 @@ export function RecordDetail({
               </option>
             ))}
           </FieldSelect>
-          {!readOnly && (
+          {!guest && !readOnly && (
             <Button variant="ghost" size="sm" onClick={() => configure(true)}>
               {tr("详情布局")}
             </Button>
@@ -348,10 +349,17 @@ export function RecordDetail({
               }}
             />
           )}
-          {!readOnly && <SaveRecordTemplate table={table} rowId={row.id} />}
+          {!guest && !readOnly && (
+            <SaveRecordTemplate table={table} rowId={row.id} />
+          )}
         </div>
         {mode === tr("正文历史") ? (
-          <Versions db={db} item={doc} save={save} close={() => tab("")} />
+          <Versions
+            db={workspace.db}
+            item={doc}
+            save={save}
+            close={() => tab("")}
+          />
         ) : mode === tr("记录历史") ? (
           <RowHistory table={table.id} row={row.id} fields={fields} />
         ) : (
@@ -433,10 +441,12 @@ export function RecordDetail({
                 </div>
               )}
             />
-            <RecordComments
-              comments={row.comments}
-              save={readOnly ? undefined : comment}
-            />
+            {!guest && (
+              <RecordComments
+                comments={row.comments}
+                save={readOnly ? undefined : comment}
+              />
+            )}
             {readOnly &&
               stored?.kind === "note" &&
               !stored.deleted &&

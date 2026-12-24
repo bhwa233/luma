@@ -13,14 +13,12 @@ export function ChoicePicker({
   field,
   value,
   anchor,
-  inline,
   save,
   close,
 }: {
   field: Field;
   value: string;
   anchor: CSSProperties;
-  inline?: boolean;
   save: ChoiceSave;
   close: () => void;
 }) {
@@ -56,7 +54,7 @@ export function ChoicePicker({
       : -1);
   function finish(next: Field, selected: string) {
     save(selected, next === field ? undefined : next);
-    if (!inline) close();
+    close();
   }
   function choose(label: string) {
     const next =
@@ -268,7 +266,6 @@ export function ChoicePicker({
       )}
     </>
   );
-  if (inline) return <div className="inline-choice">{content}</div>;
   return (
     <Popover
       open

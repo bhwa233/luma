@@ -802,7 +802,7 @@ app.get("/s/links/:slug", (c) => {
   c.header("X-Robots-Tag", "noindex");
   c.header(
     "Content-Security-Policy",
-    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src blob: data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
   );
   return c.html(
     '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>关联清单 · Luma</title><link rel="stylesheet" href="/share.css"><link rel="stylesheet" href="/share-links.css"><main id="links"></main><script src="/share-links.js"></script></html>',

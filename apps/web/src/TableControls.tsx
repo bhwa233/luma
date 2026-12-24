@@ -498,11 +498,12 @@ export function FieldEditor({
             </label>
             {duplicate && <small role="alert">{tr("字段名称已存在")}</small>}
             <TypeMenu
+              allowed={workspace.guest?(field?[field.type]:["text","multi","choice","date","number","check","url"]):undefined}
               labels={fieldTypeLabels}
               value={type}
               change={changeType}
             />
-            <div className="field-config">
+            {!workspace.guest&&<><div className="field-config">
               {["text", "number"].includes(type) && (
                 <SettingPicker
                   label={tr("字段用途")}
@@ -1035,7 +1036,7 @@ export function FieldEditor({
                   {tr("添加字段说明")}
                 </Button>
               )}
-            </div>
+            </div></>}
           </div>
           {lost > 0 && (
             <div role="alert" className="field-warning">
@@ -1085,6 +1086,7 @@ export function Views({
   select: (id: string) => void;
   save: (v: TableView | null) => void;
 }) {
+  const guest=useContext(Workspace)?.guest;const manage=!guest||guest==="full"
   const [removing, remove] = useState<string>();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"list" | "new" | "edit">("list");
@@ -1152,7 +1154,7 @@ export function Views({
                   <span className="truncate">{v.title}</span>
                 </>
               );
-              return v.id === view.id ? (
+              return manage&&v.id === view.id ? (
                 <PopoverTrigger
                   key={v.id}
                   render={<Button variant="ghost" size="sm" />}
@@ -1171,7 +1173,7 @@ export function Views({
                   key={v.id}
                   className="view-selector"
                   title={v.title}
-                  aria-pressed={false}
+                  aria-pressed={v.id===view.id}
                   onClick={() => {
                     select(v.id);
                     setOpen(false);
@@ -1182,7 +1184,7 @@ export function Views({
               );
             })}
           </div>
-          <PopoverTrigger
+          {manage&&<PopoverTrigger
             render={<Button variant="ghost" size="sm" />}
             className="new-view"
             aria-label={tr("新建视图")}
@@ -1195,7 +1197,7 @@ export function Views({
             }}
           >
             <Plus />
-          </PopoverTrigger>
+          </PopoverTrigger>}
         </div>
         <PopoverContent
           align="start"
@@ -1221,7 +1223,7 @@ export function Views({
               >
                 {tr("复制当前视图")}
               </Button>
-              <div className="flex gap-1">
+              {!guest && <div className="flex gap-1">
                 {[-1, 1].map((d) => (
                   <Button
                     key={d}
@@ -1242,7 +1244,7 @@ export function Views({
                     {tr(d < 0 ? "上移视图" : "下移视图")}
                   </Button>
                 ))}
-              </div>
+              </div>}
               <Button
                 variant="ghost"
                 className="justify-start"
@@ -1295,7 +1297,7 @@ export function Views({
                   layoutChange(v as typeof layout);
                   setKey(undefined);
                 }}
-                options={Object.entries(layouts).map(([value, { title }]) => ({
+                options={Object.entries(layouts).filter(([k])=>!guest||k==="grid").map(([value, { title }]) => ({
                   value,
                   label: title,
                 }))}
@@ -1324,7 +1326,7 @@ export function Views({
               <Button type="submit" disabled={!title || duplicate || invalid}>
                 {mode === "new" ? tr("创建视图") : tr("保存")}
               </Button>
-              {mode === "edit" && view.id !== "default" && (
+              {!guest && mode === "edit" && view.id !== "default" && (
                 <Button
                   variant="ghost"
                   type="button"

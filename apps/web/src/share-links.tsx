@@ -1,4 +1,3 @@
-import { LiveTable, type LivePage } from "./LiveTable";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { Button } from "./ui/button";
@@ -25,7 +24,6 @@ type Data = {
 };
 const endpoint = "/api/public/links/" + location.pathname.split("/").pop();
 function Directory() {
-  const [live, setLive] = useState<LivePage>();
   const [data, set] = useState<Data>(),
     [query, filter] = useState(""),
     [message, say] = useState(""),
@@ -46,18 +44,28 @@ function Directory() {
       if (seq !== generation.current) return;
       if (!r.ok) {
         set(undefined);
-        setLive(undefined);
+
         say(r.status === 429 ? "访问频繁，请稍后刷新" : "分享已失效或不可用");
         return;
       }
-      const next = (await r.json()) as Data | LivePage;
-      if ("live" in next) {
-        if (seq === generation.current)
-          setLive((old) =>
-            old?.revision === next.revision && old.mode === next.mode
-              ? old
-              : next,
-          );
+      const next = (await r.json()) as Data & { live?: boolean };
+      if (seq !== generation.current) return;
+      if (next.live === true && Array.isArray(next.rows)) {
+        root.unmount();
+        document
+          .querySelectorAll('link[rel="stylesheet"]')
+          .forEach((el) => el.remove());
+        const mount = document.createElement("div");
+        mount.id = "root";
+        mount.textContent = "正在加载表格…";
+        document.getElementById("links")!.replaceWith(mount);
+        const script = document.createElement("script");
+        script.type = "module";
+        script.src = "/live-grid.js";
+        script.onerror = () => {
+          mount.textContent = "表格加载失败，请刷新重试";
+        };
+        document.body.appendChild(script);
         return;
       }
       if (seq === generation.current) set(next);
@@ -131,7 +139,7 @@ function Directory() {
       wait(false);
     }
   }
-  if (live) return <LiveTable data={live} endpoint={endpoint} load={load} />;
+
   if (!data) return <p role="status">{message || "加载中…"}</p>;
   const add = ["edit", "suggest"].includes(data.mode),
     read = data.mode === "read";
@@ -440,4 +448,5 @@ function Directory() {
     </>
   );
 }
-createRoot(document.getElementById("links")!).render(<Directory />);
+const root = createRoot(document.getElementById("links")!);
+root.render(<Directory />);
