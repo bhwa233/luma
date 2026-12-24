@@ -55,6 +55,7 @@ import {
   useEffect,
   useRef,
   type ReactNode,
+  type DragEvent,
 } from "react";
 import { createRoot } from "react-dom/client";
 import { Input } from "./ui/input";
@@ -139,6 +140,40 @@ const icons = {
   table: Table2,
   folder: Folder,
 };
+// Imported siblings may share the same rank. Only split the shorter tied
+// run at the insertion point, keeping unrelated resources untouched.
+function insertion(children: Resource[], pos: number) {
+  const rank = (i: number) => children[i].order ?? 0;
+  if (!pos) return { order: children.length ? rank(0) - 1 : 0 };
+  if (pos === children.length) return { order: rank(pos - 1) + 1 };
+  const left = rank(pos - 1),
+    right = rank(pos);
+  if (left < right) return { order: (left + right) / 2 };
+  let start = pos - 1,
+    end = pos + 1;
+  while (start > 0 && rank(start - 1) === left) start--;
+  while (end < children.length && rank(end) === right) end++;
+  const locked = (r: Resource) => r.kind === "note" && r.pageStyle?.locked;
+  const earlier = children.slice(start, pos),
+    later = children.slice(pos, end);
+  const shiftLeft =
+    later.some(locked) ||
+    (!earlier.some(locked) && earlier.length <= later.length);
+  const run = shiftLeft ? earlier : later;
+  if (run.some(locked)) return;
+  const min = shiftLeft ? (start ? rank(start - 1) : left - 1) : left;
+  const max = shiftLeft ? right : end < children.length ? rank(end) : right + 1;
+  const step = (max - min) / (run.length + 2);
+  return {
+    order: shiftLeft ? max - step : min + step,
+    related: run.map((r, i) => ({
+      ...r,
+      order: min + step * (i + (shiftLeft ? 1 : 2)),
+      revision: r.revision + 1,
+    })),
+  };
+}
+const resourceDragType = "application/x-luma-resource";
 const nameOf = (r: Resource) => r.title || tr("未命名") + kinds[r.kind];
 type Save = (
   next: Resource,
@@ -283,7 +318,26 @@ function App({
   const [moving, move] = useState<Resource>();
   const [directory, choose] = useState<string | null>(null);
   const [rename, label] = useState("");
-  const [drop, over] = useState("");
+  const [dragging, drag] = useState("");
+  const [drop, over] = useState<{
+    id: string | null;
+    mode: "inside" | "before" | "after";
+  }>();
+  useEffect(() => {
+    if (!drop?.id || drop.mode !== "inside") return;
+    const target = drop.id;
+    if (
+      expanded.includes(target) ||
+      (!items.some((x) => x.parent === target && !x.deleted) &&
+        current.current.get(target)?.kind !== "folder")
+    )
+      return;
+    const timer = window.setTimeout(
+      () => expand((ids) => (ids.includes(target) ? ids : [...ids, target])),
+      600,
+    );
+    return () => window.clearTimeout(timer);
+  }, [drop?.id, drop?.mode, expanded, items]);
   const sorted = useMemo(
     () => [...active].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     [active],
@@ -304,8 +358,12 @@ function App({
     if (!legal(r, target) || before?.id === r.id) return;
     const children = sorted.filter((f) => f.parent === target && f.id !== r.id);
     const pos = before ? children.indexOf(before) : children.length;
-    const prev = children[pos - 1]?.order ?? -1;
-    const order = before ? (prev + (before.order ?? 0)) / 2 : prev + 1;
+    const placement = insertion(children, pos);
+    if (!placement) {
+      rejectRecord(tr("请先解锁页面"));
+      return;
+    }
+    const { order, related } = placement;
     if (shortcut) {
       const initial: Resource = {
         kind: "shortcut",
@@ -318,9 +376,11 @@ function App({
       };
       save(initial, { op: "create", initial });
     } else
-      save(
+      commit(
         { ...r, parent: target, order },
         { op: "command", label: tr("移动资源") },
+        false,
+        related,
       );
     if (target)
       expand([
@@ -1096,6 +1156,83 @@ function App({
       { op: "command", label: tr("页面设置") },
     );
   }
+  function finishDrag() {
+    drag("");
+    over(undefined);
+  }
+  function dragProps(r: Resource) {
+    return {
+      draggable: !(r.kind === "note" && r.pageStyle?.locked),
+      "data-dragging": dragging === r.id || undefined,
+      onDragStart(e: DragEvent<HTMLElement>) {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData(resourceDragType, r.id);
+        drag(r.id);
+      },
+      onDragEnd: finishDrag,
+    };
+  }
+  function dropProps(r?: Resource) {
+    const id = r?.id ?? null;
+    function handle(e: DragEvent<HTMLElement>) {
+      if (!dragging || !e.dataTransfer.types.includes(resourceDragType)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const from = current.current.get(dragging);
+      const box = e.currentTarget.getBoundingClientRect();
+      const offset = e.clientY - box.top;
+      const edge = container(r) ? 2 : box.height / 2;
+      const mode = !r
+        ? "inside"
+        : offset < edge
+          ? "before"
+          : offset >= box.height - edge
+            ? "after"
+            : "inside";
+      const target = !r || mode === "inside" ? id : r.parent;
+      const valid =
+        from && !from.deleted && from.id !== id && legal(from, target);
+      if (e.type === "dragover") {
+        e.dataTransfer.dropEffect = valid ? "move" : "none";
+        if (!valid) over(undefined);
+        else if (drop?.id !== id || drop.mode !== mode) over({ id, mode });
+        return;
+      }
+      finishDrag();
+      if (
+        !from ||
+        !valid ||
+        e.dataTransfer.getData(resourceDragType) !== from.id
+      )
+        return;
+      let before = mode === "before" ? r : undefined;
+      if (mode === "after" && r) {
+        const siblings = sorted.filter(
+          (x) => x.parent === target && x.id !== from.id,
+        );
+        before = siblings[siblings.indexOf(r) + 1];
+      }
+      if (mode !== "inside" && from.parent === target) {
+        const peers = sorted.filter((x) => x.parent === target);
+        if (peers[peers.indexOf(from) + 1] === before) return;
+      }
+      relocate(from, target, before);
+    }
+    return {
+      "data-drop": drop?.id === id ? drop.mode : undefined,
+      onDragOver: handle,
+      onDrop: handle,
+      onDragLeave(e: DragEvent<HTMLElement>) {
+        if (
+          e.relatedTarget instanceof Node &&
+          e.currentTarget.contains(e.relatedTarget)
+        )
+          return;
+        over((last) => (last?.id === id ? undefined : last));
+      },
+    };
+  }
+
   function tree(pid: string | null, depth = 0): ReactNode {
     return sorted
       .filter((r) => r.parent === pid)
@@ -1109,35 +1246,12 @@ function App({
             <div
               className={"row " + (r.id === page?.id ? "selected" : "")}
               style={{ marginLeft: depth * 14 }}
-              draggable
+              {...dragProps(r)}
               onContextMenu={(e) => {
                 e.preventDefault();
                 menu(r.id);
               }}
-              onDragStart={(e) =>
-                e.dataTransfer.setData("application/x-luma-resource", r.id)
-              }
-              onDragOver={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                over(r.id);
-              }}
-              onDragEnd={() => over("")}
-              data-drop={drop === r.id ? "yes" : undefined}
-              onDrop={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                over("");
-                const from = current.current.get(
-                  e.dataTransfer.getData("application/x-luma-resource"),
-                );
-                if (from) {
-                  const into =
-                    container(r) &&
-                    e.clientY - e.currentTarget.getBoundingClientRect().top > 7;
-                  relocate(from, into ? r.id : r.parent, into ? undefined : r);
-                }
-              }}
+              {...dropProps(r)}
             >
               <Button
                 variant="plain"
@@ -1561,6 +1675,7 @@ function App({
                 <div className="sidebar-directory">
                   {ready && showRecent && (
                     <RecentNotes
+                      dragProps={dragProps}
                       mini={mini}
                       notes={notes}
                       db={db}
@@ -1571,31 +1686,28 @@ function App({
                     />
                   )}
                   {(ready || !previewTree) && (
-                    <div className="rail-directory-head">
+                    <div className="rail-directory-head" {...dropProps()}>
                       <span>{tr("目录")}</span>
-                      <Button
-                        variant="plain"
-                        {...libraryLink("/all")}
-                        title={tr("全部笔记")}
-                        aria-label={tr("全部笔记")}
-                      >
-                        <FileText />
-                        <span>{tr("全部笔记")}</span>
-                      </Button>
+                      {drop?.id === null ? (
+                        <span>{tr("移至根目录")}</span>
+                      ) : (
+                        <Button
+                          variant="plain"
+                          {...libraryLink("/all")}
+                          title={tr("全部笔记")}
+                          aria-label={tr("全部笔记")}
+                        >
+                          <FileText />
+                          <span>{tr("全部笔记")}</span>
+                        </Button>
+                      )}
                     </div>
                   )}
                   {!mini && (
                     <nav
                       aria-label={tr("目录")}
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        over("");
-                        const from = current.current.get(
-                          e.dataTransfer.getData("application/x-luma-resource"),
-                        );
-                        if (from) relocate(from, null);
-                      }}
+                      {...dropProps()}
+                      data-drop={undefined}
                       onKeyDown={(e) => {
                         if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
                         e.preventDefault();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type HTMLAttributes, useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, FileText, Clock3 } from "lucide-react";
 import type { NoteResource } from "@luma/contracts";
 import type { LocalRepository } from "@luma/repository";
@@ -22,6 +22,7 @@ function elapsed(time: number, now: number) {
   return Math.floor(minutes / 1440) + (locale === "en" ? "d" : "天前");
 }
 export function RecentNotes({
+  dragProps,
   mini,
   notes,
   db,
@@ -30,6 +31,12 @@ export function RecentNotes({
   open,
   nameOf,
 }: {
+  dragProps: (
+    note: NoteResource,
+  ) => Pick<
+    HTMLAttributes<HTMLButtonElement>,
+    "draggable" | "onDragStart" | "onDragEnd"
+  >;
   mini: boolean;
   notes: NoteResource[];
   db: LocalRepository;
@@ -161,6 +168,7 @@ export function RecentNotes({
               <Button
                 key={note.id}
                 variant="plain"
+                {...dragProps(note)}
                 className="recent-link"
                 aria-label={nameOf(note)}
                 title={nameOf(note)}

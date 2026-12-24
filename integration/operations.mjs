@@ -128,10 +128,9 @@ export async function operations(one, base, api) {
   );
   n = await tool("delete_block", change(n, { blockId: n.blockId }));
   const folder = await rest("create_folder", { ...right(), title: "folder" });
-  n = await rest(
-    "update_resource",
-    change(n, { favorite: true, parent: folder.id }),
-  );
+  const moveNote = change(n, { favorite: true, parent: folder.id });
+  n = await rest("update_resource", moveNote);
+  expect(await tool("update_resource", moveNote)).toEqual(n);
   const noChange = change(n, { favorite: true });
   n = await rest("update_resource", noChange);
   const edits = await rest("list_activity", {

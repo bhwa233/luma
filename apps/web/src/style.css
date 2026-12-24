@@ -573,10 +573,6 @@ form.table-form input {
 [data-slot="dialog-content"] .tiptap {
   min-height: 130px;
 }
-.row[data-drop="yes"] {
-  box-shadow: inset 0 2px var(--blue);
-  background: var(--hover);
-}
 .row:hover > button:first-child {
   padding-right: 45px;
 }
@@ -1849,6 +1845,47 @@ button[role="checkbox"][aria-checked="true"] > span:first-child {
 aside .row,
 aside .row.selected {
   border-radius: 5px;
+}
+
+aside [data-drop] {
+  --drop-color: #3b82f6;
+}
+aside .rail-directory-head[data-drop] {
+  padding-right: 8px;
+}
+aside [data-dragging] {
+  opacity: 0.4;
+}
+aside :is(.row, .rail-directory-head)[data-drop="inside"] {
+  background: color-mix(in srgb, var(--drop-color) 10%, transparent);
+  box-shadow: inset 0 0 0 1px var(--drop-color);
+  border-radius: 5px;
+}
+aside .rail-directory-head[data-drop] span,
+aside .row[data-drop="inside"] > button:first-child svg {
+  color: var(--drop-color);
+}
+aside .row:is([data-drop="before"], [data-drop="after"])::after,
+aside .row:is([data-drop="before"], [data-drop="after"])::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+  left: 3px;
+  right: 0;
+  top: var(--insert-y, 0%);
+  transform: translateY(-50%);
+  height: 2px;
+  background: var(--drop-color);
+}
+aside .row[data-drop="after"] {
+  --insert-y: 100%;
+}
+aside .row:is([data-drop="before"], [data-drop="after"])::before {
+  left: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
 }
 
 .rail-actions .search {

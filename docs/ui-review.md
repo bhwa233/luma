@@ -51,6 +51,7 @@
 
 | 流程 | 组件 | 原图 | 核对重点 |
 | --- | --- | --- | --- |
+| 侧栏拖放 | `main`、`RecentNotes` | [Stitch 深浅双主题](https://stitch.withgoogle.com/projects/240401153725006838?node-id=099fbb82d2b44fa093185174e4595748) · [采用原图](design/Luma-sidebar-drop.png) | Chrome 核对移入蓝框、同级插入线与来源淡化。保留实际侧栏的快捷入口、计数和原生拖影，600 ms 为交互时长，不额外显示说明标签。 |
 | 侧栏、面包屑、最近编辑 | `main`、`Brand`、`Breadcrumbs`、`RecentNotes`、`SidebarStatus` | [workspace](design/Luma-workspace.png) · [local-switch](design/Luma-local-switch.png) · [补稿 · navigation](design/review/navigation.png) | 以已选方向 A 为准。保持横排快捷入口和迷你侧栏可恢复。 |
 | 搜索与查找替换 | `SearchDialog`、`FindText` | [search](design/Luma-search.png) · [note-tools](design/Luma-note-tools.png) | 检查排序选择器及键盘切换。 |
 | 全部笔记、收藏与回收站 | `ResourceLibrary`、`Recycle` | [workspace](design/Luma-workspace.png) · [补稿 · recycle](design/review/recycle.png) · [补稿 · movepage](design/review/movepage.png) | 基础系统视图另见 DESIGN.md。区分工作区内容与表内已删数据。 |

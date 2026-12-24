@@ -1759,6 +1759,7 @@ const messages: Record<string, string> = {
   "原资源已移入回收站，恢复后可以重新打开。":
     "The original item is in the trash. Restore it to reopen it.",
   "筛选文件夹…": "Filter folders…",
+  移至根目录: "Move to root",
   根目录: "Root",
   确认移动: "Confirm move",
   "加载历史…": "Loading history…",
