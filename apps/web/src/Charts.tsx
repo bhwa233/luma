@@ -27,6 +27,7 @@ const names = {
   pie: "饼图",
   donut: "环形图",
   pivot: "透视表",
+  pivotChart: "透视图",
   rank: "排行榜",
 };
 const methods = {
@@ -99,7 +100,10 @@ function Settings({
                         ? undefined
                         : (c.group ?? fields[0]?.id),
                     order: undefined,
-                    split: undefined,
+                    split:
+                      nextValue === "pivot" || nextValue === "pivotChart"
+                        ? c.split
+                        : undefined,
                   })
                 }
               >
@@ -147,7 +151,7 @@ function Settings({
                     </FieldSelect>
                   </label>
                 )}
-                {c.type === "pivot" && (
+                {(c.type === "pivot" || c.type === "pivotChart") && (
                   <label>
                     {tr("列字段")}
                     <FieldSelect

@@ -70,6 +70,7 @@
 | 公式和派生字段 | `FormulaEditor` | [derived](design/Luma-derived.png) · [补稿 · formula](design/review/formula.png) | 试算和错误定位。 |
 | 视图与样式 | `Layouts`、`ViewStyle` | [views](design/Luma-views.png) · [view-style](design/Luma-view-style.png) · [补稿 · calendar](design/review/calendar.png) · [补稿 · gallery](design/review/gallery.png) | 检查日历、看板、画册、分组和着色。 |
 | 时间线 | `Timeline`、`ScheduleSettings` | [补稿 · timeline](design/review/timeline.png) | 排期设置与依赖。 |
+| 透视图 | `Charts`、`Pivot`、`PivotBars` | [Stitch 原稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=6fdbafef6eda44b3b35c76fe7a37cca6) · [采用原图](design/Luma-pivot-chart.png) | Chrome 核对浅色、深色和 375px 横滚布局。保留现有设置对话框、联动筛选和下钻入口。采用 VChart 居中柱与右侧数值，悬停提示沿用 VTable 主题。 |
 | 透视表 | `Charts`、`Plot`、`Pivot` | [Stitch 原稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=82d7c5b1630449c682a5cec9e11dd6b6) · [采用原图](design/Luma-pivot.png) | Chrome 核对深色仪表盘、浅色预览、375px 横滚与翻页。采用冻结行标题、加粗合计和主题选框。沿用现有图表入口和下钻弹窗，保留行列独立翻页。 |
 | 图表 | `Charts`、`Plot` | [补稿 · charts](design/review/charts.png) · [补稿 · chartsettings](design/review/chartsettings.png) | 检查指标、分组与下钻。 |
 | 树形记录与详情 | `TreeGutter`、`DetailLayout`、`RecordDetail`、`RecordComments` | [record](design/Luma-record.png) · [补稿 · tree](design/review/tree.png) · [补稿 · comments](design/review/comments.png) | 区分行层级和详情配置。 |

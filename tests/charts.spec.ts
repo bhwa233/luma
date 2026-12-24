@@ -105,7 +105,7 @@ test("仪表盘联动、下钻与正文嵌入", async ({ page: p }) => {
     "P0",
   );
 });
-test("切换九种图表与日期粒度", async ({ page: p }) => {
+test("切换十种图表与日期粒度", async ({ page: p }) => {
   await create(p, "图表");
   for (const [type, selector] of Object.entries({
     column: "svg rect",
@@ -114,6 +114,7 @@ test("切换九种图表与日期粒度", async ({ page: p }) => {
     pie: "svg circle",
     donut: "svg circle",
     pivot: "canvas",
+    pivotChart: "canvas",
     rank: "button",
     bar: "button",
     metric: "button",
@@ -205,4 +206,128 @@ test("透视表双向翻页保留全局去重合计与同名分组下钻", async
   await expect(p.getByRole("dialog").getByRole("heading")).toContainText(
     "合计 · __proto__ · 2",
   );
+});
+test("原生透视图联动与下钻", async ({ page: p }) => {
+  const errors: string[] = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  await p.emulateMedia({ colorScheme: "dark" });
+  await create(p, "仪表盘");
+  await p.getByText("添加图表").click();
+  await pickOption(p.getByLabel("图表类型"), "pivotChart");
+  await p.locator(".chart-preview canvas").first().waitFor();
+  await pickOption(p.getByLabel("列字段"), "priority");
+  await p.getByText("保存图表").click();
+  const a = p.locator("article[data-chart=pivotChart]");
+  const canvas = a.locator("canvas").first();
+  await canvas.waitFor();
+  await canvas.hover({ position: { x: 193, y: 68 } });
+  await expect(
+    p
+      .locator(".vtable__bubble-tooltip-element__content")
+      .filter({ hasText: "待处理 · P0 · 1" })
+      .first(),
+  ).toBeVisible();
+  await canvas.click({ position: { x: 193, y: 68 } });
+  await expect(p.getByRole("dialog").getByRole("heading")).toContainText(
+    "待处理 · P0 · 1",
+  );
+  await p.getByText("联动筛选").click();
+  await expect(p.getByRole("article", { name: /指标卡/ })).toContainText("1");
+  await expect(a.locator("tbody tr")).toHaveCount(1);
+  await p.getByText("清除联动").click();
+  await expect(a.locator("tbody tr")).toHaveCount(3);
+  await expect(p.getByRole("status")).toHaveText("已保存到本地");
+  await p.reload();
+  await canvas.waitFor();
+  await canvas.click({ position: { x: 193, y: 68 } });
+  await expect(p.getByRole("dialog").getByRole("heading")).toContainText(
+    "待处理 · P0 · 1",
+  );
+  expect(errors).toEqual([]);
+});
+test("透视图统一正负比例并区分零与空值", async ({ page: p }) => {
+  const errors: string[] = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  await p.goto("/#plan");
+  await p.getByLabel("导入导出").click();
+  await p.getByLabel("导入预览").setInputFiles({
+    name: "预算.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "类别,状态,预算\nA,筹备,100\nA,拍摄,50\nB,筹备,-50\nB,拍摄,0\nC,筹备,\nD,拍摄,25",
+    ),
+  });
+  await p.getByRole("button", { name: "导入 · 6 条记录" }).click();
+  await expect(p.getByLabel("标题", { exact: true })).toHaveValue("预算");
+  await p.getByRole("button", { name: "新建视图", exact: true }).click();
+  await p.getByLabel("视图名称").fill("预算分布");
+  await p.getByLabel("视图布局").click();
+  await p.getByRole("option", { name: "图表", exact: true }).click();
+  await p.getByText("创建视图", { exact: true }).click();
+  await p.getByText("图表设置", { exact: true }).click();
+  await pickOption(p.getByLabel("图表类型"), "pivotChart");
+  await p.locator(".chart-preview canvas").first().waitFor();
+  await p.getByLabel("列字段").click();
+  await p.getByRole("option", { name: "状态", exact: true }).click();
+  await pickOption(p.getByLabel("聚合方式"), "sum");
+  await p.getByText("保存图表").click();
+  const a = p.locator("article[data-chart=pivotChart]");
+  const c = a.locator("canvas").first();
+  await c.waitFor();
+  // Measure the rendered bars, including the two sides of the shared zero line.
+  await expect
+    .poll(() =>
+      c.evaluate((el) => {
+        const canvas = el as HTMLCanvasElement;
+        const g = canvas.getContext("2d")!;
+        const width = (canvas.width - 126) / 2;
+        const heights = [];
+        for (let r = 0; r < 4; r++)
+          for (let col = 0; col < 2; col++) {
+            const x = Math.round(126 + (col + 0.5) * width);
+            const data = g.getImageData(x, 37 + r * 78, 1, 76).data;
+            let h = 0,
+              first = -1;
+            for (let i = 0; i < data.length; i += 4)
+              if (data[i] < 130 && data[i + 3] > 200) {
+                if (first < 0) first = i / 4;
+                h++;
+              }
+            heights.push(first > 44 ? -h : h);
+          }
+        return heights;
+      }),
+    )
+    .toEqual([44, 22, -22, 0, 0, 0, 0, 11]);
+  await expect(
+    a
+      .locator("tbody tr")
+      .nth(1)
+      .getByRole("button", { name: "0", exact: true }),
+  ).toHaveCount(1);
+  await expect(a.locator("tbody tr").nth(2).getByRole("button")).toHaveCount(1);
+  await p.evaluate(() => {
+    document.documentElement.dataset.theme = "dark";
+  });
+  await expect
+    .poll(() =>
+      c.evaluate(
+        (el) =>
+          (el as HTMLCanvasElement)
+            .getContext("2d")!
+            .getImageData(152, 59, 1, 1).data[0],
+      ),
+    )
+    .toBeLessThan(40);
+  await c.click({ position: { x: 720, y: 230 } });
+  await expect(p.getByRole("dialog")).toHaveCount(0);
+  await p.setViewportSize({ width: 375, height: 810 });
+  await expect
+    .poll(() => c.evaluate((el) => el.getBoundingClientRect().width))
+    .toBeLessThan(375);
+  await c.click({ position: { x: 177, y: 230 } });
+  await expect(p.getByRole("dialog").getByRole("heading")).toContainText(
+    "C · 筹备 · 1",
+  );
+  expect(errors).toEqual([]);
 });

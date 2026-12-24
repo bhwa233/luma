@@ -57,10 +57,11 @@ export default function Plot({
         {pretty(total)}
       </Button>
     );
-  if (chart.type === "pivot")
+  if (chart.type === "pivot" || chart.type === "pivotChart")
     return (
       <Suspense fallback={<div className="h-36" aria-busy="true" />}>
         <Pivot
+          visual={chart.type === "pivotChart"}
           result={result}
           split={!!chart.split}
           drill={drill}

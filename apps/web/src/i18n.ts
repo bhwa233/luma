@@ -342,6 +342,7 @@ const messages: Record<string, string> = {
   "饼图": "Pie chart",
   "环形图": "Donut chart",
   "透视表": "Pivot table",
+  "透视图": "Pivot chart",
   "排行榜": "Ranking",
   "记录数": "Record count",
   "去重计数": "Count distinct",

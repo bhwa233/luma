@@ -9,6 +9,7 @@ export const chartTypes = [
   "pie",
   "donut",
   "pivot",
+  "pivotChart",
   "rank",
 ] as const;
 const key = z.string().min(1).max(160);

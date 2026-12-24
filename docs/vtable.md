@@ -35,7 +35,13 @@
 
 ## 后续评估
 
-- Charts 的透视表由 Plot 按需加载 @visactor/react-vtable 1.26.9 的 PivotTable。官方组件管理实例、重绘和卸载。行列树使用内部序号，headerFormat 显示标签，防止用户字段名与合计或对象属性冲突。指标保留原值，dataConfig 采用 NONE。PivotChart、Gantt、Sheet 独立评估。
+- Charts 的透视表由 Plot 按需加载 @visactor/react-vtable 1.26.9 的 PivotTable。官方组件管理实例、重绘和卸载。行列树使用内部序号，headerFormat 显示标签，防止用户字段名与合计或对象属性冲突。指标保留原值，dataConfig 采用 NONE。Gantt、Sheet 独立评估。
+
+### 透视图与图表单元格
+
+PivotBars 仅在选择透视图时加载官方 React PivotChart 和 VChart 2.1.3。锁定版本的 PivotChart 模块已调用 registerChartCell，复用 registerChartModule 注册柱图、坐标轴和标签。竖直柱用行指标，保留指标路径以供 VTable 解析坐标轴。VChart 的 ESM 子路径与 VTable 依赖的渲染引擎版本须在升级时一起验证。
+
+行列分页、数据源、键盘和下钻共用 Pivot。每页最多 12 × 8 个图表单元格，数轴按完整的可展示分组集合确定。空指标映射为带空值标记的零高度柱，只在画布显示破折号。交点是否可下钻取决于原始聚合结果。tests/charts.spec.ts 直接测量画布正负比例，覆盖空值、联动筛选、刷新、主题与窄屏。integration/operations.mjs 对比 MCP 和 HTTP 查询结果。
 
 ### 透视表边界
 

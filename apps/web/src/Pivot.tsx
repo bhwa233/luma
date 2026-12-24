@@ -1,8 +1,9 @@
-import { useState, useRef, useLayoutEffect } from "react";
+import { Suspense, lazy, useState, useRef, useLayoutEffect } from "react";
 import { PivotTable } from "@visactor/react-vtable";
 import type {
   PivotTableConstructorOptions,
   PivotTable as Table,
+  PivotChart as ChartTable,
 } from "@visactor/vtable";
 import type { aggregateChart } from "@luma/contracts";
 import { tr } from "./i18n";
@@ -10,16 +11,19 @@ import { label, pretty } from "./Plot";
 import { gridTheme } from "./grid-theme";
 import { Button } from "./ui/button";
 
+const PivotBars = lazy(() => import("./PivotBars"));
 type Result = ReturnType<typeof aggregateChart>;
 type Group = Result["data"][number];
 
 export default function Pivot({
   result,
+  visual,
   split,
   drill,
   groupTitle = tr("分组字段"),
 }: {
   result: Result;
+  visual: boolean;
   split: boolean;
   drill: (group: Group, key?: string) => void;
   groupTitle?: string;
@@ -62,15 +66,26 @@ export default function Pivot({
       ),
     };
   }
-  const pivotRows = page(result.data, rowPage, rowsTo, 60, tr("行")),
-    pivotColumns = page(result.series, colPage, colsTo, 20, tr("列"));
+  const pivotRows = page(
+      result.data,
+      rowPage,
+      rowsTo,
+      visual ? 12 : 60,
+      tr("行"),
+    ),
+    pivotColumns = page(
+      result.series,
+      colPage,
+      colsTo,
+      visual ? 8 : 20,
+      tr("列"),
+    );
   const [host, setHost] = useState<HTMLDivElement | null>(null);
-  const table = useRef<Table | null>(null);
+  const [, refreshPalette] = useState(0);
+  const table = useRef<Table | ChartTable | null>(null);
   useLayoutEffect(() => {
     if (!host) return;
-    const observer = new MutationObserver(() =>
-      table.current?.updateTheme(gridTheme(host)),
-    );
+    const observer = new MutationObserver(() => refreshPalette((n) => n + 1));
     observer.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-theme", "data-accent"],
@@ -82,13 +97,20 @@ export default function Pivot({
   const total = tr("合计");
   // Only projected aggregates enter VTable. Opaque keys keep user labels (even
   // "合计" and "__proto__") distinct from totals and from dataset object keys.
-  const rowNames = [...groups.map((g) => label(g.label)), total];
-  const colNames = [...series.map((s) => label(s.key)), total];
+  const rowNames = groups.map((g) => label(g.label));
+  const colNames = series.map((s) => label(s.key));
+  const includeTotals = !visual || !split;
+  if (includeTotals) colNames.push(total);
   const matrix = groups.map((g) => {
     const cells = new Map(g.series.map((s) => [s.key, s.value]));
-    return [...series.map((s) => cells.get(s.key)), g.value];
+    const row = series.map((s) => cells.get(s.key));
+    if (includeTotals) row.push(g.value);
+    return row;
   });
-  matrix.push([...series.map((s) => s.value), result.total]);
+  if (!visual) {
+    rowNames.push(total);
+    matrix.push([...series.map((s) => s.value), result.total]);
+  }
   function activate(row: number, col: number) {
     const g = groups[row];
     if (g && col >= 0 && matrix[row][col] !== undefined)
@@ -101,13 +123,28 @@ export default function Pivot({
   });
   const tree = (dimensionKey: string, names: string[]) =>
     names.map((_, i) => ({ dimensionKey, value: "k" + i }));
-  const option: PivotTableConstructorOptions = {
+  const dimensions = {
     rows: [{ ...axis("category", groupTitle, rowNames), width: 126 }],
     columns: [axis("segment", "", colNames)],
     rowTree: tree("category", rowNames),
     columnTree: tree("segment", colNames),
-    corner: { titleOnDimension: "row" },
+    corner: { titleOnDimension: "row" as const },
     hideIndicatorName: true,
+    defaultHeaderRowHeight: 36,
+    autoFillWidth: true,
+    overscrollBehavior: "auto" as const,
+    theme: host ? gridTheme(host) : undefined,
+  };
+  const records = matrix.flatMap((values, r) =>
+    values.map((value, c) => ({
+      category: "k" + r,
+      segment: "k" + c,
+      measure: value ?? null,
+    })),
+  );
+  const option: PivotTableConstructorOptions = {
+    ...dimensions,
+    records,
     indicators: [
       {
         indicatorKey: "measure",
@@ -133,34 +170,43 @@ export default function Pivot({
         },
       ],
     },
-    records: matrix.flatMap((values, r) =>
-      values.map((value, c) => ({
-        category: "k" + r,
-        segment: "k" + c,
-        measure: value ?? null,
-      })),
-    ),
     defaultRowHeight: 36,
-    defaultHeaderRowHeight: 36,
-    autoFillWidth: true,
-    overscrollBehavior: "auto",
-    theme: host ? gridTheme(host) : undefined,
   };
   return (
     <div className="min-w-0">
       <div
         className="relative overflow-hidden rounded-md border border-[var(--line)]"
         ref={setHost}
-        style={{ height: Math.min(384, (matrix.length + 1) * 36 + 2) }}
+        style={{
+          height: Math.min(384, matrix.length * (visual ? 78 : 36) + 38),
+        }}
       >
-        {host && (
-          <PivotTable
-            option={option}
-            onReady={(instance) => {
-              table.current = instance as Table;
-            }}
-            onClickCell={({ row, col }) => activate(row - 1, col - 1)}
-          />
+        {host && visual ? (
+          <Suspense fallback={null}>
+            <PivotBars
+              host={host}
+              result={result}
+              split={split}
+              dimensions={dimensions}
+              records={records}
+              ready={(instance) => {
+                table.current = instance;
+              }}
+              activate={activate}
+              rowNames={rowNames}
+              colNames={colNames}
+            />
+          </Suspense>
+        ) : (
+          host && (
+            <PivotTable
+              option={option}
+              onReady={(instance) => {
+                table.current = instance as Table;
+              }}
+              onClickCell={({ row, col }) => activate(row - 1, col - 1)}
+            />
+          )
         )}
       </div>
       {/* Canvas has no semantic cells. Keyboard focus tracks the same native selection. */}
@@ -182,7 +228,14 @@ export default function Pivot({
                   {groups[r] && value !== undefined ? (
                     <button
                       type="button"
-                      onFocus={() => table.current?.selectCell(c + 1, r + 1)}
+                      onFocus={() => {
+                        const t = table.current;
+                        if (t)
+                          t.selectCell(
+                            c + t.rowHeaderLevelCount,
+                            r + t.columnHeaderLevelCount,
+                          );
+                      }}
                       onClick={() => activate(r, c)}
                     >
                       {pretty(value)}
