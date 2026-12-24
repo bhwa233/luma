@@ -49,6 +49,23 @@ const edgeId = (id: string) => `luma-edge:${id}`;
 const mapLink = (id: string) =>
   `https://luma.invalid/notes/${encodeURIComponent(id)}`;
 const serialize = (x: Layout) => JSON.stringify(x);
+// Excalidraw normalizes imported elements and emits onChange while mounting.
+// Such view initialization is not an edit and must never write back to Luma.
+const sceneStamp = (elements: readonly ExcalidrawElement[]) =>
+  JSON.stringify(
+    elements.map((e) => [
+      e.id,
+      e.type,
+      e.version,
+      e.versionNonce,
+      e.isDeleted,
+      e.x,
+      e.y,
+      e.width,
+      e.height,
+      e.angle,
+    ]),
+  );
 // A tab-scoped safety draft keeps the debounce window recoverable on reload.
 // It is never applied over a changed resource revision/scene.
 const draftKey = prefix + "note-map-draft-v1";
@@ -147,6 +164,28 @@ function scene(nodes: MapNode[], state: Layout) {
       ...cards,
       ...state.annotations.map((a) => ({
         ...a,
+        // API/MCP shape payloads may omit optional native drawing defaults.
+        ...(a.type === "text"
+          ? {
+              fontSize: a.fontSize || 20,
+              fontFamily: a.fontFamily || 5,
+              lineHeight: a.lineHeight || 1.25,
+              originalText: a.originalText ?? a.text ?? "",
+            }
+          : {}),
+        ...(a.type === "freedraw"
+          ? {
+              points:
+                a.points && a.points.length >= 2
+                  ? a.points
+                  : [
+                      [0, 0],
+                      [a.width, a.height],
+                    ],
+              pressures: a.pressures ?? [],
+              simulatePressure: a.simulatePressure ?? true,
+            }
+          : {}),
         isDeleted: false,
         link: null,
         frameId: null,
@@ -209,6 +248,8 @@ export default function NoteMap({
   const dirty = useRef(serialize(boot.state) !== boot.base);
   const live = useRef(true);
   const updating = useRef(false);
+  const interaction = useRef(false);
+  const lastScene = useRef("");
   const persistRef = useRef(persist);
   persistRef.current = persist;
   const resourceRef = useRef(resources);
@@ -318,9 +359,12 @@ export default function NoteMap({
   const rebuild = useCallback((nextNodes = nodesRef.current) => {
     const instance = apiRef.current;
     if (!instance) return;
+    interaction.current = false;
     updating.current = true;
+    const elements = scene(nextNodes, map.current);
+    lastScene.current = sceneStamp(elements);
     instance.updateScene({
-      elements: scene(nextNodes, map.current),
+      elements,
       captureUpdate: CaptureUpdateAction.NEVER,
     });
     updating.current = false;
@@ -328,10 +372,22 @@ export default function NoteMap({
   const capture = useCallback(
     (elements: readonly ExcalidrawElement[]) => {
       if (!apiRef.current || updating.current || conflictRef.current) return;
+      const stamp = sceneStamp(elements);
+      if (!interaction.current) {
+        lastScene.current = stamp;
+        return;
+      }
+      if (lastScene.current === stamp) return;
+      lastScene.current = stamp;
       const visible = new Map(nodesRef.current.map((n) => [n.resource.id, n]));
       const allowed = new Set(visible.keys());
       const positions = new Map(map.current.positions.map((p) => [p.id, p]));
       const annotations: Layout["annotations"] = [];
+      const previousAnnotations = new Map(
+        map.current.annotations.map((a) => [a.id, a]),
+      );
+      const deletedAnnotations = new Set<string>();
+      const observedAnnotations = new Set<string>();
       let missing = false;
       const present = new Set<string>();
       const expectedEdges = new Set(
@@ -341,7 +397,10 @@ export default function NoteMap({
       );
       const presentEdges = new Set<string>();
       for (const e of elements) {
-        if (e.isDeleted) continue;
+        if (e.isDeleted) {
+          deletedAnnotations.add(e.id);
+          continue;
+        }
         if (e.id.startsWith("luma-card:")) {
           const id = e.id.slice("luma-card:".length);
           if (!allowed.has(id)) {
@@ -361,9 +420,13 @@ export default function NoteMap({
           if (expectedEdges.has(e.id)) presentEdges.add(e.id);
           else missing = true;
         } else {
+          observedAnnotations.add(e.id);
           const parsed = mapAnnotation(e);
           if (parsed.success) annotations.push(parsed.data);
-          else if (
+          else if (previousAnnotations.has(e.id)) {
+            annotations.push(previousAnnotations.get(e.id)!);
+            missing = true;
+          } else if (
             e.type === "iframe" ||
             e.type === "embeddable" ||
             e.type === "image"
@@ -371,6 +434,13 @@ export default function NoteMap({
             missing = true;
         }
       }
+      // Only an explicit native deletion may remove an existing annotation.
+      // A partial/invalid render is not consent to discard its stored data.
+      for (const [id, prior] of previousAnnotations)
+        if (!observedAnnotations.has(id) && !deletedAnnotations.has(id)) {
+          annotations.push(prior);
+          missing = true;
+        }
       const next = noteMapSchema.safeParse({
         ...map.current,
         positions: [...positions.values()],
@@ -448,6 +518,7 @@ export default function NoteMap({
       clearTimeout(timer.current);
     }
     if (!dirty.current || conflictRef.current) {
+      interaction.current = false;
       map.current = initialState.data;
       saved.current = sig;
       setCollapsed([...map.current.collapsed]);
@@ -649,7 +720,19 @@ export default function NoteMap({
           </Button>
         )}
       </div>
-      <div className="note-map-canvas" data-testid="note-map-canvas">
+      <div
+        className="note-map-canvas"
+        data-testid="note-map-canvas"
+        onPointerDownCapture={() => {
+          interaction.current = true;
+        }}
+        onKeyDownCapture={() => {
+          interaction.current = true;
+        }}
+        onPasteCapture={() => {
+          interaction.current = true;
+        }}
+      >
         <Excalidraw
           excalidrawAPI={(instance) => {
             apiRef.current = instance;

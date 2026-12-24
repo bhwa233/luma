@@ -91,7 +91,7 @@ export async function boardSync(base, both) {
       annotations: [],
     };
     const serverRemark = "Map API " + randomUUID().slice(0, 8);
-    await both("set_page_style", {
+    const serverWrite = await both("set_page_style", {
       id: "luma-default-board",
       expectedRevision: state.revision,
       mutationId: randomUUID(),
@@ -154,6 +154,13 @@ export async function boardSync(base, both) {
         )
         .toBe(true);
     }
+    const afterOpen = await mapRead();
+    expect(afterOpen.revision).toBe(serverWrite.revision);
+    expect(
+      afterOpen.pageStyle.noteMap.annotations.some(
+        (x) => x.text === serverRemark,
+      ),
+    ).toBe(true);
     const webRemark = "Map Browser " + randomUUID().slice(0, 8);
     await a.mouse.click(1380, 870);
     await a.keyboard.press("Escape");

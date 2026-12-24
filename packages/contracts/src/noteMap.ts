@@ -20,54 +20,63 @@ const binding = z.object({
   gap: z.number().finite(),
   fixedPoint: point.nullable().optional(),
 });
-const annotation = z.object({
-  id,
-  type: elementType,
-  x: coordinate,
-  y: coordinate,
-  width: coordinate,
-  height: coordinate,
-  angle: z.number().finite().optional(),
-  strokeColor: z.string().max(64).optional(),
-  backgroundColor: z.string().max(64).optional(),
-  fillStyle: z.enum(["hachure", "cross-hatch", "solid", "zigzag"]).optional(),
-  strokeWidth: z.number().finite().optional(),
-  strokeStyle: z.enum(["solid", "dashed", "dotted"]).optional(),
-  roughness: z.number().finite().optional(),
-  opacity: z.number().finite().optional(),
-  groupIds: z.array(id).max(100).optional(),
-  roundness: z
-    .object({ type: z.number(), value: z.number().optional() })
-    .nullable()
-    .optional(),
-  seed: z.number().int().optional(),
-  version: z.number().int().optional(),
-  versionNonce: z.number().int().optional(),
-  index: z.string().max(128).nullable().optional(),
-  locked: z.boolean().optional(),
-  text: z.string().max(20000).optional(),
-  originalText: z.string().max(20000).optional(),
-  fontFamily: z.number().optional(),
-  fontSize: z.number().finite().optional(),
-  textAlign: z.enum(["left", "center", "right"]).optional(),
-  verticalAlign: z.enum(["top", "middle", "bottom"]).optional(),
-  lineHeight: z.number().finite().optional(),
-  autoResize: z.boolean().optional(),
-  points: z.array(point).max(20000).optional(),
-  pressures: z.array(z.number().finite()).max(20000).optional(),
-  simulatePressure: z.boolean().optional(),
-  startBinding: binding.nullable().optional(),
-  endBinding: binding.nullable().optional(),
-  startArrowhead: z.string().max(32).nullable().optional(),
-  endArrowhead: z.string().max(32).nullable().optional(),
-  containerId: id.nullable().optional(),
-  boundElements: z
-    .array(z.object({ id, type: z.enum(["arrow", "text"]) }))
-    .max(1000)
-    .nullable()
-    .optional()
-    .transform((value) => (value?.length ? value : [])),
-});
+const annotation = z
+  .object({
+    id,
+    type: elementType,
+    x: coordinate,
+    y: coordinate,
+    width: coordinate,
+    height: coordinate,
+    angle: z.number().finite().optional(),
+    strokeColor: z.string().max(64).optional(),
+    backgroundColor: z.string().max(64).optional(),
+    fillStyle: z.enum(["hachure", "cross-hatch", "solid", "zigzag"]).optional(),
+    strokeWidth: z.number().finite().optional(),
+    strokeStyle: z.enum(["solid", "dashed", "dotted"]).optional(),
+    roughness: z.number().finite().optional(),
+    opacity: z.number().finite().optional(),
+    groupIds: z.array(id).max(100).optional(),
+    roundness: z
+      .object({ type: z.number(), value: z.number().optional() })
+      .nullable()
+      .optional(),
+    seed: z.number().int().optional(),
+    version: z.number().int().optional(),
+    versionNonce: z.number().int().optional(),
+    index: z.string().max(128).nullable().optional(),
+    locked: z.boolean().optional(),
+    text: z.string().max(20000).optional(),
+    originalText: z.string().max(20000).optional(),
+    fontFamily: z.number().optional(),
+    fontSize: z.number().finite().positive().max(10000).optional(),
+    textAlign: z.enum(["left", "center", "right"]).optional(),
+    verticalAlign: z.enum(["top", "middle", "bottom"]).optional(),
+    lineHeight: z.number().finite().positive().max(100).optional(),
+    autoResize: z.boolean().optional(),
+    points: z.array(point).max(20000).optional(),
+    pressures: z.array(z.number().finite()).max(20000).optional(),
+    simulatePressure: z.boolean().optional(),
+    startBinding: binding.nullable().optional(),
+    endBinding: binding.nullable().optional(),
+    startArrowhead: z.string().max(32).nullable().optional(),
+    endArrowhead: z.string().max(32).nullable().optional(),
+    containerId: id.nullable().optional(),
+    boundElements: z
+      .array(z.object({ id, type: z.enum(["arrow", "text"]) }))
+      .max(1000)
+      .nullable()
+      .optional()
+      .transform((value) => (value?.length ? value : [])),
+  })
+  .refine(
+    (a) =>
+      !a.id.startsWith("luma-card:") &&
+      !a.id.startsWith("luma-edge:") &&
+      (a.type !== "text" || !!a.text) &&
+      (a.type !== "freedraw" || !!a.points?.length || !!a.width || !!a.height),
+    "Invalid note map annotation",
+  );
 export const noteMapSchema = z
   .strictObject({
     version: z.literal(1),
