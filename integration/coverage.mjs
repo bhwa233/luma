@@ -156,8 +156,49 @@ const removed = await both(
   "edit_board_tiles",
   write(moved, { edits: [remove] }),
 );
-const reset = await both("reset_board_layout", write(removed));
+let reset = await both("reset_board_layout", write(removed));
 assert.equal(reset.board.tiles.length, original.board.tiles.length);
+const canvas = {
+  version: 1,
+  positions: [{ id: copy.id, x: 50, y: 75 }],
+  collapsed: [],
+  annotations: [
+    {
+      id: "sample-remark",
+      type: "text",
+      x: 10,
+      y: 20,
+      width: 120,
+      height: 20,
+      text: "Personal remark",
+      boundElements: [],
+    },
+  ],
+};
+const mapWrite = write(reset, { style: { noteMap: canvas } });
+const noteMapSaved = await both("set_page_style", mapWrite);
+assert.deepEqual(noteMapSaved.pageStyle.noteMap, canvas);
+assert.deepEqual(
+  (await both("list_blocks", { id: home.id })).pageStyle.noteMap,
+  canvas,
+);
+assert.deepEqual(await both("set_page_style", mapWrite), noteMapSaved);
+await both("set_page_style", write(reset, { style: { noteMap: canvas } }), 409);
+await both("set_page_style", write(copy, { style: { noteMap: canvas } }), 400);
+await both(
+  "set_page_style",
+  write(noteMapSaved, {
+    style: {
+      noteMap: {
+        ...canvas,
+        annotations: [{ ...canvas.annotations[0], type: "iframe" }],
+      },
+    },
+  }),
+  400,
+);
+reset = noteMapSaved;
+
 const project = await both("create_board", {
   title: "Project",
   template: "project",

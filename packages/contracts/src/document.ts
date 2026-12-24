@@ -45,7 +45,12 @@ export function copyNote(
     revision: 0,
     doc: cloneBlock(source.doc),
     ...(source.pageStyle?.board
-      ? { pageStyle: structuredClone(source.pageStyle) }
+      ? {
+          pageStyle: structuredClone({
+            ...source.pageStyle,
+            noteMap: undefined,
+          }),
+        }
       : {}),
   };
 }

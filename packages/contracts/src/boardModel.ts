@@ -183,8 +183,10 @@ export function homeBoard(
 
 export function validHome(item: Resource) {
   return (
-    item.id !== HOME_BOARD_ID ||
-    (item.kind === "note" &&
+    (item.id !== HOME_BOARD_ID &&
+      (item.kind !== "note" || !item.pageStyle?.noteMap)) ||
+    (item.id === HOME_BOARD_ID &&
+      item.kind === "note" &&
       !!item.pageStyle?.board &&
       !item.deleted &&
       !item.purged &&

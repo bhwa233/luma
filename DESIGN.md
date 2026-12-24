@@ -186,3 +186,8 @@ Stitch 参考图见 [对话与提案](docs/design/Luma-ai-panel.png)、[模型�
 ### 通用实时表格
 
 采用 [Stitch 实时表格设计稿](docs/ui-review.md#通用实时表格)。设置弹窗按权限、整表公开提示、协作链接、独立只读 API 排列。访客使用 VTable 和工作区共用的选项编辑器，紧凑工具栏配合横向滚动，手机用底部面板编辑。
+
+
+## 笔记地图
+
+采用 [Stitch 桌面](docs/design/Luma-note-map-desktop.png) 与 [390px 手机](docs/design/Luma-note-map-mobile.png) 稿件。方向 A 侧栏新增笔记地图，现有工作区标题与同步状态保留。右侧用 Excalidraw 无限画布、资源卡片和父子线，顶部定位、重排、适应屏幕、打开和移动目录。画布备注独立保存，拖动仅调整视觉坐标，不移动原资源。选择资源后使用原移动确认；手机收起侧栏，底部提供选中资源操作。原生画布工具位置随 Excalidraw 组件响应式布局，不重新实现工具栏。

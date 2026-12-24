@@ -2371,8 +2371,10 @@ export class WorkspaceDO extends DurableObject<Env> {
             item.kind === "note" &&
             !item.detailOf
           ) {
-            if (item.pageStyle?.locked && input.style.board)
+            if (item.pageStyle?.locked && (input.style.board || input.style.noteMap))
               throw Error("locked");
+            if (input.style.noteMap && item.id !== HOME_BOARD_ID)
+              throw Error("Note map belongs to the private default board");
             item.pageStyle = {
               ...item.pageStyle,
               ...pageStyle.parse(input.style),

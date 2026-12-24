@@ -1,0 +1,635 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Excalidraw,
+  CaptureUpdateAction,
+  convertToExcalidrawElements,
+  restoreElements,
+} from "@excalidraw/excalidraw";
+import type {
+  AppState,
+  ExcalidrawImperativeAPI,
+} from "@excalidraw/excalidraw/types";
+import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { ExcalidrawElementSkeleton } from "@excalidraw/excalidraw/data/transform";
+import "@excalidraw/excalidraw/index.css";
+import {
+  CARD_HEIGHT,
+  CARD_WIDTH,
+  emptyNoteMap,
+  mapAnnotation,
+  noteMapLayout,
+  noteMapSchema,
+  plainText,
+  type NoteMapLayout as Layout,
+  type Resource,
+  type MapNode,
+} from "@luma/contracts";
+import {
+  ChevronDown,
+  ChevronRight,
+  FileText,
+  Folder,
+  FolderInput,
+  Link2,
+  LocateFixed,
+  Scan,
+  Table2,
+  Workflow,
+} from "lucide-react";
+import { Combobox } from "@base-ui/react/combobox";
+import { ComboboxContent } from "./ui/combobox";
+import { Button } from "./ui/button";
+import { locale, tr } from "./i18n";
+import "./note-map.css";
+
+const cardId = (id: string) => `luma-card:${id}`;
+const edgeId = (id: string) => `luma-edge:${id}`;
+const mapLink = (id: string) =>
+  `https://luma.invalid/notes/${encodeURIComponent(id)}`;
+const serialize = (x: Layout) => JSON.stringify(x);
+const typeName = (r: Resource) =>
+  tr(
+    r.kind === "folder"
+      ? "文件夹"
+      : r.kind === "table"
+        ? "多维表格"
+        : r.kind === "shortcut"
+          ? "快捷方式"
+          : "笔记",
+  );
+function scene(nodes: MapNode[], state: Layout) {
+  const skeleton: ExcalidrawElementSkeleton[] = nodes.map((n) => ({
+    type: "rectangle",
+    id: cardId(n.resource.id),
+    x: n.x,
+    y: n.y,
+    width: CARD_WIDTH,
+    height: CARD_HEIGHT,
+    strokeColor: "#b9b9b9",
+    backgroundColor: "transparent",
+    roughness: 0,
+    strokeWidth: 1,
+  }));
+  const byId = new Map(nodes.map((n) => [n.resource.id, n]));
+  for (const n of nodes) {
+    const parent = n.parent ? byId.get(n.parent) : undefined;
+    if (!parent) continue;
+    const right = n.x >= parent.x;
+    const x = parent.x + (right ? CARD_WIDTH : 0),
+      y = parent.y + CARD_HEIGHT / 2;
+    const ex = n.x + (right ? 0 : CARD_WIDTH),
+      ey = n.y + CARD_HEIGHT / 2;
+    skeleton.push({
+      type: "arrow",
+      id: edgeId(n.resource.id),
+      x,
+      y,
+      width: Math.abs(ex - x),
+      height: Math.abs(ey - y),
+      points: [
+        [0, 0],
+        [ex - x, ey - y],
+      ],
+      start: { id: cardId(parent.resource.id) },
+      end: { id: cardId(n.resource.id) },
+      strokeColor: "#9ca3af",
+      roughness: 0,
+      strokeWidth: 1,
+      endArrowhead: null,
+      locked: true,
+    });
+  }
+  const source = new Map(nodes.map((n) => [cardId(n.resource.id), n.resource]));
+  const cards = convertToExcalidrawElements(skeleton, {
+    regenerateIds: false,
+  }).map((e) => {
+    const r = source.get(e.id);
+    return r
+      ? ({
+          ...e,
+          type: "embeddable" as const,
+          link: mapLink(r.id),
+          customData: { resourceId: r.id },
+        } as ExcalidrawElement)
+      : e;
+  });
+  return restoreElements(
+    [
+      ...cards,
+      ...state.annotations.map((a) => ({
+        ...a,
+        isDeleted: false,
+        link: null,
+        frameId: null,
+      })),
+    ] as Parameters<typeof restoreElements>[0],
+    null,
+    { repairBindings: true },
+  );
+}
+
+export default function NoteMap({
+  resources,
+  initial,
+  dark,
+  open,
+  move,
+  persist,
+}: {
+  resources: Resource[];
+  initial?: Layout;
+  dark: boolean;
+  open: (r: Resource) => void;
+  move: (r: Resource) => void;
+  persist: (state: Layout, expected: string) => Promise<boolean>;
+}) {
+  const initialState = useMemo(
+    () => noteMapSchema.safeParse(initial),
+    [initial],
+  );
+  const map = useRef<Layout>(
+    initialState.success ? initialState.data : emptyNoteMap(),
+  );
+  const saved = useRef(serialize(map.current));
+  const [collapsed, setCollapsed] = useState(map.current.collapsed);
+  const [selected, select] = useState<string>();
+  const [api, setApi] = useState<ExcalidrawImperativeAPI>();
+  const fitOnce = useRef(false);
+  const [error, setError] = useState("");
+  const apiRef = useRef<ExcalidrawImperativeAPI>();
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const writing = useRef(false);
+  const dirty = useRef(false);
+  const live = useRef(true);
+  const updating = useRef(false);
+  const persistRef = useRef(persist);
+  persistRef.current = persist;
+  const resourceRef = useRef(resources);
+  resourceRef.current = resources;
+  const byId = useMemo(
+    () => new Map(resources.map((r) => [r.id, r])),
+    [resources],
+  );
+  const nodeKey = JSON.stringify(
+    resources.map((r) => [r.id, r.parent, r.order, r.kind]),
+  );
+  const nodes = useMemo(
+    () => noteMapLayout(resourceRef.current, { ...map.current, collapsed }),
+    [nodeKey, collapsed],
+  );
+  const nodesRef = useRef(nodes);
+  nodesRef.current = nodes;
+  const links = useMemo(
+    () => new Set(nodes.map((n) => mapLink(n.resource.id))),
+    [nodes],
+  );
+  const visibleIds = useMemo(
+    () => new Set(nodes.map((n) => n.resource.id)),
+    [nodes],
+  );
+  const childCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of resources)
+      if (r.parent) counts.set(r.parent, (counts.get(r.parent) ?? 0) + 1);
+    return counts;
+  }, [resources]);
+  const descriptions = useMemo(
+    () =>
+      new Map(
+        resources.map((r) => [
+          r.id,
+          r.kind === "note"
+            ? plainText(r.doc).replace(/\s+/g, " ").slice(0, 100)
+            : r.kind === "table"
+              ? `${r.rows.length} ${tr("条记录")}`
+              : "",
+        ]),
+      ),
+    [resources],
+  );
+  const start = useRef<ReturnType<typeof scene>>();
+  if (!start.current) start.current = scene(nodes, map.current);
+
+  const flush = useCallback(async () => {
+    if (writing.current || !dirty.current) return;
+    const state = map.current,
+      signature = serialize(state);
+    if (signature === saved.current) {
+      dirty.current = false;
+      return;
+    }
+    writing.current = true;
+    try {
+      const ok = await persistRef.current(state, saved.current);
+      if (ok) {
+        saved.current = signature;
+        dirty.current = serialize(map.current) !== signature;
+        if (live.current) setError("");
+      } else if (live.current) setError(tr("笔记地图未保存，请重试"));
+    } catch {
+      if (live.current) setError(tr("笔记地图未保存，请重试"));
+    } finally {
+      writing.current = false;
+    }
+    if (dirty.current && serialize(map.current) !== signature) void flush();
+  }, []);
+  const schedule = useCallback(() => {
+    dirty.current = serialize(map.current) !== saved.current;
+    clearTimeout(timer.current);
+    if (dirty.current) timer.current = setTimeout(() => void flush(), 500);
+  }, [flush]);
+
+  const rebuild = useCallback((nextNodes = nodesRef.current) => {
+    const instance = apiRef.current;
+    if (!instance) return;
+    updating.current = true;
+    instance.updateScene({
+      elements: scene(nextNodes, map.current),
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+    updating.current = false;
+  }, []);
+  const capture = useCallback(
+    (elements: readonly ExcalidrawElement[]) => {
+      if (!apiRef.current || updating.current) return;
+      const visible = new Map(nodesRef.current.map((n) => [n.resource.id, n]));
+      const allowed = new Set(visible.keys());
+      const positions = new Map(map.current.positions.map((p) => [p.id, p]));
+      const annotations: Layout["annotations"] = [];
+      let missing = false;
+      const present = new Set<string>();
+      const expectedEdges = new Set(
+        nodesRef.current
+          .filter((n) => n.parent)
+          .map((n) => edgeId(n.resource.id)),
+      );
+      const presentEdges = new Set<string>();
+      for (const e of elements) {
+        if (e.isDeleted) continue;
+        if (e.id.startsWith("luma-card:")) {
+          const id = e.id.slice("luma-card:".length);
+          if (!allowed.has(id)) {
+            missing = true;
+            continue;
+          }
+          present.add(id);
+          const initialNode = visible.get(id);
+          if (
+            initialNode &&
+            (e.x !== initialNode.x ||
+              e.y !== initialNode.y ||
+              positions.has(id))
+          )
+            positions.set(id, { id, x: e.x, y: e.y });
+        } else if (e.id.startsWith("luma-edge:")) {
+          if (expectedEdges.has(e.id)) presentEdges.add(e.id);
+          else missing = true;
+        } else {
+          const parsed = mapAnnotation(e);
+          if (parsed.success) annotations.push(parsed.data);
+          else if (
+            e.type === "iframe" ||
+            e.type === "embeddable" ||
+            e.type === "image"
+          )
+            missing = true;
+        }
+      }
+      const next = noteMapSchema.safeParse({
+        ...map.current,
+        positions: [...positions.values()],
+        annotations,
+      });
+      if (!next.success) {
+        setError(tr("笔记地图超过保存容量"));
+        return;
+      }
+      map.current = next.data;
+      schedule();
+      if (
+        missing ||
+        present.size !== allowed.size ||
+        presentEdges.size !== expectedEdges.size
+      ) {
+        // Managed cards cannot delete notes or be duplicated; restore projection while retaining free annotations.
+        requestAnimationFrame(() => {
+          if (live.current)
+            rebuild(noteMapLayout(resourceRef.current, map.current));
+        });
+      }
+    },
+    [rebuild, schedule],
+  );
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+      clearTimeout(timer.current);
+      void flush();
+    };
+  }, [flush]);
+  useEffect(() => {
+    if (api) {
+      rebuild(nodes);
+      if (!fitOnce.current) {
+        fitOnce.current = true;
+        requestAnimationFrame(() =>
+          api.scrollToContent(undefined, {
+            fitToViewport: true,
+            viewportZoomFactor: 0.8,
+            animate: false,
+          }),
+        );
+      }
+    }
+  }, [api, nodes, rebuild]);
+  useEffect(() => {
+    if (!initialState.success || dirty.current || writing.current) return;
+    const sig = serialize(initialState.data);
+    if (sig === saved.current) return;
+    map.current = initialState.data;
+    saved.current = sig;
+    setCollapsed([...map.current.collapsed]);
+  }, [initialState]);
+  const change = (elements: readonly ExcalidrawElement[], state: AppState) => {
+    const ids = Object.keys(state.selectedElementIds);
+    const id = ids.find((id) => id.startsWith("luma-card:"));
+    select(id?.slice("luma-card:".length));
+    capture(elements);
+  };
+  const focus = (r: Resource) => {
+    const ancestors = new Set<string>();
+    let x: Resource | undefined = r;
+    while (x?.parent && !ancestors.has(x.parent)) {
+      ancestors.add(x.parent);
+      x = byId.get(x.parent);
+    }
+    if (map.current.collapsed.some((id) => ancestors.has(id))) {
+      map.current = {
+        ...map.current,
+        collapsed: map.current.collapsed.filter((id) => !ancestors.has(id)),
+      };
+      setCollapsed([...map.current.collapsed]);
+      schedule();
+    }
+    const nextNodes = noteMapLayout(resourceRef.current, map.current);
+    rebuild(nextNodes);
+    requestAnimationFrame(() => {
+      const e = apiRef.current
+        ?.getSceneElements()
+        .find((e) => e.id === cardId(r.id));
+      if (e) {
+        apiRef.current?.scrollToContent(e, {
+          fitToViewport: innerWidth <= 760,
+          viewportZoomFactor: 0.75,
+          maxZoom: 1.2,
+          animate: true,
+        });
+        apiRef.current?.updateScene({
+          appState: { selectedElementIds: { [e.id]: true } },
+          captureUpdate: CaptureUpdateAction.NEVER,
+        });
+      }
+    });
+  };
+  const toggle = (id: string) => {
+    map.current = {
+      ...map.current,
+      collapsed: map.current.collapsed.includes(id)
+        ? map.current.collapsed.filter((x) => x !== id)
+        : [...map.current.collapsed, id],
+    };
+    setCollapsed([...map.current.collapsed]);
+    schedule();
+  };
+  const reset = () => {
+    map.current = { ...map.current, positions: [] };
+    rebuild(noteMapLayout(resources, map.current));
+    schedule();
+    api?.scrollToContent(undefined, {
+      fitToViewport: true,
+      viewportZoomFactor: 0.8,
+      animate: true,
+    });
+  };
+  const chosen = selected ? byId.get(selected) : undefined;
+  return (
+    <section className="note-map" aria-label={tr("笔记地图")}>
+      <div className="note-map-toolbar">
+        <Combobox.Root
+          items={resources}
+          itemToStringLabel={(r: Resource) => r.title || tr("未命名")}
+          value={null}
+          onValueChange={(r: Resource | null) => {
+            if (r) focus(r);
+          }}
+        >
+          <div className="note-map-locate">
+            <LocateFixed size={16} />
+            <Combobox.Input
+              placeholder={tr("定位节点…")}
+              aria-label={tr("定位节点…")}
+            />
+          </div>
+          <ComboboxContent>
+            <Combobox.Empty className="p-2 text-sm">
+              {tr("无结果")}
+            </Combobox.Empty>
+            <Combobox.List className="max-h-72 overflow-auto p-1">
+              {(r: Resource) => (
+                <Combobox.Item
+                  key={r.id}
+                  value={r}
+                  className="p-2 text-sm cursor-pointer rounded data-highlighted:bg-muted"
+                >
+                  {r.title || tr("未命名")}
+                </Combobox.Item>
+              )}
+            </Combobox.List>
+          </ComboboxContent>
+        </Combobox.Root>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={reset}
+          aria-label={tr("重排布局")}
+        >
+          <Workflow />
+          <span>{tr("重排布局")}</span>
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() =>
+            api?.scrollToContent(undefined, {
+              fitToViewport: true,
+              viewportZoomFactor: 0.8,
+              animate: true,
+            })
+          }
+          aria-label={tr("适应屏幕")}
+        >
+          <Scan />
+          <span>{tr("适应屏幕")}</span>
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!chosen}
+          onClick={() => chosen && move(chosen)}
+          aria-label={tr("移动资源")}
+        >
+          <FolderInput />
+          <span>{tr("移动资源")}</span>
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={!chosen}
+          onClick={() => chosen && open(chosen)}
+          aria-label={tr("打开")}
+        >
+          <FileText />
+          <span>{tr("打开")}</span>
+        </Button>
+        {chosen && !!childCounts.get(chosen.id) && (
+          <Button variant="ghost" size="sm" onClick={() => toggle(chosen.id)}>
+            {collapsed.includes(chosen.id) ? <ChevronRight /> : <ChevronDown />}
+            <span>
+              {tr(collapsed.includes(chosen.id) ? "展开分支" : "折叠分支")}
+            </span>
+          </Button>
+        )}
+        {error && (
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={() => void flush()}
+            role="alert"
+          >
+            {error}
+          </Button>
+        )}
+      </div>
+      <div className="note-map-canvas" data-testid="note-map-canvas">
+        <Excalidraw
+          excalidrawAPI={(instance) => {
+            apiRef.current = instance;
+            setApi(instance);
+          }}
+          initialData={{
+            elements: start.current,
+            scrollToContent: true,
+            appState: {
+              viewBackgroundColor: dark ? "#121212" : "#f7f7f7",
+              gridSize: 20,
+            },
+          }}
+          theme={dark ? "dark" : "light"}
+          langCode={locale === "en" ? "en" : "zh-CN"}
+          gridModeEnabled
+          handleKeyboardGlobally={false}
+          aiEnabled={false}
+          validateEmbeddable={(link) => links.has(link)}
+          onLinkOpen={(e, event) => {
+            event.preventDefault();
+            const id = e.id.startsWith("luma-card:")
+              ? e.id.slice("luma-card:".length)
+              : "";
+            const r = byId.get(id);
+            if (r) open(r);
+          }}
+          UIOptions={{
+            tools: { image: false },
+            canvasActions: {
+              clearCanvas: false,
+              loadScene: false,
+              saveToActiveFile: false,
+              saveAsImage: false,
+              export: false,
+              toggleTheme: false,
+            },
+          }}
+          renderEmbeddable={(e, state) => {
+            const id = e.id.startsWith("luma-card:")
+              ? e.id.slice("luma-card:".length)
+              : "";
+            const r = byId.get(id);
+            if (!r || !visibleIds.has(id) || e.link !== mapLink(id))
+              return <div />;
+            const Icon =
+              r.kind === "folder"
+                ? Folder
+                : r.kind === "table"
+                  ? Table2
+                  : r.kind === "shortcut"
+                    ? Link2
+                    : FileText;
+            const childCount = childCounts.get(r.id) ?? 0;
+            return (
+              <div
+                className="note-map-card"
+                data-resource-id={r.id}
+                onKeyDown={(event) => event.stopPropagation()}
+                onKeyUp={(event) => event.stopPropagation()}
+              >
+                <div className="note-map-card-title">
+                  <Icon size={18} />
+                  <strong>{r.title || tr("未命名")}</strong>
+                  <small>{typeName(r)}</small>
+                </div>
+                <p>
+                  {r.kind === "folder"
+                    ? `${childCount} ${tr("个下级资源")}`
+                    : descriptions.get(id)}
+                </p>
+                {state.selectedElementIds[e.id] && (
+                  <div className="note-map-card-actions">
+                    <Button variant="default" size="xs" onClick={() => open(r)}>
+                      {tr("打开")}
+                    </Button>
+                    {childCount > 0 && (
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        onClick={() => toggle(id)}
+                      >
+                        {collapsed.includes(id) ? (
+                          <ChevronRight />
+                        ) : (
+                          <ChevronDown />
+                        )}
+                        {tr(collapsed.includes(id) ? "展开分支" : "折叠分支")}
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          }}
+          onChange={change}
+        />
+      </div>
+      {chosen && (
+        <div className="note-map-mobile-selection">
+          <span>{chosen.title || tr("未命名")}</span>
+          <Button size="xs" onClick={() => open(chosen)}>
+            {tr("打开")}
+          </Button>
+          {!!childCounts.get(chosen.id) && (
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => toggle(chosen.id)}
+            >
+              {tr(collapsed.includes(chosen.id) ? "展开分支" : "折叠分支")}
+            </Button>
+          )}
+          <Button size="xs" variant="outline" onClick={() => move(chosen)}>
+            {tr("移动资源")}
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,4 +1,10 @@
-import { HOME_BOARD_ID, homeBoard } from "@luma/contracts";
+import {
+  HOME_BOARD_ID,
+  homeBoard,
+  emptyNoteMap,
+  noteMapSchema,
+  type NoteMapLayout as NoteMapState,
+} from "@luma/contracts";
 import { pageRoute } from "./page-route";
 import {
   AccountSummary,
@@ -81,6 +87,7 @@ import {
   Trash2,
   Table2,
   LayoutDashboard,
+  Workflow,
   LayoutTemplate,
   Zap,
   Ellipsis,
@@ -102,6 +109,7 @@ import { seed, create, extensions } from "./data";
 import { lazy, Suspense } from "react";
 const AIPanel = lazy(() => import("./AIPanel"));
 const Workbench = lazy(() => import("./Workbench"));
+const NoteMap = lazy(() => import("./NoteMap"));
 const Inbox = lazy(() => import("./Inbox"));
 import { Settings as Preferences } from "./Storage";
 import { patches, clean } from "@luma/contracts";
@@ -532,6 +540,7 @@ function App({
 
   const desk = id === "/desk",
     home = id === "/home",
+    noteMap = id === "/note-map",
     inbox = id === "/inbox";
   const auditLog = id === "/audit";
   const auditing = id === "/activity" || auditLog;
@@ -553,7 +562,7 @@ function App({
     id === "/all" || id === "/favorites" || id === "/trash" ? id : undefined;
   const homePage = items.find((r) => r.id === HOME_BOARD_ID);
   useEffect(() => {
-    if (!ready || !desk || homePage) return;
+    if (!ready || (!desk && !noteMap) || homePage) return;
     let cancelled = false;
     db.ensureHome(homeBoard(active, tr))
       .then((item) => {
@@ -568,19 +577,21 @@ function App({
     return () => {
       cancelled = true;
     };
-  }, [db, ready, desk, homePage, active]);
-  const browsing = !!library || home || inbox || desk;
-  const libraryTitle = desk
-    ? tr("工作台")
-    : home
-      ? tr("首页")
-      : inbox
-        ? tr("收件箱")
-        : library === "/trash"
-          ? tr("回收站")
-          : library === "/favorites"
-            ? tr("收藏")
-            : tr("全部笔记");
+  }, [db, ready, desk, noteMap, homePage, active]);
+  const browsing = !!library || home || inbox || desk || noteMap;
+  const libraryTitle = noteMap
+    ? tr("笔记地图")
+    : desk
+      ? tr("工作台")
+      : home
+        ? tr("首页")
+        : inbox
+          ? tr("收件箱")
+          : library === "/trash"
+            ? tr("回收站")
+            : library === "/favorites"
+              ? tr("收藏")
+              : tr("全部笔记");
   function libraryLink(route: string) {
     return {
       className: "nav",
@@ -591,6 +602,26 @@ function App({
         if (innerWidth <= 760) hide(true);
       },
     };
+  }
+  async function persistNoteMap(state: NoteMapState, expected: string) {
+    const board = current.current.get(HOME_BOARD_ID);
+    if (
+      board?.kind !== "note" ||
+      !board.pageStyle?.board ||
+      conflicts.includes(board.id)
+    )
+      return false;
+    const prior = noteMapSchema.safeParse(board.pageStyle.noteMap);
+    if (
+      JSON.stringify(prior.success ? prior.data : emptyNoteMap()) !== expected
+    )
+      return false;
+    return (
+      (await save(
+        { ...board, pageStyle: { ...board.pageStyle, noteMap: state } },
+        { op: "command", label: tr("笔记地图") },
+      )) === true
+    );
   }
   const page =
     auditing || browsing
@@ -1951,6 +1982,15 @@ function App({
                     </Button>
                   ))}
                 </div>
+                <Button
+                  variant="plain"
+                  {...libraryLink("/note-map")}
+                  title={tr("笔记地图")}
+                  aria-label={tr("笔记地图")}
+                >
+                  <Workflow />
+                  <span>{tr("笔记地图")}</span>
+                </Button>
                 <div className="sidebar-directory">
                   {ready && showRecent && (
                     <RecentNotes
@@ -2317,7 +2357,24 @@ function App({
               </Button>
             </div>
           )}
-          {desk ? (
+          {noteMap ? (
+            <Suspense fallback={<p>{tr("加载中…")}</p>}>
+              {homePage?.kind === "note" && ready && (
+                <NoteMap
+                  resources={active}
+                  initial={homePage.pageStyle?.noteMap}
+                  dark={
+                    theme === "dark" ||
+                    (theme === "system" &&
+                      matchMedia("(prefers-color-scheme: dark)").matches)
+                  }
+                  open={open}
+                  move={(r) => resourceAction(r, tr("移动到"))}
+                  persist={persistNoteMap}
+                />
+              )}
+            </Suspense>
+          ) : desk ? (
             <section className="page-note wide-note">
               <Suspense fallback={null}>
                 {homePage?.kind === "note" && (

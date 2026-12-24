@@ -292,3 +292,8 @@ PageFind 复用 shadcn 输入框与按钮。右上角单行显示查询词、计
 ### 2026-12-24 逐行调高、长文本与填充柄
 
 采用 [Stitch 行高与填充](https://stitch.withgoogle.com/projects/240401153725006838?node-id=cac08b2f01154d2d8ead55f61ac0b2b6) 的[原图](design/Luma-row-resize.png)和 [Stitch 单元格编辑器](https://stitch.withgoogle.com/projects/240401153725006838?node-id=6eb3b29258fe4637aca3fc88597f858e) 的[原图](design/Luma-grid-editors.png)。Chrome 对照桌面拖动指示线、行号、填充选择与多行编辑。沿用 VTable 原生尺寸提示和主题色、现有 GridMenu 与视图设置弹层。为保留短行可编辑空间，快捷键通过辅助属性和使用说明提供。日期和选项保留原 shadcn 面板。
+
+
+## 笔记地图（功能分支）
+
+[桌面 Stitch 原稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=af5c2a498d124745b8a673e15b5a9fd2) · [原图](design/Luma-note-map-desktop.png)；[手机 Stitch 原稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=e93e59244a4e4e00959b614eba94d7a3) · [原图](design/Luma-note-map-mobile.png)。保留方向 A 与现有目录选择器，Excalidraw 原生工具，不另造手绘操作。画布坐标与目录修改分离。手机沿用同一份持久化坐标而非独立目录结构，选中操作放在底部。

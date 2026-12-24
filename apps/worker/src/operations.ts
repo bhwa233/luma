@@ -331,7 +331,7 @@ export const extraTools = {
   ),
   set_page_style: op(
     "edit",
-    "设置工作台布局及数据源（style.board）、笔记图标、封面、全宽与锁定",
+    "设置工作台布局及数据源（style.board）、私人笔记地图（style.noteMap，仅默认工作台）、笔记图标、封面、全宽与锁定",
     {
       ...write,
       style: pageStyle,

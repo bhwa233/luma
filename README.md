@@ -568,3 +568,8 @@ MCP 和 HTTP v1 的 create_table、create_field、update_field 共用选项配�
 ### 通用实时表格
 
 同步表格后打开「分享 → 实时表格 · 协作与 API」。支持免登录查看、直接编辑和完全编辑，另可开启记录、键值映射或 CSV 只读接口。[公开范围、接口契约与旧清单迁移](docs/stock-directory.md#单表实时协作)。原有快照和关联清单不会自动升级。
+
+
+### 笔记地图
+
+工作区「笔记地图」从真实目录自动生成卡片；支持画布拖动、折叠、定位、自由注释与明确的目录移动。地图保存到私人默认工作台 `luma-default-board` 的 `pageStyle.noteMap`，本地及同步沿用原资源修订流程。MCP 与 HTTP v1 共用 `list_blocks`（读取 `pageStyle.noteMap`）与 `set_page_style`（带 `id`、`expectedRevision`、`mutationId` 和 `style.noteMap`，仅默认工作台可写），`update_resource` 仍用于实际目录移动。详见 [笔记地图架构与设计](docs/note-map.md)。

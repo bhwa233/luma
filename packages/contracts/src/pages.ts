@@ -1,10 +1,12 @@
 import { boardSchema } from "./boards";
+import { noteMapSchema } from "./noteMap";
 import { z } from "zod";
 import { cloneBlock, plainText, type NoteResource } from "./document";
 import type { Resource, Block } from "./index";
 
 export const pageStyle = z.strictObject({
   board: boardSchema.optional(),
+  noteMap: noteMapSchema.optional(),
   icon: z.string().max(16).optional(),
   cover: z.enum(["", "dawn", "ocean", "forest", "violet"]).optional(),
   fullWidth: z.boolean().optional(),

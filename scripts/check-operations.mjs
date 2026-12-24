@@ -123,6 +123,7 @@ const mappings = {
   转为子页面: "block_to_page",
   转为正文块: "page_to_blocks",
   页面设置: "set_page_style",
+  笔记地图: "list_blocks set_page_style",
   转为多维表格: "convert_map",
   "Luma AI": "ai_suggest",
   增量导入: "preview_import commit_import",
