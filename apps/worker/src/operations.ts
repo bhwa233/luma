@@ -114,7 +114,26 @@ const transfer = {
     .max(300),
   parent: id.nullable().default(null),
 };
+import { config, decision, group } from "./directory";
 export const extraTools = {
+  import_directory: op("edit", "原子导入标签、别名及有序关联库", {
+    mutationId,
+    title,
+    library: title,
+    groups: z.array(group).min(1).max(1000),
+  }),
+  directory_status: op("share", "读取关联清单配置与协作历史", { id }),
+  set_directory: op("share", "设置关联清单链接，null 撤销", {
+    ...write,
+    version: revision,
+    config: config.nullable(),
+  }),
+  review_directory: op("manage", "审核、撤销关联操作或解决标注", {
+    ...write,
+    version: revision,
+    event: mutationId,
+    decision,
+  }),
   list_reminders: op("read", "查询工作区或指定资源的提醒", {
     id: id.optional(),
     ...page,

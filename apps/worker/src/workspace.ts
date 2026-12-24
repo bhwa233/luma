@@ -23,6 +23,8 @@ import { aliases, pipeline, previewRequest, failureReason } from "./external";
 import { Assistant } from "./ai";
 import { Notifications } from "./notifications";
 import { remindersOf } from "@luma/contracts";
+import { Directory, type DirectoryCommand } from "./directory";
+import { extraTools } from "./operations";
 import { Forms } from "./forms";
 import {
   prepareImport,
@@ -1235,6 +1237,80 @@ export class WorkspaceDO extends DurableObject<Env> {
       if (path === "/ai/chat") return this.assistant.stream(input, req.signal);
       if (path === "/notifications")
         return this.notifications.configure(input.data, input.session);
+      if (path === "/directory" || path === "/mcp-directory") {
+        const guest = path === "/directory";
+        const seq = this.last();
+        const directory = new Directory(
+          this.sql,
+          (id) => {
+            const item = this.head(id)?.item;
+            if (!item || item.kind !== "table" || !this.visible(item))
+              throw Error("missing");
+            return item;
+          },
+          (next, label, visitor) => {
+            const old = this.head(next.id);
+            if (next.revision === 0 && old) throw new Conflict(next.id);
+            const op: Mutation = {
+              workspaceId: "personal",
+              actorId: visitor ? "anonymous" : "owner",
+              source: visitor
+                ? "form"
+                : input.channel === "mcp"
+                  ? "mcp"
+                  : input.channel === "api"
+                    ? "api"
+                    : "web",
+              clientId: "directory",
+              resourceId: next.id,
+              schemaVersion: 1,
+              occurredAt: new Date().toISOString(),
+              baseRevision: old?.item.revision ?? -1,
+              mutationId: crypto.randomUUID(),
+              change: old
+                ? { op: "command", label }
+                : { op: "create", initial: next },
+            };
+            this.accept(entry(next, old?.item, old?.event, op), op.change);
+          },
+        );
+        if (guest) {
+          const now = Date.now();
+          this.sql.exec("DELETE FROM directory_hits WHERE until<?", now);
+          const post = "body" in input;
+          const hits = this.sql
+            .exec<{ n: number }>(
+              "INSERT INTO directory_hits VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=n+1 RETURNING n",
+              input.ip + ":" + post,
+              now + 60000,
+            )
+            .one();
+          if (hits.n > (post ? 20 : 180))
+            return Response.json({ error: "请求过于频繁" }, { status: 429 });
+        }
+        const result = this.ctx.storage.transactionSync(() => {
+          if (guest) return directory.public(input);
+          const { action, channel, ...data } = input;
+          if (
+            ![
+              "set_directory",
+              "review_directory",
+              "directory_status",
+              "import_directory",
+            ].includes(action)
+          )
+            throw Error();
+          const op = extraTools[action as DirectoryCommand["action"]];
+          const out = directory.owner({
+            ...z.object(op.inputSchema).parse(data),
+            action,
+          } as DirectoryCommand);
+          if (action === "import_directory") validateResources(this.list());
+          return out;
+        });
+        if (seq !== this.last()) await this.notify();
+        return Response.json(result);
+      }
       if (path === "/mcp-form") return this.forms.owner(input);
       if (path === "/respond") {
         const res = await this.forms.respond(input);

@@ -1,3 +1,4 @@
+import {directories} from "./directory.mjs";
 import { expect } from "@playwright/test";
 import { createHash, randomUUID as uuid } from "node:crypto";
 
@@ -57,6 +58,7 @@ export async function operations(one, base, api) {
     (await rpc("tools/list", {})).tools.map((t) => t.name).sort(),
   );
   console.log("MCP and API catalog", catalog.operations.length);
+  token=await make("manage",["share"]); await directories(base,rest,tool); token=await make("read");
   const right = () => ({ mutationId: uuid() });
   const operationGroupId = uuid();
   const noteInput = {

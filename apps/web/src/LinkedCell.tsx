@@ -225,6 +225,38 @@ export function LinkedCell({
           <>
             <Input
               placeholder={tr("搜索关联记录")}
+              onPaste={(e) => {
+                if (field.single) return;
+                const names = [
+                  ...new Set(
+                    e.clipboardData
+                      .getData("text/plain")
+                      .split(/[，,、;；\n\t]+/)
+                      .map((s) => s.trim())
+                      .filter(Boolean),
+                  ),
+                ];
+                if (names.length < 2) return;
+                e.preventDefault();
+                const found = names.map((name) =>
+                  candidates.filter((r) => r.cells[title] === name),
+                );
+                const skipped = names.filter((_, i) => found[i].length !== 1);
+                set([
+                  ...new Set([
+                    ...selected,
+                    ...found.flatMap((rs) =>
+                      rs.length === 1 ? [rs[0].id] : [],
+                    ),
+                  ]),
+                ]);
+                search("");
+                warn(
+                  skipped.length
+                    ? "未找到或重名，已跳过：" + skipped.join("、")
+                    : "",
+                );
+              }}
               value={query}
               onChange={(e) => search(e.target.value)}
             />
@@ -264,12 +296,36 @@ export function LinkedCell({
                       .includes(query.trim().toLocaleLowerCase()),
                   ) || !query.trim(),
               )
+              .sort(
+                (a, b) =>
+                  (selected.indexOf(a.id) + 1 || Infinity) -
+                  (selected.indexOf(b.id) + 1 || Infinity),
+              )
               .map((r) => (
                 <Button
                   key={r.id}
                   variant="ghost"
                   className="justify-start"
                   aria-pressed={selected.includes(r.id)}
+                  draggable={!field.single && selected.includes(r.id)}
+                  onDragStart={(e) =>
+                    e.dataTransfer.setData("application/x-luma-relation", r.id)
+                  }
+                  onDragOver={(e) => {
+                    if (selected.includes(r.id)) e.preventDefault();
+                  }}
+                  onDrop={(e) => {
+                    const from = selected.indexOf(
+                        e.dataTransfer.getData("application/x-luma-relation"),
+                      ),
+                      to = selected.indexOf(r.id);
+                    if (from < 0 || to < 0 || from === to) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const next = [...selected];
+                    next.splice(to, 0, ...next.splice(from, 1));
+                    set(next);
+                  }}
                   onClick={() =>
                     set(
                       selected.includes(r.id)

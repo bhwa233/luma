@@ -1,0 +1,152 @@
+#links {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+#links header button,
+.dir-confirm {
+  margin-left: auto;
+}
+.directory {
+  width: min(1040px, 94%);
+  margin: 6vh auto;
+}
+.directory table {
+  width: 100%;
+  border-spacing: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  table-layout: fixed;
+}
+.directory :is(td, th) {
+  padding: 12px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.directory th {
+  background: var(--hover);
+  color: var(--sub);
+}
+.directory th:first-child {
+  width: 25%;
+}
+.directory td {
+  border-top: 1px solid var(--line);
+}
+.directory small,
+.dir-dialog small {
+  display: block;
+  color: var(--sub);
+}
+.dir-items,
+.dir-bar {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.dir-bar {
+  justify-content: space-between;
+}
+.dir-items button,
+.dir-dialog button,
+#links header button {
+  border: 1px solid var(--line);
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: var(--hover);
+  color: var(--ink);
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.directory input,
+.dir-dialog input {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  min-width: 0;
+}
+.directory input {
+  width: min(360px, 100%);
+}
+[data-slot="dialog-overlay"] {
+  position: fixed;
+  inset: 0;
+  background: #0008;
+  z-index: 8;
+}
+.dir-dialog {
+  display: grid;
+  gap: 12px;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--paper);
+  width: min(440px, 95%);
+  z-index: 9;
+  max-height: 86dvh;
+  overflow: auto;
+  padding: 20px;
+  border-radius: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.dir-dialog h2 {
+  font-size: 17px;
+  margin: 0 42px 0 0;
+}
+.dir-dialog [data-slot="dialog-close"] {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+}
+.dir-dialog [data-slot="dialog-close"] span {
+  display: none;
+}
+.dir-dialog article {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+.dir-dialog button.dir-confirm {
+  background: #7042db;
+  color: white;
+}
+.dir-dialog button:disabled {
+  opacity: 0.5;
+}
+.dir-library {
+  max-height: 22dvh;
+  overflow: auto;
+}
+.dir-items button:hover {
+  border-color: var(--violet);
+}
+@media (max-width: 640px) {
+  .dir-dialog {
+    width: 100%;
+    bottom: 0;
+    top: auto;
+    left: 0;
+    transform: none;
+    border-radius: 16px 16px 0 0;
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+  }
+  .directory :is(td, th) {
+    padding: 9px;
+  }
+  .directory {
+    margin-top: 20px;
+  }
+}
+.dir-items button[aria-pressed="true"] {
+  color: var(--violet);
+  border-color: var(--violet);
+}

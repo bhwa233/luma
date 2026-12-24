@@ -179,3 +179,14 @@ Chrome 桌面和 390px 模拟触屏截图已对照。保留现有主题配色和
 | [选项调色板](design/Luma-color-palette.png) | [单项颜色](https://stitch.withgoogle.com/projects/240401153725006838?node-id=061008fa378a4cf69729cf28ec55c03f) | 字段编辑器 OptionColor |
 
 已在 Chrome 对照深色桌面和浅色手机截图。保留分享页现有只读框架与已选筛选条件区域。调色板按每行八色排列，保留现有的自定义色值、单项恢复默认及原位改名。网格分组和工作台沿用紧凑色点，多选标签按各自的选项颜色显示。
+
+### 关联清单
+
+| 采用的原图 | Stitch | 代码入口 |
+| --- | --- | --- |
+| [分享设置](design/Luma-directory-settings.png) | [字段与链接](https://stitch.withgoogle.com/projects/240401153725006838?node-id=d66c7b69371246289df91bc869b17351) | Cloud / DirectorySettings |
+| [协作记录](design/Luma-directory-review.png) | [审核](https://stitch.withgoogle.com/projects/240401153725006838?node-id=5bdda86d58d6437692bef0a81a547d06) | DirectorySettings |
+| [访客清单](design/Luma-directory-visitor.png) | [桌面](https://stitch.withgoogle.com/projects/240401153725006838?node-id=74fa778d3cf44e47b68e22030a778729) | share-links |
+| [批量添加](design/Luma-directory-mobile.png) | [手机](https://stitch.withgoogle.com/projects/240401153725006838?node-id=489e466b26444d09bd730fabda127516) | share-links |
+
+Chrome 用示例数据核对桌面和 390px 模拟手机。权限用互斥选项避免矛盾组合。审核列表置于现有分享面板内。桌面标注复用 Dialog，移动端改为底部展示。保留主题配色，不展示无数据来源的股票代码、行情或认证标识。

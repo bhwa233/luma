@@ -514,6 +514,11 @@ async function gateway(c: Context<AppEnv>) {
     )
       return fail(403, "缺少管理权限");
     switch (cmd.action) {
+      case "import_directory":
+      case "directory_status":
+      case "set_directory":
+      case "review_directory":
+        return call("/mcp-directory", cmd);
       case "form_status":
       case "set_form_link":
         return call("/mcp-form", cmd);
@@ -785,7 +790,37 @@ app.post("/api/forms/public/:token", async (c) => {
     answer,
   });
 });
+app.get("/s/links/:slug", (c) => {
+  c.header("Referrer-Policy", "no-referrer");
+  c.header("X-Robots-Tag", "noindex");
+  c.header(
+    "Content-Security-Policy",
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+  );
+  return c.html(
+    '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>关联清单 · Luma</title><link rel="stylesheet" href="/share.css"><link rel="stylesheet" href="/share-links.css"><main id="links"></main><script src="/share-links.js"></script></html>',
+  );
+});
+app.on(["GET", "POST"], "/api/public/links/:slug", async (c) => {
+  const data = {
+    ip: c.req.header("CF-Connecting-IP") ?? "local",
+    slug: c.req.param("slug"),
+    query: c.req.query(),
+  };
+  const post = c.req.method === "POST";
+  if (post && Number(c.req.header("content-length") ?? 0) > 32000)
+    return c.body(null, 413);
+  const result = await workspace(
+    c.env,
+    "/directory",
+    post ? { ...data, body: await c.req.json() } : data,
+  );
+  return c.json(await result.json(), result.status as 200);
+});
 app.route("/api", accounts);
+app.post("/api/directory", async (c) =>
+  workspace(c.env, "/mcp-directory", await c.req.json()),
+);
 app.route("/api", keys);
 app.get("/api/automations", (c) => workspace(c.env, "/automations"));
 app.post("/api/ai/preview-http", async (c) =>

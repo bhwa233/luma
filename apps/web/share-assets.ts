@@ -6,7 +6,12 @@ import { fileURLToPath } from "node:url";
 async function bundle() {
   const { outputFiles } = await build({
     absWorkingDir: fileURLToPath(new URL(".", import.meta.url)),
-    entryPoints: ["src/share.tsx", "src/share-map.tsx", "src/share-board.tsx"],
+    entryPoints: [
+      "src/share.tsx",
+      "src/share-map.tsx",
+      "src/share-board.tsx",
+      "src/share-links.tsx",
+    ],
     bundle: true,
     write: false,
     format: "iife",
@@ -47,6 +52,8 @@ export function shareAssets(): Plugin {
             "/share-map.js",
             "/share-board.js",
             "/share-board.css",
+            "/share-links.css",
+            "/share-links.js",
           ].includes(url)
         )
           return next();
