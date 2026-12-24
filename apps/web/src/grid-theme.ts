@@ -28,6 +28,15 @@ export function gridTheme(host: HTMLElement, list = false) {
       scrollSliderColor: color("scroll-thumb"),
       scrollSliderCornerRadius: 6,
     },
+    tooltipStyle: {
+      fontFamily: style.fontFamily,
+      fontSize: 13,
+      bgColor: color("bar"),
+      color: color("ink"),
+      padding: [8, 12, 8, 12],
+      maxWidth: 320,
+      maxHeight: 200,
+    },
     underlayBackgroundColor: paper,
     headerStyle: {
       ...common,

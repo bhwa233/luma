@@ -232,3 +232,7 @@ PageFind 复用 shadcn 输入框与按钮。右上角单行显示查询词、计
 [Stitch 设计稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=7470fe625164416882e1cbcc453ec7fa) · [原图](design/Luma-desk-tabs.png)
 
 已采用。我的首页和独立工作台共用 shadcn Tabs，标签全部展开并自动换行。Chrome 在 1280px 和 390px 下核对。强调色沿用主题，按用户要求去掉启动偏好下拉，保留卡片和标题内容，未增加日期与趋势图。
+
+## 网格提示和选区统计
+
+采用 [Stitch 网格状态](https://stitch.withgoogle.com/projects/240401153725006838?node-id=9e140443290343e09357e6577ab46c73) 的[设计原图](design/Luma-grid-summary.png)。工作区、嵌入及实时表格共用 Grid。Chrome 核对截断文本、短表浮层和选区统计。延续当前明暗主题和左侧字段统计，右侧显示选区计数、求和及平均值。VTable 根据空间选择浮层方向，手机无悬停时保留详情入口。

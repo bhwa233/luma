@@ -204,3 +204,16 @@ test("拖动表头后重载保留列序，右键删除二次确认并可撤销",
   await menu(p);
   await expect(p.getByRole("menu").getByTitle("状态")).toBeVisible();
 });
+
+test("窄列原生提示展示完整任务，宽列不提示", async ({ page: p }) => {
+  const grid = canvas(p);
+  const input = await width(p);
+  await input.fill("90");
+  await p.getByRole("button", { name: "确定", exact: true }).click();
+  await saved(p);
+  await grid.hover({ position: { x: 40, y: 56 } });
+  const tip = p.locator(".vtable__bubble-tooltip-element--shown");
+  await expect(tip).toContainText("完成多维表视图切换交互");
+  await grid.hover({ position: { x: 40, y: 17 } });
+  await expect(tip).toHaveCount(0);
+});

@@ -197,7 +197,11 @@ test("配置整表协作和映射 API", async ({ page: p }) => {
   await p.getByLabel("值字段", { exact: true }).click();
   await p.getByRole("option", { name: "股票" }).click();
   await p.getByLabel("别名字段", { exact: true }).click();
-  await p.getByRole("option", { name: "别名" }).click();
+  // The closing value picker also has an alias option. Scope to the open menu.
+  await p
+    .locator('[data-slot="select-content"][data-open]')
+    .getByRole("option", { name: "别名" })
+    .click();
   await p.getByRole("button", { name: "保存", exact: true }).click();
   await expect(p.getByLabel("API 地址", { exact: true })).toHaveValue(
     /links\/readonly/,
@@ -322,4 +326,53 @@ test("共享列重排仅调整公开字段，校验权限、重复列与私有�
   const data = livePage(table, config);
   expect(data.views![0].order).toEqual(["b", "a"]);
   expect(JSON.stringify(data)).not.toContain("private");
+});
+
+test("可编辑分享页原生溢出提示和选区统计只读展示", async ({ page: p }) => {
+  const text = "跨团队跟进采购进度及各项里程碑变更".repeat(4);
+  const payload = {
+    live: true,
+    title: "项目清单",
+    mode: "edit",
+    keyField: "label",
+    revision: 0,
+    fields: [
+      { id: "label", title: "任务", type: "text" },
+      { id: "qty", title: "数量", type: "number" },
+    ],
+    rows: [
+      { id: "one", cells: { label: text, qty: "0" } },
+      { id: "two", cells: { label: "123", qty: "24" } },
+    ],
+  };
+  await p.route("**/s/links/example", (r) =>
+    r.fulfill({ contentType: "text/html", body: publicLinkHtml(payload) }),
+  );
+  const writes: string[] = [];
+  await p.route("**/api/public/links/example", (r) => {
+    if (r.request().method() === "POST") writes.push("POST");
+    return r.fulfill({ json: payload });
+  });
+  await p.goto("/s/links/example");
+  const grid = p.locator(".vgrid canvas").first();
+  await expect(grid).toBeVisible({ timeout: 12000 });
+  const box = (await grid.boundingBox())!;
+  await p.mouse.move(box.x + box.width * 0.75, box.y + 56);
+  await p.mouse.down();
+  await p.mouse.move(box.x + box.width * 0.75, box.y + 98, { steps: 8 });
+  await p.mouse.up();
+  const summary = p.getByText(/计数 2\s+求和 24\s+平均值 12/);
+  await expect(summary).toBeVisible();
+  await grid.hover({ position: { x: 45, y: 55 } });
+  await expect(
+    p.locator(".vtable__bubble-tooltip-element--shown"),
+  ).toContainText(text);
+  const bubble = p.locator(".vtable__bubble-tooltip-element--shown");
+  await expect(bubble).toHaveCSS("opacity", "1");
+  await expect(bubble).toBeInViewport({ ratio: 1 });
+  if (process.env.LIVE_SHOTS)
+    await p.screenshot({ path: "/tmp/grid-summary.png" });
+  await grid.click({ position: { x: 45, y: 98 } });
+  await expect(summary).toHaveCount(0);
+  expect(writes).toEqual([]);
 });

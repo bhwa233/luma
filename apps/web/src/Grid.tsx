@@ -85,7 +85,7 @@ import {
 import { createPortal } from "react-dom";
 import { useState, useRef, useLayoutEffect, useMemo } from "react";
 import { useCanvasGrid, GridGutter } from "./CanvasGrid";
-import { TABLE_EVENT_TYPE } from "@visactor/vtable";
+import { TABLE_EVENT_TYPE, TYPES, type ListTable } from "@visactor/vtable";
 import { Plus, Search, ArrowDownUp, Filter, X } from "lucide-react";
 import type { Resource, Change, Field, TableView } from "@luma/contracts";
 import { DateCell } from "./DateCell";
@@ -99,6 +99,23 @@ import {
 import { Button } from "./ui/button";
 import { Picker, FieldEditor, Views } from "./TableControls";
 import { Input } from "./ui/input";
+// Group headers and collapsed children change the mapping from records to rows.
+function recordCell(grid: ListTable, id: string, field: string) {
+  if (!grid.options.groupBy) {
+    const cell = grid.getCellAddress({ id }, field);
+    if (
+      cell?.row > 0 &&
+      grid.getCellOriginRecord(cell.col, cell.row)?.id === id
+    )
+      return cell;
+    return;
+  }
+  const col = grid.getTableIndexByField(field);
+  if (col < 0) return;
+  for (let row = grid.columnHeaderLevelCount; row < grid.rowCount; row++)
+    if (grid.getCellOriginRecord(col, row)?.id === id) return { col, row };
+}
+
 const defaults: TableView[] = [
   { id: "default", title: tr("默认视图"), filter: "", sort: false },
 ];
@@ -790,6 +807,14 @@ function SheetGrid(props: Props) {
       defaultRowHeight: rowHeight,
       autoWrapText: rowHeight > 42,
       hover: { highlightMode: "cell" },
+      tooltip: {
+        // Short grids clip native bubbles when neither side fits the canvas.
+        parentElement: document.body,
+        isShowOverflowTextTooltip: () =>
+          window.matchMedia("(any-hover: hover)").matches,
+        confine: true,
+        position: TYPES.Placement.bottom,
+      },
       editCellTrigger: ["doubleclick", "keydown"],
       keyboardOptions: {
         editCellOnEnter: true,
@@ -915,30 +940,46 @@ function SheetGrid(props: Props) {
         if (source) applyRange(source);
         source = undefined;
       });
+      instance.on(TABLE_EVENT_TYPE.SELECTED_CLEAR, () => showStats(""));
       instance.on(TABLE_EVENT_TYPE.SELECTED_CELL, () => {
-        const range = selected(),
-          ns: number[] = [];
+        const range = selected();
         if (
-          range &&
-          (range.start.col !== range.end.col ||
-            range.start.row !== range.end.row)
+          !range ||
+          (range.start.col === range.end.col &&
+            range.start.row === range.end.row)
         )
-          for (let r = range.start.row; r <= range.end.row; r++)
-            for (let c = range.start.col; c <= range.end.col; c++) {
-              const v = instance.getCellOriginRecord(c, r)?.[columns[c]?.id];
-              if (v && Number.isFinite(Number(v))) ns.push(+v);
+          return showStats("");
+        let count = 0,
+          numbers = 0,
+          sum = 0;
+        for (let r = range.start.row; r <= range.end.row; r++) {
+          const record = instance.getCellOriginRecord(range.start.col, r);
+          if (!record?.id) continue;
+          for (let c = range.start.col; c <= range.end.col; c++) {
+            const field = columns[c];
+            const value = record[field.id];
+            if (value == null || !String(value).trim()) continue;
+            count++;
+            if (
+              ["number", "formula", "lookup"].includes(field.type) &&
+              Number.isFinite(Number(value))
+            ) {
+              numbers++;
+              sum += Number(value);
             }
-        showStats(
-          ns.length
-            ? tr("选区合计") +
-                " " +
-                ns.reduce((a, b) => a + b, 0) +
-                " · " +
-                tr("平均值") +
-                " " +
-                aggregate(ns.map(String), "avg")
-            : "",
-        );
+          }
+        }
+        const parts = [tr("计数") + " " + count];
+        if (numbers) {
+          const format = new Intl.NumberFormat(undefined, {
+            maximumFractionDigits: 8,
+          });
+          parts.push(
+            tr("求和") + " " + format.format(sum),
+            tr("平均值") + " " + format.format(sum / numbers),
+          );
+        }
+        showStats(parts.join("　"));
       });
       function openMenu(
         col: number,
@@ -1437,23 +1478,20 @@ function SheetGrid(props: Props) {
   useLayoutEffect(() => {
     const instance = grid.current;
     if (!instance) return;
+    showStats("");
     if (inserted.current) {
-      let index = -1;
-      for (let i = 1; i < instance.rowCount; i++)
-        if (instance.getCellOriginRecord(0, i)?.id === inserted.current) {
-          index = i - 1;
-          break;
-        }
       const id = inserted.current;
       inserted.current = undefined;
-      if (index >= 0) {
-        instance.selectCell(0, index + 1);
+      const cell = columns.length && recordCell(instance, id, columns[0].id);
+      if (cell) {
+        const { col, row } = cell;
+        instance.selectCell(col, row);
         if (["text", "number", "url"].includes(columns[0].type))
-          instance.startEditCell(0, index + 1);
+          instance.startEditCell(col, row);
         else {
           const { left, top, width, height } = instance.getCellRelativeRect(
-            0,
-            index + 1,
+            col,
+            row,
           );
           setTarget({
             field: columns[0],
@@ -1600,16 +1638,13 @@ function SheetGrid(props: Props) {
   }
   function locate(id: string, field: string) {
     rangeDialog(undefined);
-    const instance = grid.current,
-      col = columns.findIndex((f) => f.id === field);
-    if (!instance || col < 0) return;
-    for (let row = 1; row < instance.rowCount; row++)
-      if (instance.getCellOriginRecord(0, row)?.id === id) {
-        instance.scrollToCell({ row, col });
-        instance.selectCell(col, row);
-        instance.getElement().focus();
-        break;
-      }
+    const instance = grid.current;
+    if (!instance || !columns.some((f) => f.id === field)) return;
+    const cell = recordCell(instance, id, field);
+    if (!cell) return;
+    instance.scrollToCell(cell);
+    instance.selectCell(cell.col, cell.row);
+    instance.getElement().focus();
   }
   const gridView = !view.layout || view.layout === "grid";
   const [finding, setFinding] = useState<string | null>(null);
@@ -2184,7 +2219,7 @@ function SheetGrid(props: Props) {
           </Button>
         </div>
       )}
-      {stats && <p className="text-xs p-2">{stats}</p>}
+
       {warning && (
         <div role="alert">
           {warning}
@@ -2724,6 +2759,11 @@ function SheetGrid(props: Props) {
                     )}
                   </span>
                 ))}
+              {stats && (
+                <span className="ml-auto tabular-nums" aria-live="polite">
+                  {stats}
+                </span>
+              )}
             </div>
           </div>
         )}
