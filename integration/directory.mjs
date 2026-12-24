@@ -168,7 +168,18 @@ export async function directories(base, rest, tool) {
     expect(converted.reader).toBe(live.reader);
     expect(converted.slug).toBe(live.slug);
     expect(await read(live.reader)).toEqual(before);
+    const shell = await fetch(base + "/s/links/" + live.slug);
+    expect(shell.headers.get("cache-control")).toContain("no-store");
+    const html = await shell.text();
+    expect(html).toContain("/live-grid.js");
+    expect(html).not.toContain("/share-links.js");
+    expect((await fetch(base + "/s/links/" + live.reader)).ok).toBe(false);
     const page = await read(live.slug);
+    expect(
+      JSON.parse(
+        html.split('type="application/json">')[1].split("</script>")[0],
+      ),
+    ).toEqual(page);
     expect(page.fields.map((f) => f.title)).toEqual(["标签", "昵称", "股票"]);
     const save = {
       expectedRevision: 1,

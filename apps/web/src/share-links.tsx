@@ -23,8 +23,9 @@ type Data = {
   }[];
 };
 const endpoint = "/api/public/links/" + location.pathname.split("/").pop();
-function Directory() {
-  const [data, set] = useState<Data>(),
+function Directory({ initial }: { initial?: Data }) {
+  const skipFirst = useRef(!!initial);
+  const [data, set] = useState<Data | undefined>(initial),
     [query, filter] = useState(""),
     [message, say] = useState(""),
     [target, open] = useState<{ row: string; item?: string }>(),
@@ -50,22 +51,8 @@ function Directory() {
       }
       const next = (await r.json()) as Data & { live?: boolean };
       if (seq !== generation.current) return;
-      if (next.live === true && Array.isArray(next.rows)) {
-        root.unmount();
-        document
-          .querySelectorAll('link[rel="stylesheet"]')
-          .forEach((el) => el.remove());
-        const mount = document.createElement("div");
-        mount.id = "root";
-        mount.textContent = "正在加载表格…";
-        document.getElementById("links")!.replaceWith(mount);
-        const script = document.createElement("script");
-        script.type = "module";
-        script.src = "/live-grid.js";
-        script.onerror = () => {
-          mount.textContent = "表格加载失败，请刷新重试";
-        };
-        document.body.appendChild(script);
+      if (next.live === true) {
+        location.reload();
         return;
       }
       if (seq === generation.current) set(next);
@@ -75,7 +62,8 @@ function Directory() {
   }
   useEffect(() => {
     if (target) return;
-    load();
+    if (skipFirst.current) skipFirst.current = false;
+    else load();
     const id = setInterval(() => {
       if (!document.hidden) load();
     }, 15000);
@@ -449,4 +437,8 @@ function Directory() {
   );
 }
 const root = createRoot(document.getElementById("links")!);
-root.render(<Directory />);
+const seed = document.getElementById("public-data");
+root.render(
+  <Directory initial={seed ? JSON.parse(seed.textContent!) : undefined} />,
+);
+seed?.remove();

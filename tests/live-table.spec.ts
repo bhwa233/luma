@@ -1,3 +1,4 @@
+import { publicLinkHtml } from "../apps/worker/src/public-link-html";
 import { test, expect } from "@playwright/test";
 for (const [width, mode] of [
   [390, "edit"],
@@ -14,44 +15,45 @@ for (const [width, mode] of [
       const changes: any[] = [];
       const errors: string[] = [];
       p.on("pageerror", (e) => errors.push(e.message));
+      const payload = {
+        live: true,
+        title: "题材清单",
+        mode: mode === "touch" ? "edit" : mode,
+        keyField: "label",
+        revision: changes.length,
+        fields: [
+          { id: "label", title: "标签", type: "text" },
+          { id: "alias", title: "昵称", type: "multi" },
+          {
+            id: "stocks",
+            title: "股票",
+            type: "multi",
+            options: ["甲", "乙"],
+          },
+        ],
+        rows: [
+          {
+            id: "one",
+            cells: { label: "示例", alias: "示范", stocks: "甲，乙" },
+          },
+        ],
+      };
+      let reads = 0;
       await p.route("**/s/links/example", (r) =>
-        r.fulfill({
-          contentType: "text/html",
-          body: '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src blob: data:; font-src \'self\'; connect-src \'self\'"><link rel="stylesheet" href="/share.css"><link rel="stylesheet" href="/share-links.css"><main id="links"></main><script src="/share-links.js"></script></html>',
-        }),
+        r.fulfill({ contentType: "text/html", body: publicLinkHtml(payload) }),
       );
       await p.route("**/api/public/links/example", (r) => {
         if (r.request().method() === "POST") {
           changes.push(r.request().postDataJSON());
           return r.fulfill({ json: { revision: changes.length } });
         }
-        return r.fulfill({
-          json: {
-            live: true,
-            title: "题材清单",
-            mode: mode === "touch" ? "edit" : mode,
-            keyField: "label",
-            revision: changes.length,
-            fields: [
-              { id: "label", title: "标签", type: "text" },
-              { id: "alias", title: "昵称", type: "multi" },
-              {
-                id: "stocks",
-                title: "股票",
-                type: "multi",
-                options: ["甲", "乙"],
-              },
-            ],
-            rows: [
-              {
-                id: "one",
-                cells: { label: "示例", alias: "示范", stocks: "甲，乙" },
-              },
-            ],
-          },
-        });
+        reads++;
+        return r.fulfill({ json: payload });
       });
       await p.goto("/s/links/example");
+      await expect(p.locator(".page-table")).toBeVisible({ timeout: 16000 });
+      expect(reads).toBe(0);
+      expect(await p.locator('script[src="/share-links.js"]').count()).toBe(0);
       if (mode === "touch") {
         await p.getByText("新增行", { exact: true }).tap({ timeout: 16000 });
         await expect(p.getByRole("dialog")).toBeVisible();
@@ -192,4 +194,14 @@ test("配置整表协作和映射 API", async ({ page: p }) => {
   });
   if (process.env.LIVE_SHOTS)
     await p.screenshot({ path: "/tmp/live-settings-actual.png" });
+});
+
+test("分享首屏转义用户正文", () => {
+  const title = "</script><img src=x>";
+  const html = publicLinkHtml({ live: true, title });
+  expect(html).not.toContain(title);
+  expect(
+    JSON.parse(html.split('type="application/json">')[1].split("</script>")[0])
+      .title,
+  ).toEqual(title);
 });

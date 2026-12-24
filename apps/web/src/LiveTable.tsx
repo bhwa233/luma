@@ -9,7 +9,7 @@ import {
   type TableView,
   type Change,
 } from "@luma/contracts";
-import { Workspace } from "./References";
+import { Workspace } from "./workspace-context";
 import Grid from "./Grid";
 import { Button } from "./ui/button";
 import "./style.css";
@@ -103,15 +103,17 @@ function mutations(
   for (const row of prior.keys()) out.push({ op: "delete", row });
   return out;
 }
-function SharedGrid() {
-  const [table, set] = useState<SheetResource>(),
-    [message, say] = useState("正在加载表格…");
-  const page = useRef<Page | undefined>(undefined),
+function SharedGrid({ initial }: { initial: Page }) {
+  const [first] = useState(() => decode(initial));
+  const [table, set] = useState<SheetResource | undefined>(first),
+    [message, say] = useState("");
+  const page = useRef<Page | undefined>(initial),
     base = useRef<SheetResource | undefined>(undefined);
   const queue = useRef(Promise.resolve()),
     epoch = useRef(0),
     pending = useRef(0),
     draft = useRef(false);
+  if (!base.current) base.current = readSheet(first);
   async function load(force = false) {
     const n = epoch.current,
       revision = page.current?.revision;
@@ -153,7 +155,6 @@ function SharedGrid() {
     }
   }
   useEffect(() => {
-    void load(true);
     const id = setInterval(() => {
       if (
         !document.hidden &&
@@ -284,4 +285,9 @@ document.documentElement.dataset.theme = matchMedia(
   ? "dark"
   : "light";
 document.title = "共享表格 · Luma";
-createRoot(document.getElementById("root")!).render(<SharedGrid />);
+const seed = document.getElementById("public-data")!;
+const initial: Page = JSON.parse(seed.textContent!);
+seed.remove();
+createRoot(document.getElementById("root")!).render(
+  <SharedGrid initial={initial} />,
+);

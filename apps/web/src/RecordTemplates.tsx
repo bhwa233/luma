@@ -5,7 +5,7 @@ import {
   type SheetResource,
   type TemplateChange,
 } from "@luma/contracts";
-import { Workspace } from "./References";
+import { Workspace } from "./workspace-context";
 import { Picker } from "./TableControls";
 import { online } from "./spaces";
 import type { RecordTemplate, RecordSchedule } from "@luma/contracts";

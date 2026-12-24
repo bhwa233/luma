@@ -1,4 +1,4 @@
-import { Workspace } from "./References";
+import { Workspace } from "./workspace-context";
 import { mergeDuplicates } from "@luma/contracts";
 import { useContext, useState } from "react";
 import {

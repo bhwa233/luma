@@ -9,7 +9,8 @@ import {
 } from "@luma/contracts";
 import { tr } from "./i18n";
 import { useMemo, useContext, useState, type CSSProperties } from "react";
-import { Workspace, AssetLink } from "./References";
+import { AssetLink } from "./Attachment";
+import { Workspace } from "./workspace-context";
 import { calculate, ids, type Sheet } from "./derived";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Button } from "./ui/button";

@@ -1,6 +1,6 @@
 import { FieldSelect } from "./BoardSelect";
 import { useContext, useState, useMemo } from "react";
-import { Workspace } from "./References";
+import { Workspace } from "./workspace-context";
 import {
   initialFields,
   compatible,

@@ -30,12 +30,20 @@ import { recordFromTemplate } from "@luma/contracts";
 import type { Intent } from "./ai-client";
 import { ViewStyle } from "./ViewStyle";
 import { RichCell } from "./RichFields";
-import { FormStudio } from "./FormStudio";
-import { Recycle } from "./Recycle";
+const FormStudio = lazyView(() =>
+  import("./FormStudio").then((m) => ({ default: m.FormStudio })),
+);
+const Recycle = lazyView(() =>
+  import("./Recycle").then((m) => ({ default: m.Recycle })),
+);
 import { FormulaCache } from "@luma/formula";
 import { prefix } from "./spaces";
-import { Exchange } from "./Exchange";
-import { Automation } from "./Automation";
+const Exchange = lazyView(() =>
+  import("./Exchange").then((m) => ({ default: m.Exchange })),
+);
+const Automation = lazyView(() =>
+  import("./Automation").then((m) => ({ default: m.Automation })),
+);
 import { tr, phrase } from "./i18n";
 import {
   primaryField,
@@ -44,11 +52,13 @@ import {
   writeSheet,
 } from "@luma/contracts";
 import { useContext } from "react";
-import { Workspace } from "./References";
+import { Workspace } from "./workspace-context";
 import { LinkedCell } from "./LinkedCell";
 import { calculate, special, aggregate } from "./derived";
 import { Layouts } from "./Layouts";
-import { RecordDetail } from "./RecordDetail";
+const RecordDetail = lazyView(() =>
+  import("./RecordDetail").then((m) => ({ default: m.RecordDetail })),
+);
 import { ChoicePicker } from "./ChoicePicker";
 import { project, Rules, ColumnTools } from "./GridTools";
 import Papa from "papaparse";
@@ -1641,36 +1651,38 @@ function SheetGrid(props: Props) {
         />
       )}
       {record && (
-        <RecordDetail
-          key={record.id}
-          table={table}
-          fields={fields}
-          row={projected.find((r) => r.id === record.id)!}
-          readOnly={view.readOnly}
-          runButton={(f) => runButton(f, record.id)}
-          parentChange={
-            tree || record.parentId || graph.children.has(record.id)
-              ? (id) => reparent(record.id, id)
-              : undefined
-          }
-          navigate={showDetail}
-          comment={(comments) =>
-            save(
-              {
-                ...table,
-                rows: table.rows.map((r) =>
-                  r.id === record.id ? { ...r, comments } : r,
-                ),
-              },
-              { op: "command", label: tr("记录备注") },
-            )
-          }
-          write={write}
-          close={() => {
-            showDetail(undefined);
-            grid.current?.getElement().focus();
-          }}
-        />
+        <ViewLoader fallback={null}>
+          <RecordDetail
+            key={record.id}
+            table={table}
+            fields={fields}
+            row={projected.find((r) => r.id === record.id)!}
+            readOnly={view.readOnly}
+            runButton={(f) => runButton(f, record.id)}
+            parentChange={
+              tree || record.parentId || graph.children.has(record.id)
+                ? (id) => reparent(record.id, id)
+                : undefined
+            }
+            navigate={showDetail}
+            comment={(comments) =>
+              save(
+                {
+                  ...table,
+                  rows: table.rows.map((r) =>
+                    r.id === record.id ? { ...r, comments } : r,
+                  ),
+                },
+                { op: "command", label: tr("记录备注") },
+              )
+            }
+            write={write}
+            close={() => {
+              showDetail(undefined);
+              grid.current?.getElement().focus();
+            }}
+          />
+        </ViewLoader>
       )}
       {createPortal(
         <Input
@@ -1683,31 +1695,38 @@ function SheetGrid(props: Props) {
       )}
       {!guest && !props.embedded && !view.readOnly && (
         <div className="table-actions">
-          <Recycle resource={table} />
-          <Automation
-            fields={fields}
-            table={table}
-            save={(rules) =>
-              save({ ...table, rules }, { op: "command", label: tr("自动化") })
-            }
-          />
-          <Exchange
-            table={table}
-            rows={rows}
-            all={projected}
-            columns={columns}
-            append={(newRows, fields) =>
-              save(
-                { ...table, fields, rows: [...table.rows, ...newRows] },
-                { op: "command", label: tr("导入") },
-              )
-            }
-          />
+          <ViewLoader fallback={null}>
+            <Recycle resource={table} />
+            <Automation
+              fields={fields}
+              table={table}
+              save={(rules) =>
+                save(
+                  { ...table, rules },
+                  { op: "command", label: tr("自动化") },
+                )
+              }
+            />
+            <Exchange
+              table={table}
+              rows={rows}
+              all={projected}
+              columns={columns}
+              append={(newRows, fields) =>
+                save(
+                  { ...table, fields, rows: [...table.rows, ...newRows] },
+                  { op: "command", label: tr("导入") },
+                )
+              }
+            />
+          </ViewLoader>
         </div>
       )}
       <div className="tools view-tools">
         {!locked && !props.embedded && view.layout === "form" && (
-          <FormStudio table={table} view={view} save={saveView} />
+          <ViewLoader fallback={null}>
+            <FormStudio table={table} view={view} save={saveView} />
+          </ViewLoader>
         )}
         {!props.embedded && gridView && (
           <Button

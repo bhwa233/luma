@@ -515,6 +515,7 @@ export class Directory {
   public(input: {
     slug: string;
     ip: string;
+    visitorPage?: boolean;
     body?: unknown;
     query: Record<string, string>;
   }) {
@@ -527,6 +528,7 @@ export class Directory {
       )
       .toArray()[0];
     check(link?.settings);
+    if (input.visitorPage) check(slug === link.slug);
     const live: LiveConfig | undefined = JSON.parse(link.settings).live;
     if (live) {
       const t = this.read(link.id);

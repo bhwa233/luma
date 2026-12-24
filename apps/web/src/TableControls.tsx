@@ -25,7 +25,7 @@ const FormulaEditor = lazy(() => import("./FormulaEditor"));
 import { scalar } from "@luma/contracts";
 import { tr } from "./i18n";
 import { useContext } from "react";
-import { Workspace } from "./References";
+import { Workspace } from "./workspace-context";
 import { initialFields } from "./table-adapter";
 import { displayFormula, encodeFormula, type Sheet } from "./derived";
 import { convertColumn, displayValue } from "./field-values";

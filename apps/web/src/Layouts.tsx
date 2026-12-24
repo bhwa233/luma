@@ -1,7 +1,7 @@
 import { OptionValue } from "./OptionValue";
 import { formDefinition, formValues } from "@luma/contracts";
-import { DetailValue } from "./RecordDetail";
-import { Workspace } from "./References";
+import { DetailValue } from "./DetailValue";
+import { Workspace } from "./workspace-context";
 import { useContext, useEffect } from "react";
 import { ids, type Sheet } from "./derived";
 import { tr } from "./i18n";

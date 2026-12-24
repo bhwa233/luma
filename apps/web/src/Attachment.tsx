@@ -13,7 +13,7 @@ import type { Asset } from "@luma/repository";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Dialog, DialogTitle, DialogContent } from "./ui/dialog";
-import { Workspace } from "./References";
+import { Workspace } from "./workspace-context";
 import { api, files } from "./sync";
 import { tr } from "./i18n";
 import { online, prefix } from "./spaces";

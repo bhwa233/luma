@@ -7,7 +7,7 @@ import { project } from "./projection";
 import { displayValue } from "./field-values";
 import { tr } from "./i18n";
 import { readSheet, initialFields } from "@luma/contracts";
-import { createContext, useContext, useState } from "react";
+import { useContext, useState } from "react";
 import {
   Node,
   NodeViewWrapper,
@@ -15,7 +15,7 @@ import {
   type NodeViewProps,
 } from "@tiptap/react";
 import type { Resource, Block } from "@luma/contracts";
-import type { LocalRepository } from "@luma/repository";
+
 import { Button } from "./ui/button";
 import {
   DropdownMenu,
@@ -32,33 +32,8 @@ import {
   ChevronDown,
   Check,
 } from "lucide-react";
-export const Workspace = createContext<{
-  guest?: "read" | "edit" | "full";
-  db: LocalRepository;
-  items: Resource[];
-  all: Resource[];
-  ready: boolean;
-  saveLinked: (
-    source: import("@luma/contracts").SheetResource,
-    target: import("@luma/contracts").SheetResource,
-  ) => Promise<boolean | void> | undefined;
-  convertMap: (noteId: string, mapId: string) => void;
-  transfer: (
-    id: string,
-    input: import("@luma/contracts").Transfer,
-    token: string,
-  ) => void;
-  merge: (
-    id: string,
-    selection: import("@luma/contracts").MergeSelection,
-    token: string,
-  ) => void;
-  save: (
-    item: Resource,
-    c: import("@luma/contracts").Change,
-  ) => Promise<boolean | void> | undefined;
-  open: (r: Resource) => void;
-}>(null!);
+import { Workspace } from "./workspace-context";
+export { Workspace };
 export { plain };
 export function references(b: Block, id: string): boolean {
   return (

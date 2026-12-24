@@ -7,7 +7,7 @@ import {
   type Resource,
 } from "@luma/contracts";
 import { Trash2 } from "lucide-react";
-import { Workspace } from "./References";
+import { Workspace } from "./workspace-context";
 import { Button } from "./ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { tr, locale } from "./i18n";
