@@ -632,6 +632,11 @@ const messages: Record<string, string> = {
   仅发送问题: "Ask without context",
 
   "AI 创建": "Create with AI",
+  "查看变更": "View changes",
+  "更多操作": "More actions",
+  "引用内容": "Add context",
+  "复制回答": "Copy answer",
+  "确认添加": "Confirm addition",
   "AI 动作": "AI action",
   "AI 总结并关联笔记": "Summarize and link an AI note",
   "AI 权限": "AI permissions",

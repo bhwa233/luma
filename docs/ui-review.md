@@ -74,7 +74,7 @@
 | 流程 | 组件 | 原图 | 核对重点 |
 | --- | --- | --- | --- |
 | 规则、工作流与运行管理 | `Automation`、`AutomationManager`、`Flows`、`ExternalStep` | [workflow-editor](design/Luma-workflow-editor.png) · [ai-flow](design/Luma-ai-flow.png) · [补稿 · automation](design/review/automation.png) · [补稿 · flow](design/review/flow.png) | 管理、草稿、试运行与实际发送分开核对。 |
-| AI 会话与授权 | `AIPanel`、`AIMessage`、`AIConsent`、`AISettings`、`AIActivity` | [ai-panel](design/Luma-ai-panel.png) · [ai-settings](design/Luma-ai-settings.png) · [ai-activity](design/Luma-ai-activity.png) · [补稿 · consent](design/review/consent.png) | 不得从稿件推断新增授权。 |
+| AI 会话与授权 | `AIPanel`、`AIMessage`、`AIConsent`、`AISettings`、`AIActivity` | [聊天桌面](design/Luma-chat-desktop.png) · [聊天手机](design/Luma-chat-mobile.png) · [原版](design/Luma-ai-panel.png) · [ai-settings](design/Luma-ai-settings.png) · [ai-activity](design/Luma-ai-activity.png) · [补稿 · consent](design/review/consent.png) | 不得从稿件推断新增授权。 |
 | 工作台编辑与数据映射 | `Workbench`、`BoardCanvas`、`BoardSelect`、`BoardSettings`、`BoardAI` | [board/01-compact](design/board/01-compact.png) · [board/02-edit](design/board/02-edit.png) · [board/03-widgets](design/board/03-widgets.png) · [board/04-mapping](design/board/04-mapping.png) · [board/05-food](design/board/05-food.png) · [补稿 · boardai](design/review/boardai.png) | AI 生成只追加到布局草稿。 |
 | 工作台分享 | `share-board` | [board/06-share](design/board/06-share.png) · [board/07-guest](design/board/07-guest.png) · [board/08-phone](design/board/08-phone.png) | 与笔记分享分别验收。 |
 
@@ -106,6 +106,8 @@
 | --- | --- |
 | automation | [Luma 工作台 - 工作区自动化管理（深色版）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=3e52ce09324a4f54b4bf5ecb7560861f) |
 | blocks | [Luma 笔记工作台 - 多块分栏、同步块冲突与反向链接（深色桌面端）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=3be391177edb4bba84594f72f30533f7) |
+| chat-desktop | [Luma AI 桌面](https://stitch.withgoogle.com/projects/240401153725006838?node-id=d53cf2d93876403b958960987fd7ca12) |
+| chat-mobile | [Luma AI 手机](https://stitch.withgoogle.com/projects/240401153725006838?node-id=696629f3441d4b7ba48425adaf5436e1) |
 | boardai | [Luma 工作台编辑布局 - AI 添加组件（深色版）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=6e206afd672243469de3cee1aebfe1a8) |
 | calendar | [Luma 多维表格 - 日历月视图（未排期记录与同日多条记录）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=cc7fabbe5a464de7946e3493c4b80ce9) |
 | channels | [Luma 工作台 - 收件箱通知设置（深色版）](https://stitch.withgoogle.com/projects/240401153725006838?node-id=fd110cabea144786a7a6b941f1b6fc11) |

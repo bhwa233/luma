@@ -169,8 +169,9 @@ test("AI 追加须确认，保存后可重载，内置操作保留差异", async
   await mock(p);
   await p.getByLabel("打开 AI", { exact: true }).click();
   const ai = p.locator(".ai-panel");
-  await ai.getByRole("combobox").first().click();
-  await p.getByRole("option", { name: "追加到笔记" }).click();
+  await ai.getByLabel("更多操作").click();
+  await p.getByRole("menuitem", { name: "追加到笔记" }).click();
+  await respond(p, JSON.stringify({ change: "改写成功" }));
   await ai.locator("textarea").fill("追加一个段落");
   await ai.getByLabel("发送给 AI").click();
   await p.getByRole("button", { name: "确认发送" }).click();
@@ -178,7 +179,7 @@ test("AI 追加须确认，保存后可重载，内置操作保留差异", async
     ai.getByText("改写成功", { exact: false }).first(),
   ).toBeVisible();
   await expect(p.locator(".tiptap").first()).not.toContainText("改写成功");
-  await ai.getByRole("button", { name: "应用", exact: true }).click();
+  await ai.getByRole("button", { name: "确认添加", exact: true }).click();
   await expect(ai.getByText("已应用")).toBeVisible();
   await p.reload();
   await expect(p.locator(".tiptap").first()).toContainText("改写成功");
@@ -190,8 +191,8 @@ test("AI 变更遇到并发修改拒绝应用", async ({ page: p }) => {
   await mock(p);
   await p.getByLabel("打开 AI", { exact: true }).click();
   const ai = p.locator(".ai-panel");
-  await ai.getByRole("combobox").first().click();
-  await p.getByRole("option", { name: "生成标题" }).click();
+  await ai.getByLabel("更多操作").click();
+  await p.getByRole("menuitem", { name: "生成标题" }).click();
   await ai.locator("textarea").fill("生成标题");
   await ai.getByLabel("发送给 AI").click();
   await p.getByRole("button", { name: "确认发送" }).click();
@@ -319,11 +320,53 @@ test("Workers AI 分片流、配额与凭据隔离", async () => {
     expect(
       await (await ai.settings({ action: "add", service })).text(),
     ).not.toContain(service.key);
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async (_url, init) => {
+        const { tools } = JSON.parse(String(init?.body));
+        expect(tools[0].function.name).toBe("proposeChange");
+        const delta = {
+          tool_calls: [
+            {
+              index: 0,
+              id: "call1",
+              type: "function",
+              function: {
+                name: "proposeChange",
+                arguments: JSON.stringify({ change: "记录甲" }),
+              },
+            },
+          ],
+        };
+        return new Response(
+          "data: " +
+            JSON.stringify({
+              choices: [{ index: 0, delta, finish_reason: "tool_calls" }],
+            }) +
+            "\n\ndata: [DONE]\n\n",
+          { headers: { "Content-Type": "text/event-stream" } },
+        );
+      };
+      const response = await ai
+        .stream(
+          {
+            provider: "sandbox",
+            model: "demo",
+            proposal: "append",
+            prompt: "追加记录甲",
+          },
+          new AbortController().signal,
+        )
+        .text();
+      expect(response).toContain("记录甲");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
     await ai.settings({
       action: "defaults",
       model: "demo",
       provider: "cloudflare",
-      limit: 1,
+      limit: 2,
     });
     expect(
       await ai.stream({ prompt: "hello" }, new AbortController().signal).text(),
@@ -352,8 +395,8 @@ test("AI 按当前视图填充列，可逐行拒绝或应用", async ({ page: p 
   await p.locator(".vgrid canvas").waitFor();
   await p.getByLabel("打开 AI", { exact: true }).click();
   const ai = p.locator(".ai-panel");
-  await ai.getByRole("combobox", { name: "AI 动作" }).click();
-  await p.getByRole("option", { name: "填充列", exact: true }).click();
+  await ai.getByLabel("更多操作").click();
+  await p.getByRole("menuitem", { name: "填充列", exact: true }).click();
   await ai.locator("textarea").fill("填写任务");
   await ai.getByLabel("发送给 AI").click();
   await p.getByRole("button", { name: "确认发送" }).click();
@@ -745,9 +788,14 @@ for (const theme of ["dark", "light"] as const) {
     await expect(panel).toHaveCSS("width", "390px");
     await expect(panel.getByLabel("全屏", { exact: true })).toBeHidden();
     await panel.locator("textarea").fill("手机输入");
-    await p.evaluate(() =>
-      document.documentElement.style.setProperty("--keyboard", "320px"),
-    );
+    await p.evaluate(() => {
+      Object.defineProperty(window.visualViewport!, "height", {
+        configurable: true,
+        value: innerHeight - 320,
+      });
+      window.visualViewport!.dispatchEvent(new Event("resize"));
+    });
+    await expect(panel).toHaveCSS("padding-bottom", "320px");
     const send = panel.getByLabel("发送给 AI");
     await expect(send).toBeVisible();
     expect(
@@ -759,17 +807,42 @@ for (const theme of ["dark", "light"] as const) {
   });
 }
 
-test("AI 返回字段 ID 时公式编辑器显示字段标题",async({page:p})=>{
- await mock(p);
- await respond(p,"DATE_DIFF({due}, TODAY())");
- await p.goto("/#plan");
- await p.getByLabel("新增字段").click();
- await p.getByLabel("字段名称").fill("天数");
- await p.getByLabel("字段类型").click();
- await p.getByRole("option",{name:"公式",exact:true}).click();
- await p.getByRole("button",{name:"编辑公式"}).click();
- await p.getByPlaceholder("描述你想计算的内容").fill("剩余天数");
- await p.getByRole("button",{name:"用 AI 写公式"}).click();
- await p.getByRole("button",{name:"确认发送"}).click();
- await expect(p.locator(".cm-content")).toContainText("{截止日期}");
+test("普通问答和单次追加分离，模型拒绝不会成为提案", async ({ page: p }) => {
+  await mock(p);
+  await p.getByLabel("打开 AI", { exact: true }).click();
+  const panel = p.locator(".ai-panel");
+  await expect(panel.getByRole("combobox")).toHaveCount(0);
+  const send = async (q: string, result: string) => {
+    await respond(p, result);
+    await panel.locator("textarea").fill(q);
+    await panel.getByLabel("发送给 AI").click();
+    await p.getByRole("button", { name: "确认发送" }).click();
+  };
+  await send("追加到当前笔记一个任务", JSON.stringify({ change: "任务甲" }));
+  await panel.getByRole("button", { name: "取消", exact: true }).click();
+  await send("已经有这个任务了吗？", "**已经有了**");
+  await expect(
+    panel.locator('[data-streamdown="strong"]').filter({ hasText: "已经有了" }),
+  ).toBeVisible();
+  await send("追加任务甲", "不需要重复写入");
+  await expect(
+    panel.getByText("不需要重复写入", { exact: true }),
+  ).toBeVisible();
+  await expect(panel.getByText("已拒绝")).toHaveCount(1);
+  await expect(panel.getByRole("button", { name: "确认添加" })).toHaveCount(0);
+  await expect(p.locator(".tiptap").first()).not.toContainText("任务甲");
+});
+test("AI 返回字段 ID 时公式编辑器显示字段标题", async ({ page: p }) => {
+  await mock(p);
+  await respond(p, "DATE_DIFF({due}, TODAY())");
+  await p.goto("/#plan");
+  await p.getByLabel("新增字段").click();
+  await p.getByLabel("字段名称").fill("天数");
+  await p.getByLabel("字段类型").click();
+  await p.getByRole("option", { name: "公式", exact: true }).click();
+  await p.getByRole("button", { name: "编辑公式" }).click();
+  await p.getByPlaceholder("描述你想计算的内容").fill("剩余天数");
+  await p.getByRole("button", { name: "用 AI 写公式" }).click();
+  await p.getByRole("button", { name: "确认发送" }).click();
+  await expect(p.locator(".cm-content")).toContainText("{截止日期}");
 });

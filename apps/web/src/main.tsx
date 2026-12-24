@@ -37,7 +37,7 @@ import { contributions } from "./contributions";
 import { Templates } from "./Templates";
 import { fromTemplate } from "./pageTemplates";
 import { Breadcrumbs } from "./Breadcrumbs";
-import { MobileHome, MobileNav } from "./Mobile";
+import { MobileHome, MobileNav, useKeyboardInset } from "./Mobile";
 import { RecentNotes } from "./RecentNotes";
 import { SearchDialog } from "./SearchDialog";
 
@@ -232,6 +232,7 @@ function App({
   const [mobile, setMobile] = useState(
     () => matchMedia("(max-width: 760px)").matches,
   );
+  useKeyboardInset(mobile || aiVisible);
   const [hidden, hide] = useState(mobile);
   const [compact, setCompact] = useState(
     () => localStorage.getItem("luma-compact-rail") === "1",

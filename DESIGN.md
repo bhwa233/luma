@@ -147,6 +147,8 @@ Geist Sans 搭配系统中文字体。界面只用 400、500、600 三档字重�
 
 ## Luma AI
 
+聊天以新版 Stitch [桌面侧栏](docs/design/Luma-chat-desktop.png) 和 [手机全屏](docs/design/Luma-chat-mobile.png) 为准。采用 shadcn/ui 的 Prompt Input 组合方式，Input Group 来自 base-nova，沿用项目的 Base UI 菜单和按钮，React 18 通过 forwardRef 处理输入焦点。顶部设置，底部单行自适应输入框、引用标签、加号、@ 和发送。常规回答直接展示 Markdown，来源、耗时放在信息按钮内。单次动作显示可移除的标签，发送后复位。修改提案标明目标，可展开差异。
+
 Stitch 参考图见 [对话与提案](docs/design/Luma-ai-panel.png)、[模型与权限](docs/design/Luma-ai-settings.png)、[外部数据工作流](docs/design/Luma-ai-flow.png) 和 [操作记录](docs/design/Luma-ai-activity.png)。
 
 - 桌面默认 400px 右侧面板，可拖动调整宽度或全屏。手机从底部导航栏中央的 AI 按钮进入，窄屏使用不透明背景覆盖工作区。灵感紫用于星光图标，组件沿用现有 shadcn/ui、明暗主题和键盘操作。

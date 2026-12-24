@@ -1,3 +1,10 @@
+import { InputGroup, InputGroupTextarea } from "./ui/input-group";
+import {
+  useAssistantChat,
+  requestedEdit,
+  readPreview,
+} from "./useAssistantChat";
+import { Info, Settings2, Copy, RotateCcw, Pencil, AtSign } from "lucide-react";
 import { ScrollArea } from "./ui/scroll-area";
 import { api } from "./sync";
 import { useConsent } from "./AIConsent";
@@ -31,7 +38,6 @@ import {
   saveRound,
   settings,
   serviceName,
-  stream,
   problem,
   type Settings,
   toolSummary,
@@ -119,6 +125,7 @@ export default function AIPanel({
       report(tr("预览失败"));
     }
   }
+  const { live, run } = useAssistantChat();
   const [draft, set] = useState(request),
     [q, type] = useState(request.prompt ?? ""),
     [extra, attach] = useState<string[]>([]),
@@ -130,6 +137,7 @@ export default function AIPanel({
     [full, expand] = useState(false),
     [width, size] = useState(400),
     [listing, list] = useState(false);
+  const candidateForLive = useRef(false);
   const abort = useRef<AbortController>(),
     end = useRef<HTMLDivElement>(null),
     input = useRef<HTMLTextAreaElement>(null),
@@ -177,13 +185,6 @@ export default function AIPanel({
   }
   const messages = history.filter((r) => r.thread === thread);
   useEffect(() => {
-    function refreshPolicy() {
-      set((draft) => ({
-        ...draft,
-        mode: policy() === "read" ? "chat" : draft.mode,
-      }));
-    }
-    window.addEventListener("ai-policy", refreshPolicy);
     const initial = generation.current;
     void rounds().then((rs) => {
       if (initial !== generation.current) return;
@@ -198,6 +199,14 @@ export default function AIPanel({
       setup((e as CustomEvent<Settings>).detail);
     }
     window.addEventListener("ai-config", configChanged);
+    function refreshPolicy() {
+      set((draft) => ({
+        ...draft,
+        mode: policy() === "read" ? "chat" : draft.mode,
+      }));
+    }
+    window.addEventListener("ai-policy", refreshPolicy);
+    window.addEventListener("storage", refreshPolicy);
     function clear() {
       upload([]);
       index(false);
@@ -212,9 +221,10 @@ export default function AIPanel({
     return () => {
       generation.current++;
       abort.current?.abort();
-      window.removeEventListener("ai-policy", refreshPolicy);
       window.removeEventListener("ai-clear", clear);
       window.removeEventListener("ai-config", configChanged);
+      window.removeEventListener("ai-policy", refreshPolicy);
+      window.removeEventListener("storage", refreshPolicy);
     };
   }, []);
   useEffect(() => {
@@ -233,7 +243,7 @@ export default function AIPanel({
   }, [request]);
   useEffect(
     () => void end.current?.scrollIntoView({ block: "nearest" }),
-    [messages.length, messages.at(-1)?.answer],
+    [messages.length, messages.at(-1)?.answer, live],
   );
   function upsert(r: Round) {
     update((old) =>
@@ -305,8 +315,9 @@ export default function AIPanel({
     set({
       ...r.intent,
       mode:
-        r.intent.selection &&
-        r.revision !== items.find((p) => p.id === r.intent.id)?.revision
+        r.intent.mode === "append" ||
+        (r.intent.selection &&
+          r.revision !== items.find((p) => p.id === r.intent.id)?.revision)
           ? "chat"
           : r.intent.mode,
     });
@@ -366,6 +377,17 @@ export default function AIPanel({
     });
     if (prompt.length > 48000)
       return report(tr("上下文过长，请减少引用或缩小选区"));
+    const candidate =
+      page?.kind === "note" &&
+      !page.pageStyle?.locked &&
+      policy() !== "read" &&
+      !i.readonly
+        ? i.mode === "append"
+          ? "append"
+          : !extra.length && !files.length && !directory
+            ? requestedEdit(q, i)
+            : undefined
+        : undefined;
     const model = serviceName(config);
     if (
       !(await confirm(
@@ -390,10 +412,12 @@ export default function AIPanel({
       return;
     if (token !== generation.current) return;
     const controller = new AbortController();
+    candidateForLive.current = !!candidate;
     abort.current = controller;
     wait(true);
     report("");
     type("");
+    set({ ...i, mode: "chat", field: undefined, prompt: undefined });
     let r: Round = {
       id: crypto.randomUUID(),
       thread,
@@ -416,22 +440,40 @@ export default function AIPanel({
     };
     try {
       await record(r);
-      await stream(
-        config,
-        prompt,
-        instruction(i),
+      const raw = await run(
+        q,
+        {
+          config,
+          prompt,
+          system: instruction(candidate ? { ...i, mode: "chat" } : i),
+          proposal: candidate,
+        },
         controller.signal,
-        (text) => {
-          if (token === generation.current) {
-            r = { ...r, answer: r.answer + text };
-            upsert(r);
-          }
+        (partial) => {
+          r = { ...r, answer: partial };
         },
       );
+      const { answer, preview: proposed } = candidate
+        ? readPreview(raw)
+        : { answer: raw, preview: false };
+      const preview =
+        proposed &&
+        !(
+          candidate === "title" &&
+          (answer.length > 500 || /[\r\n]/.test(answer))
+        );
+      if (!answer.trim()) throw Error();
+      r = {
+        ...r,
+        answer,
+        intent: candidate
+          ? { ...r.intent, mode: preview ? candidate : "chat" }
+          : r.intent,
+      };
       if (token !== generation.current) return;
       controller.signal.throwIfAborted();
       r.tools!.at(-1)!.status = "done";
-      if (i.mode && i.mode !== "chat")
+      if (r.intent.mode && r.intent.mode !== "chat")
         r.tools!.push({
           name: i.mode === "formula" ? "preview_formula" : "校验提案",
           status: "running",
@@ -439,7 +481,7 @@ export default function AIPanel({
       r = {
         ...r,
         status: "done",
-        proposals: page ? propose(page, i, r.answer, items) : undefined,
+        proposals: page ? propose(page, r.intent, r.answer, items) : undefined,
       };
     } catch (e) {
       r = {
@@ -500,6 +542,15 @@ export default function AIPanel({
       <div className="flex items-center gap-1 border-b border-border px-4 h-14 shrink-0">
         <Sparkles size={16} className="text-[var(--blue)]" />
         <strong className="flex-1">Luma AI</strong>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title={config ? serviceName(config) : tr("配置 AI")}
+          aria-label={tr("配置 AI")}
+          onClick={configure}
+        >
+          <Settings2 />
+        </Button>
         <Button
           variant="ghost"
           size="icon-sm"
@@ -580,7 +631,7 @@ export default function AIPanel({
             ))
           ) : (
             <>
-              {(!messages.length || i.selection) && (
+              {!messages.length && (
                 <div className="mt-10 grid justify-items-start gap-2">
                   <Sparkles className="text-[var(--blue)]" />
                   <h2 className="font-semibold text-lg">
@@ -623,6 +674,7 @@ export default function AIPanel({
                 </div>
               )}
               {messages.map((r) => {
+                const running = r.status === "running";
                 const pending =
                   r.proposals?.filter((p) => !p.state).length ?? 0;
                 const conflict =
@@ -630,34 +682,20 @@ export default function AIPanel({
                   items.find((p) => p.id === r.intent.id)?.revision !==
                     r.revision;
                 return (
-                  <div key={r.id} className="grid min-w-0 gap-3">
+                  <div key={r.id} className="grid min-w-0 gap-2">
                     <div className="justify-self-end max-w-[90%] whitespace-pre-wrap bg-muted rounded-xl px-3 py-2">
                       {r.question}
                     </div>
-                    <details className="text-xs text-muted-foreground">
-                      <summary className="cursor-pointer">
-                        {tr("处理过程")} ·{" "}
-                        {tr(
-                          {
-                            done: "完成",
-                            running: "运行中",
-                            error: "失败",
-                            stopped: "已停止",
-                          }[r.status],
-                        )}{" "}
-                        {r.duration && r.duration + " ms"}
-                      </summary>
-                      <div className="border-l pl-3 my-2 space-y-1">
-                        <div>{r.model}</div>
-                        {toolSummary(r).map((line, j) => (
-                          <div key={j}>{line}</div>
-                        ))}
-                      </div>
-                    </details>
                     {!r.proposals && (
                       <Suspense fallback={<div>{r.answer}</div>}>
                         <Message
-                          text={r.answer}
+                          text={
+                            running
+                              ? candidateForLive.current
+                                ? "…"
+                                : live
+                              : r.answer
+                          }
                           running={r.status === "running"}
                         />
                       </Suspense>
@@ -665,11 +703,26 @@ export default function AIPanel({
                     {r.message && <span role="alert">{r.message}</span>}
                     {r.proposals?.map((p, j) => (
                       <div
-                        className="grid gap-2 border border-border p-3 rounded-xl"
+                        className="grid min-w-0 gap-2 bg-muted/60 p-3 rounded-xl"
                         key={j}
                       >
-                        <b>{p.label}</b>
-                        <Difference {...p} />
+                        <b>
+                          {p.label} ·{" "}
+                          {r.sources.find((s) => s.id === r.intent.id)?.title}
+                        </b>
+                        <div className="max-h-52 overflow-auto">
+                          <Suspense fallback={<span>{p.after}</span>}>
+                            <Message text={p.after} running={false} />
+                          </Suspense>
+                        </div>
+                        {p.before && (
+                          <details>
+                            <summary className="text-xs cursor-pointer text-muted-foreground">
+                              {tr("查看变更")}
+                            </summary>
+                            <Difference {...p} />
+                          </details>
+                        )}
                         {p.state ? (
                           tr(p.state === "applied" ? "已应用" : "已拒绝")
                         ) : (
@@ -679,7 +732,11 @@ export default function AIPanel({
                               disabled={busy || conflict || policy() === "read"}
                               onClick={() => accept(r, j)}
                             >
-                              {tr("应用")}
+                              {tr(
+                                r.intent.mode === "append"
+                                  ? "确认添加"
+                                  : "应用",
+                              )}
                             </Button>
                             <Button
                               size="sm"
@@ -694,7 +751,7 @@ export default function AIPanel({
                                 })
                               }
                             >
-                              {tr("拒绝")}
+                              {tr(r.intent.mode === "append" ? "取消" : "拒绝")}
                             </Button>
                           </div>
                         )}
@@ -725,49 +782,79 @@ export default function AIPanel({
                         {tr("全部应用")}
                       </Button>
                     )}
-                    <div className="flex flex-wrap gap-2">
-                      {r.sources.map((p) => (
-                        <a
-                          className="text-xs underline"
-                          href={"#memo=" + p.id}
-                          key={p.id}
-                        >
-                          {p.title}
-                        </a>
-                      ))}
-                    </div>
-                    <div>
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        disabled={busy}
-                        onClick={() =>
-                          retry(
-                            r,
-                            !!r.proposals ||
-                              r.status === "error" ||
-                              r.status === "stopped",
-                          )
-                        }
-                      >
-                        {tr(
-                          r.proposals
-                            ? "重新生成"
-                            : r.status === "error" || r.status === "stopped"
-                              ? "重试"
-                              : "编辑重发",
-                        )}
-                      </Button>
-                      {(r.proposals || r.status !== "done") && (
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          disabled={busy}
-                          onClick={() => retry(r)}
-                        >
-                          {tr("编辑重发")}
-                        </Button>
+                    <div className="flex flex-wrap items-center gap-1 text-muted-foreground">
+                      {!running && (
+                        <>
+                          {r.answer && (
+                            <Button
+                              size="icon-xs"
+                              variant="ghost"
+                              aria-label={tr("复制回答")}
+                              title={tr("复制回答")}
+                              onClick={() =>
+                                navigator.clipboard
+                                  .writeText(r.answer)
+                                  .then(() => report(tr("已复制")))
+                                  .catch(() => report(tr("复制失败")))
+                              }
+                            >
+                              <Copy />
+                            </Button>
+                          )}
+                          <Button
+                            size="icon-xs"
+                            variant="ghost"
+                            disabled={busy}
+                            aria-label={tr(
+                              r.status === "done" ? "重新生成" : "重试",
+                            )}
+                            title={tr("重新生成")}
+                            onClick={() => retry(r, true)}
+                          >
+                            <RotateCcw />
+                          </Button>
+                          <Button
+                            size="icon-xs"
+                            variant="ghost"
+                            disabled={busy}
+                            aria-label={tr("编辑重发")}
+                            title={tr("编辑重发")}
+                            onClick={() => retry(r)}
+                          >
+                            <Pencil />
+                          </Button>
+                        </>
                       )}
+                      <details className="text-xs text-muted-foreground open:w-full">
+                        <summary
+                          title={tr("处理过程")}
+                          aria-label={tr("处理过程")}
+                          className="cursor-pointer list-none inline-flex items-center gap-1 p-1"
+                        >
+                          <Info size={14} />
+                          {running && tr("运行中")}
+                        </summary>
+                        <div className="flex flex-wrap gap-2">
+                          {r.sources.map((p) => (
+                            <a
+                              className="text-xs underline"
+                              href={"#memo=" + p.id}
+                              key={p.id}
+                            >
+                              {p.title}
+                            </a>
+                          ))}
+                        </div>
+                        <div>
+                          {tr("处理过程")} · {r.duration} ms
+                        </div>
+                        <div className="border-l pl-3 my-2 space-y-1">
+                          <div>{r.model}</div>
+                          {toolSummary(r).map((line, j) => (
+                            <div key={j}>{line}</div>
+                          ))}
+                        </div>
+                      </details>
                     </div>
                   </div>
                 );
@@ -778,7 +865,26 @@ export default function AIPanel({
         </div>
       </ScrollArea>
       <div className="ai-composer p-3 w-full max-w-3xl mx-auto">
-        <div className="rounded-xl border border-border p-2 shadow-sm">
+        <div className="rounded-xl border border-border p-2 shadow-sm focus-within:border-ring">
+          {i.mode && i.mode !== "chat" && (
+            <div className="flex items-center gap-1">
+              <Button
+                size="xs"
+                variant="secondary"
+                onClick={() => set({ ...i, mode: "chat" })}
+              >
+                {tr(modes[i.mode])} ×
+              </Button>
+              {i.mode === "fill" && (
+                <Picker
+                  label={tr("目标字段")}
+                  options={target.map((f) => ({ value: f.id, label: f.title }))}
+                  value={i.field ?? ""}
+                  change={(field) => set({ ...i, field })}
+                />
+              )}
+            </div>
+          )}
           <div className="flex flex-wrap gap-1">
             {page && (
               <Button
@@ -846,29 +952,6 @@ export default function AIPanel({
                 e.target.value = "";
               }}
             />
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={<Button size="xs" variant="ghost" />}
-              >
-                @
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="max-h-60 overflow-auto">
-                <DropdownMenuItem onClick={() => picker.current?.click()}>
-                  {tr("选择附件")}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => index(true)}>
-                  {tr("工作区目录")}
-                </DropdownMenuItem>
-                {pages.slice(0, 100).map((p) => (
-                  <DropdownMenuItem
-                    key={p.id}
-                    onClick={() => attach([...new Set([...extra, p.id])])}
-                  >
-                    {p.title}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
           </div>
           {mention &&
             pages
@@ -894,24 +977,6 @@ export default function AIPanel({
                   {p.title}
                 </Button>
               ))}
-          <textarea
-            ref={input}
-            placeholder={tr("问 AI，输入 @ 引用内容")}
-            rows={3}
-            maxLength={8000}
-            value={q}
-            onChange={(e) => type(e.target.value)}
-            onKeyDown={(e) => {
-              if (
-                e.key === "Enter" &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing
-              ) {
-                e.preventDefault();
-                void send();
-              }
-            }}
-          />
           {page?.kind === "table" &&
             (i.view?.total ?? i.rows?.length ?? page.rows.length) > 50 && (
               <small>
@@ -930,39 +995,88 @@ export default function AIPanel({
               </div>
             )}
           {msg && <div role="alert">{msg}</div>}
-          <div className="flex gap-1 items-center flex-wrap">
-            <Picker
-              label={tr("AI 动作")}
-              options={available.map((value) => ({
-                value,
-                label: tr(modes[value]),
-              }))}
-              value={i.mode ?? "chat"}
-              change={(v) =>
-                set({
-                  ...i,
-                  mode: v as Intent["mode"],
-                  field: i.field ?? target[0]?.id,
-                })
-              }
+
+          <InputGroup className="border-0 bg-transparent dark:bg-transparent items-end gap-0 shadow-none focus-within:ring-0">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    aria-label={tr("更多操作")}
+                    size="icon-sm"
+                    variant="ghost"
+                  />
+                }
+              >
+                <Plus />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <DropdownMenuItem onClick={() => picker.current?.click()}>
+                  {tr("选择附件")}
+                </DropdownMenuItem>
+                {available
+                  .filter((m) => m !== "chat")
+                  .map((m) => (
+                    <DropdownMenuItem
+                      key={m}
+                      onClick={() => {
+                        set({ ...i, mode: m, field: i.field ?? target[0]?.id });
+                        requestAnimationFrame(() => input.current?.focus());
+                      }}
+                    >
+                      {tr(modes[m])}
+                    </DropdownMenuItem>
+                  ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    aria-label={tr("引用内容")}
+                    size="icon-sm"
+                    variant="ghost"
+                  />
+                }
+              >
+                <AtSign />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="max-h-60 overflow-auto">
+                <DropdownMenuItem onClick={() => picker.current?.click()}>
+                  {tr("选择附件")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => index(true)}>
+                  {tr("工作区目录")}
+                </DropdownMenuItem>
+                {pages.slice(0, 100).map((p) => (
+                  <DropdownMenuItem
+                    key={p.id}
+                    onClick={() => attach([...new Set([...extra, p.id])])}
+                  >
+                    {p.title}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <InputGroupTextarea
+              ref={input}
+              aria-label={tr("问 AI")}
+              placeholder={tr("问 AI，输入 @ 引用内容")}
+              rows={1}
+              maxLength={8000}
+              value={q}
+              onChange={(e) => type(e.target.value)}
+              onKeyDown={(e) => {
+                if (
+                  e.key === "Enter" &&
+                  !e.shiftKey &&
+                  !e.nativeEvent.isComposing
+                ) {
+                  e.preventDefault();
+                  void send();
+                }
+              }}
             />
-            {i.mode === "fill" && (
-              <Picker
-                label={tr("目标字段")}
-                options={target.map((f) => ({ value: f.id, label: f.title }))}
-                value={i.field ?? ""}
-                change={(field) => set({ ...i, field })}
-              />
-            )}
-            <Button
-              variant="ghost"
-              size="xs"
-              className="max-w-32 truncate"
-              onClick={configure}
-            >
-              {config?.provider ?? tr("配置 AI")}
-            </Button>
-            <div className="flex-1" />
             {busy ? (
               <Button
                 size="icon-sm"
@@ -981,7 +1095,7 @@ export default function AIPanel({
                 <ArrowUp />
               </Button>
             )}
-          </div>
+          </InputGroup>
         </div>
       </div>
     </div>

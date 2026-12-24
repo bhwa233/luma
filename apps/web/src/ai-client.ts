@@ -27,7 +27,7 @@ export type Proposal = {
   state?: "applied" | "rejected";
 };
 export type Round = {
-  appliedAt?:number;
+  appliedAt?: number;
   id: string;
   thread: string;
   at: number;
@@ -96,6 +96,7 @@ export async function stream(
   system: string,
   signal: AbortSignal,
   append: (v: string) => void,
+  proposal?: Intent["mode"],
 ) {
   const res = await fetch("/api/ai/chat", {
     method: "POST",
@@ -105,6 +106,7 @@ export async function stream(
       ...(profile ? { "X-Luma-User": profile.userId } : {}),
     },
     body: JSON.stringify({
+      proposal,
       provider: s.provider,
       model: s.model,
       prompt,

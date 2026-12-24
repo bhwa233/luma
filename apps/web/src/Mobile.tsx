@@ -126,23 +126,9 @@ export function MobileHome({
     </section>
   );
 }
-export function MobileNav({
-  openAI,
-  active,
-  insert,
-  panel,
-  go,
-  route,
-}: {
-  active: Resource[];
-  insert: (r: Resource) => void;
-  panel: (v: string, parent: string | null) => void;
-  go: (v: string) => void;
-  route: string;
-  openAI: () => void;
-}) {
-  const { db, ready } = useContext(Workspace);
+export function useKeyboardInset(active: boolean) {
   useEffect(() => {
+    if (!active) return;
     const visual = window.visualViewport;
     const resize = () =>
       document.documentElement.style.setProperty(
@@ -162,7 +148,25 @@ export function MobileNav({
       visual?.removeEventListener("scroll", resize);
       document.documentElement.style.removeProperty("--keyboard");
     };
-  }, []);
+  }, [active]);
+}
+
+export function MobileNav({
+  openAI,
+  active,
+  insert,
+  panel,
+  go,
+  route,
+}: {
+  active: Resource[];
+  insert: (r: Resource) => void;
+  panel: (v: string, parent: string | null) => void;
+  go: (v: string) => void;
+  route: string;
+  openAI: () => void;
+}) {
+  const { db, ready } = useContext(Workspace);
   const [opened, show] = useState(false),
     [busy, wait] = useState(false),
     [error, warn] = useState(""),

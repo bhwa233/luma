@@ -16,7 +16,12 @@
   resize: none;
   outline: none;
   background: none;
-  padding: 10px 4px;
+  padding: 5px 4px;
+  field-sizing: content;
+  min-height: 32px;
+  max-height: min(160px, 25dvh);
+  overflow-y: auto;
+  line-height: 22px;
 }
 .ai-panel pre {
   white-space: pre-wrap;
@@ -70,4 +75,9 @@
 }
 .ai-panel .hljs-comment {
   color: var(--muted);
+}
+
+.ai-panel [data-streamdown="unordered-list"],
+.ai-panel [data-streamdown="ordered-list"] {
+  padding-inline-start: 1.5em;
 }

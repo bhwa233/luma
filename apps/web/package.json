@@ -7,6 +7,7 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@ai-sdk/react": "3.0.354",
     "@base-ui/react": "^1.0.0",
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
@@ -38,6 +39,7 @@
     "@tiptap/static-renderer": "3.35.3",
     "@visactor/vtable": "1.26.9",
     "@visactor/vtable-editors": "1.26.9",
+    "ai": "6.0.351",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",

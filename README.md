@@ -273,6 +273,10 @@ Luma 使用 [GNU Affero General Public License v3.0](./LICENSE)（AGPL-3.0-only�
 
 ## Luma AI 与外部数据
 
+直接提问即可。输入框左侧的 + 可选一次性动作，@ 添加上下文，顶部设置按钮管理模型。消息下方可复制、重新生成、编辑重发或查看来源与耗时。只引用当前笔记时，可以直接说「追加一条待办」「改写选区」「生成标题」。自动识别只生成预览，需确认才写入。模型未返回有效的变更结构时按对话处理。填列、公式和工作流等仍从 + 或编辑器入口发起。
+
+登录态的 `POST /api/ai/chat` 可带 `proposal`（append、replace、title）。该参数仅请求候选文本。OpenAI 兼容模型需支持工具调用，Workers AI 使用结构化文本约定。SSE 仍返回 text、done 或 error。MCP 和 HTTP v1 的业务写入继续共用 insert_block、update_block、update_resource 等操作及其权限、版本与幂等校验。聊天和模型设置不开放给业务令牌。
+
 登录后在「个人设置 → AI → 模型与权限」选择默认服务并测试连接。模型调用按 UTC 日计数，默认每天 50 次，连接测试和工作流摘要也计入。Worker 使用 `AI` 绑定。用 `pnpm preview:worker --port 8788` 连接真实 Workers AI，需先登录 Wrangler。即使在本地调用也可能计费。使用 `--local` 进行不访问远程绑定的回归。可用 `LUMA_AI_MODELS` 指定逗号分隔的 Workers AI 模型 ID，默认 `@cf/deepseek-ai/deepseek-v4.1-flash-1214`。OpenAI 兼容服务的 Base URL 必须与 `LUMA_AI_BASES` 中某个 HTTPS 地址精确匹配，默认包含 OpenAI、DeepSeek 和 OpenRouter。凭据只通过登录后的账号接口设置，保存在工作区 Durable Object 的 SQLite 中。请只授权你信任的服务。
 
 用 ⌘J 或 Ctrl+J 打开面板。也可以选中文字后点 AI、输入 /ai、从搜索进入「问 AI」。手机端从底部导航栏中间的 AI 按钮打开，桌面端从页面右上角打开。面板随当前视图和网格选区更新，保留输入的问题。筛选掉的记录与隐藏列不进入当前视图引用。发送确认框可展开实际载荷。对话最多携带最近四轮的截取内容，每份笔记取前 18,000 字符，表格最多取 50 行（优先包含选区，按视图顺序排列），填充列在有选区时只处理选中的目标单元格，单元格取前 300 字符。@ 可选页面、工作区目录的前 100 项和本地附件。附件最多 3 个，每个 8 MB，提取前 16,000 字符，PDF 最多读取前 25 页文本。请求总长上限 48,000 字符。
