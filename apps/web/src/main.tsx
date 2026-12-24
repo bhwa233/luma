@@ -120,6 +120,7 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuShortcut,
   DropdownMenuSeparator,
 } from "./ui/dropdown-menu";
 import "@fontsource-variable/geist";
@@ -586,18 +587,54 @@ function App({
     );
     if (!next.detailOf && next.kind !== "folder" && !next.deleted) open(next);
   }
+  function runPageCommand(command: string, item: Resource) {
+    contributions.run(command, {
+      history: () => show(tr("版本历史")),
+      rename: () => title.current?.select(),
+      trash: () => patch(item, { deleted: true }),
+    });
+  }
+  const noteShortcut =
+    page?.kind === "note" && !page.pageStyle?.board && !page.pageStyle?.locked;
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (
-        browsing ||
-        auditing ||
-        panel ||
-        e.isComposing ||
-        e.defaultPrevented ||
-        !(e.ctrlKey || e.metaKey)
-      )
+      if (browsing || auditing || panel || e.isComposing || e.defaultPrevented)
         return;
-      const el = e.target as HTMLElement;
+      const el = e.target;
+      if (!(el instanceof HTMLElement)) return;
+      if (e.key === "Delete") {
+        // Only the page background and its selected sidebar entry own this key.
+        // Editors, embedded content and other controls keep their own Delete.
+        if (
+          e.repeat ||
+          e.ctrlKey ||
+          e.metaKey ||
+          e.altKey ||
+          e.shiftKey ||
+          !noteShortcut ||
+          !page ||
+          page.id !== id ||
+          pageRoute(location.hash) !== id ||
+          !ready ||
+          error ||
+          conflicts.length ||
+          peek ||
+          aiVisible ||
+          context ||
+          (el !== document.body &&
+            el !== viewport.current &&
+            !el.matches('.sidebar-directory button[aria-current="page"]')) ||
+          window.getSelection()?.isCollapsed === false ||
+          document.querySelector(
+            '[role="dialog"],[role="alertdialog"],[role="menu"],[data-popup-open]',
+          )
+        )
+          return;
+        e.preventDefault();
+        runPageCommand("page.trash", page);
+        return;
+      }
+      if (!(e.ctrlKey || e.metaKey)) return;
       if (el.closest('input,textarea,[contenteditable],[role="dialog"]'))
         return;
       const k = e.key.toLowerCase();
@@ -1812,16 +1849,20 @@ function App({
                                   (c.action === "history" &&
                                     (!!pending || !!error))
                                 }
-                                onClick={() =>
-                                  contributions.run(c.id, {
-                                    history: () => show(tr("版本历史")),
-                                    rename: () => title.current?.select(),
-                                    trash: () => patch(page, { deleted: true }),
-                                  })
+                                onClick={() => runPageCommand(c.id, page)}
+                                aria-keyshortcuts={
+                                  c.action === "trash" && noteShortcut
+                                    ? "Delete"
+                                    : undefined
                                 }
                               >
                                 <Icon />
                                 {tr(c.label)}
+                                {c.action === "trash" && noteShortcut && (
+                                  <DropdownMenuShortcut aria-hidden="true">
+                                    Delete
+                                  </DropdownMenuShortcut>
+                                )}
                               </DropdownMenuItem>
                             );
                           })}

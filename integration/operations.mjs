@@ -1824,7 +1824,9 @@ export async function operations(one, base, api) {
   ).toBe(false);
   expect((await tool("list_trash")).some((r) => r.id === n.id)).toBeTruthy();
   n = await rest("restore_resource", change(n));
-  n = await rest("trash_resource", change(n));
+  const trashNote = change(n);
+  n = await tool("trash_resource", trashNote);
+  expect(await rest("trash_resource", trashNote)).toEqual(n);
   await rest("purge_resource", change(n, { confirmTitle: "API note" }));
   await rest(
     "restore_resource",
