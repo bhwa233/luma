@@ -296,7 +296,7 @@ test("中文输入法组合时回车不提交未完成的内容", async ({
   expect(await value(p)).toBe("中文输入");
 });
 
-test("六列空表宽屏铺满，窄屏横向滚动条留在表体", async ({ page: p }) => {
+test("六列空表宽屏铺满，窄屏横向滚动条固定在统计上方", async ({ page: p }) => {
   await p.emulateMedia({ colorScheme: "dark" });
   await p.setViewportSize({ width: 1900, height: 820 });
   await p.getByLabel("新建类型").click();
@@ -326,24 +326,10 @@ test("六列空表宽屏铺满，窄屏横向滚动条留在表体", async ({ pa
   await emptyGrid(p);
   await grid.hover({ position: { x: 40, y: 18 } });
   await p.mouse.wheel(2000, 0);
-  // The translucent thumb blends to ~88 red over dark paper, above grid lines.
-  await expect
-    .poll(() =>
-      grid.evaluate((canvas: HTMLCanvasElement) => {
-        const { width, height } = canvas;
-        const pixels = canvas
-          .getContext("2d")!
-          .getImageData(0, 0, width, height).data;
-        for (let y = 0; y < height; y++) {
-          let bright = 0;
-          for (let x = 0; x < width; x++)
-            if (pixels[(y * width + x) * 4] > 70) bright++;
-          if (bright > width / 2) return y / height;
-        }
-        return 0;
-      }),
-    )
-    .toBeGreaterThan(0.8);
+  const rail = p.locator(".grid-horizontal");
+  await expect.poll(() => rail.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  const summary = await p.locator(".grid-summary").boundingBox();
+  await expect.poll(() => rail.evaluate(el => el.getBoundingClientRect().bottom)).toBe(summary!.y);
   await openLast();
 });
 test("Ctrl+F 定位网格单元格，保持当前记录集", async ({ page: p }) => {

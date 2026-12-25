@@ -95,3 +95,9 @@ VTableSheet 内部使用 TableSeriesNumber、ContextMenuPlugin、FilterPlugin �
 ## 2026-12-25 选项与状态标签
 
 共享 Grid 使用 VTable 1.26.9 的 customLayout、groupTitleCustomLayout、CustomLayout.Group 和 Tag。普通 icon 只在整段文字旁留出图标位，无法给每个多选值独立铺底。布局回调只按主题、分组和选项值设置 Tag，并给测量阶段返回内容尺寸。编辑、剪贴板、命中、行高和列宽计算仍由表格管理。升级时检查 Tag 的文字测量、默认内边距、Group.add 类型和 forComputation 提供的矩形。回归覆盖 status-tags、grid、column-widths、live-table 和 table-interactions。
+
+### 全页表格与虚拟滚动
+
+VTable 1.26.9 以画布为滚动容器，原生滚动条无法贴到页面底部，画布高度直接设为全部行高会失去可视区域限制。独立页由 grid-viewport.ts 根据 getAllRowsHeight 和工具栏、底栏的实测尺寸分配页面滚动距离，只给可见区域创建画布。纵向滚轮交给 main，底部横向滚动条与原生 scrollLeft 联动。公开 scrollTop、SCROLL 和 AFTER_RENDER 事件同步键盘、拖选与行高变更，复用 VTable 的绘制、选区、冻结和命中测试。内嵌表格沿用原生滚动。
+
+升级库时用 tests/grid-viewport.spec.ts 验证一万行、拖选、末行、切换视图和调整窗口，用 grid.spec.ts 和 live-table.spec.ts 核对列宽、横向滚动、行高、共享表格首屏接管和编辑位置。新增工具栏或移动端导航时复核可用高度。

@@ -313,7 +313,7 @@ function AboutContent() {
         <strong>{tr("本次更新")}</strong>
         <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
           <li>{tr("更新时显示下载进度，安装失败后可以重试。")}</li>
-          <li>{tr("修复表格标签文字偏下和拖动行高时序号延迟。")}</li>
+          <li>{tr("独立表格铺满页面，滚动时固定视图栏、列头和底部统计。")}</li>
         </ul>
       </section>
       <div className="flex items-center justify-between gap-2">

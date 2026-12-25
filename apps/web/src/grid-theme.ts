@@ -22,8 +22,8 @@ export function gridTheme(host: HTMLElement, list = false) {
   return themes.DEFAULT.extends({
     scrollStyle: {
       barToSide: !list,
+      visible: host.closest(".page-grid") ? "none" : "scrolling",
       width: 6,
-      visible: "scrolling",
       scrollRailColor: "transparent",
       scrollSliderColor: color("scroll-thumb"),
       scrollSliderCornerRadius: 6,

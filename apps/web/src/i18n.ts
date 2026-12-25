@@ -640,7 +640,7 @@ const messages: Record<string, string> = {
   "检查更新": "Check for updates",
   "正在检查…": "Checking…",
   "更新时显示下载进度，安装失败后可以重试。": "See progress and retry failed updates.",
-  "修复表格标签文字偏下和拖动行高时序号延迟。": "Fixed tag alignment and row number lag during resizing.",
+  "独立表格铺满页面，滚动时固定视图栏、列头和底部统计。": "Full-page tables keep view controls, headers and totals visible as you scroll.",
   "更新安装失败，请检查网络和可用空间后重试": "Update failed. Check your connection and free space, then retry.",
   "更新耗时较长，仍在下载": "Update is taking longer than expected.",
   "正在准备更新…": "Preparing update…",

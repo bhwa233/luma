@@ -2110,3 +2110,58 @@ aside .sidebar-directory .recent-link[data-picked][aria-current] {
   color: var(--background);
   font-size: 13px;
 }
+
+.page-table:has(> .page-grid) {
+  padding-bottom: 0;
+  overflow-anchor: none;
+}
+.page-table:has(> .page-grid) > .view-tools {
+  position: sticky;
+  z-index: 3;
+  background: var(--paper);
+  padding-bottom: 16px;
+  margin-bottom: 0;
+}
+main:has(> .page-table > .page-grid) > header { z-index: 4; }
+.page-table > .page-grid {
+  padding: 0;
+  overflow: visible;
+}
+.page-grid .canvas-sheet.sheet {
+  position: sticky;
+  background: var(--paper);
+}
+.page-grid .vgrid {
+  height: 200px;
+  max-height: none;
+}
+.page-grid .addrow { position: absolute; left: 0; }
+.page-grid .grid-summary {
+  position: absolute;
+  inset-inline: 0;
+}
+.page-grid .grid-horizontal {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 10px;
+  overflow: auto hidden;
+  scrollbar-width: thin;
+  background: var(--paper);
+}
+.grid-horizontal > div { height: 1px; }
+.page-table:has(> [data-panel="board"], > [data-panel="calendar"]) {
+  padding-bottom: 0;
+}
+[data-panel="board"] > .flex { height: 100%; }
+[data-panel="board"] [data-lane] {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+[data-panel="board"] [data-lane] > * { flex-shrink: 0; }
+[data-panel="board"] [data-lane] > div:first-child {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  z-index: 1;
+}
