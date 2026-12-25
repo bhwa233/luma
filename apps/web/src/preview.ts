@@ -65,6 +65,7 @@ const render = renderJSONContentToString<
     highlight: wrap("mark"),
     code: wrap("code"),
     link: wrap("a"),
+    noteLink: wrap("a"),
   },
   unhandledNode: pass,
   unhandledMark: pass,

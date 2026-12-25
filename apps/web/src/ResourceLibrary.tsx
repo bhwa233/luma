@@ -7,6 +7,9 @@ import {
   noteMeta,
   matchesNoteTag,
   withinNoteLibrary,
+  relatedNoteIds,
+  noteTargets,
+  visibleNoteIds,
   withNoteMetadata,
   tagPath,
   type NoteMetadataPatch,
@@ -200,12 +203,17 @@ export default function ResourceLibrary({
   const [selectedView, setSelectedView] = useState("");
   const [tagId, setTagId] = useState<string | undefined>(tagScope);
   const [within, setWithin] = useState<string>();
+  const [linkedTo, setLinkedTo] = useState<string>();
+  const related = useMemo(() => isCatalog && linkedTo ? relatedNoteIds(all, linkedTo) : undefined, [isCatalog, all, linkedTo]);
+  const linkChoices = useMemo(() => isCatalog ? noteTargets(all, "", undefined, 20000) : [], [isCatalog, all]);
+  const linkVisible = useMemo(() => visibleNoteIds(all), [all]);
   useEffect(() => {
     if (isCatalog && tagEpoch) {
       setTagId(tagScope);
       setSelectedView("");
       setBaseNamedView(undefined);
       setWithin(undefined);
+      setLinkedTo(undefined);
       const prefs = preferences(key, defaults);
       if (tagScope) {
         setView({
@@ -354,7 +362,8 @@ export default function ResourceLibrary({
       (r) =>
         (type === "all" || type === r.kind) &&
         (!isCatalog || !tagId || matchesNoteTag(r, config, tagId)) &&
-        (!isCatalog || !within || withinNoteLibrary(r, within, byId)),
+        (!isCatalog || !within || withinNoteLibrary(r, within, byId)) &&
+        (!related || related.has(r.id)),
     );
     if (manual)
       list.sort(
@@ -398,6 +407,7 @@ export default function ResourceLibrary({
     config,
     tagId,
     within,
+    related,
   ]);
   const selectedIds = useMemo(() => new Set(selected), [selected]);
   const picked = rows
@@ -437,6 +447,7 @@ export default function ResourceLibrary({
       kind: type,
       tagId,
       within,
+      linkedTo,
       layout: ["list", "gallery"].includes(visibleView.layout ?? "")
         ? visibleView.layout
         : "grid",
@@ -466,6 +477,7 @@ export default function ResourceLibrary({
       setView(next);
       setTagId(next.tagId);
       setWithin(next.within);
+      setLinkedTo(next.linkedTo);
       tab(next.kind);
       search(next.query);
       toggle(!!next.query);
@@ -473,6 +485,7 @@ export default function ResourceLibrary({
       setView(preferences(key, defaults));
       setTagId(undefined);
       setWithin(undefined);
+      setLinkedTo(undefined);
       tab(memory.type);
       search(memory.query);
       toggle(!!memory.query);
@@ -1157,6 +1170,7 @@ export default function ResourceLibrary({
                 {within
                   ? " · " + (byId.get(within)?.title ?? tr("已删除"))
                   : ""}
+                {linkedTo ? " · " + (linkVisible.has(linkedTo) ? byId.get(linkedTo)?.title : tr("引用不可用")) : ""}
               </PopoverTrigger>
               <PopoverContent
                 align="start"
@@ -1200,6 +1214,20 @@ export default function ResourceLibrary({
                     reset();
                   }}
                 />
+                <Picker
+                  label={tr("关联笔记")}
+                  value={linkedTo ?? ""}
+                  options={[
+                    { value: "", label: tr("全部关联") },
+                    ...(linkedTo && !linkVisible.has(linkedTo) ? [{ value: linkedTo, label: tr("引用不可用"), disabled: true }] : []),
+                    ...linkChoices.map(({ note, path }) => ({ value: note.id, label: (path ? path + " / " : "") + note.title + " · " + note.id.slice(-8) })),
+                  ]}
+                  change={(v) => {
+                    setLinkedTo(v || undefined);
+                    reset();
+                  }}
+                />
+                <span className="text-xs text-muted-foreground">{tr("筛选双向直接正文及手工关联。")}</span>
               </PopoverContent>
             </Popover>
             {alternate && (

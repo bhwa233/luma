@@ -1,3 +1,4 @@
+import { archiveDailyIdentity } from "@luma/contracts";
 import {
   HOME_BOARD_ID,
   detailId,
@@ -79,7 +80,7 @@ export function mergeHistory(local: Backup, remote: Entry[]) {
         }
       }
     }
-    return r;
+    return archiveDailyIdentity(r);
   }
   const prior = new Map<
     string,

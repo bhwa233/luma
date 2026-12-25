@@ -71,6 +71,7 @@ export function paintDirectory(
   action("Workflow", "笔记地图", "Map", shortcuts);
   action("Bell", "收件箱", "Inbox", shortcuts);
   action("Star", "收藏", "Stars", shortcuts);
+  action("CalendarDays", "日记与任务", "Daily notes & tasks", shortcuts).className = "daily-shortcut";
   scroll.appendChild(tree);
   const profile = JSON.parse(localStorage.getItem("luma-profile") || "null");
   const text = document.createElement("span"),

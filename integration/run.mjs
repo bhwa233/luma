@@ -108,6 +108,7 @@ try {
     await sleep(250);
   }
   if (process.env.LUMA_CASE === "coverage") await import("./coverage.mjs");
+  else if (process.env.LUMA_CASE === "clipper") await import("./web-clipper.mjs");
   else if (process.env.LUMA_CASE) await import("./accounts.mjs");
   else await import("./cloud.mjs");
 } finally {

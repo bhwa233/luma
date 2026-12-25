@@ -203,3 +203,18 @@ Stitch 参考图见 [对话与提案](docs/design/Luma-ai-panel.png)、[模型�
 ### Note Base V1 属性、标签与卡片视图
 
 沿用原笔记库参考稿，并采用 Stitch [笔记属性桌面](https://stitch.withgoogle.com/projects/240401153725006838?node-id=bdb54879d10d4807983e8c3f323e94ff)、[笔记属性手机](https://stitch.withgoogle.com/projects/240401153725006838?node-id=b426547f9b3b42d4aadcd79faf1d6cfc)、[画册与标签管理](https://stitch.withgoogle.com/projects/240401153725006838?node-id=dbe2bdb70b8745c396671abf4f06e136)、[手机列表](https://stitch.withgoogle.com/projects/240401153725006838?node-id=09825f05b463434bbb5070ad89c06ecd)。保持侧栏、底栏、原笔记工具条；增加标题下折叠属性、侧栏标签计数与层级管理、查询范围和三种布局。属性编辑沿用已有 shadcn 表单及桌面单元格浮层、移动端底部弹层；默认数据不复制。参考稿额外的多标签查询组合、评分星形组件、独立底栏不采用。
+
+## 笔记链接 2.0 与局部语义关系
+
+采用 [Stitch V2 桌面笔记](docs/design/Luma-note-links-desktop0.png)、[局部关系图](docs/design/Luma-note-links-map0.png)、[390px 手机笔记](docs/design/Luma-note-links-mobile0.png) 和 [手机局部图](docs/design/Luma-note-links-mobile1.png)。内联链接使用淡色可点击文本，光标处 `[[` 浮层显示原标题、别名、目录与重名短 ID，可进入块选择。正文末尾折叠出链、反链、未链接提及卡片；未链接提及只作建议。局部关系图独立于目录地图，中心节点、一至两跳、来源/标签筛选、蓝色正文有向边与紫色手工虚线、确认新增/移除手工关系。关系卡片可打开原笔记或设为中心；支持横纵滚动及缩放。详细契约见 [V2](docs/note-links.md)。
+
+### 日记、速记与统一任务（V3）
+
+- [桌面日记与任务](https://stitch.withgoogle.com/projects/240401153725006838?node-id=563b023af119474781afb576dce122ba) · [原稿](docs/design/Luma-daily-desktop.png)：日记与任务作为同一工作区入口；桌面双栏显示今日速记、近期日记及周/月回顾与统一任务表，任务标签、完成状态和来源直接指向原内容。统一任务页可单独展开。
+- [移动速记](https://stitch.withgoogle.com/projects/240401153725006838?node-id=7d216ebaa09848fda3f1c6b1465a0546) · [原稿](docs/design/Luma-daily-mobile.png)：窄屏使用每日笔记/统一任务双页签和底部弹层，支持今日、新建笔记、表格记录三种目的地。
+- [设置及筛选](https://stitch.withgoogle.com/projects/240401153725006838?node-id=ebe7c21cb19f4a8e805e9dd1f6c138b1) · [原稿](docs/design/Luma-daily-settings.png)：时区、模板来源、父级目录、写入标题、有限变量模板以及原表字段映射；按来源、状态、优先级、日期和重复筛选。
+- 采用现有 Luma 紫色主题、侧栏、shadcn/Base UI 交互与可访问键盘导航。稿件使用示例蓝色和设想长标签，仅采纳布局，不改全局色彩。桌面 Ctrl/⌘+Shift+Enter 打开速记，并在当前页面选择文本时仅传递所选文字（不读取整个笔记）。
+
+## 浏览器网页剪藏
+
+以 [Stitch 390×600 弹出窗原稿](docs/design/Luma-web-clipper.png) 为准。独立扩展使用轻量 HTML/CSS/JS 和原生可访问表单，沿用 Luma 白底、8px 圆角、紫色主要按钮、紧凑排版；顶部来源、选区/正文分段，标题和纯文本预览、已有标签及目标选择，底部固定本地草稿与保存动作。服务地址与专用 7 天密钥独立设置，权限和反馈清楚明确；同网址不同内容提示并保留草稿，不静默覆盖。详见 [设计复核](docs/ui-review.md#chrome-网页剪藏v4) 和 [安装、授权说明](docs/web-clipper.md)。

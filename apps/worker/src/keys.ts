@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { verifyPassword } from "better-auth/crypto";
-import { digest } from "@luma/contracts";
+import { digest, CLIPPER_TTL } from "@luma/contracts";
 import { z } from "zod";
 import { limit, type AppEnv } from "./auth";
 import type { Env } from "./env";
@@ -8,7 +8,7 @@ import type { Env } from "./env";
 export const keys = new Hono<AppEnv>();
 const name = z.string().trim().min(1).max(80);
 const permissions = z.object({
-  level: z.enum(["read", "edit", "manage"]),
+  level: z.enum(["read", "edit", "manage", "clipper"]),
   scopes: z
     .array(z.enum(["share", "publish", "purge"]))
     .max(3)
@@ -46,6 +46,7 @@ const update = z.discriminatedUnion("action", [
 ]);
 function rights(level: string, scopes: string[] = []) {
   if (level !== "manage" && scopes.length) return;
+  if (level === "clipper") return [0, JSON.stringify(["clip"])] as const;
   return [
     Number(level !== "read"),
     JSON.stringify(level === "manage" ? ["manage", ...new Set(scopes)] : []),
@@ -126,8 +127,16 @@ keys.get("/tokens", async (c) => {
         client,
         lastUsed: used.get(client) ?? null,
         stored: !!stored,
-        level: all.includes("manage") ? "manage" : edit ? "edit" : "read",
-        scopes: all.filter((s) => s !== "manage" && s !== "edit"),
+        level: all.includes("clip")
+          ? "clipper"
+          : all.includes("manage")
+            ? "manage"
+            : edit
+              ? "edit"
+              : "read",
+        scopes: all.filter(
+          (s) => s !== "manage" && s !== "edit" && s !== "clip",
+        ),
       };
     }),
   });
@@ -138,7 +147,12 @@ keys.post("/tokens", async (c) => {
   const x = parsed.data,
     access = rights(x.level ?? (x.edit ? "edit" : "read"), x.scopes),
     id = x.id ?? crypto.randomUUID();
-  if (!access || (x.expires && x.expires <= Date.now()))
+  const now = Date.now();
+  if (
+    !access ||
+    (x.expires && x.expires <= now) ||
+    (x.level === "clipper" && (!x.expires || x.expires > now + CLIPPER_TTL))
+  )
     return c.json({ error: "授权参数无效" }, 400);
   const { userId } = c.get("session"),
     issued = await issue(c.env, userId, id);
@@ -231,6 +245,22 @@ keys.post("/tokens/:id", async (c) => {
       .bind(...values, ...args)
       .first();
   let result: unknown;
+  if (x.action === "permissions" || x.action === "rotate") {
+    const prior = await db
+      .prepare("SELECT scopes FROM api_tokens" + where)
+      .bind(...args)
+      .first<{ scopes: string }>();
+    if (!prior) return c.json({ error: stale }, 409);
+    const isClipper = (JSON.parse(prior.scopes) as string[]).includes("clip");
+    if (x.action === "permissions" && isClipper !== (x.level === "clipper"))
+      return c.json({ error: "剪藏密钥不能修改为其他权限，请创建新密钥" }, 400);
+    if (
+      x.action === "rotate" &&
+      isClipper &&
+      (!x.expires || x.expires > Date.now() + CLIPPER_TTL)
+    )
+      return c.json({ error: "剪藏密钥有效期不得超过 7 天" }, 400);
+  }
   switch (x.action) {
     case "copied": {
       const current = await db

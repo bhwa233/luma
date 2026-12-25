@@ -1,3 +1,23 @@
+import { NoteLinkIndex } from "./note-link-index";
+import { insertNoteLink, setNoteRelation, relatedNoteIds } from "@luma/contracts";
+import {
+  dailyConfig,
+  defaultDailyConfig,
+  dailyId,
+  dailyReview,
+  workspaceDate,
+  ensureDailyNote,
+  setDailyConfig,
+  planQuickCapture,
+  noteTasks,
+  tableTasks,
+  taskSource,
+  filterTasks,
+  updateNoteTask,
+  updateTableTask,
+  visibleDaily,
+  type UnifiedTask,
+} from "@luma/contracts";
 import {
   noteLibrary,
   applyNoteDefaults,
@@ -14,6 +34,14 @@ import {
   projectNoteLibrary,
 } from "@luma/contracts";
 import type { Field } from "@luma/contracts";
+import {
+  applyWebClip,
+  webClipInput,
+  normalizeClipUrl,
+  clipTargetEligible,
+  tagPath,
+  clipTextHash,
+} from "@luma/contracts";
 import { stageAsset, commitAsset } from "./asset-inventory";
 import { encodeFile } from "./exchange";
 import { complete } from "./asset-parts";
@@ -138,13 +166,20 @@ class Conflict extends Error {}
 export class WorkspaceDO extends DurableObject<Env> {
   private sql = this.ctx.storage.sql;
   private assistant = new Assistant(this.sql, this.env);
+  private linkIndex: NoteLinkIndex;
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.linkIndex = new NoteLinkIndex(this.sql);
     this.sql.exec(`
  CREATE TABLE IF NOT EXISTS resources(id TEXT PRIMARY KEY,body TEXT NOT NULL,head INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS ops_log(seq INTEGER PRIMARY KEY AUTOINCREMENT,mid TEXT NOT NULL UNIQUE,resource TEXT NOT NULL,revision INTEGER NOT NULL,data TEXT NOT NULL,UNIQUE(resource,revision));
  CREATE TABLE IF NOT EXISTS note_catalog(id TEXT PRIMARY KEY,body TEXT NOT NULL,created INTEGER NOT NULL,edited INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS note_catalog_state(id INTEGER PRIMARY KEY);
+ CREATE TABLE IF NOT EXISTS daily_task_index(id TEXT PRIMARY KEY,kind TEXT NOT NULL,body TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS daily_task_index_state(id INTEGER PRIMARY KEY);
+ CREATE TABLE IF NOT EXISTS web_clip_urls(canonical TEXT NOT NULL,note_id TEXT NOT NULL,PRIMARY KEY(canonical,note_id));
+ CREATE INDEX IF NOT EXISTS web_clip_note ON web_clip_urls(note_id);
+ CREATE TABLE IF NOT EXISTS web_clip_state(id INTEGER PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS annotations(id TEXT PRIMARY KEY,body TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS attachments(id TEXT PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS pending_attachments(id TEXT PRIMARY KEY);
@@ -247,6 +282,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       detailOf,
       favorite,
       order,
+      clipEligible: clipTargetEligible(item),
     };
     if (kind === "note")
       return {
@@ -271,9 +307,10 @@ export class WorkspaceDO extends DurableObject<Env> {
     );
   }
   private catalog() {
-    // Backfill older workspaces once; update only changed resources in store().
+    // Version 2 adds clip eligibility to existing summaries. Rebuild only once;
+    // subsequent target searches never scan full resource JSON.
     if (
-      !this.sql.exec("SELECT 1 FROM note_catalog_state WHERE id=1").toArray()
+      !this.sql.exec("SELECT 1 FROM note_catalog_state WHERE id=2").toArray()
         .length
     ) {
       this.ctx.storage.transactionSync(() => {
@@ -292,7 +329,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             row.edited ?? 0,
           );
         }
-        this.sql.exec("INSERT OR REPLACE INTO note_catalog_state VALUES(1)");
+        this.sql.exec("INSERT OR REPLACE INTO note_catalog_state VALUES(1),(2)");
       });
     }
     return this.sql
@@ -300,6 +337,76 @@ export class WorkspaceDO extends DurableObject<Env> {
         "SELECT id,body,created,edited FROM note_catalog",
       )
       .toArray();
+  }
+  private dailyTaskStore(item: Resource) {
+    const rows =
+      item.kind === "note" && !item.deleted && !item.purged
+        ? noteTasks(item)
+        : [];
+    if (item.kind === "note" && (rows.length || item.dailyDate))
+      this.sql.exec(
+        "INSERT OR REPLACE INTO daily_task_index VALUES(?,?,?)",
+        item.id,
+        "note",
+        JSON.stringify({ tasks: rows, dailyDate: item.dailyDate }),
+      );
+    else if (item.kind === "table" && taskSource(item, defaultDailyConfig))
+      this.sql.exec(
+        "INSERT OR REPLACE INTO daily_task_index VALUES(?,?,?)",
+        item.id,
+        "table",
+        "{}",
+      );
+    else this.sql.exec("DELETE FROM daily_task_index WHERE id=?", item.id);
+  }
+  private dailyTaskIndex() {
+    if (
+      !this.sql
+        .exec("SELECT 1 FROM daily_task_index_state WHERE id=1")
+        .toArray().length
+    ) {
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec("DELETE FROM daily_task_index");
+        for (const row of this.sql
+          .exec<{ body: string }>("SELECT body FROM resources")
+          .toArray())
+          this.dailyTaskStore(JSON.parse(row.body) as Resource);
+        this.sql.exec(
+          "INSERT OR REPLACE INTO daily_task_index_state VALUES(1)",
+        );
+      });
+    }
+    return this.sql
+      .exec<{ id: string; kind: string; body: string }>(
+        "SELECT id,kind,body FROM daily_task_index",
+      )
+      .toArray();
+  }
+  private clipIndexStore(item: Resource) {
+    this.sql.exec("DELETE FROM web_clip_urls WHERE note_id=?", item.id);
+    if (item.kind !== "note" || item.purged) return;
+    for (const source of item.webClips ?? []) {
+      this.sql.exec(
+        "INSERT OR IGNORE INTO web_clip_urls VALUES(?,?)",
+        source.canonicalUrl,
+        item.id,
+      );
+    }
+  }
+  private ensureClipIndex() {
+    if (
+      this.sql.exec("SELECT 1 FROM web_clip_state WHERE id=1").toArray().length
+    )
+      return;
+    // Older/backed-up notes may already have source metadata. Index once, then update touched notes.
+    this.sql.exec("DELETE FROM web_clip_urls");
+    for (const row of this.sql
+      .exec<{ body: string }>(
+        "SELECT body FROM resources WHERE json_type(body,'$.webClips')='array'",
+      )
+      .toArray())
+      this.clipIndexStore(JSON.parse(row.body) as Resource);
+    this.sql.exec("INSERT INTO web_clip_state VALUES(1)");
   }
   private store(item: Resource, e: Entry) {
     const seq = this.sql
@@ -322,6 +429,16 @@ export class WorkspaceDO extends DurableObject<Env> {
         .length
     )
       this.catalogStore(item, e.createdAt);
+    if (
+      this.sql.exec("SELECT 1 FROM daily_task_index_state WHERE id=1").toArray()
+        .length
+    )
+      this.dailyTaskStore(item);
+    if (this.linkIndex.ready()) this.linkIndex.store(item);
+    if (
+      this.sql.exec("SELECT 1 FROM web_clip_state WHERE id=1").toArray().length
+    )
+      this.clipIndexStore(item);
   }
   private accept(e: Entry, change?: Change) {
     const { hash, ...header } = e;
@@ -1604,6 +1721,130 @@ export class WorkspaceDO extends DurableObject<Env> {
           }
           return Response.json(this.list().filter((r) => this.visible(r)));
         }
+        if (q.action === "query_daily_notes" || q.action === "query_tasks") {
+          const catalog = this.catalog().map(
+            (row) => JSON.parse(row.body) as Resource,
+          );
+          const byId = new Map(catalog.map((r) => [r.id, r]));
+          const index = this.dailyTaskIndex();
+          const home = this.head(HOME_BOARD_ID)?.item;
+          const config = dailyConfig(home ? [home] : []);
+          const visible = (id: string) => {
+            const resource = byId.get(id);
+            return !!resource && visibleDaily(resource, byId);
+          };
+          if (q.action === "query_daily_notes") {
+            const items = index
+              .filter((row) => row.kind === "note" && visible(row.id))
+              .flatMap((row) => {
+                const r = byId.get(row.id)!;
+                const date = JSON.parse(row.body).dailyDate as
+                  string | undefined;
+                return date &&
+                  (!q.from || date >= q.from) &&
+                  (!q.to || date <= q.to)
+                  ? [{ id: r.id, title: r.title, revision: r.revision, date }]
+                  : [];
+              })
+              .sort((a, b) => b.date.localeCompare(a.date));
+            return Response.json({
+              config,
+              configRevision: home?.revision ?? null,
+              total: items.length,
+              items: items.slice(q.offset, q.offset + q.limit),
+            });
+          }
+          const rows: UnifiedTask[] = index
+            .filter((row) => row.kind === "note" && visible(row.id))
+            .flatMap((row) =>
+              (JSON.parse(row.body).tasks as UnifiedTask[]).map((t) => ({
+                ...t,
+                sourceRevision: byId.get(row.id)!.revision,
+                sourceTitle: byId.get(row.id)!.title,
+              })),
+            );
+          const tables = new Set([
+            ...index.filter((row) => row.kind === "table").map((row) => row.id),
+            ...config.tableTasks.map((m) => m.tableId),
+          ]);
+          for (const id of tables) {
+            if (!visible(id)) continue;
+            const table = this.head(id)?.item;
+            if (table?.kind === "table")
+              rows.push(...tableTasks(table, config));
+          }
+          const tasks = filterTasks(rows, q.filter);
+          return Response.json({
+            total: tasks.length,
+            items: tasks.slice(q.offset, q.offset + q.limit),
+          });
+        }
+        if (q.action === "query_note_links" || q.action === "query_note_relationships") {
+          if (!this.linkIndex.ready())
+            this.ctx.storage.transactionSync(() => this.linkIndex.backfill(this.list()));
+          const resources = this.catalog().map((row) => JSON.parse(row.body) as Resource);
+          const result = q.action === "query_note_links"
+            ? this.linkIndex.query(resources, q.id, q.direction, q.offset, q.limit)
+            : this.linkIndex.graph(resources, q.id, q.hops, q.source, q.tagId);
+          return result ? Response.json(result) : new Response(null, { status: 404 });
+        }
+        if (q.action === "list_clip_targets") {
+          const all = this.catalog().map(
+            (row) => JSON.parse(row.body) as Resource & { clipEligible?: boolean },
+          );
+          const byId = new Map(all.map((r) => [r.id, r]));
+          const config = noteLibrary(all);
+          const visible = (r: Resource) => {
+            let item: Resource | undefined = r;
+            const visited = new Set<string>();
+            while (item) {
+              if (item.deleted || item.purged || visited.has(item.id))
+                return false;
+              visited.add(item.id);
+              if (!item.parent) return true;
+              item = byId.get(item.parent);
+            }
+            return false;
+          };
+          const query = (q.query ?? "").normalize("NFKC").trim().toLowerCase();
+          const items = all
+            .filter(
+              (r) =>
+                r.clipEligible === true &&
+                (!q.kind || q.kind === r.kind) &&
+                visible(r),
+            )
+            .map((r) => ({
+              id: r.id,
+              kind: r.kind,
+              title: r.title || "未命名",
+              path: libraryPath(r, byId) || "根目录",
+              revision: r.revision,
+            }))
+            .filter((r) =>
+              (r.title + " " + r.path)
+                .normalize("NFKC")
+                .toLowerCase()
+                .includes(query),
+            )
+            .sort(
+              (a, b) =>
+                a.path.localeCompare(b.path) ||
+                a.title.localeCompare(b.title) ||
+                a.id.localeCompare(b.id),
+            );
+          return Response.json({
+            items: items.slice(q.offset, q.offset + q.limit),
+            tags: (config.tags ?? [])
+              .filter((t) => !t.mergedInto)
+              .map((t) => ({
+                id: t.id,
+                name: tagPath(config.tags ?? [], t.id),
+              })),
+            offset: q.offset,
+            more: items.length > q.offset + q.limit,
+          });
+        }
         if (q.action === "query_note_library") {
           const indexed = this.catalog();
           const all = indexed.map((row) => JSON.parse(row.body) as Resource);
@@ -1623,6 +1864,14 @@ export class WorkspaceDO extends DurableObject<Env> {
           const tag = q.tagId ?? view?.tagId;
           if (tag && !canonicalTag(config.tags ?? [], tag))
             return new Response(null, { status: 404 });
+          const linkedTo = q.linkedTo ?? view?.linkedTo;
+          if (q.linkedTo && !byId.has(q.linkedTo)) return new Response(null, { status: 404 });
+          if (linkedTo && !this.linkIndex.ready())
+            this.ctx.storage.transactionSync(() => this.linkIndex.backfill(this.list()));
+          const related = linkedTo ? relatedNoteIds(all, linkedTo, [
+            ...this.linkIndex.edges(linkedTo, "outgoing"),
+            ...this.linkIndex.edges(linkedTo, "incoming"),
+          ]) : undefined;
           const within = q.within ?? view?.within;
           if (within && !byId.has(within))
             return new Response(null, { status: 404 });
@@ -1657,6 +1906,7 @@ export class WorkspaceDO extends DurableObject<Env> {
                 visible(r) &&
                 (!tag || matchesNoteTag(r, config, tag)) &&
                 (!within || withinNoteLibrary(r, within, byId)) &&
+                (!related || related.has(r.id)) &&
                 (!view || view.kind === "all" || r.kind === view.kind),
             )
             .map((r) => ({
@@ -2073,16 +2323,42 @@ export class WorkspaceDO extends DurableObject<Env> {
         );
       }
       if (path === "/mcp-create" || path === "/mcp-edit") {
-        const create = path === "/mcp-create";
         const mutationId = z.string().uuid().parse(input.mutationId);
+        const now = new Date();
+        const dailyAction = input.action === "ensure_daily_note";
+        const captureAction = input.action === "quick_capture";
+        const dailyHome =
+          dailyAction || captureAction
+            ? this.head(HOME_BOARD_ID)?.item
+            : undefined;
+        const dailyPrefs = dailyConfig(dailyHome ? [dailyHome] : []);
+        const captureTarget = captureAction ? input.target : undefined;
+        const date =
+          dailyAction || captureTarget?.mode === "daily"
+            ? (input.date ??
+              captureTarget?.date ??
+              workspaceDate(now, dailyPrefs.timezone))
+            : undefined;
+        const specialId = date
+          ? dailyId(date)
+          : captureTarget?.mode === "note"
+            ? "mcp-" + mutationId
+            : captureTarget?.mode === "record"
+              ? captureTarget.id
+              : undefined;
+        const create = specialId
+          ? !this.head(specialId)
+          : path === "/mcp-create";
         const mapCreate = create && input.action === "ensure_note_map";
-        const id = create
-          ? mapCreate
-            ? mapId(input.folderId ?? null)
-            : input.action === "ensure_default_board"
-              ? HOME_BOARD_ID
-              : "mcp-" + mutationId
-          : (input.id ?? input.templateId ?? input.targets?.[0]?.id);
+        const id =
+          specialId ??
+          (create
+            ? mapCreate
+              ? mapId(input.folderId ?? null)
+              : input.action === "ensure_default_board"
+                ? HOME_BOARD_ID
+                : "mcp-" + mutationId
+            : (input.id ?? input.templateId ?? input.targets?.[0]?.id));
         const { channel, importAssets, ...args } = input;
         const fingerprint = digest({ path, input: args });
         const replayReceipt = () => {
@@ -2142,6 +2418,121 @@ export class WorkspaceDO extends DurableObject<Env> {
           const result = replayReceipt();
           if (result) return result;
         }
+        if (input.action === "clip_web_page") {
+          const { action: _action, ...clipArgs } = args;
+          const clip = webClipInput.parse(clipArgs);
+          const canonical = normalizeClipUrl(clip.url);
+          const outcome = this.ctx.storage.transactionSync(() => {
+            this.ensureClipIndex();
+            const matched = this.sql
+              .exec<{ note_id: string }>(
+                "SELECT note_id FROM web_clip_urls WHERE canonical=? ORDER BY note_id",
+                canonical,
+              )
+              .toArray();
+            if (matched.length) {
+              const visible = matched
+                .map((r) => this.head(r.note_id)?.item)
+                .filter(
+                  (r): r is Extract<Resource, { kind: "note" }> =>
+                    r?.kind === "note" && this.visible(r) && !r.purged,
+                );
+              if (!visible.length) throw new Conflict("clip source");
+              const same = visible.find((r) =>
+                r.webClips?.some(
+                  (source) =>
+                    source.canonicalUrl === canonical &&
+                    source.contentHash === clipTextHash(clip.text),
+                ),
+              );
+              const explicitTarget =
+                clip.target.kind === "note" ? clip.target.id : undefined;
+              const explicitlyAppend = visible.some(
+                (r) => r.id === explicitTarget,
+              );
+              if (same || !explicitlyAppend) {
+                const original = same ?? visible[0];
+                const result = {
+                  id: original.id,
+                  revision: original.revision,
+                  duplicate: true,
+                  ...(!same ? { conflict: "different-content" } : {}),
+                };
+                this.sql.exec(
+                  "INSERT INTO mcp_receipts VALUES(?,?,?)",
+                  mutationId,
+                  fingerprint,
+                  JSON.stringify(result),
+                );
+                return { result, changed: false };
+              }
+              // Different text from the same URL can append only to the original note
+              // through an explicit versioned target. Never silently redirect or discard it.
+            }
+            if (
+              this.sql
+                .exec("SELECT 1 FROM ops_log WHERE mid=?", mutationId)
+                .toArray().length
+            )
+              throw new Conflict("clip mutation");
+            const target =
+              clip.target.kind === "inbox"
+                ? undefined
+                : this.head(clip.target.id);
+            if (clip.target.kind !== "inbox") {
+              if (
+                !target ||
+                !this.visible(target.item) ||
+                !clipTargetEligible(target.item) ||
+                target.item.kind !== clip.target.kind
+              )
+                throw Error("clip target");
+              if (target.item.revision !== clip.target.expectedRevision)
+                throw new Conflict(target.item.id);
+            }
+            const config = noteLibrary(
+              [this.head(HOME_BOARD_ID)?.item].filter(
+                (r): r is Resource => !!r,
+              ),
+            );
+            const item = applyWebClip(clip, target?.item, config);
+            const previous = clip.target.kind === "note" ? target : undefined;
+            if (!previous && this.head(item.id)) throw new Conflict(item.id);
+            const op: Mutation = {
+              workspaceId: "personal",
+              actorId: "owner",
+              clientId: channel ?? "mcp",
+              source: channel === "api" ? "api" : "mcp",
+              resourceId: item.id,
+              mutationId,
+              schemaVersion: 1,
+              occurredAt: new Date().toISOString(),
+              baseRevision: previous?.item.revision ?? -1,
+              change: previous
+                ? { op: "command", label: "clip_web_page" }
+                : { op: "create", initial: item },
+            };
+            this.accept(
+              entry(item, previous?.item, previous?.event, op),
+              op.change,
+            );
+            validateResources(this.list());
+            const result = {
+              id: item.id,
+              revision: item.revision,
+              duplicate: false,
+            };
+            this.sql.exec(
+              "INSERT INTO mcp_receipts VALUES(?,?,?)",
+              mutationId,
+              fingerprint,
+              JSON.stringify(result),
+            );
+            return { result, changed: true };
+          });
+          if (outcome.changed) await this.notify();
+          return Response.json(outcome.result);
+        }
         const prev = this.head(id);
         if (
           this.sql
@@ -2149,6 +2540,34 @@ export class WorkspaceDO extends DurableObject<Env> {
             .toArray().length
         )
           throw new Conflict(id);
+        if (dailyAction && prev) {
+          const note = ensureDailyNote(this.list(), date!, now);
+          const result = { id: note.id, revision: note.revision };
+          this.sql.exec(
+            "INSERT INTO mcp_receipts VALUES(?,?,?)",
+            mutationId,
+            fingerprint,
+            JSON.stringify(result),
+          );
+          return Response.json(result);
+        }
+        let captured: ReturnType<typeof planQuickCapture> | undefined;
+        if (captureAction) {
+          const expected = captureTarget.expectedRevision;
+          if (
+            captureTarget.mode !== "note" &&
+            (prev ? expected !== prev.item.revision : expected !== undefined)
+          )
+            throw new Conflict(id);
+          captured = planQuickCapture(
+            this.list(),
+            { ...captureTarget, ...(date ? { date } : {}) },
+            input.variables,
+            mutationId,
+            now,
+          );
+          if (captured.item.id !== id) throw Error("capture target");
+        }
         if (mapCreate && input.folderId) {
           const scope = this.head(input.folderId)?.item;
           if (scope?.kind !== "folder" || !this.visible(scope))
@@ -2371,7 +2790,10 @@ export class WorkspaceDO extends DurableObject<Env> {
               prev.item.purged ||
               (!["restore_resource", "purge_resource"].includes(input.action) &&
                 !this.visible(prev.item)) ||
-              prev.item.revision !== input.expectedRevision
+              prev.item.revision !==
+                (captureAction
+                  ? captureTarget.expectedRevision
+                  : input.expectedRevision)
         )
           throw new Conflict(id);
         const paragraphs = () =>
@@ -2435,9 +2857,14 @@ export class WorkspaceDO extends DurableObject<Env> {
           create && input.action === "ensure_default_board"
             ? homeBoard(this.list().filter((r) => this.visible(r)))
             : undefined;
+        const dailyInitial = dailyAction
+          ? ensureDailyNote(this.list(), date!, now)
+          : undefined;
         function newItem(
           templates: ReturnType<WorkspaceDO["templates"]>,
         ): Resource {
+          if (captured) return captured.item;
+          if (dailyInitial) return dailyInitial;
           if (mapCreate)
             return mapResource(input.folderId ?? null, emptyNoteMap());
           if (defaults) return defaults;
@@ -2481,7 +2908,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           ? newItem(
               input.action === "create_from_template" ? this.templates() : [],
             )
-          : structuredClone(prev!.item);
+          : structuredClone(captured?.item ?? prev!.item);
         if (create && (!input.action || input.action === "create_note"))
           item = applyNoteDefaults(
             item,
@@ -2499,7 +2926,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         let templateNote: Resource | undefined;
         let mergeTargets: Resource[] | undefined;
         let mapResult: {} | undefined;
-        let recordId: string | undefined;
+        let recordId: string | undefined = captured?.recordId;
         if (!create) {
           item.revision++;
           if (input.action === "update_resource" && input.parent) {
@@ -2512,6 +2939,8 @@ export class WorkspaceDO extends DurableObject<Env> {
             [
               "replace_note",
               "append_note",
+              "quick_capture",
+              "update_task",
               "insert_block",
               "update_block",
               "delete_block",
@@ -2529,7 +2958,34 @@ export class WorkspaceDO extends DurableObject<Env> {
             ].includes(input.action)
           )
             throw Error("locked");
-          if (input.action === "ensure_record_detail") {
+          if (captureAction) {
+            // Shared capture planner already modified the original resource.
+          } else if (input.action === "set_daily_config") {
+            Object.assign(
+              item,
+              setDailyConfig(item, input.config, this.list()),
+            );
+          } else if (input.action === "update_task") {
+            if (item.kind === "note")
+              Object.assign(
+                item,
+                updateNoteTask(item, input.taskId, input.patch, now),
+              );
+            else if (item.kind === "table") {
+              const home = this.head(HOME_BOARD_ID)?.item;
+              Object.assign(
+                item,
+                updateTableTask(
+                  item,
+                  dailyConfig(home ? [home] : []),
+                  input.taskId,
+                  input.patch,
+                  now,
+                ),
+              );
+              recordId = input.taskId;
+            } else throw Error("task source");
+          } else if (input.action === "ensure_record_detail") {
             if (
               item.kind !== "table" ||
               item.detailMode === "off" ||
@@ -2621,6 +3077,18 @@ export class WorkspaceDO extends DurableObject<Env> {
                   },
             );
             mapResult = { blockId: block_id };
+          } else if (input.action === "insert_note_link" || input.action === "set_note_relation") {
+            const target = this.head(input.target)?.item;
+            const available = target && this.visible(target) ? target : undefined;
+            if (!this.visible(item)) throw Error("note link visibility");
+            if (input.action === "insert_note_link") {
+              const result = insertNoteLink(item, available, { target: input.target, ...(input.targetBlock ? { targetBlock: input.targetBlock } : {}) }, input.label, input.sourceBlock);
+              item = result.note;
+              mapResult = { sourceBlock: result.sourceBlock };
+            } else {
+              item = setNoteRelation(item, available, input.target, input.linked);
+              mapResult = { target: input.target, linked: input.linked };
+            }
           } else if (input.action === "set_note_library") {
             Object.assign(item, withNoteLibrary(item, input.config));
             mapResult = {
@@ -2693,8 +3161,16 @@ export class WorkspaceDO extends DurableObject<Env> {
               childRevision: result.child.revision,
             };
           } else if (input.action === "transform_page") {
-            const { next } = transformPage(item, input.format, "page-" + mutationId);
-            if (next.id === item.id && next.kind === "note" && item.kind === "note") {
+            const { next } = transformPage(
+              item,
+              input.format,
+              "page-" + mutationId,
+            );
+            if (
+              next.id === item.id &&
+              next.kind === "note" &&
+              item.kind === "note"
+            ) {
               item.doc = next.doc;
             } else {
               if (this.head(next.id)) throw Error("conflict");

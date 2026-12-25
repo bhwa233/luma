@@ -36,3 +36,5 @@
 ## AI 工具复用
 
 Luma AI、MCP 和 HTTP v1 共用业务操作注册表。新增操作须登记 operationNames、参数、权限和处理函数，由 AI 按需发现，禁止为 AI 复制一份业务实现。本地工作区、选区、嵌入表和受限视图沿用限定范围的工具，跨端转换应提取共享函数。Ask 只读，Plan 只生成方案，Agent 写入须显示目标和参数并等待确认，高风险动作单独复核。提交前运行 pnpm typecheck 和 pnpm test:coverage，验证三个入口的目录一致性、审批和幂等行为。
+
+多步任务的上下文范围由 agent-context 决定，规划和循环统一放在 agent-runtime，云端执行由 agent-executor 处理。聊天面板只负责交互和绑定，禁止在组件中新增针对个别用户措辞的业务分支。修改工具排序、审批或步骤绑定时扩展 scripts/check-agent.mjs 与登录态回归。真实模型评测单独运行，不将私有资料发送给测试模型。

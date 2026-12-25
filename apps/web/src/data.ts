@@ -1,3 +1,4 @@
+import { NoteLinkMark } from "./NoteLinkMark";
 import { Group, Cell } from "./BlockBatch";
 import { NoteWidget } from "./NoteWidget";
 import { PlaceMap } from "./PlaceMap";
@@ -21,7 +22,8 @@ import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import type { Resource, Block } from "@luma/contracts";
 import { UniqueID, generateUniqueIds } from "@tiptap/extension-unique-id";
 import StarterKit from "@tiptap/starter-kit";
-import { TaskList, TaskItem } from "@tiptap/extension-list";
+import { TaskList } from "@tiptap/extension-list";
+import { DailyTaskItem } from "./DailyTaskItem";
 const Callout = Node.create({
   name: "callout",
   group: "block",
@@ -96,9 +98,10 @@ contributions.install(
       Cell,
       NoteWidget,
       ResourceEmbed,
+      NoteLinkMark,
       CodeBlockLowlight.configure({ lowlight: createLowlight(common) }),
       TaskList,
-      TaskItem.configure({ nested: true }),
+      DailyTaskItem.configure({ nested: true }),
       UniqueID.configure({ attributeName: "block_id", types: "all" }),
     ],
   },

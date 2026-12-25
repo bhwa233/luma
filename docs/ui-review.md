@@ -338,3 +338,32 @@ Chrome for Testing 161 headless-shell 实测 1440×900 与 390×780：标题、�
 Chrome 1440×900 与 390×780 实测（目录内置演示笔记与虚构标签）：桌面画册卡片、标签计数和现有工具栏正常，手机列表不横滚且底栏保留。手机属性编辑弹层贴底，显示别名、筛选标签及保存入口。与 Stitch 的差异：现有 Luma 的命名视图、资源类型、布局/范围分别成行，密度更适合窄屏；标签管理复用现有居中 Dialog（手机贴底）而不是独立悬浮窗口；属性卡沿用可共享的统一编辑表单，未复刻评分星形和额外配色。无权限或数据范围扩展。
 
 空属性笔记将入口放在已有正文工具栏，不新增空白占位；有属性的笔记默认折叠，启动快照仅在已有元数据时从 IndexedDB 显示相同高度的属性摘要占位，不向 Web Storage 复制数据。
+
+## 笔记链接与局部语义关系（V2）
+
+采用 Google Stitch 240401153725006838：
+[桌面笔记关系/选择器](https://stitch.withgoogle.com/projects/240401153725006838?node-id=35a950795264483292b5ffcad144ee93)、
+[桌面局部语义图](https://stitch.withgoogle.com/projects/240401153725006838?node-id=16e301da03a942fbbd8547942c78427b)、
+[390px手机笔记](https://stitch.withgoogle.com/projects/240401153725006838?node-id=9dbf43329c8f4a13a9a304258205614a)、
+[手机关系图](https://stitch.withgoogle.com/projects/240401153725006838?node-id=8eb1ffbb7f0548ce941007e927492324)。
+原图：`docs/design/Luma-note-links-desktop0.png`、`Luma-note-links-map0.png`、`Luma-note-links-mobile0.png`、`Luma-note-links-mobile1.png`。
+保留已有工作区、笔记属性与地图工具；浮层改用单列两级选择以适应手机，关系三标签与原文来源卡片照稿实现。局部图只读布局采用可访问卡片与 SVG 连线；不复制 Excalidraw 的可写目录画布。语义与目录关系及写入状态隔离，未添加未确认范围。
+
+Note Base 关联范围采用现有 V1「查询范围」Popovers 与 BoardSelect（按条目数量切换为可搜索 Combobox），沿用原 Stitch 画册/标签范围稿，不新增复杂界面；区分正文/手工关联与目录父子。
+
+### 日记与统一任务 V3（采用稿）
+
+| 入口 | Stitch 原稿 | 实现核对 |
+| --- | --- | --- |
+| `#/daily` 日记与任务 | [桌面](https://stitch.withgoogle.com/projects/240401153725006838?node-id=563b023af119474781afb576dce122ba) · [原图](design/Luma-daily-desktop.png) | 现有侧栏与紫色设计体系；今日速记、日记日期导航、轻量回顾、原任务双栏。 |
+| 快速记录 | [移动端](https://stitch.withgoogle.com/projects/240401153725006838?node-id=7d216ebaa09848fda3f1c6b1465a0546) · [原图](design/Luma-daily-mobile.png) | 手机使用底部弹层、今日/普通笔记/原表记录三页签，显式选择字段、剪贴板按需读取。 |
+| 日记设置、任务筛选 | [设置](https://stitch.withgoogle.com/projects/240401153725006838?node-id=ebe7c21cb19f4a8e805e9dd1f6c138b1) · [原图](design/Luma-daily-settings.png) | 现有对话框/选择器；保留日期字段、表格映射与任务属性，不复制任务、无用户脚本。 |
+
+## Chrome 网页剪藏（V4）
+
+- 采用 [Google Stitch 390×600 主剪藏与设置态](https://stitch.withgoogle.com/projects/240401153725006838?node-id=2e5af21eae624e53a107d457aa5ecfdd) · [存档原稿](design/Luma-web-clipper.png)。入口为 Chrome 工具栏图标；现有「个人设置 → MCP 与 API 密钥」新增专用剪藏权限，沿用已有密钥 Dialog 和列表。
+- Chrome for Testing 161 以实际弹出窗源码运行 390×600，核对标题/网址、范围分段、文本预览、标签、目标选择、设置字段与固定底部保存按钮。区别：原网址可以展开供安全检查，目标与已选标签是原生可访问选择器，追加和离线重试显示在可滚动草稿区域。为确保扩展按钮打开即可运行且无外部依赖，保留轻量 HTML/CSS/JS；无新业务视图组件或读取权限扩展。已验证真实网页抽取与受控 Chrome API；原生扩展加载受当前运行环境 POSIX socket 限制，未验证真实工具栏/权限弹框。
+
+### 多步任务审批与执行回执（2026-12-25）
+
+已采用 [Stitch 多步审批](https://stitch.withgoogle.com/projects/240401153725006838?node-id=3b59d77a143e47e5958385f9e187a43c) · [原图](design/Luma-agent-multi.png)。Luma AI → Agent → 提交关联操作。沿用现有 Confirmation 卡，依序展示编号、动作名称和可展开的参数，完成后逐项标记。Chrome 集成测试验证确认前零写入、第二步失败后的恢复、回执和版本保护下的撤销。与示例稿的差异是同一条审批消息原位切换为回执，避免同一组操作重复出现。另保留「查看变更」与「撤销」入口。

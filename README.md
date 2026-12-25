@@ -348,9 +348,17 @@ Luma 使用 [GNU Affero General Public License v3.0](./LICENSE)（AGPL-3.0-only�
 
 ### AI 工作区操作
 
-在已登录并开启同步的完整工作区，AI 可以按名称搜索 MCP 和 HTTP v1 共用的操作目录。通过所有者会话访问 `GET /api/ai/tools` 和 `GET /api/ai/tools/:operation`，无需给模型提供 MCP 密钥。先按问题推荐最多 16 项，再按需查询参数。通用工具每次审批执行一项操作，单项可包含批量参数。选区、嵌入表、受限视图和本地工作区沿用范围内的工具。
+聊天面板将每轮请求交给 agent-runtime。agent-context 确定当前页、显式引用、选区、嵌入及可见范围。agentCatalog 提供工具排序、快捷命令、步骤引用和权限判断。agent-executor 负责发现、预检、执行、记录进度和安全撤销。多目标请求交给模型规划。保留无需调用模型的明确页面转换和格式整理快捷操作。
 
-`POST /api/ai/tools/:operation` 用 `preview=true` 校验 args，执行需提供 mode、scope、confirmed 和 args，管理、分享、发布和永久删除还需 confirmName 匹配操作名。Ask 只读，Plan 禁止执行。结果在回执中最多显示 12000 个字符，原始结果不会自动回传模型。云端操作能否恢复取决于具体操作的历史支持。
+例如「创建项目表，包含事项和完成两列，再录入设计、开发、验收」可以在创建时指定字段，三次新增依次使用上一步的版本。工具参数中 $1.id 表示第一个步骤返回的资源 ID，$2.revision 表示第二步返回的修订号。只在 id、parent 和 expectedRevision 绑定。每一步有独立的 mutationId，整组共用 operationGroupId。逐步提交，失败时已完成的写入仍保留。在发起任务的浏览器点「继续执行」从失败步骤重试，关闭或清除会话前请先核对结果。资源版本冲突需要重新读取并规划。
+
+在多维表格中可要求「创建每天 9 点按进度字段总结到简报列的助手草稿」。复用 draft_workflow、AI 动作和已有手动或每日触发器，支持指定名称、指令、输入字段和输出字段，需另行模拟并确认发布。后台规划沿用只读快照，定时执行限已发布的工作流。不会在后台自动批准聊天工具。
+
+`pnpm typecheck` 同时运行离线 Agent 检查。用 `pnpm test:coverage` 验证真实本地 Worker 的执行、故障恢复与跨入口读回。可选 `node scripts/eval-agent.mjs` 使用环境变量 LUMA_API_TOKEN 通过正式服务的 ai_suggest 评测 10 个合成请求的工具选择，每次消耗一次模型请求，只评测选择，不执行生成的操作。该命令不在自动构建中运行。
+
+在已登录并开启同步的完整工作区，AI 可以按名称搜索 MCP 和 HTTP v1 共用的操作目录。通过所有者会话访问 `GET /api/ai/tools` 和 `GET /api/ai/tools/:operation`，无需给模型提供 MCP 密钥。按问题对完整目录排序，突出前 8 项，按需获取参数契约。每次最多审批 5 个有序步骤，管理、删除、分享、批量等敏感操作单独确认。选区、嵌入表、受限视图和本地工作区沿用范围内的工具。
+
+`POST /api/ai/tools/:operation` 用 `preview=true` 校验 args，执行需提供 mode、scope、confirmed 和 args，管理、分享、发布和永久删除还需 confirmName 匹配操作名。Ask 只读，Plan 禁止执行。结果在回执中最多显示 12000 个字符，原始结果不会自动回传模型。云端新建笔记、表格及仅对新资源进行支持的后续增改，可按最终版本确认移至回收站。其他操作的恢复能力取决于各自的版本历史。
 
 MCP 的 `transform_page` 与 `POST /api/v1/transform_page` 需要 edit 权限、id、expectedRevision、mutationId 和 format。format 取 `format` 或 `tasks` 时整理原笔记段落和待办，取 `table` 或 `note` 时在同一目录创建新页面并保留来源，返回 pageId。普通笔记按段落、列表或制表符及竖线分隔的文本提取记录，附件等非文本内容保留在原笔记。表格转笔记按全部字段输出文本。
 
@@ -620,3 +628,23 @@ MCP 与 HTTP API v1 共用以下操作（写入使用唯一 UUID 和当前 expec
 | `set_note_library` | edit | `id=luma-default-board`（未创建时先 `ensure_default_board`），`config` 包含 `fields`、`views`、可选 `tags`；标签 `nt-`、属性 `np-`、视图 `nv-` ID 稳定。标签 `parentId` 表示层级、`mergedInto` 表示旧 ID 重定向，不移除已存在标签 ID |
 | `set_note_properties` | edit | 原笔记 ID，`properties` 部分映射，支持文本兼容输入或原生数值、布尔、字符串数组；null/空字符串清空，日期 YYYY-MM-DD，笔记引用为有效 Resource ID |
 | `set_note_metadata` | edit | 原笔记 ID，`metadata` 包含可选 `properties` 部分映射、`tagIds`、`aliases`；未给出的部分保持不变，填空数组清除标签或别名 |
+
+### 笔记链接与语义关系（V2）
+
+原笔记输入 `[[` 可按标题、别名、目录路径选择笔记及目标内容块，正文内链接使用稳定的资源/块 ID；笔记底部出链/反链/未链接提及可查看来源上下文并跳转。笔记地图提供独立一至两跳语义图及手工关系，按来源和标签筛选，绝不改变目录。MCP/HTTP/AI 共享 `query_note_links`、`query_note_relationships`、`insert_note_link`、`set_note_relation`；详见 [领域契约、权限与操作参数](docs/note-links.md)。
+
+#### 日记与统一任务
+
+新增 `日记与任务`（`#/daily`）：工作区时区内每个日期固定一份日记，可配置来源模板、存放目录和速记标题；快速记录支持今日/新建笔记/原多维表记录，有限变量及待办行；周/月回顾链接原笔记。统一任务显示原任务块与表记录，不生成独立记录，支持按优先级、日期、重复、完成状态、来源筛选，并回写原内容。笔记任务完成后可幂等生成下一次每日/每周/每月复发，表格复发沿用记录模板计划。详见 [日记与任务](docs/daily-tasks.md)。
+
+MCP / HTTP v1 / AI 操作：
+- `query_daily_notes {from?,to?,offset?,limit?}`：日期范围内日记及配置版本。
+- `set_daily_config {id:"luma-default-board",expectedRevision,config,mutationId}`：配置时区、目录、模板来源、速记模板及任务表字段映射。
+- `ensure_daily_note {date?,mutationId}`：打开固定日期日记，不覆盖原内容。
+- `quick_capture {target,variables,mutationId}`：目标 `{mode:"daily",date?,expectedRevision?}`、`{mode:"note",title,parent?}` 或 `{mode:"record",id,fieldId,expectedRevision,cells?}`；变量 `input/selection/clipboard` 为可选字符串。
+- `query_tasks {filter?,offset?,limit?}`：过滤原笔记/表格任务，返回原资源及块/行 ID、版本和属性。
+- `update_task {id,expectedRevision,taskId,patch,mutationId}`：原任务属性（`priority,due,start,repeat,completed`），可用 null 清除可选属性。
+
+## Chrome 网页剪藏
+
+[安装与 API 说明](docs/web-clipper.md)。将 `extensions/web-clipper` 作为 Chrome 已解压的 MV3 扩展加载；Luma 个人设置创建期限不超过 7 天的「网页剪藏」专用密钥，扩展仅请求当前用户指定服务来源的可选访问权限。选区或正文在当前网页客户端抽取纯文本，原网址、时间、站点和标签保留在真实笔记中；默认收件箱，可选文件夹或已有笔记，未确认请求排入本地草稿并以同 UUID 重试。同网址相同内容只复用笔记，不同内容保留草稿，明确选择原笔记后才能追加。MCP/HTTP 共用 `list_clip_targets`、`clip_web_page`；没有远端网页抓取、D1 新迁移或后台自动发送。

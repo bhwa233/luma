@@ -114,6 +114,12 @@ export function documentReferences(doc: Block) {
       ]);
       links.set(key, String(a.title || a.asset || a.target || ""));
     }
+    for (const m of n.marks ?? []) {
+      if (m.type === "noteLink" && m.attrs?.target) {
+        const key = JSON.stringify(["noteLink", m.attrs.target, m.attrs.targetBlock]);
+        links.set(key, n.text || String(m.attrs.target));
+      }
+    }
     n.content?.forEach(visit);
   }
   visit(doc);

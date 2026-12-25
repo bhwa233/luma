@@ -1,3 +1,4 @@
+import { NoteRelationshipGraph } from "./NoteRelationshipGraph";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Excalidraw,
@@ -196,7 +197,7 @@ function scene(nodes: MapNode[], state: Layout) {
   );
 }
 
-export default function NoteMap({
+function DirectoryMap({
   owner,
   resources,
   initial,
@@ -693,7 +694,7 @@ export default function NoteMap({
   };
   const chosen = selected ? byId.get(selected) : undefined;
   return (
-    <section className="note-map" aria-label={tr("笔记地图")}>
+    <div className="note-map-directory" aria-label={tr("目录地图")}>
       <div className="note-map-toolbar">
         <Combobox.Root
           items={resources}
@@ -1016,6 +1017,27 @@ export default function NoteMap({
           </Button>
         </div>
       )}
-    </section>
+    </div>
   );
+}
+
+export default function NoteMap(props: Parameters<typeof DirectoryMap>[0]) {
+  const routeCenter = () => location.hash.match(/^#\/note-map\/relationships\/([\w-]+)$/)?.[1];
+  const [center, setCenter] = useState(routeCenter);
+  const [semantic, setSemantic] = useState(!!center);
+  useEffect(() => {
+    const sync = () => {
+      const current = routeCenter();
+      if (current) { setCenter(current); setSemantic(true); }
+    };
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
+  return <section className="note-map" aria-label={tr("笔记地图")}>
+    <div className="note-map-modes">
+      <Button variant={semantic ? "ghost" : "secondary"} size="sm" aria-pressed={!semantic} onClick={() => { if (routeCenter()) location.hash = "/note-map"; setSemantic(false); }}>{tr("目录地图")}</Button>
+      <Button variant={semantic ? "secondary" : "ghost"} size="sm" aria-pressed={semantic} onClick={() => setSemantic(true)}>{tr("语义关系")}</Button>
+    </div>
+    {semantic ? <NoteRelationshipGraph resources={props.resources} initialCenter={center}/> : <DirectoryMap {...props}/>}
+  </section>;
 }

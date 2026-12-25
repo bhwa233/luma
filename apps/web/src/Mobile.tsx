@@ -13,6 +13,7 @@ import {
   Table2,
   CheckSquare,
   LayoutTemplate,
+  NotebookPen,
   Folder,
   ChevronRight,
   RefreshCw,
@@ -96,6 +97,14 @@ export function MobileHome({
       >
         <LayoutTemplate />
         {tr("工作台")}
+      </Button>
+      <Button
+        variant="outline"
+        className="mb-4 w-full"
+        onClick={() => (location.hash = "/daily")}
+      >
+        <CheckSquare />
+        {tr("日记与任务")}
       </Button>
       {cloud && (
         <Button
@@ -268,6 +277,7 @@ export function MobileNav({
             {(
               [
                 [FileText, "新建笔记", "note"],
+                [NotebookPen, "日记速记", "daily"],
                 [CheckSquare, "新建待办", "task"],
                 [Table2, "新建表格", "table"],
                 [Camera, "拍照记录", "camera"],
@@ -282,6 +292,7 @@ export function MobileNav({
                 className="flex-col h-16 text-xs"
                 disabled={busy}
                 onClick={() => {
+                  if (id === "daily") { show(false); go("/daily"); return; }
                   if (id === "templates") {
                     show(false);
                     panel(tr("从模板创建"), target);

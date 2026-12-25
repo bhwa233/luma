@@ -4,6 +4,8 @@ import { grant, grants } from "./operations";
 import { digest, operationNames } from "@luma/contracts";
 export type Trace = {
   edit: boolean;
+  clipper?: boolean;
+  expires?: number | null;
   scopes: string[];
   api: boolean;
   resource?: string;
@@ -84,15 +86,21 @@ export const audit: MiddlewareHandler<Context> = async (c, next) => {
             user_id: c.get("session").userId,
             edit: 1,
             scopes: JSON.stringify(grant.options.filter((x) => x !== "edit")),
+            expires: null,
           }
         : null
       : hash
         ? await db
             .prepare(
-              "SELECT edit,user_id,scopes FROM api_tokens JOIN workspace_members USING(user_id) WHERE hash=? AND revoked IS NULL AND (expires IS NULL OR expires>?) AND workspace_id='personal'",
+              "SELECT edit,user_id,scopes,expires FROM api_tokens JOIN workspace_members USING(user_id) WHERE hash=? AND revoked IS NULL AND (expires IS NULL OR expires>?) AND workspace_id='personal'",
             )
             .bind(hash, started)
-            .first<{ edit: number; user_id: string; scopes: string }>()
+            .first<{
+              edit: number;
+              user_id: string;
+              scopes: string;
+              expires: number | null;
+            }>()
         : null;
     if (!token) {
       status = 401;
@@ -102,6 +110,16 @@ export const audit: MiddlewareHandler<Context> = async (c, next) => {
     user = token.user_id;
     trace.edit = !!token.edit;
     trace.scopes = grants.parse(JSON.parse(token.scopes));
+    trace.clipper = trace.scopes.includes("clip");
+    trace.expires = token.expires;
+    if (
+      trace.clipper &&
+      (trace.edit || trace.scopes.length !== 1 || !trace.expires)
+    ) {
+      status = 403;
+      outcome = "denied";
+      return c.json({ error: "Invalid clipper grant" }, 403);
+    }
     if (trace.edit) trace.scopes.push("edit");
     if (Array.isArray(body)) {
       status = 400;

@@ -82,6 +82,7 @@ export const noteLibraryViewSchema = z.strictObject({
     .optional(),
   layout: z.enum(["grid", "list", "gallery"]).optional(),
   within: z.string().max(200).optional(),
+  linkedTo: z.string().regex(/^[\w-]{1,160}$/).optional(),
   group: fieldId.optional(),
   filter: z.literal("").default(""),
   sort: z.literal(false).default(false),

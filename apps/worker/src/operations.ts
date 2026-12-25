@@ -1,9 +1,17 @@
 import {
+  dailyDateSchema,
+  dailyConfigSchema,
+  captureVariablesSchema,
+  quickCaptureSchema,
+  taskFilterSchema,
+  taskPatchSchema,
+} from "@luma/contracts";
+import {
   noteLibrarySchema,
   noteMetadataPatchSchema,
   notePropertyPatchSchema,
 } from "@luma/contracts";
-import { journalSchema } from "@luma/contracts";
+import { journalSchema, webClipInput } from "@luma/contracts";
 import { HOME_BOARD_ID, boardSchema, boardTile } from "@luma/contracts";
 import { mapChoices, importPlaces } from "@luma/contracts";
 import { rangeOperation, rangeScope } from "@luma/contracts";
@@ -24,7 +32,7 @@ import {
 } from "@luma/contracts";
 
 export const grant = z.enum(["edit", "manage", "share", "publish", "purge"]);
-export const grants = z.array(grant).max(5);
+export const grants = z.array(z.union([grant, z.literal("clip")])).max(5);
 export type Scope = z.infer<typeof grant> | "read";
 export const id = z
   .string()
@@ -140,6 +148,44 @@ const boardTemplate = z.enum([
   "blank",
 ]);
 export const extraTools = {
+  query_daily_notes: op(
+    "read",
+    "查询每日笔记日期、资源 ID 与日记工作区设置；可传起止日期",
+    {
+      from: dailyDateSchema.optional(),
+      to: dailyDateSchema.optional(),
+      ...page,
+    },
+  ),
+  set_daily_config: op(
+    "edit",
+    "按默认工作台版本设置日记时区、模板、目录、快速记录模板与任务表映射",
+    { ...write, config: dailyConfigSchema },
+  ),
+  ensure_daily_note: op(
+    "edit",
+    "按工作区时区日期打开或创建唯一每日笔记；回收站笔记需先恢复",
+    { date: dailyDateSchema.optional(), mutationId },
+  ),
+  quick_capture: op(
+    "edit",
+    "渲染安全占位符并追加每日笔记、创建普通笔记或写入原多维表记录；已有目标须传当前版本",
+    {
+      target: quickCaptureSchema,
+      variables: captureVariablesSchema,
+      mutationId,
+    },
+  ),
+  query_tasks: op("read", "查询原笔记任务块和原多维表任务记录；不创建副本", {
+    filter: taskFilterSchema.default({}),
+    ...page,
+  }),
+  update_task: op(
+    "edit",
+    "按资源版本与原任务块/记录 ID 编辑完成状态、优先级、起止日期与复发规则",
+    { ...write, taskId: id, patch: taskPatchSchema },
+  ),
+
   ensure_note_map: op(
     "edit",
     "按需初始化私人白板，省略 folderId 表示全局，已有白板只返回 ID 和版本",
@@ -348,10 +394,48 @@ export const extraTools = {
       index: revision.optional(),
     },
   ),
-  query_note_library: op("read", "查询全部笔记的自定义属性及保存视图", {
+  query_note_links: op("read", "按笔记 ID 查询出链、反链和未链接提及（仅建议）", {
+    id,
+    direction: z.enum(["outgoing", "incoming", "mentions"]).default("incoming"),
+    ...page,
+  }),
+  query_note_relationships: op("read", "按笔记 ID 查询一至两跳局部语义关系图", {
+    id,
+    hops: z.union([z.literal(1), z.literal(2)]).default(1),
+    source: z.enum(["all", "body", "manual"]).default("all"),
+    tagId: id.optional(),
+  }),
+  insert_note_link: op("edit", "插入稳定笔记或目标块链接；指定 sourceBlock 则追加到该文本块", {
+    ...write,
+    target: id,
+    targetBlock: id.optional(),
+    sourceBlock: id.optional(),
+    label: title.optional(),
+  }),
+  set_note_relation: op("edit", "添加或移除手工语义关联，不改变目录与正文", {
+    ...write,
+    target: id,
+    linked: z.boolean(),
+  }),
+  list_clip_targets: op(
+    "read",
+    "仅查询可选剪藏目标的名称、目录、修订和可用标签，不返回正文",
+    {
+      query: z.string().max(200).optional(),
+      kind: z.enum(["note", "folder"]).optional(),
+      ...page,
+    },
+  ),
+  clip_web_page: op(
+    "edit",
+    "保存客户端提供的纯文本网页剪藏、来源 URL、标签。按规范化 URL 去重，重试复用 mutationId",
+    webClipInput.shape,
+  ),
+  query_note_library: op("read", "查询全部笔记的自定义属性及保存视图；linkedTo 筛选双向直接语义关联", {
     viewId: id.optional(),
     tagId: id.optional(),
     within: id.optional(),
+    linkedTo: id.optional(),
     query: z.string().max(500).optional(),
     ...page,
   }),

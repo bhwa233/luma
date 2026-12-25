@@ -10,32 +10,6 @@ import {
 import type { Round } from "./ai-client";
 import { api } from "./sync";
 type Plan = NonNullable<Round["plan"]>;
-export const converting = (q: string) =>
-  !/不要|不用|不想|别把|如何|怎么|是否|能否|已经|[?？]/.test(q) &&
-  /(?:改成|改为|转成|转为|转换成|转换为|变为|变成|换成|独立为|生成)(?:一[个张份])?(?:纯|独立|全页)?的?(?:多维表格?|表格)|(?:convert|turn).*(?:standalone|full.page|database)/i.test(
-    q,
-  );
-export function pageAction(
-  text: string,
-  page: Resource,
-): import("@luma/contracts").PageAction | undefined {
-  if (/不要|不用|不想|别|如何|怎么|是否|能否|已经|[?？]/.test(text)) return;
-  if (
-    page.kind === "table" &&
-    /(改|转|变|换).{0,8}笔记|convert.*note/i.test(text)
-  )
-    return "note";
-  if (page.kind !== "note") return;
-  if (converting(text)) return "table";
-  if (/(转|改|变|整理).{0,10}(任务列表|待办|复选框|checklist)/i.test(text))
-    return "tasks";
-  if (
-    /(整理|优化|调整|规范|美化).{0,12}(格式|排版)|排版.{0,6}笔记|format (this |the )?note/i.test(
-      text,
-    )
-  )
-    return "format";
-}
 export function conversation(messages: Round[]) {
   let left = 6500;
   const entries: unknown[] = [];
@@ -52,6 +26,7 @@ export function conversation(messages: Round[]) {
     const entry = {
       question: m.question.slice(0, 400),
       outcome,
+      results: m.plan?.receipts?.map(({ id, revision }) => ({ id, revision })),
       answer: m.answer.slice(
         0,
         Math.min(left, entries.length < 3 ? 1000 : 220),
@@ -68,7 +43,7 @@ export function conversation(messages: Round[]) {
 function hasReference(n: Block, id: string): boolean {
   return (
     n.attrs?.target === id ||
-    !!n.marks?.some((m) => String(m.attrs?.href).includes(id)) ||
+    !!n.marks?.some((m) => m.attrs?.target === id || String(m.attrs?.href).includes(id)) ||
     !!n.content?.some((b) => hasReference(b, id))
   );
 }
@@ -89,7 +64,7 @@ export function inspection(note: Resource, items: Resource[]) {
       !x.deleted &&
       x.id !== note.id &&
       (x.parent === note.id ||
-        (x.kind === "note" && (hasReference(x.doc,note.id)||Object.values(noteMeta(x).properties??{}).some(v=>v===note.id))) ||
+        (x.kind === "note" && (hasReference(x.doc,note.id)||x.noteRelations?.includes(note.id)||Object.values(noteMeta(x).properties??{}).some(v=>v===note.id))) ||
         (x.kind === "shortcut" && x.target === note.id) ||
         (x.kind === "table" &&
           x.rows.some((row) => Object.values(row.cells).includes(note.id)))),
@@ -101,9 +76,13 @@ export function inspection(note: Resource, items: Resource[]) {
     !!note.reminders?.length ||
     !!note.pageStyle?.board ||
     !!note.noteLibraryConfig ||
+    !!note.dailyDate ||
+    !!note.dailyConfig ||
+    !!note.noteRelations?.length ||
+    !!note.webClips?.length ||
     !!noteMeta(note).tagIds?.length ||
     !!noteMeta(note).aliases?.length ||
-    !!Object.keys(noteMeta(note).properties??{}).length
+    !!Object.keys(noteMeta(note).properties ?? {}).length
   );
 }
 export function promotion(

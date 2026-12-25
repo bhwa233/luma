@@ -26,7 +26,12 @@ import {
 import { api, CloudError } from "./sync";
 import { tr, locale } from "./i18n";
 
-const levels = { read: "只读", edit: "编辑", manage: "管理" };
+const levels = {
+  read: "只读",
+  edit: "编辑",
+  manage: "管理",
+  clipper: "网页剪藏",
+};
 type Level = keyof typeof levels;
 type Key = {
   id: string;
@@ -147,7 +152,7 @@ export function Keys() {
     rename(r ? nameOf(r) : "");
     setLevel(r?.level ?? "read");
     setScopes(r?.scopes ?? []);
-    period("90");
+    period(r?.level === "clipper" ? "7" : "90");
     until("");
     creation.current = crypto.randomUUID();
     if (r && (a === "copy" || a === "reveal")) void run(a, r);
@@ -172,11 +177,13 @@ export function Keys() {
         enter("");
       }
       const expires =
-        duration === "never"
-          ? null
-          : duration === "custom"
-            ? new Date(custom + "T23:59:59").getTime()
-            : Date.now() + Number(duration) * 86400000;
+        level === "clipper"
+          ? Date.now() + 7 * 86400000 - 60000
+          : duration === "never"
+            ? null
+            : duration === "custom"
+              ? new Date(custom + "T23:59:59").getTime()
+              : Date.now() + Number(duration) * 86400000;
       if (
         (a === "rotate" || a === "create") &&
         expires !== null &&
@@ -263,9 +270,11 @@ export function Keys() {
               <DropdownMenuItem onClick={() => open("rename", r)}>
                 {tr("重命名")}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => open("permissions", r)}>
-                {tr("修改权限")}
-              </DropdownMenuItem>
+              {r.level !== "clipper" && (
+                <DropdownMenuItem onClick={() => open("permissions", r)}>
+                  {tr("修改权限")}
+                </DropdownMenuItem>
+              )}
             </>
           )}
           <DropdownMenuItem
@@ -541,30 +550,35 @@ export function Keys() {
                           aria-label={tr("密钥权限")}
                           className="rounded-lg flex gap-1 bg-muted p-1"
                         >
-                          {(Object.keys(levels) as Level[]).map((k) => (
-                            <Button
-                              type="button"
-                              size="sm"
-                              className="flex-1 aria-pressed:bg-background aria-pressed:text-[var(--blue)]"
-                              key={k}
-                              aria-pressed={level === k}
-                              variant="ghost"
-                              onClick={() => {
-                                setLevel(k);
-                                if (k !== "manage") setScopes([]);
-                              }}
-                            >
-                              {tr(levels[k])}
-                            </Button>
-                          ))}
+                          {(Object.keys(levels) as Level[])
+                            .filter((k) => creating || k !== "clipper")
+                            .map((k) => (
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="flex-1 aria-pressed:bg-background aria-pressed:text-[var(--blue)]"
+                                key={k}
+                                aria-pressed={level === k}
+                                variant="ghost"
+                                onClick={() => {
+                                  setLevel(k);
+                                  if (k !== "manage") setScopes([]);
+                                  if (k === "clipper") period("7");
+                                }}
+                              >
+                                {tr(levels[k])}
+                              </Button>
+                            ))}
                         </div>
                         <small className="text-muted-foreground">
                           {tr(
-                            level === "manage"
-                              ? "包含编辑权限，可管理表结构、视图、记录删除和版本恢复。"
-                              : level === "edit"
-                                ? "包含只读权限，可创建和编辑内容、上传附件、保存草稿。"
-                                : "仅可查询和导出，包括历史版本、附件和操作记录。",
+                            level === "clipper"
+                              ? "仅查询剪藏目标标题、标签并保存网页；七天有效，不能读取正文或修改其他资源。"
+                              : level === "manage"
+                                ? "包含编辑权限，可管理表结构、视图、记录删除和版本恢复。"
+                                : level === "edit"
+                                  ? "包含只读权限，可创建和编辑内容、上传附件、保存草稿。"
+                                  : "仅可查询和导出，包括历史版本、附件和操作记录。",
                           )}
                         </small>
                         {level === "manage" && (
@@ -603,28 +617,32 @@ export function Keys() {
                     {(creating || action === "rotate") && (
                       <div className="grid gap-2">
                         {tr("有效期")}
-                        <Select
-                          items={Object.fromEntries(
-                            Object.entries(ttl).map(([k, v]) => [k, tr(v)]),
-                          )}
-                          value={duration}
-                          onValueChange={(v) => v && period(v)}
-                        >
-                          <SelectTrigger
-                            aria-label={tr("有效期")}
-                            className="w-full"
+                        {level === "clipper" ? (
+                          <p className="text-sm">{tr("7 天")}</p>
+                        ) : (
+                          <Select
+                            items={Object.fromEntries(
+                              Object.entries(ttl).map(([k, v]) => [k, tr(v)]),
+                            )}
+                            value={duration}
+                            onValueChange={(v) => v && period(v)}
                           >
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {Object.entries(ttl).map(([k, v]) => (
-                              <SelectItem key={k} value={k}>
-                                {tr(v)}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        {duration === "custom" && (
+                            <SelectTrigger
+                              aria-label={tr("有效期")}
+                              className="w-full"
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {Object.entries(ttl).map(([k, v]) => (
+                                <SelectItem key={k} value={k}>
+                                  {tr(v)}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                        {level !== "clipper" && duration === "custom" && (
                           <Input
                             aria-label={tr("自定义日期")}
                             type="date"

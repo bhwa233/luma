@@ -4,36 +4,6 @@ import type { UIMessageChunk, UIMessage } from "ai";
 import { useState } from "react";
 import { unfence, stream, type Intent, type Settings } from "./ai-client";
 
-export function requestedEdit(question: string, intent: Intent) {
-  if (
-    intent.readonly ||
-    (intent.mode && intent.mode !== "chat") ||
-    /[?？]|不要|不用|是否|有没有|能否|已经|如何|怎么|\b(?:don't|already|how|whether)\b/i.test(
-      question,
-    )
-  )
-    return;
-  if (
-    !intent.selection &&
-    /全文改写|重写全文|润色全文|全文润色|纠错|修正错别字|改写.{0,4}笔记|重写.{0,4}笔记|proofread|rewrite the note/i.test(
-      question,
-    )
-  )
-    return "replace";
-  if (
-    intent.selection &&
-    /改写|替换|润色|\b(rewrite|replace|polish)\b/i.test(question)
-  )
-    return "replace";
-  if (/(生成|更改|修改|重写).{0,6}标题|\b(rename|retitle)\b/i.test(question))
-    return "title";
-  if (
-    /追加|再加一条|添加到|加到|写入|记到|\bappend\b|\badd .+ to (this|the) note/i.test(
-      question,
-    )
-  )
-    return "append";
-}
 export function readPreview(text: string) {
   try {
     const value = JSON.parse(unfence(text));

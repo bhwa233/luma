@@ -1,9 +1,11 @@
+import { requiresReview, mayExecute } from "@luma/contracts";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { Context } from "hono";
 import type { AppEnv } from "./auth";
 import type { Scope } from "./operations";
+import { clipperOperation } from "@luma/contracts";
 type Result = { content: { type: "text"; text: string }[]; isError?: boolean };
 export function registry(c: Context<AppEnv>) {
   const trace = c.get("trace");
@@ -25,6 +27,7 @@ export function registry(c: Context<AppEnv>) {
     config: { description: string; inputSchema: S; scope?: Scope },
     handle: (arg: z.output<z.ZodObject<S>>) => Promise<Result>,
   ) {
+    if (trace.clipper && !clipperOperation(name)) return;
     const schema = z.strictObject({
       ...config.inputSchema,
       ...("mutationId" in config.inputSchema
@@ -57,7 +60,7 @@ export function registry(c: Context<AppEnv>) {
         const ids = input as { mutationId?: string; id?: string };
         if (ids.id) trace.resource = ids.id;
         if (ids.mutationId) trace.mutation = ids.mutationId;
-        if (scope !== "read" && !trace.scopes.includes(scope))
+        if (scope !== "read" && !trace.scopes.includes(scope) && !trace.clipper)
           return fail(403, "缺少权限 " + scope);
         try {
           return await handle(input as z.output<z.ZodObject<S>>);
@@ -70,6 +73,8 @@ export function registry(c: Context<AppEnv>) {
   async function serve() {
     if (trace.api) {
       const name = c.req.param("operation");
+      if (trace.clipper && name && !clipperOperation(name))
+        return c.json({ error: "Clipper permission only" }, 403);
       if (c.req.method === "GET" && !name)
         return c.json({
           operations: Array.from(ops, ([name, o]) => ({
@@ -103,11 +108,8 @@ export function registry(c: Context<AppEnv>) {
           .safeParse(args);
         if (
           !request.success ||
-          request.data.mode === "Plan" ||
-          (request.data.mode === "Ask" && op.scope !== "read") ||
-          (op.scope !== "read" &&
-            op.scope !== "edit" &&
-            request.data.confirmName !== name)
+          !mayExecute(request.data.mode, request.data.mode, op.scope, false) ||
+          (requiresReview(name!, op.scope) && request.data.confirmName !== name)
         )
           return c.json({ error: "请确认操作及权限" }, 403);
         args = request.data.args;
