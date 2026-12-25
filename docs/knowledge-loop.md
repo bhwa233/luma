@@ -13,7 +13,7 @@ These features extend the note library without introducing a separate copy of a 
 
 Use the common HTTP v1, MCP and AI tool registry for business operations. Private account credential issuance/revocation stays outside the business registry; guest shares receive only their existing scoped projections. All writes carry the relevant expected revision/idempotency key and use the existing version, permissions and sync machinery. Derived indexes are disposable projections, never duplicate authoritative content. No periodic D1 polling or production schema migration is needed for the note features; any control-plane changes required by clipper authentication are documented separately.
 
-See the individual feature documentation for implementation details and designs. The architecture document maintained in EdgeEver could not be written because no authorized EdgeEver MCP connection was available; sync only the relevant sections when access is restored.
+See the individual feature documentation for implementation details and designs. The canonical architecture note is now [Luma 技术架构方案 v3.5.0](https://luma.bhwa233.com/#imp-f0da3f1ed9fcda0e8ab6ca4ec6fe0febb767eee80c9b14f4ab6f992929b95553). The implementation notes here await targeted block-level synchronization via Luma MCP; this branch merge does not update the live architecture note.
 
 ## Integration validation
 

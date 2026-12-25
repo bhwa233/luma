@@ -19,8 +19,8 @@ const server = createServer(async (req, res) => {
     );
     if (file === "/sw.js")
       body = String(body).replace(
-        /(url:"index.html",revision:")[^"]+/,
-        "$1release-" + release,
+        /\{[^{}]*"index\.html"[^{}]*\}/,
+        JSON.stringify({ url: "index.html", revision: "release-" + release }),
       );
     if (file === "/index.html")
       body = String(body).replace(

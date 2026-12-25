@@ -101,3 +101,9 @@ VTableSheet 内部使用 TableSeriesNumber、ContextMenuPlugin、FilterPlugin �
 ResourceLibrary 继续使用 CanvasGrid、ListTable 列定义、原生单元格点击及位置接口、GridGutter 和筛选排序组件。通过共享 selectRows 投影真实笔记属性，不创建虚拟业务表或复制笔记。原生表格行编辑器面向表记录修改，笔记属性编辑需调用资源版本提交，所以使用同一套 shadcn 输入/选择浮层而不直接写入 VTable 内部记录。回归见 library.spec.ts 及 integration/coverage.mjs；移动端保留行操作和底部表单。
 
 V1 继续复用已有 VTable 表格、原生单元格事件、共享投影和旧行操作。仅列表/画册使用语义化卡片（VTable 不是卡片布局组件），以真实资源 ID 为键并逐页渲染，分组只影响卡片展示。无独立表结构。
+
+### 全页表格与虚拟滚动
+
+VTable 1.26.9 以画布为滚动容器，原生滚动条无法贴到页面底部，画布高度直接设为全部行高会失去可视区域限制。独立页由 grid-viewport.ts 根据 getAllRowsHeight 和工具栏、底栏的实测尺寸分配页面滚动距离，只给可见区域创建画布。纵向滚轮交给 main，底部横向滚动条与原生 scrollLeft 联动。公开 scrollTop、SCROLL 和 AFTER_RENDER 事件同步键盘、拖选与行高变更，复用 VTable 的绘制、选区、冻结和命中测试。内嵌表格沿用原生滚动。
+
+升级库时用 tests/grid-viewport.spec.ts 验证一万行、拖选、末行、切换视图和调整窗口，用 grid.spec.ts 和 live-table.spec.ts 核对列宽、横向滚动、行高、共享表格首屏接管和编辑位置。新增工具栏或移动端导航时复核可用高度。

@@ -367,3 +367,12 @@ Note Base 关联范围采用现有 V1「查询范围」Popovers 与 BoardSelect�
 ### 多步任务审批与执行回执（2026-12-25）
 
 已采用 [Stitch 多步审批](https://stitch.withgoogle.com/projects/240401153725006838?node-id=3b59d77a143e47e5958385f9e187a43c) · [原图](design/Luma-agent-multi.png)。Luma AI → Agent → 提交关联操作。沿用现有 Confirmation 卡，依序展示编号、动作名称和可展开的参数，完成后逐项标记。Chrome 集成测试验证确认前零写入、第二步失败后的恢复、回执和版本保护下的撤销。与示例稿的差异是同一条审批消息原位切换为回执，避免同一组操作重复出现。另保留「查看变更」与「撤销」入口。
+
+更新进度沿用[关于与更新](https://stitch.withgoogle.com/projects/240401153725006838?node-id=d57395d1df494d2dab974fa1d0d511fe)（[原图](design/review/updates.png)）。Chrome 验证工作区菜单 → 关于 Luma → 检查更新。现有状态行内显示文件完成百分比，失败复用检查按钮重试。
+
+### 独立多维表格全页滚动（已采用）
+
+- [Stitch 初始状态](https://stitch.withgoogle.com/projects/240401153725006838?node-id=76eea4f3be444f2492c340c75f9ac9c4) · [原图](design/review/fullgrid-one.png)
+- [Stitch 滚动吸顶](https://stitch.withgoogle.com/projects/240401153725006838?node-id=bc4433ee88484af6867f68a0191a073e) · [原图](design/review/fullgrid-scroll.png)
+
+工作区独立表格及实时分享页共用 Grid。Chrome 1380 × 920 深色对照短表和一万行长表，保留工作区侧边栏、原有视图操作与统计口径，横向溢出才显示滚动条。标题滚走后视图栏和列头吸顶，序号与记录同步，新增行紧跟末行，底栏在移动导航上方。看板、日历分别沿用 views 与 calendar 稿，按可用高度适配。手机默认列表和笔记内嵌表格保持原布局。

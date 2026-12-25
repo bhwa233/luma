@@ -210,7 +210,26 @@ export default function RecordCalendar({
     });
     return days;
   }, [month, week, byDay]);
-  const height = week ? dayHeight * 3 : dayHeight;
+  const monthBox = useRef<HTMLDivElement>(null);
+  const [available, setAvailable] = useState(0);
+  useLayoutEffect(() => {
+    const box = monthBox.current;
+    const panel = box?.closest<HTMLElement>('[data-panel="calendar"]');
+    if (!panel || !box) return;
+    const toolbar = box.firstElementChild!;
+    const observer = new ResizeObserver(() =>
+      setAvailable(panel.clientHeight - toolbar.clientHeight - heading - 4),
+    );
+    observer.observe(panel);
+    observer.observe(toolbar);
+    return () => observer.disconnect();
+  }, []);
+  const height =
+    available > 0
+      ? Math.max(28 + 3 * eventHeight, Math.floor(available / (week ? 1 : 6)))
+      : week
+        ? dayHeight * 3
+        : dayHeight;
   const { host, cells } = useWindowCalendar(days, month, height);
   function dropZone(key: string) {
     return {
@@ -298,7 +317,7 @@ export default function RecordCalendar({
     setMonth(week ? addDays(month, 7 * delta) : addMonths(month, delta));
   }
   return (
-    <div className="month-view min-w-0 px-2 @container">
+    <div ref={monthBox} className="month-view min-w-0 px-2 @container">
       <div className="flex items-center text-sm flex-wrap">
         {format(month, tr("yyyy 年 M 月"))}
         <Button

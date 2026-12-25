@@ -120,7 +120,7 @@ export function GridGutter<T extends { id: string }>({
   return (
     <div
       className={
-        "relative shrink-0 overflow-hidden text-xs text-muted-foreground " +
+        "relative shrink-0 overflow-hidden text-xs text-muted-foreground [&>button]:transition-colors " +
         className
       }
       style={{ width }}

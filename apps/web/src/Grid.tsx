@@ -1,3 +1,4 @@
+import { bindGridViewport } from "./grid-viewport";
 import { bindQuickInsert, pasteExpansion } from "./grid-insert";
 import { additionalTextFields, insertFieldOrder } from "@luma/contracts";
 import { overflowTooltip } from "./grid-theme";
@@ -257,6 +258,8 @@ function SheetGrid(props: Props) {
     });
   }
   const asList = canSwitchList && mobileList;
+  const fullPage =
+    !props.embedded && !asList && (!view.layout || view.layout === "grid");
   const primary = primaryField(table);
   const rowHeight = view.height ?? defaultHeight;
   const manualHeights =
@@ -1781,7 +1784,11 @@ function SheetGrid(props: Props) {
           write(id, field.id, value);
         },
       );
+      const releaseViewport = fullPage
+        ? bindGridViewport(instance, el, viewKey + ":scroll:" + view.id)
+        : undefined;
       return () => {
+        releaseViewport?.();
         releaseMedia?.();
         releaseHighlight();
         releaseInsert?.();
@@ -2128,6 +2135,38 @@ function SheetGrid(props: Props) {
     instance.getElement().focus();
   }
   const gridView = !view.layout || view.layout === "grid";
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = panel.current;
+    const main = el?.closest("main");
+    if (
+      !main ||
+      !el ||
+      props.embedded ||
+      (view.layout !== "board" && view.layout !== "calendar")
+    )
+      return;
+    main.scrollTop = 0;
+    const fit = () => {
+      el.style.height =
+        Math.max(
+          240,
+          main.getBoundingClientRect().bottom -
+            el.getBoundingClientRect().top -
+            main.scrollTop -
+            parseFloat(getComputedStyle(main).paddingBottom),
+        ) + "px";
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(main);
+    for (const child of el.parentElement!.children)
+      if (child !== el) observer.observe(child);
+    fit();
+    return () => {
+      observer.disconnect();
+      el.style.removeProperty("height");
+    };
+  }, [view.id, view.layout, !!props.embedded]);
   const [finding, setFinding] = useState<string | null>(null);
   const [totalHits, setTotalHits] = useState(0);
   const finder = useRef<SearchComponent | null>(null);
@@ -2771,7 +2810,17 @@ function SheetGrid(props: Props) {
           </Button>
         </div>
       )}
-      <div className={gridView && !asList ? "scroll grid-scroll" : "scroll"}>
+      <div
+        ref={panel}
+        data-panel={props.embedded ? undefined : view.layout}
+        className={
+          fullPage
+            ? "scroll grid-scroll page-grid"
+            : gridView && !asList
+              ? "scroll grid-scroll"
+              : "scroll"
+        }
+      >
         {view.layout === "map" ? (
           <ViewLoader fallback={null}>
             <MapView
@@ -2923,8 +2972,9 @@ function SheetGrid(props: Props) {
                   role="region"
                   aria-label={tr("任务表格，方向键选择，回车编辑")}
                   style={{
-                    height:
-                      layout && rows.length
+                    height: fullPage
+                      ? undefined
+                      : layout && rows.length
                         ? layout.total + 1
                         : (layout?.header ?? headerHeight) +
                           (rows.length
@@ -3337,6 +3387,11 @@ function SheetGrid(props: Props) {
               <Plus />
               {tr("新增行")}
             </Button>
+            {fullPage && (
+              <div className="grid-horizontal">
+                <div />
+              </div>
+            )}
             <div className="grid-summary sticky bottom-0 z-20 flex gap-4 overflow-x-auto whitespace-nowrap text-xs border-t border-border text-muted-foreground px-3 py-2 bg-muted">
               <span>
                 {tr("共")} {rows.length} {tr("条记录")}

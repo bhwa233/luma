@@ -183,8 +183,11 @@ export default defineConfig({
     VitePWA({
       manifest: false,
       injectRegister: "inline",
-      workbox: {
-        importScripts: ["/push.js"],
+      strategies: "injectManifest",
+      srcDir: "src",
+      filename: "sw.js",
+      injectManifest: {
+        rollupFormat: "iife",
         globPatterns: [
           "index.html",
           "workbook.html",
@@ -192,11 +195,6 @@ export default defineConfig({
           "*.{svg,png,webmanifest}",
         ],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        navigateFallback: "/index.html",
-        navigateFallbackAllowlist: [/^\/(?:index\.html)?(?:\?.*)?$/],
-        cleanupOutdatedCaches: true,
-        clientsClaim: true,
-        skipWaiting: false,
       },
     }),
   ],
