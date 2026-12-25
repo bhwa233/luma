@@ -38,6 +38,11 @@ function useUpdates(blocked: boolean) {
     blockedNow.current = blocked;
   }, [blocked]);
 
+  const [status, setStatus] = useState("");
+  const [progress, setProgress] = useState<number>();
+  const manual = useRef<() => void>(() =>
+    setStatus("当前环境暂不支持检查更新"),
+  );
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
     const sw = navigator.serviceWorker;
@@ -45,67 +50,146 @@ function useUpdates(blocked: boolean) {
     let registration: ServiceWorkerRegistration | undefined;
     let installing: ServiceWorker | null = null;
     let closed = false;
-    let lastCheck = Date.now();
-
+    let checking = false;
+    let lastCheck = 0;
+    let stalled: number | undefined;
+    function deadline() {
+      clearTimeout(stalled);
+      stalled = window.setTimeout(() => {
+        if (!closed && !waiting.current) setStatus("更新耗时较长，仍在下载");
+      }, 60000);
+    }
     function changed() {
       const prior = current;
       current = sw.controller;
-      // The initial install also claims open pages.
-      if (!prior || !current || prior === current) return;
+      if (!current || prior === current) return;
+      if (!prior) {
+        clearTimeout(stalled);
+        setProgress(undefined);
+        setStatus("已是最新版本");
+        return;
+      }
+      clearTimeout(stalled);
       waiting.current = null;
       show(true);
       if (requested.current && !blockedNow.current) location.reload();
       requested.current = false;
       setUpdating(false);
     }
-    function checkWaiting() {
-      if (registration?.waiting && sw.controller) {
-        waiting.current = registration.waiting;
-        minimize(false);
+    function inspect() {
+      if (closed || !registration) return;
+      const worker = registration.waiting;
+      if (worker && sw.controller && worker.state === "installed") {
+        clearTimeout(stalled);
+        if (waiting.current !== worker) minimize(false);
+        waiting.current = worker;
         show(true);
+        return;
+      }
+      if (installing?.state === "redundant") {
+        installing.removeEventListener("statechange", inspect);
+        installing = null;
+        clearTimeout(stalled);
+        setProgress(undefined);
+        setStatus("更新安装失败，请检查网络和可用空间后重试");
       }
     }
     function watch() {
-      installing?.removeEventListener("statechange", checkWaiting);
-      installing = registration?.installing ?? null;
-      installing?.addEventListener("statechange", checkWaiting);
-      checkWaiting();
+      const next = registration?.installing;
+      if (next && next !== installing) {
+        installing?.removeEventListener("statechange", inspect);
+        installing = next;
+        installing.addEventListener("statechange", inspect);
+        setStatus("正在准备更新…");
+        setProgress(undefined);
+        deadline();
+        installing.postMessage({ type: "LUMA_PROGRESS" });
+      }
+      inspect();
     }
-    function check() {
+    function track(event: MessageEvent) {
       if (
-        !registration ||
-        document.hidden ||
-        !navigator.onLine ||
-        registration.installing ||
-        Date.now() - lastCheck < 60000
+        !installing ||
+        event.source !== installing ||
+        event.data?.type !== "LUMA_INSTALL" ||
+        installing.state !== "installing"
       )
         return;
-      lastCheck = Date.now();
-      void registration.update().catch(() => {});
+      const { completed, total } = event.data;
+      if (total > 0 && completed >= 0 && completed <= total) {
+        setProgress(Math.floor((completed * 100) / total));
+        setStatus("正在准备更新…");
+        deadline();
+      }
     }
+    function attach(reg: ServiceWorkerRegistration) {
+      if (registration !== reg) {
+        registration?.removeEventListener("updatefound", watch);
+        registration = reg;
+        reg.addEventListener("updatefound", watch);
+      }
+      watch();
+    }
+    async function check(user = false) {
+      if (
+        closed ||
+        checking ||
+        (!user &&
+          (document.hidden ||
+            !navigator.onLine ||
+            Date.now() - lastCheck < 60000))
+      )
+        return;
+      if (!navigator.onLine) return setStatus("请联网后再检查更新");
+      checking = true;
+      lastCheck = Date.now();
+      if (user) setStatus("正在检查…");
+      try {
+        const reg = await sw.getRegistration();
+        if (closed) return;
+        if (!reg) return setStatus("当前环境暂不支持检查更新");
+        attach(reg);
+        if (!reg.installing && !reg.waiting) await reg.update();
+        if (closed) return;
+        watch();
+        if (reg.installing) {
+          setStatus("正在准备更新…");
+          reg.installing.postMessage({ type: "LUMA_PROGRESS" });
+        } else if (!reg.waiting && user) {
+          setStatus((s) => (s === "正在检查…" ? "已是最新版本" : s));
+        }
+      } catch {
+        if (!closed) setStatus("检查失败，请稍后重试");
+      } finally {
+        checking = false;
+      }
+    }
+    const automatic = () => void check();
+    manual.current = () => void check(true);
     sw.addEventListener("controllerchange", changed);
+    sw.addEventListener("message", track);
     void sw.ready.then((reg) => {
       if (closed) return;
-      registration = reg;
-      reg.addEventListener("updatefound", watch);
-      watch();
+      attach(reg);
+      if (current) automatic();
     });
-    const timer = window.setInterval(check, 30 * 60 * 1000);
-    window.addEventListener("focus", check);
-    window.addEventListener("online", check);
-    document.addEventListener("visibilitychange", check);
+    const timer = window.setInterval(automatic, 30 * 60 * 1000);
+    window.addEventListener("focus", automatic);
+    window.addEventListener("online", automatic);
+    document.addEventListener("visibilitychange", automatic);
     return () => {
       closed = true;
+      clearTimeout(stalled);
       clearInterval(timer);
       sw.removeEventListener("controllerchange", changed);
+      sw.removeEventListener("message", track);
       registration?.removeEventListener("updatefound", watch);
-      installing?.removeEventListener("statechange", checkWaiting);
-      window.removeEventListener("focus", check);
-      window.removeEventListener("online", check);
-      document.removeEventListener("visibilitychange", check);
+      installing?.removeEventListener("statechange", inspect);
+      window.removeEventListener("focus", automatic);
+      window.removeEventListener("online", automatic);
+      document.removeEventListener("visibilitychange", automatic);
     };
   }, []);
-
   useEffect(() => {
     if (!updating) return;
     const timer = window.setTimeout(() => {
@@ -127,6 +211,9 @@ function useUpdates(blocked: boolean) {
   }
 
   return {
+    status,
+    progress,
+    check: () => manual.current(),
     available,
     blocked,
     updating,
@@ -204,24 +291,9 @@ export function VersionEntry({ menu = false }: { menu?: boolean }) {
 }
 
 function AboutContent() {
-  const { available, blocked, updating, refresh } = useContext(UpdateContext)!;
-  const [status, setStatus] = useState("");
-  const checking = status === "正在检查…";
-  async function check() {
-    if (!navigator.onLine) return setStatus("请联网后再检查更新");
-    setStatus("正在检查…");
-    try {
-      const reg = await navigator.serviceWorker?.getRegistration();
-      if (!reg || !navigator.serviceWorker.controller)
-        return setStatus("当前环境暂不支持检查更新");
-      if (!reg.installing && !reg.waiting) await reg.update();
-      setStatus(
-        reg.installing || reg.waiting ? "正在准备更新…" : "已是最新版本",
-      );
-    } catch {
-      setStatus("检查失败，请稍后重试");
-    }
-  }
+  const { available, blocked, updating, refresh, status, progress, check } =
+    useContext(UpdateContext)!;
+  const checking = status === "正在检查…" || status === "正在准备更新…";
   return (
     <DialogContent className="studio update-panel sm:max-w-lg max-h-[90dvh] overflow-auto">
       <div className="grid gap-1 update-meta">
@@ -240,15 +312,22 @@ function AboutContent() {
       <section className="grid gap-2 border-y border-border py-3">
         <strong>{tr("本次更新")}</strong>
         <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
-          <li>{tr("修复分享页底图加载问题，点击地图后可用滚轮缩放。")}</li>
-          <li>{tr("地图菜单支持导出地点，MCP 可将原表嵌入笔记。")}</li>
+          <li>{tr("更新时显示下载进度，安装失败后可以重试。")}</li>
+          <li>{tr("修复表格标签文字偏下和拖动行高时序号延迟。")}</li>
         </ul>
       </section>
       <div className="flex items-center justify-between gap-2">
         <span role="status" className="text-xs text-muted-foreground">
           {available
             ? tr(blocked ? "发现新版本，保存后可刷新" : "发现新版本")
-            : status && tr(status)}
+            : status && (
+                <>
+                  {tr(status)}
+                  {checking && progress !== undefined && status !== "正在检查…"
+                    ? " " + progress + "%"
+                    : ""}
+                </>
+              )}
         </span>
         {available ? (
           <Button disabled={blocked || updating} onClick={refresh}>

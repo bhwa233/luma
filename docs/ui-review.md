@@ -322,3 +322,5 @@ Chrome 对照迭代计划、状态选择器、字段编辑器及分组标题。�
 ### 多步任务审批与执行回执（2026-12-25）
 
 已采用 [Stitch 多步审批](https://stitch.withgoogle.com/projects/240401153725006838?node-id=3b59d77a143e47e5958385f9e187a43c) · [原图](design/Luma-agent-multi.png)。Luma AI → Agent → 提交关联操作。沿用现有 Confirmation 卡，依序展示编号、动作名称和可展开的参数，完成后逐项标记。Chrome 集成测试验证确认前零写入、第二步失败后的恢复、回执和版本保护下的撤销。与示例稿的差异是同一条审批消息原位切换为回执，避免同一组操作重复出现。另保留「查看变更」与「撤销」入口。
+
+更新进度沿用[关于与更新](https://stitch.withgoogle.com/projects/240401153725006838?node-id=d57395d1df494d2dab974fa1d0d511fe)（[原图](design/review/updates.png)）。Chrome 验证工作区菜单 → 关于 Luma → 检查更新。现有状态行内显示文件完成百分比，失败复用检查按钮重试。
