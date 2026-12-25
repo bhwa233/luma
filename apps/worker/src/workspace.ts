@@ -1293,6 +1293,25 @@ export class WorkspaceDO extends DurableObject<Env> {
           throw Error("model");
         }
       }
+      if (path === "/ai/plan") {
+        try {
+          let answer = "";
+          for await (const part of this.assistant.generate({
+            ...(input as object),
+            system:
+              "Produce a concise step-by-step plan in the user language from the supplied data. No tools. Nothing has been executed. State assumptions and risks.",
+          })) {
+            answer += part;
+            if (answer.length > 12000) throw Error("limit");
+          }
+          return Response.json({ answer });
+        } catch (e) {
+          return Response.json({
+            error:
+              e instanceof Error && e.message === "quota" ? "quota" : "model",
+          });
+        }
+      }
       if (path === "/ai/settings") return await this.assistant.settings(input);
       if (path === "/ai/chat") return this.assistant.stream(input, req.signal);
       if (path === "/notifications")

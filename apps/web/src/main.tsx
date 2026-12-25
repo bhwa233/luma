@@ -737,7 +737,7 @@ function App({
     const target = page?.id ?? "/all";
     history.replaceState(null, "", "#" + target);
     setId(target);
-    if (ai?.id === id) {
+    if (ai?.id === id && !ai.follow) {
       ask(undefined);
       reveal(false);
     }

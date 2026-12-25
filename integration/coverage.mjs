@@ -47,6 +47,52 @@ assert.equal(
   ).status,
   200,
 );
+const sessionTurn = {
+  id: uuid(),
+  thread: uuid(),
+  at: Date.now(),
+  mode: "Agent",
+  question: "test",
+  answer: "ready",
+  outcome: "answer",
+  status: "done",
+  model: "test",
+  sources: [],
+};
+assert.equal(
+  (await request("/api/ai/session", { action: "save", turn: sessionTurn }))
+    .status,
+  200,
+);
+assert.deepEqual(
+  (await request("/api/ai/session", { action: "list" })).result.turns,
+  [sessionTurn],
+);
+await request("/api/ai/session", { action: "clear" });
+assert.deepEqual(
+  (await request("/api/ai/session", { action: "list" })).result.turns,
+  [],
+);
+console.log("Agent sessions and clear verified");
+// Exercise the durable path without invoking a paid model.
+const planId = uuid();
+const start = await request("/api/ai/plan", {
+  action: "start",
+  id: planId,
+  prompt: "test",
+  provider: "missing",
+  model: "test",
+});
+assert.equal(start.status, 200);
+let plan;
+for (let poll = 0; poll < 40; poll++) {
+  plan = (await request("/api/ai/plan", { action: "status", id: planId }))
+    .result;
+  if (plan.status === "complete") break;
+  await new Promise((resolve) => setTimeout(resolve, 250));
+}
+assert.equal(plan.output?.error, "model");
+console.log("Background planning provider failure handled");
 await access("read");
 async function rpc(method, params) {
   const { result } = await request("/mcp", {

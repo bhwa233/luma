@@ -1,5 +1,8 @@
+import type { AgentMode, agentContext } from "@luma/contracts";
+import type { z } from "zod";
+export type Context = z.infer<typeof agentContext>;
 import { openDB } from "idb";
-import { profile, space } from "./spaces";
+import { profile, space, online } from "./spaces";
 import { tr } from "./i18n";
 import { api } from "./sync";
 export type Intent = {
@@ -27,9 +30,18 @@ export type Proposal = {
   state?: "applied" | "rejected";
 };
 export type Round = {
+  background?: boolean;
+  mode?: AgentMode;
+  choices?: string[];
+  checkpoint?: { pass: number; summary: string };
+
   plan?: {
     steps: import("@luma/contracts").AssistantStep[];
     versions: Record<string, number>;
+    conversion?: { note: string; table: string; keep: boolean };
+    visibleRows?: Record<string, string[]>;
+    duplicatesAllowed?: number[];
+
     columns?: Record<string, string[]>;
     state?: "applied" | "rejected" | "undone";
     labels?: string[];
@@ -67,15 +79,64 @@ async function history<T>(
     d.close();
   }
 }
-export const rounds = async () =>
-  ((await history((d) => d.getAll("rounds"))) as Round[]).sort(
-    (a, b) => a.at - b.at,
-  );
+let sync = Promise.resolve();
+export async function rounds(includeCloud = false) {
+  const local = (await history((d) => d.getAll("rounds"))) as Round[];
+  const byId = new Map(local.map((r) => [r.id, r]));
+  if (includeCloud && online) {
+    const remote = await api<{ turns: (Round & { outcome: string })[] }>(
+      "ai/session",
+      "POST",
+      { action: "list" },
+    ).catch(() => undefined);
+    for (const t of remote?.turns ?? [])
+      if (!byId.has(t.id))
+        byId.set(t.id, {
+          ...t,
+          intent: { id: t.sources[0]?.id, mode: "chat" },
+          answer: t.outcome === "pending" ? "此提案需在原设备确认" : t.answer,
+        });
+  }
+  return [...byId.values()].sort((a, b) => a.at - b.at);
+}
 export async function saveRound(r: Round) {
   await history((d) => d.put("rounds", r));
+  if (online && r.mode) {
+    const turn = {
+      id: r.id,
+      thread: r.thread,
+      at: r.at,
+      question: r.question,
+      answer: r.answer.slice(0, 12000),
+      mode: r.mode,
+      status: r.status,
+      model: r.model,
+      sources: r.sources,
+      outcome:
+        r.plan?.state ??
+        (r.plan
+          ? "pending"
+          : r.proposals?.some((p) => p.state === "applied")
+            ? "applied"
+            : r.proposals?.length
+              ? r.proposals.every((p) => p.state === "rejected")
+                ? "rejected"
+                : "pending"
+              : "answer"),
+    };
+    sync = sync
+      .then(() => api<void>("ai/session", "POST", { action: "save", turn }))
+      .catch(() => {
+        window.dispatchEvent(new Event("ai-sync-error"));
+      });
+  }
   window.dispatchEvent(new Event("ai-history"));
 }
 export async function clearRounds() {
+  if (online) {
+    await sync;
+    await api("ai/session", "POST", { action: "clear" });
+  }
   await history((d) => d.clear("rounds"));
   window.dispatchEvent(new Event("ai-clear"));
   window.dispatchEvent(new Event("ai-history"));
@@ -105,6 +166,7 @@ export async function stream(
   signal: AbortSignal,
   append: (v: string) => void,
   proposal?: Intent["mode"] | "workspace",
+  agent?: Context,
 ) {
   const res = await fetch("/api/ai/chat", {
     method: "POST",
@@ -115,6 +177,7 @@ export async function stream(
     },
     body: JSON.stringify({
       proposal,
+      agent,
       provider: s.provider,
       model: s.model,
       prompt,
@@ -122,18 +185,25 @@ export async function stream(
     }),
     signal,
   });
+  if (!res.ok)
+    throw Error(
+      [401, 403].includes(res.status)
+        ? "auth"
+        : res.status === 429
+          ? "quota"
+          : "network",
+    );
   if (
-    !res.ok ||
     !res.body ||
     !res.headers.get("content-type")?.includes("text/event-stream")
   )
-    throw Error();
+    throw Error("format");
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   try {
     for (;;) {
       const { value, done } = await reader.read();
-      if (done) throw Error();
+      if (done) throw Error("interrupted");
       buffer += value;
       const lines = buffer.split("\n");
       buffer = lines.pop()!;
@@ -162,11 +232,26 @@ export function toolSummary(r: Round) {
       (t.count === undefined ? "" : " · " + t.count),
   );
 }
+const errors: Record<string, string> = {
+  auth: "登录已失效或没有访问权限，请重新登录",
+  quota: "已达到今日调用上限",
+  limit: "模型返回内容过长，请缩小任务范围",
+  provider: "当前模型不可用，请检查模型设置",
+  network: "无法连接模型服务，请稍后重试",
+  format: "模型没有返回有效操作，未写入。请指定目标页面或字段。",
+  interrupted: "响应中断，未执行操作，请重试",
+  scope: "操作超出当前引用或可见范围，请用 @ 引用目标页面",
+  budget: "已达到本次任务的读取上限，请缩小范围后继续",
+  model: "模型服务未能完成请求，请重试或切换模型",
+  context: "上下文过长，请减少引用或缩小选区",
+};
 export const problem = (e: unknown) =>
   tr(
-    e instanceof Error && e.message === "quota"
-      ? "已达到今日调用上限"
-      : "请求失败，请检查登录状态、模型服务和返回格式",
+    e instanceof Error && Object.hasOwn(errors, e.message)
+      ? errors[e.message]
+      : e instanceof TypeError
+        ? errors.network
+        : errors.format,
   );
 export const formulaInstruction =
   "Return only one formula without = or Markdown. Use {fieldId} references, arithmetic, IF, SUM, ROUND, ISBLANK, DATE_DIFF, TODAY.";

@@ -1,3 +1,4 @@
+import { promote } from "./agent-tasks";
 import { assistantPlan } from "@luma/contracts";
 import { source, markdownBlocks } from "./ai-proposals";
 import { calculate } from "./derived";
@@ -72,6 +73,7 @@ const names = {
   search: "搜索",
 };
 export function prepare(plan: Plan, items: Resource[], id: string) {
+  if (plan.conversion) return promote(plan, items);
   const changes = new Map<string, Resource>(),
     labels: string[] = [];
   let row: string | undefined;
@@ -91,6 +93,8 @@ export function prepare(plan: Plan, items: Resource[], id: string) {
   for (const [j, s] of plan.steps.entries()) {
     const r = structuredClone(find(s.target)),
       uid = id + "-" + j;
+    if (s.row && plan.visibleRows?.[r.id]?.includes(s.row) === false)
+      throw Error("scope");
     const title = s.text?.trim();
     let info = s.text ?? "";
     if (s.op === "createNote" && r.kind === "note" && title && !r.detailOf) {

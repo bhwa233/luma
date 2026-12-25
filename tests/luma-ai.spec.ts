@@ -323,12 +323,20 @@ test("Workers AI 分片流、配额与凭据隔离", async () => {
     ).not.toContain(service.key);
     const originalFetch = globalThis.fetch;
     try {
-      let workspace = false;
+      let workspace = false,
+        native = false;
       globalThis.fetch = async (_url, init) => {
         const { tools } = JSON.parse(String(init?.body));
-        expect(tools[0].function.name).toBe(
-          workspace ? "workspace" : "proposeChange",
-        );
+        if (native) {
+          const names = tools.map(
+            (t: { function: { name: string } }) => t.function.name,
+          );
+          expect(names).toContain("insert");
+          expect(names).not.toContain("append");
+        } else
+          expect(tools[0].function.name).toBe(
+            workspace ? "workspace" : "proposeChange",
+          );
         const delta = {
           tool_calls: [
             {
@@ -336,19 +344,28 @@ test("Workers AI 分片流、配额与凭据隔离", async () => {
               id: "call1",
               type: "function",
               function: {
-                name: workspace ? "workspace" : "proposeChange",
+                name: native
+                  ? "insert"
+                  : workspace
+                    ? "workspace"
+                    : "proposeChange",
                 arguments: JSON.stringify(
-                  workspace
+                  native
                     ? {
-                        steps: [
-                          {
-                            op: "insert",
-                            target: "plan",
-                            values: [{ field: "task", value: "记录乙" }],
-                          },
-                        ],
+                        target: "plan",
+                        values: [{ field: "task", value: "记录丙" }],
                       }
-                    : { change: "记录甲" },
+                    : workspace
+                      ? {
+                          steps: [
+                            {
+                              op: "insert",
+                              target: "plan",
+                              values: [{ field: "task", value: "记录乙" }],
+                            },
+                          ],
+                        }
+                      : { change: "记录甲" },
                 ),
               },
             },
@@ -389,6 +406,21 @@ test("Workers AI 分片流、配额与凭据隔离", async () => {
           )
           .text(),
       ).toContain("记录乙");
+      native = true;
+      expect(
+        await ai
+          .stream(
+            {
+              provider: "sandbox",
+              model: "demo",
+              proposal: "workspace",
+              agent: { mode: "Agent", notes: false, tables: true },
+              prompt: "加一行记录丙",
+            },
+            new AbortController().signal,
+          )
+          .text(),
+      ).toContain("记录丙");
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -396,7 +428,7 @@ test("Workers AI 分片流、配额与凭据隔离", async () => {
       action: "defaults",
       model: "demo",
       provider: "cloudflare",
-      limit: 3,
+      limit: 4,
     });
     expect(
       await ai.stream({ prompt: "hello" }, new AbortController().signal).text(),
@@ -1019,4 +1051,80 @@ test("AI 表格批量更新和删除在审批前可取消，审批后可撤销",
   await expect(ai.getByText(/已写入 2 项/)).toBeVisible();
   await ai.getByText("撤销", { exact: true }).click();
   await expect(ai.getByText(/已撤销/)).toBeVisible();
+});
+test("Agent 连续新增、查重、转为纯多维表格并撤销", async ({ page: p }) => {
+  await mock(p);
+  await p.getByRole("button", { name: "新建", exact: true }).click();
+  await p.getByLabel("标题", { exact: true }).fill("常用工具");
+  await p.locator(".tiptap").first().click();
+  await p.getByLabel("笔记操作").click();
+  await p.getByRole("menuitem", { name: "嵌入资源" }).click();
+  await p.getByRole("dialog").getByText("迭代计划", { exact: true }).click();
+  const host = p.locator(".inline-grid-host");
+  await expect(host.locator("canvas")).toBeVisible();
+  let calls = 0;
+  await p.route("**/api/ai/chat", (r) => {
+    calls++;
+    const text = JSON.stringify({
+      steps: [
+        {
+          op: "insert",
+          target: "plan",
+          values: [{ field: "task", value: "Argus" }],
+        },
+      ],
+    });
+    return r.fulfill({
+      contentType: "text/event-stream",
+      body: "data: " + JSON.stringify({ text }) + '\n\ndata: {"done":true}\n\n',
+    });
+  });
+  await p.getByLabel("打开 AI", { exact: true }).click();
+  const ai = p.locator(".ai-panel");
+  const send = async (text: string) => {
+    await ai.locator("textarea").fill(text);
+    await ai.getByLabel("发送给 AI").click();
+  };
+  await send("加一行 Argus");
+  await ai.getByText("确认添加").click();
+  await expect(host).toContainText(/9\s*条记录/);
+  await send("加一行 Argus");
+  await expect(ai.getByText("确认添加")).toBeDisabled();
+  await ai.getByText("跳过", { exact: true }).click();
+  await send("我意思把笔记改为纯多维表格");
+  await ai.getByText("确认转换", { exact: true }).click();
+  await expect(p).toHaveURL(/#plan$/);
+  await expect(p.locator("body")).toContainText(/9\s*条记录/);
+  expect(calls).toBe(2);
+  await expect(
+    ai.getByText("已转换为独立表格", { exact: false }).first(),
+  ).toBeVisible();
+  await ai.getByText("撤销", { exact: true }).last().click();
+  await expect(ai.getByText(/已撤销/)).toBeVisible();
+});
+test("Ask 禁止修改，Plan 转 Agent 需要单独审批", async ({ page: p }) => {
+  await mock(p);
+  await respond(
+    p,
+    JSON.stringify({
+      steps: [{ op: "rename", target: "intro", text: "计划标题" }],
+    }),
+  );
+  await p.getByLabel("打开 AI", { exact: true }).click();
+  const ai = p.locator(".ai-panel");
+  for (const name of ["Ask", "Plan"]) {
+    await ai.getByLabel("工作模式").click();
+    await p.getByRole("menuitem", { name: new RegExp(name) }).click();
+    await ai.locator("textarea").fill("整理这个页面");
+    await ai.getByLabel("发送给 AI").click();
+    if (name === "Ask")
+      await expect(ai.getByText(/当前为只读模式/)).toBeVisible();
+  }
+  await expect(ai.getByText("确认修改")).toHaveCount(0);
+  await ai.getByText("转为 Agent 执行").click();
+  await expect(p.getByLabel("标题", { exact: true })).not.toHaveValue(
+    "计划标题",
+  );
+  await ai.getByText("确认修改").click();
+  await expect(p.getByLabel("标题", { exact: true })).toHaveValue("计划标题");
 });

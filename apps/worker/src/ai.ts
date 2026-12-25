@@ -1,7 +1,14 @@
-import { assistantPlan } from "@luma/contracts";
+import {
+  assistantPlan,
+  assistantStep,
+  agentContext,
+  agentCatalog,
+  availableTools,
+  type AssistantStep,
+} from "@luma/contracts";
 import { z } from "zod";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { streamText, tool } from "ai";
+import { streamText, tool, ToolLoopAgent, stepCountIs, type ToolSet } from "ai";
 import type { Env } from "./env";
 
 const safe = z
@@ -39,7 +46,41 @@ const preferences = z.discriminatedUnion("action", [
     key: z.string().max(4096),
   }),
 ]);
+function nativeTools(ctx: z.infer<typeof agentContext>) {
+  const tools: ToolSet = {};
+  const input = assistantStep.omit({ op: true });
+  for (const name of availableTools(ctx)) {
+    const keys = {
+      read: ["offset"],
+      search: ["text"],
+      insert: ["values"],
+      update: ["values", "row"],
+      remove: ["row"],
+      addField: ["type", "text", "options"],
+      editField: ["field", "text", "options"],
+      sort: ["view", "field", "descending"],
+      append: ["text"],
+      replaceText: ["text", "match"],
+      rename: ["text"],
+      move: ["parent"],
+      trash: [],
+      createNote: ["text", "match"],
+    }[name];
+    const fields = Object.fromEntries(
+      Object.entries(input.shape).filter(
+        ([k]) => k === "target" || keys.includes(k as never),
+      ),
+    );
+    tools[name] = tool({
+      description: agentCatalog[name],
+      inputSchema: z.strictObject(fields),
+      needsApproval: name !== "read" && name !== "search",
+    });
+  }
+  return tools;
+}
 const chat = z.object({
+  agent: agentContext.optional(),
   proposal: z.enum(["append", "replace", "title", "workspace"]).optional(),
   provider: safe.optional(),
   model: model.optional(),
@@ -239,7 +280,9 @@ export class Assistant {
       (input.system ?? "") +
       (input.proposal === "workspace"
         ? service
-          ? " Use workspace for reads or changes. Otherwise answer normally."
+          ? input.agent
+            ? " Call only the supplied named tools. Never invent an ID. Group changes into parallel calls for one review."
+            : " Use workspace for reads or changes. Otherwise answer normally."
           : ' For reads or changes output only JSON {"steps":[...]} without fences. Otherwise answer normally.'
         : input.proposal
           ? " Only if the latest question explicitly requests " +
@@ -261,6 +304,40 @@ export class Assistant {
         apiKey: service.key,
         fetch: (u, init) => fetch(u, { ...init, redirect: "manual" }),
       });
+      // Workspace data lives in the browser. Each model turn stops at that boundary.
+      if (input.agent && input.proposal === "workspace") {
+        const agent = new ToolLoopAgent({
+          model: provider(m),
+          instructions: system,
+          tools: nativeTools(input.agent),
+          stopWhen: stepCountIs(1),
+          maxRetries: 0,
+          maxOutputTokens: 4000,
+        });
+        const result = await agent.stream({
+          prompt: input.prompt,
+          abortSignal: stop,
+        });
+        const steps: AssistantStep[] = [];
+        let text = "";
+        for await (const part of result.fullStream) {
+          if (part.type === "error" || part.type === "abort")
+            throw Error("model");
+          if (part.type === "text-delta") text += part.text;
+          if (part.type === "tool-call") {
+            if (part.invalid || !part.input || typeof part.input !== "object")
+              throw Error("format");
+            const step = assistantStep.safeParse({
+              ...part.input,
+              op: part.toolName,
+            });
+            if (!step.success || steps.length >= 100) throw Error("format");
+            steps.push(step.data);
+          }
+        }
+        yield steps.length ? JSON.stringify({ steps }) : text;
+        return;
+      }
       const result = streamText({
         model: provider(m),
         tools:
@@ -431,8 +508,11 @@ export class Assistant {
                 "data: " +
                   JSON.stringify({
                     error:
-                      e instanceof Error && e.message === "quota"
-                        ? "quota"
+                      e instanceof Error &&
+                      ["quota", "format", "provider", "limit"].includes(
+                        e.message,
+                      )
+                        ? e.message
                         : "model",
                   }) +
                   "\n\n",

@@ -27,6 +27,8 @@ import { mapId, HOME_BOARD_ID } from "@luma/contracts";
 import { extraTools, id as resourceId, type Command } from "./operations";
 
 import { z } from "zod";
+import { sessionAgent, planning } from "./agent-session";
+export { LumaSession, LumaPlanning } from "./agent-session";
 export { WorkspaceDO } from "./workspace";
 const app = new Hono<AppEnv>();
 const token = () => crypto.randomUUID() + crypto.randomUUID();
@@ -857,6 +859,32 @@ app.post("/api/ai/preview-http", async (c) =>
   workspace(c.env, "/preview-http", await c.req.json()),
 );
 app.get("/api/ai/connections", (c) => workspace(c.env, "/connections"));
+app.post("/api/ai/session", async (c) => {
+  const input = z
+    .discriminatedUnion("action", [
+      z.object({ action: z.literal("list") }),
+      z.object({ action: z.literal("clear") }),
+      z.object({ action: z.literal("save"), turn: z.unknown() }),
+    ])
+    .parse(await c.req.json());
+  const agent = await sessionAgent(c.env, c.get("session").userId);
+  if (input.action === "list")
+    return Response.json({ turns: await agent.history() });
+  if (input.action === "save") await agent.record(input.turn);
+  else await agent.clearHistory();
+  return c.json({ ok: true });
+});
+app.post("/api/ai/plan", async (c) => {
+  const data = await c.req.json();
+  const id = c.get("session").userId + "-" + z.string().uuid().parse(data.id);
+  if (data.action === "start") {
+    await c.env.LUMA_PLANNING.create({ id, params: planning.parse(data) });
+    return c.json({ status: "queued" });
+  }
+  const run = await c.env.LUMA_PLANNING.get(id);
+  if (data.action === "stop") await run.terminate();
+  return c.json(await run.status());
+});
 app.post("/api/ai/settings", async (c) =>
   workspace(c.env, "/ai/settings", await c.req.json()),
 );

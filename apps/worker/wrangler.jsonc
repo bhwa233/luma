@@ -9,10 +9,23 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*", "/mcp", "/s/*"],
   },
+  "workflows": [
+    {
+      "binding": "LUMA_PLANNING",
+      "name": "luma-plan-dev",
+      "class_name": "LumaPlanning",
+    },
+  ],
   "durable_objects": {
-    "bindings": [{ "name": "WORKSPACE", "class_name": "WorkspaceDO" }],
+    "bindings": [
+      { "name": "LUMA_SESSION", "class_name": "LumaSession" },
+      { "name": "WORKSPACE", "class_name": "WorkspaceDO" },
+    ],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WorkspaceDO"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["WorkspaceDO"] },
+    { "tag": "v2-agent", "new_sqlite_classes": ["LumaSession"] },
+  ],
   "d1_databases": [
     {
       "binding": "DB",
@@ -35,8 +48,16 @@
       "ai": {
         "binding": "AI",
       },
+      "workflows": [
+        {
+          "binding": "LUMA_PLANNING",
+          "name": "luma-plan",
+          "class_name": "LumaPlanning",
+        },
+      ],
       "durable_objects": {
         "bindings": [
+          { "name": "LUMA_SESSION", "class_name": "LumaSession" },
           {
             "name": "WORKSPACE",
             "class_name": "WorkspaceDO",
@@ -60,8 +81,18 @@
     "ai": {
       "name": "luma-ai-dev",
       "ai": { "binding": "AI", "remote": true },
+      "workflows": [
+        {
+          "binding": "LUMA_PLANNING",
+          "name": "luma-plan-ai",
+          "class_name": "LumaPlanning",
+        },
+      ],
       "durable_objects": {
-        "bindings": [{ "name": "WORKSPACE", "class_name": "WorkspaceDO" }],
+        "bindings": [
+          { "name": "LUMA_SESSION", "class_name": "LumaSession" },
+          { "name": "WORKSPACE", "class_name": "WorkspaceDO" },
+        ],
       },
       "d1_databases": [
         {

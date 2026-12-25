@@ -57,7 +57,15 @@ import {
 } from "./ai-workspace";
 import { Approval } from "./Approval";
 
-import { prefix } from "./spaces";
+import {
+  conversation,
+  converting,
+  duplicates,
+  promotion,
+  waitForPlan,
+} from "./agent-tasks";
+import { type AgentMode, availableTools } from "@luma/contracts";
+import { prefix, online } from "./spaces";
 const Message = lazy(() => import("./AIMessage"));
 const modes = {
   chat: "问 AI",
@@ -138,6 +146,7 @@ export default function AIPanel({
       report(tr("预览失败"));
     }
   }
+  const [mode, chooseMode] = useState<AgentMode>("Agent");
   const { live, run } = useAssistantChat();
   const [draft, set] = useState(request),
     [q, type] = useState(request.prompt ?? ""),
@@ -199,18 +208,36 @@ export default function AIPanel({
   const messages = history.filter((r) => r.thread === thread);
   useEffect(() => {
     const initial = generation.current;
-    void rounds().then((rs) => {
+    void rounds(true).then((rs) => {
       if (initial !== generation.current) return;
-      update(
-        rs.map((r) =>
-          r.status === "running" ? { ...r, status: "stopped" } : r,
-        ),
-      );
-      if (rs.length) select(rs.at(-1)!.thread);
+      for (const previous of rs)
+        if (previous.background && previous.status === "running") {
+          void waitForPlan(previous.id, new AbortController().signal)
+            .then((answer) => {
+              if (initial === generation.current)
+                void record({ ...previous, status: "done", answer });
+            })
+            .catch(() => {});
+        }
+      update((current) => {
+        const ids = new Set(current.map((r) => r.id));
+        return [
+          ...rs
+            .filter((r) => !ids.has(r.id))
+            .map((r) =>
+              r.status === "running" ? { ...r, status: "stopped" as const } : r,
+            ),
+          ...current,
+        ];
+      });
+      if (rs.length && !abort.current)
+        select((current) => (current === thread ? rs.at(-1)!.thread : current));
     });
     function configChanged(e: Event) {
       setup((e as CustomEvent<Settings>).detail);
     }
+    const syncError = () => report("会话摘要同步失败，已保留本机记录");
+    window.addEventListener("ai-sync-error", syncError);
     window.addEventListener("ai-config", configChanged);
     function refreshPolicy() {
       set((draft) => ({
@@ -235,13 +262,14 @@ export default function AIPanel({
       generation.current++;
       abort.current?.abort();
       window.removeEventListener("ai-clear", clear);
+      window.removeEventListener("ai-sync-error", syncError);
       window.removeEventListener("ai-config", configChanged);
       window.removeEventListener("ai-policy", refreshPolicy);
       window.removeEventListener("storage", refreshPolicy);
     };
   }, []);
   useEffect(() => {
-    abort.current?.abort();
+    if (!busy) abort.current?.abort();
     set(policy() === "read" ? { ...request, mode: "chat" } : request);
     upload([]);
     index(false);
@@ -270,7 +298,14 @@ export default function AIPanel({
   const restoring = useRef(new Map<string, Resource[]>());
   const applying = useRef(false);
   async function execute(r: Round, plan: Plan, undo = false) {
-    if (applying.current || busy || policy() === "read" || r.intent.readonly)
+    if (
+      mode !== "Agent" ||
+      r.mode === "Ask" ||
+      applying.current ||
+      busy ||
+      policy() === "read" ||
+      r.intent.readonly
+    )
       return;
     applying.current = true;
     wait(true);
@@ -288,7 +323,17 @@ export default function AIPanel({
         });
         return;
       }
-      const { next, labels, row } = prepare(plan, items, r.id);
+      if (duplicates(plan, items).size) throw Error();
+      const { next, labels, row } = prepare(
+        plan,
+        plan.conversion ? all : items,
+        r.id,
+      );
+      if (plan.conversion && !next.length) {
+        open(items.find((p) => p.id === plan.conversion!.table)!);
+        await record({ ...r, answer: "已打开原表，无需修改", plan: undefined });
+        return;
+      }
       const previous = next.map((n) => {
         const old = items.find((x) => x.id === n.id);
         return old
@@ -296,6 +341,8 @@ export default function AIPanel({
           : { ...n, deleted: true };
       });
       if (!(await writePlan(next, false))) throw Error();
+      if (plan.conversion)
+        open(items.find((p) => p.id === plan.conversion!.table)!);
       if (!next.some((n) => n.workflows?.some((f) => f.enabled))) {
         restoring.current.set(r.id, previous);
         if (restoring.current.size > 20)
@@ -326,6 +373,7 @@ export default function AIPanel({
     }
   }
   async function accept(r: Round, index?: number) {
+    if (mode !== "Agent") return report("请先切换到 Agent 模式");
     const resource = items.find((p) => p.id === r.intent.id);
     if (
       policy() === "read" ||
@@ -410,6 +458,8 @@ export default function AIPanel({
     if (!q.trim() || busy || !config) return;
     if (!config.services.find((s) => s.id === config.provider)?.available)
       return report(tr("AI 服务不可用"));
+    if (mode !== "Agent" && i.mode && i.mode !== "chat")
+      return report("请先切换到 Agent 模式");
     if (i.mode === "fill" && !target.some((f) => f.id === i.field))
       return report(tr("请选择目标字段"));
     if (
@@ -443,10 +493,16 @@ export default function AIPanel({
         items,
       );
     });
-    const last = messages
-      .filter((m) => m.status === "done")
-      .slice(-4)
-      .map((m) => [m.question.slice(0, 600), m.answer.slice(0, 1200)]);
+    const last = conversation(messages);
+    const convert = chat && converting(q);
+    const localTables =
+      convert && page?.kind === "note" ? embeds(items, [page]) : [];
+    const access = policy() === "read" || i.readonly ? "Ask" : mode;
+    const agent = {
+      mode: access,
+      notes: sources.some((s) => s.kind === "note") || directory,
+      tables: sources.some((s) => s.kind === "table") || directory,
+    } as const;
     const catalog = directory
       ? pages.slice(0, 100).map(({ id, title, kind }) => ({ id, title, kind }))
       : undefined;
@@ -457,17 +513,21 @@ export default function AIPanel({
     const prompt = JSON.stringify({
       connections,
       history: last,
+      mode: access,
+      available: availableTools(agent),
       sources: context,
       files,
       catalog,
       question: q,
     });
-    if (prompt.length > 48000)
+    if (!convert && prompt.length > 48000)
       return report(tr("上下文过长，请减少引用或缩小选区"));
     const rowRequest = /(?:加|增|插入|添加).{0,5}行|(?:add|insert).*row/i.test(
       q,
     );
     const candidate =
+      access === "Agent" &&
+      !convert &&
       page?.kind === "note" &&
       !page.pageStyle?.locked &&
       policy() !== "read" &&
@@ -495,6 +555,7 @@ export default function AIPanel({
       thread,
       at: Date.now(),
       question: q,
+      mode,
       intent: { ...i, follow: undefined },
       revision: page?.revision,
       answer: "",
@@ -517,109 +578,209 @@ export default function AIPanel({
       const scope = pages.filter(
         (p) => scopes.has(p.id) || catalog?.some((c) => c.id === p.id),
       );
-      for (let pass = 0; pass < 5; pass++) {
-        raw = await run(
-          q,
-          {
-            config,
-            prompt: payload,
-            system: workspace
-              ? instructions
-              : instruction(candidate ? { ...i, mode: "chat" } : i),
-            roundId: r.id,
-            proposal: workspace ? "workspace" : candidate,
-          },
-          controller.signal,
-          (partial) => {
-            r = { ...r, answer: partial };
-          },
-        );
-        if (!workspace) break;
-        const steps = decode(raw);
-        if (!steps) {
-          if (
-            (rowRequest && !/[?？]|如何|怎么|能否|不要/.test(q)) ||
-            /^(?:已(?:成功)?(?:添加|修改|插入|写入|删除|加|更新)|I(?:'ve| have) (?:added|updated|deleted))/i.test(
-              raw.trim(),
-            )
-          )
-            raw = "未执行修改，请检查目标和字段后重试。";
-          break;
+      if (convert) {
+        if (page?.kind === "table")
+          raw = "当前页面已经是独立多维表格，无需新增记录。";
+        else if (page?.kind !== "note" || !localTables.length)
+          raw = "当前页面未找到嵌入的原表。请先打开包含多维表格的笔记。";
+        else if (access === "Ask" || page.pageStyle?.locked || page.detailOf)
+          raw = "当前仅可查看。可在嵌入表格右上角选择“打开原表”。";
+        else {
+          const chosen =
+            localTables.length === 1
+              ? localTables[0]
+              : localTables.find((t) => q.endsWith("「" + t.title + "」"));
+          if (!chosen) {
+            raw = "要将哪张表格独立出来？";
+            r.choices = localTables.map(
+              (t) => "转为独立多维表格「" + t.title + "」",
+            );
+          } else {
+            r.plan = promotion(page, chosen, all);
+            raw = "复用原表，保留记录、字段与视图。";
+            r.tools = [{ name: "检查原表和页面引用", status: "done" }];
+          }
         }
-        if (steps.some((s) => s.op === "read" || s.op === "search")) {
-          if (pass === 4 || steps.length > 5) throw Error();
-          const results = lookup(steps, scope, scopes, items);
-          payload = JSON.stringify({
-            ...JSON.parse(payload),
-            results: [
-              ...(JSON.parse(payload).results ?? []),
-              { steps, results },
-            ],
-          });
-          if (payload.length > 48000) throw Error();
-          for (const s of steps)
-            if (s.op === "read" && !r.sources.some((x) => x.id === s.target)) {
-              const p = scope.find((p) => p.id === s.target)!;
-              r.sources.push({ id: p.id, title: p.title });
+      } else if (
+        access === "Plan" &&
+        online &&
+        (sources.length > 1 || directory)
+      ) {
+        r.background = true;
+        await record(r);
+        await api("ai/plan", "POST", {
+          action: "start",
+          id: r.id,
+          provider: config.provider,
+          model: config.model,
+          prompt,
+        });
+        controller.signal.addEventListener(
+          "abort",
+          () =>
+            void api("ai/plan", "POST", { action: "stop", id: r.id }).catch(
+              () => {},
+            ),
+          { once: true },
+        );
+        raw = await waitForPlan(r.id, controller.signal);
+      } else
+        for (let pass = 0; pass < 8; pass++) {
+          try {
+            raw = await run(
+              q,
+              {
+                config,
+                prompt: payload,
+                agent: workspace ? agent : undefined,
+                system: workspace
+                  ? instructions +
+                    " Never repeat a prior write. Only the latest question is a command. Outcomes are history, not requests. Respect available tools. " +
+                    (access === "Ask"
+                      ? "Read only. Never propose edits."
+                      : access === "Plan"
+                        ? "Only plan. Do not perform any write."
+                        : 'When ambiguous return only JSON {"question":"...","choices":["...","..."]}.')
+                  : instruction(candidate ? { ...i, mode: "chat" } : i),
+                roundId: r.id,
+                proposal: workspace ? "workspace" : candidate,
+              },
+              controller.signal,
+              (partial) => {
+                r = { ...r, answer: partial };
+              },
+            );
+          } catch (e) {
+            if (
+              !workspace ||
+              pass !== 0 ||
+              !(e instanceof Error) ||
+              e.message !== "format"
+            )
+              throw e;
+            payload = JSON.stringify({
+              ...JSON.parse(prompt),
+              correction:
+                "Invalid tool arguments. Use supplied IDs and valid steps or ask a question. No change has occurred.",
+            });
+            continue;
+          }
+          if (!workspace) break;
+          if (/^\s*\{\s*"question"/.test(raw)) {
+            const clarification = JSON.parse(raw);
+            if (
+              typeof clarification.question === "string" &&
+              Array.isArray(clarification.choices) &&
+              clarification.choices.every((x: unknown) => typeof x === "string")
+            ) {
+              raw = clarification.question;
+              r.choices = clarification.choices.slice(0, 5);
+              break;
             }
-          r.tools!.splice(-1, 0, {
-            name: "读取上下文",
-            status: "done",
-            count: steps.length,
-          });
-          upsert({ ...r });
-          continue;
-        }
-        if (policy() === "read" || i.readonly) {
-          raw = "当前为只读模式，未执行修改。";
-          break;
-        }
-        if (rowRequest && steps.some((s) => s.op === "append")) {
-          raw = "未新增记录，模型未返回有效的表格操作。";
-          break;
-        }
-        const versions = Object.fromEntries(
-          scope
-            .filter(
-              (p) =>
-                r.sources.some((x) => x.id === p.id) &&
-                !scopes.get(p.id)?.readonly,
+          }
+          const steps = decode(raw);
+          if (!steps) {
+            if (
+              (rowRequest && !/[?？]|如何|怎么|能否|不要/.test(q)) ||
+              /^(?:已(?:成功)?(?:添加|修改|插入|写入|删除|加|更新)|I(?:'ve| have) (?:added|updated|deleted))/i.test(
+                raw.trim(),
+              )
             )
-            .map((p) => [p.id, p.revision]),
-        );
-        const tables = scope.filter(
-          (p) => p.kind === "table" && Object.hasOwn(versions, p.id),
-        );
-        for (const step of steps) {
-          if (
-            step.op === "insert" &&
-            step.target === "?" &&
-            tables.length === 1
-          )
-            step.target = tables[0].id;
-          const limits = scopes.get(step.target);
-          if (step.row && limits?.rows && !limits.rows.includes(step.row))
-            throw Error();
-          if (
-            limits?.columns &&
-            step.values?.some((v) => !limits.columns!.includes(v.field))
-          )
-            throw Error();
-          if (
-            limits?.selection &&
-            (step.op !== "replaceText" || step.match !== limits.selection.text)
-          )
-            throw Error();
+              raw = "未执行修改，请检查目标和字段后重试。";
+            break;
+          }
+          if (steps.some((s) => s.op === "read" || s.op === "search")) {
+            if (pass === 7 || steps.length > 5) throw Error("budget");
+            const results = lookup(steps, scope, scopes, items);
+            payload = JSON.stringify({
+              ...JSON.parse(payload),
+              results: [
+                ...(JSON.parse(payload).results ?? []),
+                { steps, results },
+              ],
+            });
+            if (payload.length > 48000) throw Error("context");
+            for (const s of steps)
+              if (
+                s.op === "read" &&
+                !r.sources.some((x) => x.id === s.target)
+              ) {
+                const p = scope.find((p) => p.id === s.target)!;
+                r.sources.push({ id: p.id, title: p.title });
+              }
+            r.tools!.splice(-1, 0, {
+              name: "读取上下文",
+              status: "done",
+              count: steps.length,
+            });
+            r.checkpoint = {
+              pass: pass + 1,
+              summary: steps.map((s) => s.op + " · " + s.target).join(" / "),
+            };
+            await record({ ...r });
+            continue;
+          }
+          if (access === "Ask" || policy() === "read" || i.readonly) {
+            raw = "当前为只读模式，未执行修改。";
+            break;
+          }
+          if (rowRequest && steps.some((s) => s.op === "append")) {
+            raw = "未新增记录，模型未返回有效的表格操作。";
+            break;
+          }
+          const versions = Object.fromEntries(
+            scope
+              .filter(
+                (p) =>
+                  r.sources.some((x) => x.id === p.id) &&
+                  !scopes.get(p.id)?.readonly,
+              )
+              .map((p) => [p.id, p.revision]),
+          );
+          const tables = scope.filter(
+            (p) => p.kind === "table" && Object.hasOwn(versions, p.id),
+          );
+          for (const step of steps) {
+            if (
+              step.op === "insert" &&
+              step.target === "?" &&
+              tables.length === 1
+            )
+              step.target = tables[0].id;
+            if (
+              !availableTools(agent).includes(step.op) ||
+              (step.target !== "?" && !Object.hasOwn(versions, step.target))
+            )
+              throw Error("scope");
+            const limits = scopes.get(step.target);
+            if (step.row && limits?.rows && !limits.rows.includes(step.row))
+              throw Error();
+            if (
+              limits?.columns &&
+              step.values?.some((v) => !limits.columns!.includes(v.field))
+            )
+              throw Error();
+            if (
+              limits?.selection &&
+              (step.op !== "replaceText" ||
+                step.match !== limits.selection.text)
+            )
+              throw Error();
+          }
+          const columns = Object.fromEntries(
+            [...scopes].flatMap(([id, scope]) =>
+              scope.columns ? [[id, scope.columns]] : [],
+            ),
+          );
+          const visibleRows = Object.fromEntries(
+            [...scopes].flatMap(([id, scope]) =>
+              scope.rows ? [[id, scope.rows]] : [],
+            ),
+          );
+          r.plan = { steps, versions, columns, visibleRows };
+          raw = "待确认";
+          break;
         }
-        const columns = Object.fromEntries(
-          [...scopes].flatMap(([id, scope]) =>
-            scope.columns ? [[id, scope.columns]] : [],
-          ),
-        );
-        r.plan = { steps, versions, columns };
-        raw = "待确认";
-        break;
-      }
       const { answer, preview: proposed } = candidate
         ? readPreview(raw)
         : { answer: raw, preview: false };
@@ -668,7 +829,10 @@ export default function AIPanel({
     r.duration = Date.now() - r.at;
     await record(r);
     if (
+      mode === "Agent" &&
       r.plan &&
+      !r.plan.conversion &&
+      !duplicates(r.plan, items).size &&
       policy() === "execute" &&
       r.plan.steps.every(
         (s) =>
@@ -697,7 +861,8 @@ export default function AIPanel({
   const available = (Object.keys(modes) as (keyof typeof modes)[]).filter(
     (m) =>
       m === "chat" ||
-      (page &&
+      (mode === "Agent" &&
+        page &&
         !i.readonly &&
         !(page.kind === "note" && page.pageStyle?.locked) &&
         policy() !== "read" &&
@@ -843,6 +1008,7 @@ export default function AIPanel({
                         set({
                           ...i,
                           mode:
+                            mode !== "Agent" ||
                             policy() === "read" ||
                             i.readonly ||
                             (page?.kind === "note" && page.pageStyle?.locked)
@@ -874,13 +1040,46 @@ export default function AIPanel({
                     <div className="justify-self-end max-w-[90%] whitespace-pre-wrap bg-muted rounded-xl px-3 py-2">
                       {r.question}
                     </div>
+                    {r.choices?.map((choice, j) => (
+                      <Button
+                        key={j}
+                        disabled={busy}
+                        variant="outline"
+                        className="h-auto whitespace-normal"
+                        onClick={() => {
+                          type(choice);
+                          input.current?.focus();
+                        }}
+                      >
+                        {choice}
+                      </Button>
+                    ))}
+                    {r.mode === "Plan" && r.status === "done" && !r.plan && (
+                      <Button
+                        disabled={busy || policy() === "read"}
+                        onClick={() => {
+                          chooseMode("Agent");
+                          retry(r);
+                          type(r.question + "，按照刚才的方案准备变更");
+                        }}
+                      >
+                        转为 Agent 执行
+                      </Button>
+                    )}
                     {r.plan && (
                       <Approval
                         key={r.id}
                         r={r}
                         items={items}
+                        all={all}
+                        mode={mode}
+                        switchAgent={() => chooseMode("Agent")}
                         busy={busy}
                         execute={(plan) => execute(r, plan)}
+                        review={() => {
+                          chooseMode("Agent");
+                          void record({ ...r, mode: "Agent" });
+                        }}
                         cancel={() =>
                           record({
                             ...r,
@@ -1329,6 +1528,40 @@ export default function AIPanel({
               </Button>
             )}
           </InputGroup>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  size="xs"
+                  disabled={busy}
+                  variant="ghost"
+                  aria-label="工作模式"
+                />
+              }
+            >
+              {mode} ▾
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              {(["Agent", "Plan", "Ask"] as const).map((m) => (
+                <DropdownMenuItem
+                  key={m}
+                  onClick={() => {
+                    chooseMode(m);
+                    set({ ...i, mode: "chat" });
+                  }}
+                >
+                  {m} ·{" "}
+                  {
+                    {
+                      Agent: "准备并执行修改",
+                      Plan: "先制定计划",
+                      Ask: "只读问答",
+                    }[m]
+                  }
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
     </div>

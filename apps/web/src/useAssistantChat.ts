@@ -51,6 +51,7 @@ type Request = {
   system: string;
   proposal?: Intent["mode"] | "workspace";
   roundId?: string;
+  agent?: import("./ai-client").Context;
 };
 function content(message?: UIMessage) {
   return message?.role === "assistant"
@@ -92,11 +93,15 @@ export function useAssistantChat() {
                     c.enqueue({ type: "text-delta", id, delta });
                   },
                   req.proposal,
+                  req.agent,
                 );
                 if (structured && /^\{\s*"steps"/.test(unfence(buffer))) {
-                  const input = assistantPlan.parse(
-                    JSON.parse(unfence(buffer)),
-                  );
+                  let input;
+                  try {
+                    input = assistantPlan.parse(JSON.parse(unfence(buffer)));
+                  } catch {
+                    throw Error("format");
+                  }
                   c.enqueue({ type: "text-end", id });
                   c.enqueue({
                     type: "tool-input-available",

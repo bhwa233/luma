@@ -1,5 +1,7 @@
 import type { WorkspaceDO } from "./workspace";
 export interface Env {
+  LUMA_SESSION: DurableObjectNamespace<import("./agent-session").LumaSession>;
+  LUMA_PLANNING: Workflow<{ prompt: string; provider: string; model: string }>;
   AI?: Ai;
   LUMA_AI_BASES?: string;
   LUMA_AI_MODELS?: string;
