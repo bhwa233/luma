@@ -1,3 +1,4 @@
+import { noteLibrarySchema, notePropertyValuesSchema } from "./noteLibrary";
 import { boardSchema } from "./boards";
 import { z } from "zod";
 import { cloneBlock, plainText, type NoteResource } from "./document";
@@ -5,6 +6,8 @@ import type { Resource, Block } from "./index";
 
 export const pageStyle = z.strictObject({
   board: boardSchema.optional(),
+  noteLibrary: noteLibrarySchema.optional(),
+  noteProperties: notePropertyValuesSchema.optional(),
   icon: z.string().max(16).optional(),
   cover: z.enum(["", "dawn", "ocean", "forest", "violet"]).optional(),
   fullWidth: z.boolean().optional(),

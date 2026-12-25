@@ -46,7 +46,13 @@ export function copyNote(
     doc: cloneBlock(source.doc),
     ...(source.pageStyle?.board
       ? { pageStyle: structuredClone(source.pageStyle) }
-      : {}),
+      : source.pageStyle?.noteProperties
+        ? {
+            pageStyle: {
+              noteProperties: structuredClone(source.pageStyle.noteProperties),
+            },
+          }
+        : {}),
   };
 }
 export function documentReferences(doc: Block) {

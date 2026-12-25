@@ -297,3 +297,12 @@ PageFind 复用 shadcn 输入框与按钮。右上角单行显示查询词、计
 ### 2026-12-24 逐行调高、长文本与填充柄
 
 采用 [Stitch 行高与填充](https://stitch.withgoogle.com/projects/240401153725006838?node-id=cac08b2f01154d2d8ead55f61ac0b2b6) 的[原图](design/Luma-row-resize.png)和 [Stitch 单元格编辑器](https://stitch.withgoogle.com/projects/240401153725006838?node-id=6eb3b29258fe4637aca3fc88597f858e) 的[原图](design/Luma-grid-editors.png)。Chrome 对照桌面拖动指示线、行号、填充选择与多行编辑。沿用 VTable 原生尺寸提示和主题色、现有 GridMenu 与视图设置弹层。为保留短行可编辑空间，快捷键通过辅助属性和使用说明提供。日期和选项保留原 shadcn 面板。
+
+## 全部笔记属性和命名视图
+
+- [桌面原稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=7325ea987f9d484997f2c9dadc7ea17a) · [存档](design/Luma-note-library-desktop.png)
+- [390px 手机原稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=663c94fdaf9f472bb0c1a124c39f636d) · [存档](design/Luma-note-library-mobile.png)
+
+ResourceLibrary 保留现有系统入口、资源类型切换、行选择和批量操作。命名视图单独一行；列名与筛选复用原组件。属性定义管理浮层和单元格浮层按稿实现；窄屏沿用单列 Canvas 和行操作入口，底部编辑弹窗与稿件一致。省略未经确认的拖拽属性排序、彩色标签样式、嵌入其他笔记。
+
+Chrome for Testing 161 headless-shell 实测 1440×900 与 390×780：标题、系统类型标签、命名视图、原有列和紫色焦点保持原设计，桌面属性单元格点击后定位浮层，移动端编辑弹窗贴底、滚动与保存按钮可用；样本使用仓库内置演示笔记。两端未要求像素级照搬参考稿，现有侧栏和资源行菜单不改动。

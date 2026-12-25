@@ -1,3 +1,4 @@
+import { noteLibrarySchema, notePropertyValuesSchema } from "@luma/contracts";
 import { journalSchema } from "@luma/contracts";
 import { HOME_BOARD_ID, boardSchema, boardTile } from "@luma/contracts";
 import { mapChoices, importPlaces } from "@luma/contracts";
@@ -330,12 +331,28 @@ export const extraTools = {
       index: revision.optional(),
     },
   ),
+  query_note_library: op("read", "查询全部笔记的自定义属性及保存视图", {
+    viewId: id.optional(),
+    ...page,
+  }),
+  set_note_library: op(
+    "edit",
+    "按版本保存默认工作台下的笔记属性定义和命名视图",
+    {
+      ...write,
+      config: noteLibrarySchema,
+    },
+  ),
+  set_note_properties: op("edit", "按版本更新原笔记的属性，空字符串清除值", {
+    ...write,
+    properties: notePropertyValuesSchema,
+  }),
   set_page_style: op(
     "edit",
     "设置工作台布局及数据源（style.board）、笔记图标、封面、全宽与锁定",
     {
       ...write,
-      style: pageStyle,
+      style: pageStyle.omit({ noteLibrary: true, noteProperties: true }),
     },
   ),
   block_to_page: op("edit", "将顶层块转换为子页", {

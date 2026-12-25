@@ -90,3 +90,139 @@ test("英文窄屏资源视图保留搜索并使用单列网格", async ({ page:
   await p.goBack();
   await expect(list.locator("canvas")).toBeVisible();
 });
+
+test("笔记属性和命名查询视图直接编辑原笔记并保留刷新状态", async ({
+  page: p,
+}) => {
+  await p.goto("/#/all");
+  const list = p.locator(".library");
+  const manager = list.getByRole("button", { name: "属性管理", exact: true });
+  await expect(manager).toBeEnabled({ timeout: 10000 });
+  await manager.click();
+  await p.getByLabel("属性名称").fill("研究状态");
+  await p.getByRole("button", { name: "添加属性", exact: true }).click();
+  await expect(p.getByLabel("编辑属性 研究状态")).toBeVisible();
+  await p.getByLabel("关闭", { exact: true }).click();
+  await list.getByLabel("用户访谈操作").click();
+  await p.getByRole("menuitem", { name: "编辑笔记属性" }).click();
+  await p.getByLabel("研究状态", { exact: true }).fill("已完成");
+  await p.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(p.getByRole("dialog")).toHaveCount(0);
+  await list.getByRole("button", { name: "搜索", exact: true }).click();
+  await list.getByPlaceholder("搜索").fill("已完成");
+  await expect(list.getByLabel(/^选择 /)).toHaveCount(1);
+  await expect(list.getByLabel("选择 用户访谈")).toBeVisible();
+  await list.getByLabel("新建视图", { exact: true }).click();
+  await p.getByLabel("视图名称").fill("已完成研究");
+  await p.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(
+    list.getByRole("button", { name: "已完成研究", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await p.reload();
+  await list.getByRole("button", { name: "已完成研究", exact: true }).click();
+  await expect(list.getByLabel(/^选择 /)).toHaveCount(1);
+  await list.getByLabel("用户访谈操作").click();
+  await p.getByRole("menuitem", { name: "编辑笔记属性" }).click();
+  await p.getByLabel("研究状态", { exact: true }).fill("进行中");
+  await p.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(list.getByText("暂无内容")).toBeVisible();
+  await list.getByRole("button", { name: "默认视图", exact: true }).click();
+  // Default view preserves its earlier query. Clear it to check all resources.
+  if (await list.getByPlaceholder("搜索").isVisible())
+    await list.getByPlaceholder("搜索").fill("");
+  await expect(list.getByLabel("选择 用户访谈")).toBeVisible();
+  await list.getByLabel("用户访谈操作").click();
+  await p.getByRole("menuitem", { name: "编辑笔记属性" }).click();
+  await expect(p.getByLabel("研究状态", { exact: true })).toHaveValue("进行中");
+  await p.keyboard.press("Escape");
+  await p.setViewportSize({ width: 390, height: 780 });
+  await list.getByLabel("用户访谈操作").click();
+  await p.getByRole("menuitem", { name: "编辑笔记属性" }).click();
+  await expect(p.getByRole("dialog")).toBeVisible();
+  if (process.env.LUMA_TEST_SCREENSHOTS)
+    await p.screenshot({
+      path: process.env.LUMA_TEST_SCREENSHOTS + "/mobile-editor.png",
+    });
+  await p.getByLabel("研究状态", { exact: true }).fill("移动端");
+  await p.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(p.getByRole("dialog")).toHaveCount(0);
+  await p.reload();
+  await list.getByLabel("用户访谈操作").click();
+  await p.getByRole("menuitem", { name: "编辑笔记属性" }).click();
+  await expect(p.getByLabel("研究状态", { exact: true })).toHaveValue("移动端");
+});
+
+test("桌面属性单元格浮层、数值与选择型属性和视图维护", async ({ page: p }) => {
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.goto("/#/all");
+  const list = p.locator(".library");
+  const manager = list.getByRole("button", { name: "属性管理", exact: true });
+  await expect(manager).toBeEnabled({ timeout: 12000 });
+  await manager.click();
+  await p.getByLabel("属性名称").fill("评分");
+  await p.getByLabel("属性类型").click();
+  await p.getByRole("option", { name: "数字", exact: true }).click();
+  await p.getByRole("button", { name: "添加属性", exact: true }).click();
+  await expect(p.getByLabel("编辑属性 评分")).toBeVisible();
+  await p.getByLabel("关闭", { exact: true }).click();
+  const row = await list.getByLabel("选择 用户访谈").boundingBox();
+  const canvas = list.locator("canvas");
+  const box = await canvas.boundingBox();
+  expect(row).toBeTruthy();
+  expect(box).toBeTruthy();
+  await canvas.click({
+    position: { x: 700, y: row!.y + row!.height / 2 - box!.y },
+  });
+  await expect(p.getByLabel("评分", { exact: true })).toBeVisible();
+  if (process.env.LUMA_TEST_SCREENSHOTS)
+    await p.screenshot({
+      path: process.env.LUMA_TEST_SCREENSHOTS + "/desktop-cell.png",
+    });
+  await p.getByLabel("评分", { exact: true }).fill("invalid");
+  await p.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(p.getByRole("alert")).toContainText("属性值无效");
+  await p.getByLabel("评分", { exact: true }).fill("4.5");
+  await p.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(p.getByLabel("评分", { exact: true })).toHaveCount(0);
+  await manager.click();
+  await p.getByLabel("属性名称").fill("标签");
+  await p.getByLabel("属性类型").click();
+  await p.getByRole("option", { name: "多选", exact: true }).click();
+  await p.getByLabel("属性选项").fill("研究，产品");
+  await p.getByRole("button", { name: "添加属性", exact: true }).click();
+  await expect(p.getByLabel("编辑属性 标签")).toBeVisible();
+  await p.getByLabel("关闭", { exact: true }).click();
+  await list.getByLabel("用户访谈操作").click();
+  await p.getByRole("menuitem", { name: "编辑笔记属性" }).click();
+  await expect(p.getByLabel("评分", { exact: true })).toHaveValue("4.5");
+  await p.getByRole("button", { name: "研究", exact: true }).click();
+  await p.getByRole("button", { name: "产品", exact: true }).click();
+  await p.getByRole("button", { name: "保存", exact: true }).click();
+  await list.getByLabel("新建视图", { exact: true }).click();
+  await p.getByLabel("视图名称").fill("研究列表");
+  await p.getByRole("button", { name: "保存", exact: true }).click();
+  await list.getByLabel("研究列表 视图操作").click();
+  await p.getByRole("menuitem", { name: "重命名", exact: true }).click();
+  await p.getByLabel("视图名称").fill("项目列表");
+  await p.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(
+    list.getByRole("button", { name: "项目列表", exact: true }),
+  ).toBeVisible();
+  await list.getByLabel("项目列表 视图操作").click();
+  await p.getByRole("menuitem", { name: "删除视图", exact: true }).click();
+  await p.getByRole("button", { name: "确认删除", exact: true }).click();
+  await expect(
+    list.getByRole("button", { name: "项目列表", exact: true }),
+  ).toHaveCount(0);
+  await manager.click();
+  await p.getByLabel("删除属性 标签").click();
+  await p.getByRole("button", { name: "确认删除", exact: true }).click();
+  await expect(p.getByLabel("编辑属性 标签")).toHaveCount(0);
+  await p.getByLabel("关闭", { exact: true }).click();
+  await list.getByLabel("用户访谈操作").click();
+  await p.getByRole("menuitem", { name: "编辑笔记属性" }).click();
+  await expect(p.getByLabel("评分", { exact: true })).toHaveValue("4.5");
+  await expect(
+    p.getByRole("button", { name: "研究", exact: true }),
+  ).toHaveCount(0);
+});

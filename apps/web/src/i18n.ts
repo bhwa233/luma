@@ -2,6 +2,43 @@ export const locale =
   localStorage.getItem("luma-language") === "en" ? "en" : "zh-CN";
 document.documentElement.lang = locale;
 const messages: Record<string, string> = {
+  属性管理: "Properties",
+  管理笔记属性: "Manage note properties",
+  "为所有笔记添加自定义属性。": "Add custom fields to all notes.",
+  显示或隐藏属性: "Show or hide property",
+  编辑属性: "Edit property",
+  删除属性: "Remove property",
+  "移除属性列不会删除笔记正文或历史数据。":
+    "Removing a property column does not delete note content or history.",
+  新增属性: "New property",
+  属性名称: "Property name",
+  属性类型: "Property type",
+  属性选项: "Property options",
+  "选项，用逗号分隔": "Options, separated by commas",
+  添加属性: "Add property",
+  属性名称已存在: "This property name already exists",
+  "已有选项不可移除，只能追加":
+    "Existing options cannot be removed; new options can be appended",
+  "保存失败，请重试": "Save failed. Please retry.",
+  请填写有效的属性名称和选项: "Enter a valid property name and options.",
+  编辑笔记属性: "Edit note properties",
+  "笔记已更新或保存失败，请关闭后重试。":
+    "The note changed or could not be saved. Close and try again.",
+  "属性值无效，请检查输入。": "Invalid property value. Check your input.",
+  自定义属性: "Custom properties",
+  "修改将保存到原笔记。": "Changes are saved to the original note.",
+  "保存当前筛选、排序和显示设置。":
+    "Save the current filters, sorting and display settings.",
+  保存失败或名称重复: "Could not save, or the name already exists",
+  "视图已更新，请重新打开": "The view changed. Reopen it.",
+  命名视图: "Saved views",
+  保存视图: "Save view",
+  视图操作: "View actions",
+  重命名视图: "Rename view",
+  "仅删除视图，笔记及其属性不受影响。":
+    "Only the view will be removed. Notes and properties remain unchanged.",
+  设置笔记属性与视图: "Set note properties and views",
+
   "无法连接同步服务，正在重试": "Cannot reach the sync service. Retrying…",
   "列宽": "Column width",
   "自适应列宽": "Fit column to content",

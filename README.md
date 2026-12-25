@@ -576,3 +576,19 @@ MCP 和 HTTP v1 的 create_table、create_field、update_field 共用选项配�
 ### 通用实时表格
 
 同步表格后打开「分享 → 实时表格 · 协作与 API」。支持免登录查看、直接编辑和完全编辑，另可开启记录、键值映射或 CSV 只读接口。[公开范围、接口契约与旧清单迁移](docs/stock-directory.md#单表实时协作)。原有快照和关联清单不会自动升级。
+
+## 全部笔记：属性和保存视图
+
+在「全部笔记 → 属性管理」添加文本、数字、日期、单选、多选（例如标签）和复选框属性。每个属性有独立稳定 ID；标题可重命名，单选/多选的已有选项暂不支持删除或改名（可追加），避免破坏旧值。桌面点击属性单元格原位编辑；行操作「编辑笔记属性」可一次编辑该篇笔记的全部属性，手机端使用底部编辑弹窗。点击笔记名称仍打开原笔记。锁定笔记不能编辑属性，表格没有笔记属性。
+
+「新建视图」将当前资源类型、筛选、排序、搜索词、显示列和列宽保存为命名视图。编辑视图后点击「保存视图」更新配置；可以改名或删除。删除视图不删除笔记；移除属性列保留原笔记已有值及历史，并清理保存视图对该列的筛选/排序/显示引用。默认视图偏好仍保存在本机。不同命名视图不复制笔记或生成独立业务记录。
+
+属性定义和命名视图存放在默认工作台的 `pageStyle.noteLibrary`；属性值存放在各笔记的 `pageStyle.noteProperties`。二者走既有资源版本、IndexedDB、云同步、历史和备份；旧笔记无需迁移。使用新属性前，请将各设备的 Luma Web 客户端刷新至包含此契约的新版本，避免旧客户端的严格资源校验拒绝新字段。普通 Markdown 文件交换不承诺保留 Luma 私有属性和命名视图，完整迁移使用 Luma 备份。属性不进入公开访问的笔记正文或分享表格。
+
+MCP 与 HTTP API v1 共用以下操作（写入唯一 UUID 和当前 expectedRevision）：
+
+| 操作 | 权限 | 参数 |
+| --- | --- | --- |
+| `query_note_library` | read | 可选 `viewId`、`offset`、`limit`，返回配置、工作台 revision、列定义、分页行（原资源 ID、revision、kind 和 cells） |
+| `set_note_library` | edit | `id` 为 `luma-default-board`（尚未创建时先调用 `ensure_default_board`），`config` 包含 `fields` 和 `views`，按版本整体校验并更新。属性 ID 以 np- 开头，视图 ID 以 nv- 开头 |
+| `set_note_properties` | edit | `id` 为原笔记 ID，`properties` 为属性 ID 到文本值的部分映射。空字符串清空，多选用中文逗号分隔，布尔用 true/false 字符串，日期 YYYY-MM-DD |

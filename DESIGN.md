@@ -186,3 +186,7 @@ Stitch 参考图见 [对话与提案](docs/design/Luma-ai-panel.png)、[模型�
 ### 通用实时表格
 
 采用 [Stitch 实时表格设计稿](docs/ui-review.md#通用实时表格)。设置弹窗按权限、整表公开提示、协作链接、独立只读 API 排列。访客使用 VTable 和工作区共用的选项编辑器，紧凑工具栏配合横向滚动，手机用底部面板编辑。
+
+## 全部笔记的自定义属性和命名视图
+
+采用 Stitch [桌面稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=7325ea987f9d484997f2c9dadc7ea17a)（[原图](docs/design/Luma-note-library-desktop.png)）与 [390px 手机稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=663c94fdaf9f472bb0c1a124c39f636d)（[原图](docs/design/Luma-note-library-mobile.png)）。保留系统视图入口、类型筛选、目录布局、VTable 和行操作；新增命名视图标签、新建及管理菜单、保存视图和属性管理浮层。属性单元格使用 shadcn 输入与选择器；手机从行操作进入底部属性表单。保留原有标题、目录和时间列，桌面新增属性列后允许横滚；属性值直接更新原笔记。稿件中的属性拖拽和额外颜色样式不属于本轮范围；不新增协作、嵌入或独立数据表。

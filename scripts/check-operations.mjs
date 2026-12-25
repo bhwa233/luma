@@ -123,6 +123,8 @@ const mappings = {
   转为子页面: "block_to_page",
   转为正文块: "page_to_blocks",
   页面设置: "set_page_style",
+  设置笔记属性与视图: "set_note_library query_note_library",
+  编辑笔记属性: "set_note_properties",
   转为多维表格: "convert_map",
   "Luma AI": "ai_suggest",
   增量导入: "preview_import commit_import",

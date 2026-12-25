@@ -9,22 +9,29 @@ export async function boardSync(base, both) {
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base) || !process.env.LUMA_TEST_STATE)
     throw Error("test origin required");
   const root = fileURLToPath(new URL("../apps/web/", import.meta.url));
-  const { createServer } = await import(
+  const { createServer, preview } = await import(
     createRequire(root + "package.json").resolve("vite")
   );
-  const server = await createServer({
+  const usePreview = process.env.LUMA_TEST_PREVIEW === "1";
+  const network = {
+    host: "127.0.0.1",
+    port: 0,
+    proxy: { "/api": { target: base, ws: true } },
+  };
+  const options = {
     root,
     cacheDir: process.env.LUMA_TEST_STATE + "/vite",
     logLevel: "error",
-    server: {
-      host: "127.0.0.1",
-      port: 0,
-      proxy: { "/api": { target: base, ws: true } },
-    },
-  });
+    server: network,
+    preview: network,
+  };
+  // Test environments with slow cold Vite compilation can explicitly run a fresh build.
+  const server = usePreview
+    ? await preview(options)
+    : await createServer(options);
   let browser;
   try {
-    await server.listen();
+    if (!usePreview) await server.listen();
     const url = server.resolvedUrls.local[0];
     browser = await chromium.launch({
       executablePath: process.env.CHROMIUM_PATH,
@@ -82,8 +89,50 @@ export async function boardSync(base, both) {
     expect(after.revision).toBe(edit.revision + 1);
     expect(after.board.tiles).toHaveLength(edit.board.tiles.length + 1);
     console.log("Two browsers, MCP and HTTP share one persisted home");
+    const catalog = await both("query_note_library");
+    const syncView = {
+      id: "nv-sync",
+      title: "Synced properties",
+      kind: "note",
+      query: "Property sample",
+      filter: "",
+      sort: false,
+      conditions: [{ field: "np-status", op: "is", value: "Open" }],
+    };
+    await both("set_note_library", {
+      id: "luma-default-board",
+      expectedRevision: catalog.revision,
+      mutationId: randomUUID(),
+      config: { ...catalog.config, views: [syncView] },
+    });
+    for (const p of [a, b]) {
+      await p.goto(url + "#/all");
+      const library = p.locator(".library");
+      await library
+        .getByRole("button", { name: "Synced properties", exact: true })
+        .click({ timeout: 16000 });
+      await expect(
+        library.getByLabel("选择 Other property sample"),
+      ).toBeVisible({ timeout: 16000 });
+      await expect(library.getByLabel(/^选择 /)).toHaveCount(1);
+    }
+    await a.locator(".library").getByLabel("Other property sample操作").click();
+    await a.getByRole("menuitem", { name: "编辑笔记属性" }).click();
+    await a.getByLabel("Status", { exact: true }).click();
+    await a.getByRole("option", { name: "Done", exact: true }).click();
+    await a.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(b.locator(".library").getByText("暂无内容")).toBeVisible({
+      timeout: 16000,
+    });
+    const refreshed = await both("query_note_library", { viewId: "nv-sync" });
+    expect(refreshed.total).toBe(0);
+    console.log(
+      "Two browsers and MCP/HTTP synchronized saved note views and original note properties",
+    );
   } finally {
     await browser?.close();
-    await server.close();
+    if (usePreview)
+      await new Promise((resolve) => server.httpServer.close(resolve));
+    else await server.close();
   }
 }

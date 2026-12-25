@@ -1,3 +1,13 @@
+import {
+  noteLibrary,
+  withNoteLibrary,
+  withNoteProperties,
+  libraryPropertyFields,
+  notePropertyCells,
+  libraryPath,
+  projectNoteLibrary,
+} from "@luma/contracts";
+import type { Field } from "@luma/contracts";
 import { stageAsset, commitAsset } from "./asset-inventory";
 import { encodeFile } from "./exchange";
 import { complete } from "./asset-parts";
@@ -1472,6 +1482,93 @@ export class WorkspaceDO extends DurableObject<Env> {
           }
           return Response.json(this.list().filter((r) => this.visible(r)));
         }
+        if (q.action === "query_note_library") {
+          const all = this.list();
+          const byId = new Map(all.map((r) => [r.id, r]));
+          const config = noteLibrary(all);
+          const view = q.viewId
+            ? config.views.find((v) => v.id === q.viewId)
+            : undefined;
+          if (q.viewId && !view) return new Response(null, { status: 404 });
+          const fields: Field[] = [
+            { id: "name", title: "名称", type: "text" },
+            { id: "path", title: "所属目录", type: "text" },
+            { id: "edited", title: "最后编辑", type: "date" },
+            { id: "created", title: "创建时间", type: "date" },
+            ...libraryPropertyFields(config),
+          ];
+          // Use the existing resource/revision index for endpoints of each history.
+          // Never scan a note's full version history merely to render the catalog.
+          const times = new Map(
+            this.sql
+              .exec<{ id: string; created: number; edited: number }>(
+                "SELECT r.id, (SELECT json_extract(data,'$.createdAt') FROM ops_log WHERE resource=r.id ORDER BY revision LIMIT 1) created, json_extract(l.data,'$.createdAt') edited FROM resources r JOIN ops_log l ON l.seq=r.head",
+              )
+              .toArray()
+              .map((r) => [
+                r.id,
+                {
+                  created: r.created ? new Date(r.created).toISOString() : "",
+                  edited: r.edited ? new Date(r.edited).toISOString() : "",
+                },
+              ]),
+          );
+          const visible = (r: Resource) => {
+            const visited = new Set<string>();
+            let current: Resource | undefined = r;
+            while (current) {
+              if (current.deleted || current.purged || visited.has(current.id))
+                return false;
+              visited.add(current.id);
+              if (!current.parent) return true;
+              current = byId.get(current.parent);
+            }
+            return false;
+          };
+          const rows = all
+            .filter(
+              (r) =>
+                r.id !== HOME_BOARD_ID &&
+                (r.kind === "note" || r.kind === "table") &&
+                !r.detailOf &&
+                visible(r) &&
+                (!view || view.kind === "all" || r.kind === view.kind),
+            )
+            .map((r) => ({
+              id: r.id,
+              cells: {
+                name: r.title || "未命名",
+                path: libraryPath(r, byId) || "根目录",
+                created: times.get(r.id)?.created ?? "",
+                edited: times.get(r.id)?.edited ?? "",
+                ...notePropertyCells(r, config),
+              },
+            }));
+          const projected = projectNoteLibrary(
+            rows,
+            fields,
+            view ?? {
+              id: "default",
+              title: "全部",
+              filter: "",
+              sort: false,
+              sorts: [{ field: "edited", desc: true }],
+            },
+            view?.query ?? "",
+            "zh-CN",
+          );
+          return Response.json({
+            config,
+            revision: byId.get(HOME_BOARD_ID)?.revision ?? null,
+            fields,
+            total: projected.length,
+            rows: projected.slice(q.offset, q.offset + q.limit).map((row) => ({
+              ...row,
+              revision: byId.get(row.id)!.revision,
+              kind: byId.get(row.id)!.kind,
+            })),
+          });
+        }
         if (q.action === "list_recent_notes") {
           const recent = [];
           for (const note of this.list()) {
@@ -2366,6 +2463,27 @@ export class WorkspaceDO extends DurableObject<Env> {
                   },
             );
             mapResult = { blockId: block_id };
+          } else if (input.action === "set_note_library") {
+            Object.assign(item, withNoteLibrary(item, input.config));
+            mapResult = {
+              config:
+                item.kind === "note" ? item.pageStyle?.noteLibrary : undefined,
+            };
+          } else if (input.action === "set_note_properties") {
+            Object.assign(
+              item,
+              withNoteProperties(
+                item,
+                noteLibrary([this.head(HOME_BOARD_ID)?.item].filter((r): r is Resource => !!r)),
+                input.properties,
+              ),
+            );
+            mapResult = {
+              properties:
+                item.kind === "note"
+                  ? item.pageStyle?.noteProperties
+                  : undefined,
+            };
           } else if (
             input.action === "set_page_style" &&
             item.kind === "note" &&

@@ -603,4 +603,128 @@ assert.equal(
   "MCP Name final → next\n" + latest,
 );
 console.log("Journal rules, API and MCP attribution verified");
+
+// A catalog view is a query over real notes, not a second table.
+const catalogHome = await both("ensure_default_board", { mutationId: uuid() });
+const propertyNote = await both("create_note", {
+  title: "Property sample",
+  text: "Original content",
+  mutationId: uuid(),
+});
+const otherPropertyNote = await both("create_note", {
+  title: "Other property sample",
+  text: "Other content",
+  mutationId: uuid(),
+});
+const catalogConfig = {
+  fields: [
+    {
+      id: "np-status",
+      title: "Status",
+      type: "choice",
+      options: ["Open", "Done"],
+    },
+    { id: "np-score", title: "Score", type: "number" },
+    {
+      id: "np-tags",
+      title: "Tags",
+      type: "multi",
+      options: ["Research", "Book"],
+    },
+    { id: "np-date", title: "Date", type: "date" },
+    { id: "np-check", title: "Archived", type: "check" },
+  ],
+  views: [
+    {
+      id: "nv-open",
+      title: "Open notes",
+      kind: "note",
+      query: "",
+      filter: "",
+      sort: false,
+      conditions: [{ field: "np-status", op: "is", value: "Open" }],
+      sorts: [{ field: "np-score", desc: true }],
+    },
+  ],
+};
+await access("read");
+await both(
+  "set_note_library",
+  write(catalogHome, { config: catalogConfig }),
+  403,
+);
+await both(
+  "set_note_properties",
+  write(propertyNote, { properties: { "np-status": "Open" } }),
+  403,
+);
+await access("edit");
+const catalogSaved = await both(
+  "set_note_library",
+  write(catalogHome, { config: catalogConfig }),
+);
+await both(
+  "set_note_properties",
+  write(propertyNote, { properties: { "np-status": "Unknown" } }),
+  400,
+);
+await both(
+  "set_note_properties",
+  write(propertyNote, { properties: { "np-date": "2026-02-30" } }),
+  400,
+);
+await both(
+  "set_note_properties",
+  write(propertyNote, { properties: { "np-score": "Infinity" } }),
+  400,
+);
+const propertyEdited = await both(
+  "set_note_properties",
+  write(propertyNote, {
+    properties: {
+      "np-status": "Open",
+      "np-score": "4.5",
+      "np-tags": "Research,Book",
+      "np-date": "2026-12-25",
+      "np-check": "false",
+    },
+  }),
+);
+await both(
+  "set_note_properties",
+  write(propertyNote, { properties: { "np-score": "2" } }),
+  409,
+);
+await both(
+  "set_note_properties",
+  write(otherPropertyNote, {
+    properties: { "np-status": "Open", "np-score": "7" },
+  }),
+);
+const propertyQuery = await both("query_note_library", { viewId: "nv-open" });
+assert.deepEqual(
+  propertyQuery.rows.map((r) => r.id),
+  [otherPropertyNote.id, propertyNote.id],
+);
+assert.equal(propertyQuery.rows[1].cells["np-tags"], "Research，Book");
+const originalNote = await both("read_resource", { id: propertyNote.id });
+assert.equal(originalNote.doc.content[0].content[0].text, "Original content");
+assert.equal(originalNote.pageStyle.noteProperties["np-score"], "4.5");
+await both(
+  "set_note_properties",
+  write(propertyEdited, { properties: { "np-status": "Done" } }),
+);
+assert.deepEqual(
+  (await both("query_note_library", { viewId: "nv-open" })).rows.map(
+    (r) => r.id,
+  ),
+  [otherPropertyNote.id],
+);
+const trimmed = { ...catalogConfig, views: [] };
+await both("set_note_library", write(catalogSaved, { config: trimmed }));
+assert.equal((await both("query_note_library", {})).config.views.length, 0);
+console.log(
+  "Note catalog attributes, saved filters, permissions, stale revisions and original content verified",
+);
+
 await (await import("./board-sync.mjs")).boardSync(base, both);

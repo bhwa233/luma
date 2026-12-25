@@ -91,3 +91,7 @@ VTableSheet 内部使用 TableSeriesNumber、ContextMenuPlugin、FilterPlugin �
 | ContextMenuPlugin | 创建独立 DOM 菜单和全局点击处理，与现有 shadcn 菜单重叠。优先保留已验证的键盘操作与权限控制 | VTable CONTEXTMENU_CELL 提供命中，GridMenu 复用列宽、填充及行操作，验证窄屏和撤销 |
 | MasterDetailPlugin | 插件会扩展表格私有行高方法，需要另外处理可见行、详情正文权限和拖动 | 在隔离的对照阅读实例中接入 MasterDetailPlugin，仅向子表传可见字段的展示值，转置和合并时不注册。记录正文编辑仍由 RecordDetail 管理 |
 | AddRowColumnPlugin | 支持回调，采用独立的 document.body 悬停控件 | grid-insert.ts 按权限启用边缘控件，复用 FieldEditor 和新增记录。滚动时隐藏，切换实例释放。嵌入网格禁用插列，排序、分组和树形禁用行插入 |
+
+## 全部笔记属性视图
+
+ResourceLibrary 继续使用 CanvasGrid、ListTable 列定义、原生单元格点击及位置接口、GridGutter 和筛选排序组件。通过共享 selectRows 投影真实笔记属性，不创建虚拟业务表或复制笔记。原生表格行编辑器面向表记录修改，笔记属性编辑需调用资源版本提交，所以使用同一套 shadcn 输入/选择浮层而不直接写入 VTable 内部记录。回归见 library.spec.ts 及 integration/coverage.mjs；移动端保留行操作和底部表单。

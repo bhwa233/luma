@@ -585,7 +585,7 @@ function App({
     id === "/all" || id === "/favorites" || id === "/trash" ? id : undefined;
   const homePage = items.find((r) => r.id === HOME_BOARD_ID);
   useEffect(() => {
-    if (!ready || !desk || homePage) return;
+    if (!ready || (!desk && library !== "/all") || homePage) return;
     let cancelled = false;
     db.ensureHome(homeBoard(active, tr))
       .then((item) => {
@@ -600,7 +600,7 @@ function App({
     return () => {
       cancelled = true;
     };
-  }, [db, ready, desk, homePage, active]);
+  }, [db, ready, desk, library, homePage, active]);
   const browsing = !!library || home || inbox || desk;
   const libraryTitle = desk
     ? tr("工作台")
@@ -1007,6 +1007,14 @@ function App({
     mergeTargets?: Resource[],
   ) {
     const previous = current.current.get(item.id);
+    if (
+      change.op === "command" &&
+      [tr("设置笔记属性与视图"), tr("编辑笔记属性")].includes(change.label) &&
+      previous?.revision !== item.revision
+    ) {
+      rejectRecord(tr("视图已更新，请重新打开"));
+      return;
+    }
     if (
       previous?.kind === "note" &&
       previous.pageStyle?.locked &&

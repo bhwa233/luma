@@ -1,4 +1,7 @@
 export const operationNames = {
+  query_note_library: "查询笔记属性视图",
+  set_note_library: "设置笔记属性与视图",
+  set_note_properties: "编辑笔记属性",
   ensure_default_board: "初始化默认首页",
   create_board: "创建工作台",
   duplicate_board: "复制工作台",
