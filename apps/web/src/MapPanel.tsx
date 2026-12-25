@@ -1,3 +1,4 @@
+import { MapResize } from "./MapResize";
 import { revealLinked } from "./link-runtime";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -65,6 +66,7 @@ export type MapLink = {
   change: unknown;
 };
 type Props = {
+  sizeId?: string;
   linkage?: MapLink;
   data: NoteMap;
   readOnly?: boolean;
@@ -75,6 +77,7 @@ type Props = {
   save: (attrs: Partial<NoteMap>) => unknown;
 };
 export default function MapPanel({
+  sizeId,
   linkage,
   data,
   save,
@@ -353,7 +356,9 @@ export default function MapPanel({
   }
   return (
     <div
-      className={"place-card" + (expanded ? " is-wide" : "")}
+      className={
+        "place-card" + (expanded ? " is-wide" : sizeId ? " resizable-map" : "")
+      }
       onKeyDown={(e) => e.stopPropagation()}
     >
       {linkage?.filter && (
@@ -668,6 +673,12 @@ export default function MapPanel({
           </div>
         )}
       </div>
+      {sizeId && !expanded && (
+        <>
+          <MapResize id={sizeId} axis="height" />
+          <MapResize id={sizeId} axis="width" />
+        </>
+      )}
       {active && !draft && !picking && (
         <PoiDetail
           key={active.id}

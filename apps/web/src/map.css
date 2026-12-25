@@ -500,3 +500,80 @@ form.place-form {
     height: auto;
   }
 }
+
+.place-card.resizable-map:not(.is-wide) {
+  position: relative;
+  width: min(100%, max(380px, var(--map-width, 100%)));
+}
+.resizable-map:not(.is-wide) > .place-stage {
+  height: var(--map-height, clamp(380px, 52dvh, 720px));
+}
+.map-resize {
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  user-select: none;
+  position: relative;
+  z-index: 2;
+  color: var(--muted);
+  cursor: ns-resize;
+  height: 18px;
+}
+.map-resize-width {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+  width: 16px;
+  height: 88px;
+}
+.map-resize::after {
+  content: "";
+  background: currentColor;
+  border-radius: 4px;
+  width: 42px;
+  height: 4px;
+}
+.map-resize-width::after {
+  width: 4px;
+  height: 42px;
+  box-shadow: 0 0 0 1px #ffffff90;
+}
+.map-resize:is(:hover, :focus-visible, [data-dragging]) {
+  background: color-mix(in srgb, var(--blue) 12%, transparent);
+  color: var(--blue);
+  outline: 1px solid var(--blue);
+}
+.map-resize:is(:hover, :focus-visible, [data-dragging])::before {
+  content: attr(data-hint);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  padding: 4px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  border-radius: 5px;
+  color: white;
+  background: #151515;
+  pointer-events: none;
+}
+.map-resize[data-dragging]::before {
+  content: attr(data-size);
+}
+.map-resize-width::before {
+  right: 8px;
+}
+@media (max-width: 680px) {
+  .place-card.resizable-map:not(.is-wide) {
+    width: 100%;
+  }
+  .resizable-map:not(.is-wide) > .place-stage {
+    height: min(var(--map-height, clamp(280px, 42dvh, 420px)), 75dvh);
+  }
+  .map-resize-width {
+    display: none;
+  }
+  .map-resize-height {
+    height: 24px;
+  }
+}

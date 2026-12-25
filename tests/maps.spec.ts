@@ -524,3 +524,57 @@ test.describe("触屏笔记地图", () => {
     await expect(map).toHaveCSS("touch-action", "none");
   });
 });
+
+test("内嵌地图按屏幕调高，拖动两边、键盘调整、刷新和还原", async ({
+  page: p,
+}) => {
+  await p.setViewportSize({ width: 1500, height: 1000 });
+  await p.emulateMedia({ colorScheme: "dark" });
+  await insert(p, true);
+  await saved(p);
+  const surface = p.locator(".place-surface");
+  const handle = (axis: string) =>
+    p.getByRole("separator", { name: "调整地图" + axis });
+  const h = handle("高度"),
+    w = handle("宽度");
+  const height = () => surface.evaluate((el) => el.clientHeight);
+  const width = () => surface.evaluate((el) => el.clientWidth);
+  const full = await width(),
+    base = await height();
+  expect(base).toBeGreaterThanOrEqual(460);
+  async function drag(grip: typeof h, x: number, y: number) {
+    await grip.scrollIntoViewIfNeeded();
+    const box = (await grip.boundingBox())!;
+    const a = box.x + box.width / 2,
+      b = box.y + box.height / 2;
+    await p.mouse.move(a, b);
+    await p.mouse.down();
+    await p.mouse.move(a + x, b + y, { steps: 8 });
+    await p.mouse.up();
+  }
+  await drag(h, 0, 100);
+  await expect.poll(height).toBeCloseTo(base + 100, 0);
+  await drag(w, -120, 0);
+  await expect.poll(width).toBeCloseTo(full - 120, 0);
+  await w.hover();
+  await p.screenshot({ path: test.info().outputPath("map-width.png") });
+  await p.reload();
+  await expect.poll(width).toBeCloseTo(full - 120, 0);
+  await expect.poll(height).toBeCloseTo(base + 100, 0);
+  await p.getByLabel("展开地图").click();
+  await expect(h).toBeHidden();
+  await expect.poll(width).toBeGreaterThan(full);
+  await p.getByLabel("收起地图").click();
+  await expect.poll(width).toBeCloseTo(full - 120, 0);
+  await drag(w, 120, 0);
+  await expect.poll(width).toBeCloseTo(full, 0);
+  await h.press("ArrowUp");
+  await expect.poll(height).toBeCloseTo(base + 68, 0);
+  await h.hover();
+  await p.screenshot({ path: test.info().outputPath("map-height.png") });
+  await h.dblclick();
+  await expect.poll(height).toBe(base);
+  await p.setViewportSize({ width: 390, height: 810 });
+  await expect(w).toBeHidden();
+  expect(await width()).toBeLessThan(390);
+});

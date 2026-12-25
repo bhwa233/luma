@@ -28,6 +28,7 @@ function View({ node, editor, updateAttributes }: NodeViewProps) {
           }
         >
           <MapPanel
+            sizeId={"note:" + attrs.data.block_id}
             data={attrs.data}
             linkage={
               port

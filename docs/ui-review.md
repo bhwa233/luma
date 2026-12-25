@@ -339,3 +339,8 @@ Chrome 对照迭代计划、状态选择器、字段编辑器及分组标题。�
 
 - 页面设置和工作台编辑布局使用 [Stitch 桌面设置](https://stitch.withgoogle.com/projects/240401153725006838?node-id=ee46153c7072415cb21a5a66c6f037c6)（[原稿](design/review/linkage0.png)）。Chrome 对照采用三档标签、规则卡、方向与滚动开关。沿用 shadcn 的主题色和 Select，触发条件随组件确定。
 - 分享页采用 [Stitch 手机联动](https://stitch.withgoogle.com/projects/240401153725006838?node-id=99d62a82e1cb4a3485531c9904c34db7)（[原稿](design/review/linkage1.png)）。Chrome 390px 验证高亮、编号、定位和详情。保留实际底图和分享页框架，按当前筛选提示显示被挡住的记录，未增加编辑工具栏。
+
+### 笔记地图尺寸（已采用）
+
+- [Stitch 高度拖动](https://stitch.withgoogle.com/projects/240401153725006838?node-id=ed023f04f8ae4388bac0dc3067d3ef81)（[原图](design/review/resizemap.png)）及 [宽度拖动](https://stitch.withgoogle.com/projects/240401153725006838?node-id=76f4f1511107474fb98ae073142e077f)（[原图](design/review/widthmap.png)）用于普通地图块及表格地图视图。
+- Chrome 深色 1500 × 1000 对照了分隔线、边缘抓手和双击提示。保留现有筛选及编辑工具栏。宽度百分比在拖动时显示，避免常驻遮挡。390px 下固定铺满正文。与内嵌网格相同使用可聚焦 separator，项目的 shadcn 封装没有双轴地图调节手柄。尺寸为本机展示偏好，无业务写入。

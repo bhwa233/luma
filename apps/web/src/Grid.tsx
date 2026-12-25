@@ -2898,6 +2898,7 @@ function SheetGrid(props: Props) {
         {view.layout === "map" ? (
           <ViewLoader fallback={null}>
             <MapView
+              blockId={props.embedded?.linkId}
               linkage={
                 link.port
                   ? {

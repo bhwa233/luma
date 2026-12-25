@@ -447,6 +447,12 @@ test("笔记内原表地图与表格双向定位，设置可关闭", async ({ pa
   await p.reload();
   const pin = p.getByRole("button", { name: "店23", exact: true });
   await expect(p.getByText("POI", { exact: true })).toBeVisible();
+  const surface = p.locator(".inline-grid-host .place-surface");
+  const height = () => surface.evaluate((el) => el.clientHeight);
+  const before = await height();
+  await p.getByRole("separator", { name: "调整地图高度" }).press("ArrowDown");
+  await expect.poll(height).toBe(before + 32);
+  await p.getByRole("separator", { name: "调整地图宽度" }).press("ArrowLeft");
   await pin.click();
   const poi = p.getByRole("button", { name: "定位 POI 2", exact: true });
   await expect(poi).toBeVisible();

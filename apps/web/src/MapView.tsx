@@ -23,6 +23,7 @@ export default function MapView({
   save,
   add,
   embedded,
+  blockId,
   linkage,
 }: {
   table: SheetResource;
@@ -33,6 +34,7 @@ export default function MapView({
   save: (t: SheetResource) => void;
   add: (cells: Record<string, string>) => void;
   embedded: boolean;
+  blockId?: string;
   linkage?: import("./MapPanel").MapLink;
 }) {
   const [error, warn] = useState("");
@@ -208,6 +210,7 @@ export default function MapView({
         <p role="alert">{tr("仅显示前 1000 个地点，请筛选记录")}</p>
       )}
       <MapPanel
+        sizeId={"table:" + table.id + ":" + view.id + ":" + (blockId ?? "page")}
         linkage={linkage}
         data={{
           title: view.title,
