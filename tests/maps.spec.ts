@@ -347,7 +347,7 @@ test("原表新建地图视图、配置范围、地图新增记录和刷新", as
 
 for (const shared of [false, true]) {
   test(
-    (shared ? "分享页" : "笔记") + "地图点击激活滚轮、移出复位、全屏直接缩放",
+    (shared ? "分享页" : "笔记") + "地图无需点击即可滚轮缩放，移出再进入和切换全屏后仍可缩放",
     async ({ page: p }) => {
       if (shared) {
         const firstTile = p.waitForRequest("https://tile.openstreetmap.org/**");
@@ -379,10 +379,6 @@ for (const shared of [false, true]) {
           ),
         );
       await map.hover();
-      expect(await scroll()).toBe(true);
-      await expect(map).toHaveAttribute("data-wheel-hint", "true");
-      await map.click();
-      await expect(map).not.toHaveAttribute("data-wheel-hint", "true");
       const zoom = p.waitForRequest((r) =>
         /tile.openstreetmap.org\/(14|15|16|17)\//.test(r.url()),
       );
@@ -390,7 +386,7 @@ for (const shared of [false, true]) {
       await zoom;
       await p.locator(".place-heading").hover();
       await map.hover();
-      expect(await scroll()).toBe(true);
+      expect(await scroll()).toBe(false);
       await p
         .getByRole("button", {
           name: shared ? "全屏" : "展开地图",
@@ -405,7 +401,7 @@ for (const shared of [false, true]) {
           exact: true,
         })
         .click();
-      expect(await scroll()).toBe(true);
+      expect(await scroll()).toBe(false);
     },
   );
 }

@@ -91,7 +91,7 @@ Grid 沿用 [Stitch 表格菜单](https://stitch.withgoogle.com/projects/2404011
 | 引用与嵌入 | `References`、`EmbedPicker`、`SyncEditor` | [note-tools](design/Luma-note-tools.png) · [补稿 · embed](design/review/embed.png) · [补稿 · blocks](design/review/blocks.png) | 区分原块修改和只读引用。 |
 | 笔记组件 | `NoteWidget`、`WidgetPanel` | [补稿 · widgets](design/review/widgets.png) | 正文目录、提醒、公式与按钮各自使用相应配置。 |
 | 页面与记录模板 | `Templates`、`RecordTemplates` | [补稿 · templates](design/review/templates.png) | 区分模板创建和覆盖。 |
-| 地图与地点导入 | `MapPanel`、`ImportPoints`、`MapActions`、`PlaceMap`、`mapLayer` | [map-Stitch](design/Luma-map-Stitch.png) · [补稿 · map](design/review/map.png) | 保留点击激活滚轮、移出恢复正文滚动。 |
+| 地图与地点导入 | `MapPanel`、`ImportPoints`、`MapActions`、`PlaceMap`、`mapLayer` | [map-Stitch](design/Luma-map-Stitch.png) · [补稿 · map](design/review/map.png) | 鼠标在地图上时直接用滚轮缩放，移出后滚动正文。 |
 | 笔记分享与访客阅读 | `NoteShare`、`share`、`share-map` | [Stitch-share-simple](design/Luma-Stitch-share-simple.png) · [Stitch-share-simple-mobile](design/Luma-Stitch-share-simple-mobile.png) · [Stitch-share-simple-wide](design/Luma-Stitch-share-simple-wide.png) · [share-grid](design/Luma-share-grid.png) · [share-mgrid](design/Luma-share-mgrid.png) · [补稿 · phonerecord](design/review/phonerecord.png) | 嵌表默认随笔记只读展示，手机品牌不折行。 |
 | 变更、历史与差异 | `Activity`、`ChangeFeed`、`Versions`、`TextDiff` | [activity](design/Luma-activity.png) · [history](design/Luma-history.png) · [changes-0](design/Luma-changes-0.png) · [changes-1](design/Luma-changes-1.png) · [changes-2](design/Luma-changes-2.png) · [mcp-history](design/Luma-mcp-history.png) · [补稿 · recovery](design/review/recovery.png) | 区分来源和恢复范围。 |
 

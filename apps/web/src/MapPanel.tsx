@@ -136,7 +136,7 @@ export default function MapPanel({
   useEffect(() => {
     const map = L.map(host.current!, {
       zoomControl: false,
-      scrollWheelZoom: false,
+      scrollWheelZoom: true,
       attributionControl: true,
     });
     ref.current = map;
@@ -502,7 +502,6 @@ export default function MapPanel({
           // Leaflet adds its own classes to this host. Keep className stable.
           className="place-surface"
           data-picking={picking}
-          data-wheel-label={tr("点击地图后可用滚轮缩放")}
           role="region"
           aria-label={tr("地图")}
         />

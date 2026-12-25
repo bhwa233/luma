@@ -4,50 +4,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { MapPoint, MapStyle } from "@luma/contracts";
 import "leaflet/dist/leaflet.css";
 import "./map.css";
-// Bind after Leaflet mounts. Capture clicks on markers and controls too.
 export function useMapGestures(
   ref: { readonly current?: L.Map | null },
   expanded: boolean,
   embedded = false,
 ) {
-  useEffect(() => {
-    const map = ref.current!;
-    const host = map.getContainer();
-    let timer: number | undefined;
-    function clearHint() {
-      window.clearTimeout(timer);
-      delete host.dataset.wheelHint;
-    }
-    function activate() {
-      clearHint();
-      map.scrollWheelZoom.enable();
-    }
-    function reset() {
-      clearHint();
-      map.scrollWheelZoom.disable();
-    }
-    function hint() {
-      if (map.scrollWheelZoom.enabled()) return;
-      host.dataset.wheelHint = "true";
-      window.clearTimeout(timer);
-      timer = window.setTimeout(clearHint, 1400);
-    }
-    map.dragging.enable();
-    if (expanded) {
-      activate();
-      return reset;
-    }
-    host.addEventListener("click", activate, true);
-    host.addEventListener("mouseleave", reset);
-    host.addEventListener("wheel", hint, { passive: true });
-    return () => {
-      reset();
-      host.removeEventListener("click", activate, true);
-      host.removeEventListener("mouseleave", reset);
-      host.removeEventListener("wheel", hint);
-    };
-  }, [ref, expanded]);
-
   // Only a note needs a reading mode. Set touch-action before contact;
   // changing it after pointerdown cannot redirect an in-flight gesture.
   useEffect(() => {

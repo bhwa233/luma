@@ -3,7 +3,6 @@ import { createRoot } from "react-dom/client";
 import { useEffect, useRef, useState, useMemo } from "react";
 import L from "leaflet";
 import {
-  useMapGestures,
   paint,
   usePoi,
   PoiDetail,
@@ -69,7 +68,7 @@ export function SharedMap({
   }
   useEffect(() => {
     const map = L.map(host.current!, {
-      scrollWheelZoom: false,
+      scrollWheelZoom: true,
       zoomControl: false,
     });
     ref.current = map;
@@ -122,7 +121,6 @@ export function SharedMap({
       paint(ref.current!, visible, style, selected?.id ?? "", jump, ui.cluster),
     [scope, selected, focus],
   );
-  useMapGestures(ref, wide);
   useEffect(() => {
     const p = visible.find((p) => p.id === focus);
     if (p && p.id !== selected?.id) jump(p, true);
@@ -220,15 +218,7 @@ export function SharedMap({
         className="place-stage"
         style={list ? { display: "none" } : undefined}
       >
-        <div
-          ref={host}
-          className="place-surface"
-          data-wheel-label={
-            en
-              ? "Click the map to zoom with the wheel"
-              : "点击地图后可用滚轮缩放"
-          }
-        />
+        <div ref={host} className="place-surface" />
         {ui.overlay}
         {failed && !selected && (
           <div className="place-hint">
