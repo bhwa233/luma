@@ -112,6 +112,7 @@ const write = (r, props = {}) => ({
   ...props,
 });
 await both("ensure_default_board", { mutationId: uuid() }, 403);
+await both("ensure_note_map", { mutationId: uuid() }, 403);
 await access("edit");
 const home = await both("ensure_default_board", { mutationId: uuid() });
 assert.equal(home.id, "luma-default-board");
@@ -156,8 +157,72 @@ const removed = await both(
   "edit_board_tiles",
   write(moved, { edits: [remove] }),
 );
-const reset = await both("reset_board_layout", write(removed));
+let reset = await both("reset_board_layout", write(removed));
 assert.equal(reset.board.tiles.length, original.board.tiles.length);
+const canvas = {
+  version: 1,
+  positions: [{ id: copy.id, x: 50, y: 75 }],
+  collapsed: [],
+  annotations: [
+    {
+      id: "sample-remark",
+      type: "text",
+      x: 10,
+      y: 20,
+      width: 120,
+      height: 20,
+      text: "Personal remark",
+      boundElements: [],
+    },
+  ],
+};
+const sceneOwner = await both("ensure_note_map", { mutationId: uuid() });
+const folderOwner = await both("create_folder", {
+  title: "Map scope",
+  mutationId: uuid(),
+});
+const scopedScene = await both("ensure_note_map", {
+  folderId: folderOwner.id,
+  mutationId: uuid(),
+});
+assert.notEqual(scopedScene.id, sceneOwner.id);
+await both("ensure_note_map", { folderId: copy.id, mutationId: uuid() }, 400);
+await both(
+  "set_page_style",
+  write(scopedScene, { style: { noteMap: { ...canvas, positions: [] } } }),
+);
+assert.equal(
+  (await both("list_blocks", { id: sceneOwner.id })).revision,
+  sceneOwner.revision,
+);
+const mapWrite = write(sceneOwner, { style: { noteMap: canvas } });
+const noteMapSaved = await both("set_page_style", mapWrite);
+assert.deepEqual(noteMapSaved.pageStyle.noteMap, canvas);
+assert.deepEqual(
+  (await both("list_blocks", { id: sceneOwner.id })).pageStyle.noteMap,
+  canvas,
+);
+assert.deepEqual(await both("set_page_style", mapWrite), noteMapSaved);
+await both(
+  "set_page_style",
+  write(sceneOwner, { style: { noteMap: canvas } }),
+  409,
+);
+await both("set_page_style", write(copy, { style: { noteMap: canvas } }), 400);
+await both(
+  "set_page_style",
+  write(noteMapSaved, {
+    style: {
+      noteMap: {
+        ...canvas,
+        annotations: [{ ...canvas.annotations[0], type: "iframe" }],
+      },
+    },
+  }),
+  400,
+);
+assert.equal((await both("query_board")).revision, reset.revision);
+
 const project = await both("create_board", {
   title: "Project",
   template: "project",
@@ -536,10 +601,17 @@ const journal = await both("create_table", {
       title: "Status",
       type: "choice",
       options: ["Open", "Done"],
+      statusGroups: ["todo", "done"],
     },
     { id: "log", title: "History", type: "text" },
   ],
 });
+assert.deepEqual(
+  (await both("read_resource", { id: journal.id })).fields.find(
+    (f) => f.id === "status",
+  ).statusGroups,
+  ["todo", "done"],
+);
 const auditRule = {
   ...rule,
   enabled: true,
@@ -603,6 +675,29 @@ assert.equal(
   "MCP Name final → next\n" + latest,
 );
 console.log("Journal rules, API and MCP attribution verified");
+const readStatus = () => both("read_resource", { id: journal.id });
+const beforeStatus = await readStatus();
+const phase = beforeStatus.fields.find((f) => f.id === "status");
+await both(
+  "update_field",
+  write(beforeStatus, { field: { ...phase, statusGroups: ["todo"] } }),
+  400,
+);
+for (const statusGroups of [false, ["todo", "done"]]) {
+  await both(
+    "update_field",
+    write(await readStatus(), { field: { ...phase, statusGroups } }),
+  );
+  const afterStatus = await readStatus();
+  assert.deepEqual(
+    afterStatus.fields.find((f) => f.id === "status"),
+    { ...phase, statusGroups },
+  );
+  assert.deepEqual(afterStatus.rows[0].cells, beforeStatus.rows[0].cells);
+}
+console.log(
+  "Status conversion, validation, label colors and history preserved",
+);
 
 // A catalog view is a query over real notes, not a second table.
 const catalogHome = await both("ensure_default_board", { mutationId: uuid() });
@@ -663,6 +758,35 @@ const catalogSaved = await both(
   "set_note_library",
   write(catalogHome, { config: catalogConfig }),
 );
+const beforeSceneCatalog = await both("query_note_library", { limit: 200 });
+const anotherFolder = await both("create_folder", {
+  title: "Catalog hidden scene",
+  mutationId: uuid(),
+});
+const anotherScene = await both("ensure_note_map", {
+  folderId: anotherFolder.id,
+  mutationId: uuid(),
+});
+const afterSceneCatalog = await both("query_note_library", { limit: 200 });
+assert.equal(afterSceneCatalog.total, beforeSceneCatalog.total);
+assert.equal(
+  afterSceneCatalog.rows.some((r) =>
+    [sceneOwner.id, scopedScene.id, anotherScene.id].includes(r.id),
+  ),
+  false,
+);
+for (const scene of [sceneOwner, scopedScene, anotherScene]) {
+  const snapshot = await both("list_blocks", { id: scene.id });
+  const ref = { id: scene.id, revision: snapshot.revision };
+  await both(
+    "set_note_properties",
+    write(ref, { properties: { "np-status": "Open" } }),
+    400,
+  );
+  await both("set_note_library", write(ref, { config: catalogConfig }), 400);
+  assert.deepEqual(await both("list_blocks", { id: scene.id }), snapshot);
+}
+
 await both(
   "set_note_properties",
   write(propertyNote, { properties: { "np-status": "Unknown" } }),

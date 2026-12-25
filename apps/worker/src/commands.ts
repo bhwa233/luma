@@ -74,6 +74,8 @@ export function validateFields(table: SheetResource, all: Resource[]) {
   const fields = table.fields ?? initialFields;
   check(new Set(fields.map((f) => f.title)).size === fields.length);
   for (const f of fields) {
+    if (f.statusGroups)
+      check(f.type === "choice" && f.options?.length === f.statusGroups.length);
     if (f.type === "choice" || f.type === "multi") {
       const values = f.options ?? [];
       check(new Set(values).size === values.length);

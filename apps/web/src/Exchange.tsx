@@ -4,7 +4,7 @@ import { ArrowLeftRight } from "lucide-react";
 import Papa from "papaparse";
 import {
   initialFields,
-  assignOptionColors,
+  appendOptions,
   writeSheet,
   type Field,
   type Row,
@@ -172,14 +172,7 @@ export function Exchange({
               if (v.trim()) options.add(v.trim());
           }
           if (options.size === (field.options?.length ?? 0)) return;
-          const updated = {
-            ...field,
-            options: [...options],
-            optionIds: [...options].map(
-              (_, i) => field.optionIds?.[i] ?? crypto.randomUUID(),
-            ),
-          };
-          assignOptionColors(updated, field);
+          const updated = appendOptions(field, [...options]);
           updates.set(field.id, updated);
         });
       const records = data.slice(1).map((cells, i) => {

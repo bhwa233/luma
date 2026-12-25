@@ -35,6 +35,10 @@ import { replaceNoteText } from "./note-replace";
 import {
   detailId,
   boardSchema,
+  mapId,
+  mapResource,
+  isMapId,
+  emptyNoteMap,
   HOME_BOARD_ID,
   validHome,
   homeBoard,
@@ -306,6 +310,10 @@ export class WorkspaceDO extends DurableObject<Env> {
       e = entry(next, prev.item, prev.event, rebase);
     } else throw new Conflict(e.resourceId);
     if (
+      (isMapId(next.id) &&
+        next.parent &&
+        !next.purged &&
+        this.head(next.parent)?.item.kind !== "folder") ||
       !validHome(next) ||
       !resourceSchema.safeParse(next).success ||
       next.id !== e.resourceId ||
@@ -1067,7 +1075,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       return Response.json(
         items
           .filter((r) => {
-            if (r.detailOf) return false;
+            if (isMapId(r.id) || r.detailOf) return false;
             if (!q) return true;
             if ((q.kind && q.kind !== r.kind) || (q.favorite && !r.favorite))
               return false;
@@ -1118,6 +1126,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       const note = this.head(id)?.item;
       if (
         note?.kind !== "note" ||
+        isMapId(note.id) ||
         (!summary && note.revision !== revision) ||
         !this.visible(note) ||
         note.detailOf ||
@@ -1529,6 +1538,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             .filter(
               (r) =>
                 r.id !== HOME_BOARD_ID &&
+                !isMapId(r.id) &&
                 (r.kind === "note" || r.kind === "table") &&
                 !r.detailOf &&
                 visible(r) &&
@@ -1940,10 +1950,13 @@ export class WorkspaceDO extends DurableObject<Env> {
       if (path === "/mcp-create" || path === "/mcp-edit") {
         const create = path === "/mcp-create";
         const mutationId = z.string().uuid().parse(input.mutationId);
+        const mapCreate = create && input.action === "ensure_note_map";
         const id = create
-          ? input.action === "ensure_default_board"
-            ? HOME_BOARD_ID
-            : "mcp-" + mutationId
+          ? mapCreate
+            ? mapId(input.folderId ?? null)
+            : input.action === "ensure_default_board"
+              ? HOME_BOARD_ID
+              : "mcp-" + mutationId
           : (input.id ?? input.templateId ?? input.targets?.[0]?.id);
         const { channel, importAssets, ...args } = input;
         const fingerprint = digest({ path, input: args });
@@ -2011,7 +2024,16 @@ export class WorkspaceDO extends DurableObject<Env> {
             .toArray().length
         )
           throw new Conflict(id);
-        if (create && input.action === "ensure_default_board" && prev) {
+        if (mapCreate && input.folderId) {
+          const scope = this.head(input.folderId)?.item;
+          if (scope?.kind !== "folder" || !this.visible(scope))
+            throw Error("folder");
+        }
+        if (
+          create &&
+          (mapCreate || input.action === "ensure_default_board") &&
+          prev
+        ) {
           if (!validHome(prev.item)) throw Error("invalid home");
           const result = { id, revision: prev.item.revision };
           this.sql.exec(
@@ -2291,6 +2313,8 @@ export class WorkspaceDO extends DurableObject<Env> {
         function newItem(
           templates: ReturnType<WorkspaceDO["templates"]>,
         ): Resource {
+          if (mapCreate)
+            return mapResource(input.folderId ?? null, emptyNoteMap());
           if (defaults) return defaults;
           if (newBoard)
             return {
@@ -2489,8 +2513,13 @@ export class WorkspaceDO extends DurableObject<Env> {
             item.kind === "note" &&
             !item.detailOf
           ) {
-            if (item.pageStyle?.locked && input.style.board)
+            if (
+              item.pageStyle?.locked &&
+              (input.style.board || input.style.noteMap)
+            )
               throw Error("locked");
+            if (input.style.noteMap && !isMapId(item.id))
+              throw Error("Use ensure_note_map first");
             item.pageStyle = {
               ...item.pageStyle,
               ...pageStyle.parse(input.style),

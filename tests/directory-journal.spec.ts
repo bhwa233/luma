@@ -25,7 +25,7 @@ test("目录定位、折叠、子树菜单与偏好保存", async ({ page: p }) 
   await work.click({ button: "right" });
   await expect(p.getByRole("menuitem", { name: "新建多维表格" })).toBeVisible();
   await p.getByRole("menuitem", { name: "收起所有子目录" }).click();
-  await work.click();
+  await nav.getByRole("button",{name:"展开工作项目",exact:true}).click();
   await expect(current).toHaveCount(0);
   await work.click({ button: "right" });
   await p.getByRole("menuitem", { name: "展开所有子目录" }).click();

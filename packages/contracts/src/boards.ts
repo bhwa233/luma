@@ -1,4 +1,4 @@
-import { valueColors } from "./optionColors";
+import { isStatus, groupAt, valueColors } from "./optionColors";
 import { z } from "zod";
 import type { Resource } from "./index";
 import { readSheet, initialFields } from "./cells";
@@ -114,6 +114,7 @@ export type BoardRow = {
   done: boolean;
   canToggle?: boolean;
   point?: Place;
+  statusKeys?: string[];
   tints?: Partial<Record<"status" | "group" | "category", string[]>>;
 };
 export function boardRows(board: Board, items: Resource[], guest = false) {
@@ -233,10 +234,12 @@ export function boardRows(board: Board, items: Resource[], guest = false) {
       }
       const status = val("status"),
         check = field("status")?.type === "check";
+      const statusKeys: string[] = [];
       const tints: NonNullable<BoardRow["tints"]> = {};
       for (const key of ["status", "group", "category"] as const) {
         const colors = valueColors(field(key), val(key));
         if (colors.length) tints[key] = colors;
+        if (colors.length && isStatus(field(key))) statusKeys.push(key);
       }
       result.push({
         ...(!guest && s.status
@@ -246,6 +249,7 @@ export function boardRows(board: Board, items: Resource[], guest = false) {
                 ["choice", "check"].includes(field("status")?.type ?? ""),
             }
           : {}),
+        ...(statusKeys.length ? { statusKeys } : {}),
         ...(Object.keys(tints).length ? { tints } : {}),
         id: guest ? String(result.length) : row.id,
         table: guest ? String(i) : t.id,
@@ -258,7 +262,13 @@ export function boardRows(board: Board, items: Resource[], guest = false) {
         value: val("value"),
         done: check
           ? status === "1"
-          : !!status && status === (s.done || "已完成"),
+          : !!status &&
+            (!s.done && field("status")?.statusGroups
+              ? groupAt(
+                  field("status")!,
+                  field("status")!.options?.indexOf(status) ?? -1,
+                ) === "done"
+              : status === (s.done || "已完成")),
         point,
       });
     }

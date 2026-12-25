@@ -1,4 +1,5 @@
 export const operationNames = {
+  ensure_note_map: "初始化私人白板",
   query_note_library: "查询笔记属性视图",
   set_note_library: "设置笔记属性与视图",
   set_note_properties: "编辑笔记属性",

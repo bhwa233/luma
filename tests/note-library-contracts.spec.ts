@@ -1,6 +1,9 @@
 import { test, expect } from "@playwright/test";
 import {
   HOME_BOARD_ID,
+  mapResource,
+  emptyNoteMap,
+  copyDraftNote,
   homeBoard,
   noteLibrary,
   noteLibrarySchema,
@@ -156,4 +159,20 @@ test("保存视图查询与删除属性不复制或破坏笔记", () => {
   expect(noteLibrarySchema.safeParse(next).success).toBeTruthy();
   expect(a.pageStyle.noteProperties["np-status"]).toBe("待读");
   expect(notePropertyCells(a, next)["np-status"]).toBeUndefined();
+});
+
+test("笔记目录属性不能写入全局或文件夹私人白板", () => {
+  for (const parent of [null, "folder-1"]) {
+    const scene = mapResource(parent, emptyNoteMap());
+    expect(validHome(scene)).toBeTruthy();
+    expect(resourceSchema.safeParse(scene).success).toBeTruthy();
+    expect(() =>
+      withNoteProperties(scene, config, { "np-rating": "3" }),
+    ).toThrow();
+    expect(() => withNoteLibrary(scene, config)).toThrow();
+    expect(notePropertyCells(scene, config)).toEqual({});
+    const recovered = copyDraftNote(scene, "恢复白板");
+    expect(recovered.pageStyle?.noteMap).toBeUndefined();
+    expect(JSON.stringify(recovered.doc)).toContain("noteMap");
+  }
 });

@@ -1,4 +1,4 @@
-import { HOME_BOARD_ID, validHome, container } from "@luma/contracts";
+import { isMapId, HOME_BOARD_ID, validHome, container } from "@luma/contracts";
 import {
   isNoteEdit,
   validateResources,
@@ -30,7 +30,12 @@ function project(
   resource: Resource,
 ) {
   const { id, kind, title, parent, order, favorite } = resource;
-  if (id === HOME_BOARD_ID || resource.deleted || resource.detailOf)
+  if (
+    isMapId(id) ||
+    id === HOME_BOARD_ID ||
+    resource.deleted ||
+    resource.detailOf
+  )
     return store.delete(id);
   return store.put({ id, kind, title, parent, order, favorite });
 }

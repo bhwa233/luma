@@ -10,7 +10,7 @@ import { Plus } from "lucide-react";
 import type { TableView, Field, Resource } from "@luma/contracts";
 import { Button } from "./ui/button";
 import { displayValue } from "./field-values";
-import { optionColor } from "./optionColors";
+
 const RecordCalendar = lazy(() => import("./RecordCalendar"));
 type Card = Record<string, string> & { id: string };
 function Cover({ id, label }: { id?: string; label: string }) {
@@ -293,12 +293,6 @@ export function Layouts({
         }}
       >
         <div className="flex items-center gap-2 text-xs">
-          <span
-            className="size-2 rounded-full"
-            style={{
-              background: key ? optionColor(field!, index) : "gray",
-            }}
-          />
           <Button
             variant="ghost"
             size="sm"
@@ -311,7 +305,7 @@ export function Layouts({
               )
             }
           >
-            {key || tr("未填写")} · {list.length}
+            {key ? <OptionValue value={key} field={field}/> : tr("未填写")} · {list.length}
           </Button>
           <Button
             variant="ghost"

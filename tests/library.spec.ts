@@ -43,10 +43,49 @@ test("全部笔记共用 Canvas，筛选后打开和返回，收藏批量操作�
 });
 test("表格回收站单项恢复不回滚后续新增行", async ({ page: p }) => {
   await p.goto("/#plan");
+  const readRows = () =>
+    p.evaluate(
+      () =>
+        new Promise<string[]>((resolve, reject) => {
+          const req = indexedDB.open("luma");
+          req.onerror = () => reject(req.error);
+          req.onsuccess = () => {
+            const db = req.result;
+            const row = db
+              .transaction("resources")
+              .objectStore("resources")
+              .get("plan");
+            row.onerror = () => {
+              db.close();
+              reject(row.error);
+            };
+            row.onsuccess = () => {
+              resolve(
+                (row.result?.rows ?? []).map((r: { id: string }) => r.id),
+              );
+              db.close();
+            };
+          };
+        }),
+    );
+  await expect(p.getByLabel("第 1 行操作")).toBeVisible();
+  const original = await readRows();
   await p.getByLabel("第 1 行操作").click();
   await p.getByText("删除行", { exact: true }).click();
   await p.getByLabel("第 1 行操作").click();
   await p.getByText("复制行", { exact: true }).click();
+  // Reload after the mutation is durably committed, not while the app is still
+  // protecting the optimistic edit as an unsaved draft under a slow executor.
+  await expect
+    .poll(async () => {
+      const rows = await readRows();
+      return (
+        rows.length === original.length &&
+        rows.some((id) => !original.includes(id)) &&
+        original.some((id) => !rows.includes(id))
+      );
+    })
+    .toBe(true);
   await p.reload();
   await p.getByLabel("表格回收站").click();
   await p.getByRole("button", { name: "恢复", exact: true }).click();

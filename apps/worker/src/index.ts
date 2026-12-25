@@ -23,7 +23,7 @@ import { assetHash } from "@luma/contracts";
 import { readPart, putPart, complete, hash } from "./asset-parts";
 import { attachments } from "./commands";
 import { decodeFile } from "./exchange";
-import { HOME_BOARD_ID } from "@luma/contracts";
+import { mapId, HOME_BOARD_ID } from "@luma/contracts";
 import { extraTools, id as resourceId, type Command } from "./operations";
 
 import { z } from "zod";
@@ -752,6 +752,9 @@ async function gateway(c: Context<AppEnv>) {
           return fail(409, "幂等键冲突");
         return ok({ partId: cmd.partId });
       }
+      case "ensure_note_map":
+        trace.resource = mapId(cmd.folderId ?? null);
+        return call("/mcp-create", cmd);
       case "ensure_default_board":
         trace.resource = HOME_BOARD_ID;
         return call("/mcp-create", cmd);

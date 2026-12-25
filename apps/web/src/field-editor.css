@@ -156,14 +156,20 @@
   gap: 6px;
 }
 .field-tag {
-  --tag: color-mix(in srgb, var(--option-color) 55%, var(--ink));
+  --tag: light-dark(
+    color-mix(in srgb, var(--option-color) 36%, #121212),
+    color-mix(in srgb, var(--option-color) 12%, white)
+  );
   color: var(--tag);
-  background: color-mix(in srgb, var(--option-color) 18%, var(--paper));
+  background: light-dark(
+    color-mix(in srgb, var(--option-color) 19%, white),
+    color-mix(in srgb, var(--option-color) 46%, #191919)
+  );
   font-size: 13px;
   max-width: 100%;
-  padding: 2px 9px;
-  line-height: 19px;
-  border-radius: 12px;
+  padding: 0 6px;
+  line-height: 20px;
+  border-radius: 4px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

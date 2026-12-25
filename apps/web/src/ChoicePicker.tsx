@@ -1,6 +1,13 @@
-import { useId, useRef, useState, type CSSProperties } from "react";
+import { OptionValue } from "./OptionValue";
+import { Fragment, useId, useRef, useState, type CSSProperties } from "react";
 import { Check, Plus, Search } from "lucide-react";
-import { appendOptions, type Field } from "@luma/contracts";
+import {
+  groupAt,
+  isStatus,
+  statusKinds,
+  appendOptions,
+  type Field,
+} from "@luma/contracts";
 import { tr } from "./i18n";
 import { appendOption, optionColor } from "./optionColors";
 import { Button } from "./ui/button";
@@ -36,6 +43,10 @@ export function ChoicePicker({
   const matches = options
     .map((label, i) => ({ label, color: optionColor(draft, i) }))
     .filter((o) => o.label.toLocaleLowerCase().includes(needle));
+  const positions = new Map(options.map((label, i) => [label, i]));
+  const group = (v: string) =>
+    statusKinds.indexOf(groupAt(draft, positions.get(v) ?? -1));
+  if (isStatus(draft)) matches.sort((a, b) => group(a.label) - group(b.label));
   const exact = matches.find((o) => o.label.toLocaleLowerCase() === needle);
   const invalid = /[,，]/.test(name);
   const create = !!name && !invalid && !exact;
@@ -209,7 +220,7 @@ export function ChoicePicker({
                 }
               }}
             >
-              {v} ×
+              <OptionValue value={v} field={draft} /> ×
             </Button>
           ))}
         </div>
@@ -224,33 +235,38 @@ export function ChoicePicker({
           const selected = multiple ? values.includes(label) : value === label;
           const isNew = !!label && !color;
           return (
-            <Button
-              type="button"
-              key={label}
-              id={list + "-" + i}
-              role={multiple ? "button" : "option"}
-              aria-selected={multiple ? undefined : selected}
-              aria-pressed={multiple ? selected : undefined}
-              variant="ghost"
-              size="sm"
-              className="choice-entry w-full h-8 justify-start gap-2 px-2 text-sm font-normal"
-              data-active={i === active || undefined}
-              onClick={() => choose(label)}
-            >
-              {isNew ? (
-                <Plus />
-              ) : color ? (
-                <span
-                  aria-hidden
-                  className="size-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: color }}
-                />
-              ) : null}
-              <span className="truncate">
-                {isNew ? tr("创建") + "「" + label + "」" : label || tr("清空")}
-              </span>
-              {selected && !isNew && <Check className="ml-auto" />}
-            </Button>
+            <Fragment key={label}>
+              {color &&
+                isStatus(draft) &&
+                (!entries[i - 1]?.color ||
+                  group(entries[i - 1].label) !== group(label)) && (
+                  <div className="px-2 pt-2 pb-1 text-xs text-muted-foreground">
+                    {[tr("未开始"), tr("进行中"), tr("已完成")][group(label)]}
+                  </div>
+                )}
+              <Button
+                type="button"
+                id={list + "-" + i}
+                role={multiple ? "button" : "option"}
+                aria-selected={multiple ? undefined : selected}
+                aria-pressed={multiple ? selected : undefined}
+                variant="ghost"
+                size="sm"
+                className="choice-entry w-full h-8 justify-start gap-2 px-2 text-sm font-normal"
+                data-active={i === active || undefined}
+                onClick={() => choose(label)}
+              >
+                {isNew && <Plus />}
+                {color ? (
+                  <OptionValue value={label} colors={[color]} field={draft} />
+                ) : (
+                  <span className="truncate">
+                    {isNew ? tr("创建") + "「" + label + "」" : tr("清空")}
+                  </span>
+                )}
+                {selected && !isNew && <Check className="ml-auto" />}
+              </Button>
+            </Fragment>
           );
         })}
       </div>

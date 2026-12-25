@@ -13,6 +13,7 @@ export * from "./detailLayout";
 export * from "./blockBatch";
 export * from "./widgets";
 export * from "./pages";
+export * from "./noteMap";
 export type Block = {
   type?: string;
   attrs?: Record<string, unknown>;
@@ -51,6 +52,7 @@ export type Field = {
   buttonIcon?: "play" | "bolt" | "check";
   precision?: number;
   colors?: string[];
+  statusGroups?: false | ("todo" | "doing" | "done")[];
   description?: string;
   aggregate?: string;
   single?: boolean;

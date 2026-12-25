@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Field, Resource, Row, TableView } from "./index";
 import { HOME_BOARD_ID } from "./homeId";
+import { isMapId } from "./noteMap";
 import { selectRows } from "./projection";
 
 const propertyId = z.string().regex(/^np-[a-zA-Z0-9-]{1,100}$/);
@@ -169,6 +170,7 @@ export function withNoteProperties(
     note.kind !== "note" ||
     note.detailOf ||
     note.id === HOME_BOARD_ID ||
+    isMapId(note.id) ||
     note.deleted ||
     note.purged ||
     note.pageStyle?.locked
@@ -242,7 +244,7 @@ export function notePropertyCells(
   note: Resource,
   config: NoteLibrary,
 ): Record<string, string> {
-  if (note.kind !== "note") return {};
+  if (note.kind !== "note" || isMapId(note.id)) return {};
   return Object.fromEntries(
     config.fields.map((f) => [
       f.id,

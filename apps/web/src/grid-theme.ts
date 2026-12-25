@@ -99,34 +99,6 @@ export function gridTheme(host: HTMLElement, list = false) {
   });
 }
 
-export function dots(colors: string[]) {
-  if (!colors.length) return;
-  const width = colors.length * 10 - 2;
-  return {
-    type: "svg" as const,
-    name: "state-" + colors.join("-"),
-    positionType: TYPES.IconPosition.contentLeft,
-    width,
-    height: 8,
-    marginRight: 8,
-    svg:
-      '<svg xmlns="http://www.w3.org/2000/svg" width="' +
-      width +
-      '" height="8">' +
-      colors
-        .map(
-          (fill, i) =>
-            '<circle cx="' +
-            (4 + i * 10) +
-            '" cy="4" r="4" fill="' +
-            fill +
-            '"/>',
-        )
-        .join("") +
-      "</svg>",
-  };
-}
-
 export function overflowTooltip() {
   return {
     // Short grids clip native bubbles when neither side fits the canvas.

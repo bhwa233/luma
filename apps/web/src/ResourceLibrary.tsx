@@ -1,5 +1,6 @@
 import {
   HOME_BOARD_ID,
+  isMapId,
   noteLibrary,
   libraryPropertyFields,
   notePropertyCells,
@@ -227,10 +228,12 @@ export default function ResourceLibrary({
   const entries = useMemo(
     () =>
       trash
-        ? all.filter((r) => r.deleted && !r.purged && !r.detailOf)
+        ? all.filter(
+            (r) => r.deleted && !r.purged && !r.detailOf && !isMapId(r.id),
+          )
         : fav
-          ? items.filter((r) => r.favorite)
-          : items,
+          ? items.filter((r) => r.favorite && !isMapId(r.id))
+          : items.filter((r) => !isMapId(r.id)),
     [all, items, trash, fav],
   );
   const byId = useMemo(() => new Map(all.map((r) => [r.id, r])), [all]);
@@ -437,6 +440,7 @@ export default function ResourceLibrary({
     if (
       disabled ||
       r.kind !== "note" ||
+      isMapId(r.id) ||
       r.detailOf ||
       r.pageStyle?.locked ||
       !config.fields.length

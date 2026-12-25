@@ -175,6 +175,7 @@ export function tableHistory(
         x.type !== y.type ? "字段类型" : "",
         changed(x.options, y.options) ? "选项" : "",
         changed(x.colors, y.colors) ? "颜色" : "",
+        changed(x.statusGroups, y.statusGroups) ? "状态分组" : "",
         x.formula !== y.formula ? "公式" : "",
       ]
         .filter(Boolean)

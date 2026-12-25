@@ -112,7 +112,7 @@ const mappings = {
   恢复版本: "restore_version",
   快速记录: "create_note append_note create_record",
   更新工作台:
-    "ensure_default_board create_board duplicate_board query_board edit_board_tiles reset_board_layout set_page_style",
+    "ensure_note_map ensure_default_board create_board duplicate_board query_board edit_board_tiles reset_board_layout set_page_style",
   工作台更新任务: "update_record",
   移动资源: "update_resource",
   撤销: "list_history restore_version",
@@ -123,6 +123,7 @@ const mappings = {
   转为子页面: "block_to_page",
   转为正文块: "page_to_blocks",
   页面设置: "set_page_style",
+  笔记地图: "list_blocks set_page_style",
   设置笔记属性与视图: "set_note_library query_note_library",
   编辑笔记属性: "set_note_properties",
   转为多维表格: "convert_map",

@@ -2,6 +2,26 @@ export const locale =
   localStorage.getItem("luma-language") === "en" ? "en" : "zh-CN";
 document.documentElement.lang = locale;
 const messages: Record<string, string> = {
+  "丢弃超限内容并恢复到最近有效画布？":
+    "Discard excess changes and restore the last valid scene?",
+  回退超限内容: "Revert excess changes",
+  此文件夹暂无内容: "This folder is empty",
+  卡片: "Cards",
+  白板: "Whiteboard",
+  文件夹视图: "Folder views",
+  在白板中打开: "Open in whiteboard",
+  "笔记地图有冲突草稿，请先导出或丢弃":
+    "Conflicting note map draft. Export or discard it first.",
+  笔记地图: "Note map",
+  "定位节点…": "Find node…",
+  重排布局: "Auto layout",
+  适应屏幕: "Fit to screen",
+  个下级资源: "child resources",
+  展开分支: "Expand branch",
+  折叠分支: "Collapse branch",
+  "笔记地图未保存，请重试": "Note map was not saved. Retry.",
+  笔记地图超过保存容量: "Note map exceeds the scene limit.",
+  无结果: "No results",
   属性管理: "Properties",
   管理笔记属性: "Manage note properties",
   "为所有笔记添加自定义属性。": "Add custom fields to all notes.",
@@ -1699,6 +1719,8 @@ const messages: Record<string, string> = {
   确认恢复: "Confirm restore",
   预览恢复: "Preview restore",
   待处理: "To do",
+  未开始: "Not started",
+  状态分组: "Status group",
   进行中: "In progress",
   已完成: "Done",
   产品设计原则: "Product design principles",

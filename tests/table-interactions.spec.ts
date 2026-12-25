@@ -36,7 +36,11 @@ test("单选创建和写入一起撤销，拖动整项后保留选中值", async
   await p.reload();
   await cell();
   await expect(option).toHaveAttribute("aria-selected", "true");
-  await expect(p.getByRole("option").nth(3)).toContainText("待处理");
+  // The picker groups options by phase. Reopen the field to verify stored drag order independently.
+  await expect(p.getByRole("option").nth(1)).toContainText("待处理");
+  await p.keyboard.press("Escape");
+  await cell(15);
+  await expect(p.getByPlaceholder("选项名称").nth(2)).toHaveValue("待处理");
 });
 test("新增空多选字段，取消丢弃新选项，完成后持久化", async ({ page: p }) => {
   const grid = p.locator(".vgrid canvas");

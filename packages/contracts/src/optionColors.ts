@@ -176,6 +176,34 @@ export function valueColors(field: Field | undefined, value: string) {
   });
 }
 
+export const statusKinds = ["todo", "doing", "done"] as const;
+export type StatusKind = (typeof statusKinds)[number];
+export function isStatus(field?: Field) {
+  return (
+    field?.type === "choice" &&
+    (field.statusGroups !== undefined
+      ? !!field.statusGroups
+      : field.id === "status")
+  );
+}
+export function statusKind(label: string): StatusKind {
+  if (
+    /^(已完成|完成|已取消|已读|done|completed|cancelled|canceled)$/i.test(label)
+  )
+    return "done";
+  if (
+    /^(进行中|处理中|审批中|审核中|在读|已暂停|doing|in progress)$/i.test(label)
+  )
+    return "doing";
+  return "todo";
+}
+export function groupAt(field: Field, i: number) {
+  return (
+    (field.statusGroups && field.statusGroups[i]) ||
+    statusKind(field.options?.[i] ?? "")
+  );
+}
+
 // Extend the option dictionary in a single pass without changing saved IDs or colors.
 export function appendOptions(field: Field, values: string[]): Field {
   const known = new Set(field.options);
@@ -185,6 +213,9 @@ export function appendOptions(field: Field, values: string[]): Field {
   const next = {
     ...field,
     options: [...options, ...added],
+    ...(field.statusGroups
+      ? { statusGroups: [...field.statusGroups, ...added.map(statusKind)] }
+      : {}),
     optionIds: [
       ...(field.optionIds ?? options.map(() => crypto.randomUUID())),
       ...added.map(() => crypto.randomUUID()),

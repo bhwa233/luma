@@ -19,7 +19,12 @@ import { canPublish, publicField } from "./public-page";
 
 export type PublicGrid = {
   title: string;
-  columns: { title: string; type: string; tags?: [string, string][] }[];
+  columns: {
+    title: string;
+    type: string;
+    status?: boolean;
+    tags?: [string, string][];
+  }[];
   rows: string[][];
   download: boolean;
 };
@@ -162,6 +167,7 @@ export function noteEmbeds(
               );
               return {
                 ...column,
+                ...(safe.statusGroups ? { status: true } : {}),
                 tags: safe.options?.map((label, i): [string, string] => [
                   label,
                   safe.colors![i],

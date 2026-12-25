@@ -21,6 +21,7 @@ import {
   DropdownMenuSeparator,
 } from "./ui/dropdown-menu";
 import { tr } from "./i18n";
+import { isStatus } from "@luma/contracts";
 import { fieldTypeLabels } from "./TableControls";
 
 const icons = {
@@ -63,6 +64,8 @@ export function GridMenu({
 }) {
   const label = title ?? tr(field ? "字段操作" : "当前行");
   const Icon = field && icons[field.type];
+  const typeLabel =
+    field && fieldTypeLabels[isStatus(field) ? "status" : field.type];
   return (
     <DropdownMenu
       open
@@ -91,9 +94,9 @@ export function GridMenu({
             <span className="truncate flex-1" title={field.title}>
               {field.title}
             </span>
-            <span title={fieldTypeLabels[field.type]}>
+            <span title={typeLabel === field.title ? undefined : typeLabel}>
               <Icon className="size-3.5" />
-              <span className="sr-only">{fieldTypeLabels[field.type]}</span>
+              <span className="sr-only">{typeLabel}</span>
             </span>
           </div>
         )}

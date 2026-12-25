@@ -447,26 +447,34 @@ th svg {
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
-  border-radius: 5px;
+  border-radius: 4px;
   gap: 6px;
-  padding: 2px 8px;
-  font-size: 12px;
+  padding: 0 6px;
+  height: 20px;
+  font-size: 13px;
   font-weight: 500;
   max-width: 100%;
-  background: color-mix(in srgb, var(--tint) 13%, var(--paper));
-  color: color-mix(in srgb, var(--tint) 48%, var(--ink));
+  background: light-dark(
+    color-mix(in srgb, var(--tint) 19%, white),
+    color-mix(in srgb, var(--tint) 46%, #191919)
+  );
+  color: light-dark(
+    color-mix(in srgb, var(--tint) 36%, #121212),
+    color-mix(in srgb, var(--tint) 12%, white)
+  );
 }
 .pill + .pill {
   margin-left: 4px;
 }
 .status {
   border-radius: 12px;
+  padding: 0 8px;
 }
 .status:before {
   content: "";
   background: var(--tint);
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   flex: none;
 }

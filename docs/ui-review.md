@@ -298,6 +298,21 @@ PageFind 复用 shadcn 输入框与按钮。右上角单行显示查询词、计
 
 采用 [Stitch 行高与填充](https://stitch.withgoogle.com/projects/240401153725006838?node-id=cac08b2f01154d2d8ead55f61ac0b2b6) 的[原图](design/Luma-row-resize.png)和 [Stitch 单元格编辑器](https://stitch.withgoogle.com/projects/240401153725006838?node-id=6eb3b29258fe4637aca3fc88597f858e) 的[原图](design/Luma-grid-editors.png)。Chrome 对照桌面拖动指示线、行号、填充选择与多行编辑。沿用 VTable 原生尺寸提示和主题色、现有 GridMenu 与视图设置弹层。为保留短行可编辑空间，快捷键通过辅助属性和使用说明提供。日期和选项保留原 shadcn 面板。
 
+
+## 笔记地图与文件夹
+
+[桌面 Stitch 原稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=af5c2a498d124745b8a673e15b5a9fd2) · [原图](design/Luma-note-map-desktop.png)；[手机 Stitch 原稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=e93e59244a4e4e00959b614eba94d7a3) · [原图](design/Luma-note-map-mobile.png)。保留方向 A 与现有目录选择器，Excalidraw 原生工具，不另造手绘操作。画布坐标与目录修改分离。手机沿用同一份持久化坐标而非独立目录结构，选中操作放在底部。
+
+Chrome 已核对 1440px 桌面与 390px 手机，浅色/暗色、目录卡片、父子线、定位和选中操作按稿实现；差异是原页头保留同步状态，原生 Excalidraw 工具栏和网格位置保持组件默认响应式行为，手机不复制独立坐标或重做工具栏。缩放总览时文字变小，定位后可打开原资源。详细验收见 [笔记地图架构](note-map.md)。
+
+已采用 Stitch [桌面三视图](https://stitch.withgoogle.com/projects/240401153725006838?node-id=c93d08c2b1d447b581adcc9383e49fd5) · [原图](design/Luma-DESKTOP.png)、[手机三视图](https://stitch.withgoogle.com/projects/240401153725006838?node-id=12855a3f136a4022b4f293adbee31752) · [原图](design/Luma-MOBILE.png)、[深色与异常补稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=6443be923a2f48dca27900e3ed30f54f) · [原图](design/Luma-folder-states.png)。入口为侧栏文件夹名称、悬浮按钮及菜单。Chrome 核对桌面 1440 和手机 390。保留现有侧栏入口、页头和移动底栏，新增按钮与视图切换同行，手机只显示加号。目录树从左向右排布以支持深层展开，工具栏采用原生位置。超限回退使用浏览器确认。
+
+## 2026-12-25 单选、多选及状态
+
+已采用 Stitch [深色](https://stitch.withgoogle.com/projects/240401153725006838?node-id=40df427fa00d4483b3b8f39a20018a34)（[原图](design/Luma-tags-dark.png)）、[浅色](https://stitch.withgoogle.com/projects/240401153725006838?node-id=4fc95cf77efe496ba5ad2d8d46d3c4cc)（[原图](design/Luma-tags-light.png)）和[字段配置及选项菜单](https://stitch.withgoogle.com/projects/240401153725006838?node-id=aa7a404272a049d1a4b09d00a650dac8)（[原图](design/Luma-tags-statusmock.png)）。
+
+Chrome 对照迭代计划、状态选择器、字段编辑器及分组标题。状态采用带色点的 20px 胶囊，普通标签用 4px 圆角，多选间距 4px。根据评审提亮暗色背景，保留现有表头、行高、拖动柄和选项颜色菜单。菜单内继续提供清空及创建，不改变已保存配色。
+
 ## 全部笔记属性和命名视图
 
 - [桌面原稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=7325ea987f9d484997f2c9dadc7ea17a) · [存档](design/Luma-note-library-desktop.png)
