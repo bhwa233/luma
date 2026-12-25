@@ -1,6 +1,6 @@
 # Luma 开发清单
 
-依据[架构方案 v3.5.0](https://note.bhwa233.com/notes/memo_8182ec50e5c849809ca831232c95761b)和已确认的 Stitch 设计。MVP 聚焦单人 Web 笔记和多维表。每项通过测试或手工验收后勾选。
+依据[架构方案 v3.5.0](https://luma.bhwa233.com/#imp-f0da3f1ed9fcda0e8ab6ca4ec6fe0febb767eee80c9b14f4ab6f992929b95553)和已确认的 Stitch 设计。MVP 聚焦单人 Web 笔记和多维表。每项通过测试或手工验收后勾选。
 
 ## 01 · 工程和数据基础
 

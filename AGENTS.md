@@ -6,9 +6,9 @@
 
 ## 架构变更
 
-[技术架构文档](https://note.bhwa233.com/notes/memo_8182ec50e5c849809ca831232c95761b) 是长期维护的设计依据。涉及框架选型、核心依赖、模块职责、领域契约、存储、同步、扩展边界或部署拓扑的改动，必须在同一轮同步到这份文档。
+[Luma 技术架构方案 v3.5.0](https://luma.bhwa233.com/#imp-f0da3f1ed9fcda0e8ab6ca4ec6fe0febb767eee80c9b14f4ab6f992929b95553) 是唯一持续维护的技术架构文档。今后只更新 Luma 中的这份笔记，EdgeEver 旧文档保留为历史副本。涉及框架选型、核心依赖、模块职责、领域契约、存储、同步、扩展边界或部署拓扑的改动，必须在同一轮同步到这份文档。
 
-使用 EdgeEver MCP 读取最新 Markdown 和 revision，只修改对应章节，明确已实现、计划和迁移影响。用 expectedRevision 更新并回读验证；若版本冲突，重新读取并保留他人的修改。若无法写入，保留待同步内容并说明原因。不要把凭据写入仓库。
+通过线上 Luma MCP（`https://luma.bhwa233.com/mcp`）用 `list_blocks` 分页读取相关章节和最新 revision。用 `insert_block` 或 `update_block` 只修改对应内容块，保留嵌入表格和其他内容。注明实现状态、计划和迁移影响。每次写入携带 expectedRevision 和唯一 mutationId，回读验证后再继续。版本冲突时重新读取，保留他人的修改。若无法写入，保留待同步内容并说明原因。不要把凭据写入仓库。
 
 ## 界面设计
 
