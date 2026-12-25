@@ -49,7 +49,11 @@ test("PWA 下载进度、安装失败、重试和跨标签页激活", async ({
       active--;
       if (url === "/chunk11.js" && fail) {
         attempts++;
-        res.writeHead(503).end();
+        if (attempts % 2) res.writeHead(503).end();
+        else
+          res
+            .writeHead(200, { "Content-Type": "text/html" })
+            .end("<html></html>");
       } else
         res
           .writeHead(200, { "Content-Type": "text/javascript" })

@@ -7,7 +7,28 @@ import {
 import { NavigationRoute, registerRoute } from "workbox-routing";
 
 self.importScripts("/push.js");
-const precache = new PrecacheController();
+// During a rollout the SPA fallback can briefly serve HTML with a 200
+// for a new chunk. Reject it on both download and reuse of a prior cache.
+function usable(request, response) {
+  if (!response?.ok) return null;
+  const type = response.headers.get("Content-Type") || "";
+  if (
+    !new URL(request.url).pathname.endsWith(".html") &&
+    /text\/html/i.test(type)
+  )
+    return null;
+  return response;
+}
+const precache = new PrecacheController({
+  plugins: [
+    {
+      cacheWillUpdate: async ({ request, response }) =>
+        usable(request, response),
+      cachedResponseWillBeUsed: async ({ request, cachedResponse }) =>
+        usable(request, cachedResponse),
+    },
+  ],
+});
 precache.addToCacheList(self.__WB_MANIFEST);
 const entries = [...precache.getURLsToCacheKeys()];
 let completed = 0;
@@ -39,8 +60,10 @@ async function install(event) {
         const abort = new AbortController();
         const timeout = setTimeout(() => abort.abort(), 45000);
         try {
+          if (attempt)
+            await new Promise((resolve) => setTimeout(resolve, 1200));
           const request = new Request(url, {
-            cache: cacheKey === url && !attempt ? "default" : "reload",
+            cache: "reload",
             credentials: "same-origin",
             signal: abort.signal,
           });
