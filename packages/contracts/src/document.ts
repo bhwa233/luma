@@ -44,20 +44,32 @@ export function copyNote(
     parent,
     revision: 0,
     doc: cloneBlock(source.doc),
+    ...(source.noteMetadata
+      ? { noteMetadata: structuredClone(source.noteMetadata) }
+      : source.pageStyle?.noteProperties
+        ? {
+            noteMetadata: {
+              properties: structuredClone(source.pageStyle.noteProperties),
+            },
+          }
+        : {}),
+    ...(source.noteLibraryConfig || source.pageStyle?.noteLibrary
+      ? {
+          noteLibraryConfig: structuredClone(
+            source.noteLibraryConfig ?? source.pageStyle?.noteLibrary,
+          ),
+        }
+      : {}),
     ...(source.pageStyle?.board
       ? {
           pageStyle: structuredClone({
             ...source.pageStyle,
             noteMap: undefined,
+            noteProperties: undefined,
+            noteLibrary: undefined,
           }),
         }
-      : source.pageStyle?.noteProperties
-        ? {
-            pageStyle: {
-              noteProperties: structuredClone(source.pageStyle.noteProperties),
-            },
-          }
-        : {}),
+      : {}),
   };
 }
 // Recovery copies of the private default dashboard cannot be another map owner.

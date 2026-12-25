@@ -89,6 +89,113 @@ export async function boardSync(base, both) {
     expect(after.revision).toBe(edit.revision + 1);
     expect(after.board.tiles).toHaveLength(edit.board.tiles.length + 1);
     console.log("Two browsers, MCP and HTTP share one persisted home");
+    // Only the model is mocked. The signed-in session, schema lookup,
+    // approval, registry dispatch, and MCP/HTTP readback are real.
+    const title = "Registry " + randomUUID().slice(0, 8);
+    const toolPath = "**/api/ai/tools/create_note";
+    const modelRequests = [];
+    let writes = 0;
+    await b.route("**/api/ai/settings", (r) =>
+      r.fulfill({
+        json: {
+          provider: "cloudflare",
+          model: "demo",
+          limit: 10,
+          used: 0,
+          bases: [],
+          services: [{ id: "cloudflare", available: true, models: ["demo"] }],
+        },
+      }),
+    );
+    await b.route(toolPath, (r) => {
+      if (
+        r.request().method() === "POST" &&
+        !r.request().postDataJSON().preview
+      )
+        writes++;
+      return r.continue();
+    });
+    await b.route("**/api/ai/chat", (r) => {
+      const prompt = JSON.parse(r.request().postDataJSON().prompt);
+      modelRequests.push(prompt);
+      const step = { op: "operation", target: "create_note" };
+      if (prompt.operation)
+        step.text = JSON.stringify({ title, text: "review" });
+      return r.fulfill({
+        contentType: "text/event-stream",
+        body:
+          "data: " +
+          JSON.stringify({ text: JSON.stringify({ steps: [step] }) }) +
+          '\n\ndata: {"done":true}\n\n',
+      });
+    });
+    await b.getByLabel("打开 AI", { exact: true }).click();
+    const panel = b.locator(".ai-panel");
+    await panel.locator("textarea").fill("创建笔记 " + title);
+    await panel.getByLabel("发送给 AI").click();
+    const confirm = panel.getByRole("button", { name: "确认执行 create_note" });
+    await expect(confirm).toBeVisible({ timeout: 15000 });
+    expect(writes).toBe(0);
+    expect(modelRequests[1].operation.name).toBe("create_note");
+    await confirm.click();
+    await expect(
+      panel.getByText("已执行 · create_note", { exact: false }).first(),
+    ).toBeVisible({ timeout: 15000 });
+    expect(writes).toBe(1);
+    const createdId = (await panel.innerText()).match(/mcp-[0-9a-f-]{36}/)?.[0];
+    expect((await both("read_resource", { id: createdId })).title).toBe(title);
+    console.log("Agent schema discovery, approval and MCP readback verified");
+    const created = await both("read_resource", { id: createdId });
+    let metadataWrites = 0;
+    await b.route("**/api/ai/tools/set_note_metadata", (r) => {
+      if (
+        r.request().method() === "POST" &&
+        !r.request().postDataJSON().preview
+      )
+        metadataWrites++;
+      return r.continue();
+    });
+    await b.unroute("**/api/ai/chat");
+    await b.route("**/api/ai/chat", (r) => {
+      const prompt = JSON.parse(r.request().postDataJSON().prompt);
+      const step = { op: "operation", target: "set_note_metadata" };
+      if (prompt.operation)
+        step.text = JSON.stringify({
+          id: createdId,
+          expectedRevision: created.revision,
+          metadata: { aliases: ["Agent verified alias"] },
+        });
+      return r.fulfill({
+        contentType: "text/event-stream",
+        body:
+          "data: " +
+          JSON.stringify({ text: JSON.stringify({ steps: [step] }) }) +
+          '\n\ndata: {"done":true}\n\n',
+      });
+    });
+    await panel
+      .locator("textarea")
+      .fill("设置刚创建笔记的别名 Agent verified alias");
+    await panel.getByLabel("发送给 AI").click();
+    const approveMetadata = panel.getByRole("button", {
+      name: "确认执行 set_note_metadata",
+    });
+    await expect(approveMetadata).toBeVisible({ timeout: 15000 });
+    expect(metadataWrites).toBe(0);
+    expect(
+      (await both("read_resource", { id: createdId })).noteMetadata?.aliases,
+    ).toBeUndefined();
+    await approveMetadata.click();
+    await expect(
+      panel.getByText("已执行 · set_note_metadata", { exact: false }).first(),
+    ).toBeVisible({ timeout: 15000 });
+    expect(metadataWrites).toBe(1);
+    expect(
+      (await both("read_resource", { id: createdId })).noteMetadata.aliases,
+    ).toEqual(["Agent verified alias"]);
+    console.log(
+      "Agent note metadata schema, approval, one write and shared readback verified",
+    );
     await both("ensure_note_map", { mutationId: randomUUID() });
     const mapRead = () => both("list_blocks", { id: "luma-global-map" });
     const state = await mapRead();

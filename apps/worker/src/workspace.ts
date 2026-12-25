@@ -1,7 +1,13 @@
 import {
   noteLibrary,
+  applyNoteDefaults,
   withNoteLibrary,
   withNoteProperties,
+  withNoteMetadata,
+  noteMeta,
+  matchesNoteTag,
+  withinNoteLibrary,
+  canonicalTag,
   libraryPropertyFields,
   notePropertyCells,
   libraryPath,
@@ -17,6 +23,7 @@ import {
   assignOptionColors,
   queryMap,
   convertMap,
+  transformPage,
   mergePlaces,
 } from "@luma/contracts";
 import { searchParts, matchingParts, type SearchArea } from "@luma/contracts";
@@ -136,6 +143,8 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.sql.exec(`
  CREATE TABLE IF NOT EXISTS resources(id TEXT PRIMARY KEY,body TEXT NOT NULL,head INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS ops_log(seq INTEGER PRIMARY KEY AUTOINCREMENT,mid TEXT NOT NULL UNIQUE,resource TEXT NOT NULL,revision INTEGER NOT NULL,data TEXT NOT NULL,UNIQUE(resource,revision));
+ CREATE TABLE IF NOT EXISTS note_catalog(id TEXT PRIMARY KEY,body TEXT NOT NULL,created INTEGER NOT NULL,edited INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS note_catalog_state(id INTEGER PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS annotations(id TEXT PRIMARY KEY,body TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS attachments(id TEXT PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS pending_attachments(id TEXT PRIMARY KEY);
@@ -214,6 +223,84 @@ export class WorkspaceDO extends DurableObject<Env> {
         }
       : undefined;
   }
+  private catalogResource(item: Resource) {
+    const {
+      id,
+      kind,
+      title,
+      parent,
+      revision,
+      deleted,
+      purged,
+      detailOf,
+      favorite,
+      order,
+    } = item;
+    const summary = {
+      id,
+      kind,
+      title,
+      parent,
+      revision,
+      deleted,
+      purged,
+      detailOf,
+      favorite,
+      order,
+    };
+    if (kind === "note")
+      return {
+        ...summary,
+        kind,
+        doc: { type: "doc" },
+        noteMetadata: noteMeta(item),
+        noteLibraryConfig:
+          item.noteLibraryConfig ?? item.pageStyle?.noteLibrary,
+      };
+    if (kind === "table") return { ...summary, kind, rows: [] };
+    if (kind === "shortcut") return { ...summary, kind, target: item.target };
+    return { ...summary, kind };
+  }
+  private catalogStore(item: Resource, edited: number) {
+    this.sql.exec(
+      "INSERT INTO note_catalog(id,body,created,edited) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body,edited=excluded.edited",
+      item.id,
+      JSON.stringify(this.catalogResource(item)),
+      edited,
+      edited,
+    );
+  }
+  private catalog() {
+    // Backfill older workspaces once; update only changed resources in store().
+    if (
+      !this.sql.exec("SELECT 1 FROM note_catalog_state WHERE id=1").toArray()
+        .length
+    ) {
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec("DELETE FROM note_catalog");
+        for (const row of this.sql
+          .exec<{ body: string; created: number; edited: number }>(
+            "SELECT r.body,(SELECT json_extract(data,'$.createdAt') FROM ops_log WHERE resource=r.id ORDER BY revision LIMIT 1) created,json_extract(l.data,'$.createdAt') edited FROM resources r JOIN ops_log l ON l.seq=r.head",
+          )
+          .toArray()) {
+          const item = JSON.parse(row.body) as Resource;
+          this.sql.exec(
+            "INSERT INTO note_catalog VALUES(?,?,?,?)",
+            item.id,
+            JSON.stringify(this.catalogResource(item)),
+            row.created ?? 0,
+            row.edited ?? 0,
+          );
+        }
+        this.sql.exec("INSERT OR REPLACE INTO note_catalog_state VALUES(1)");
+      });
+    }
+    return this.sql
+      .exec<{ id: string; body: string; created: number; edited: number }>(
+        "SELECT id,body,created,edited FROM note_catalog",
+      )
+      .toArray();
+  }
   private store(item: Resource, e: Entry) {
     const seq = this.sql
       .exec<{ seq: number }>(
@@ -230,6 +317,11 @@ export class WorkspaceDO extends DurableObject<Env> {
       JSON.stringify(item),
       seq,
     );
+    if (
+      this.sql.exec("SELECT 1 FROM note_catalog_state WHERE id=1").toArray()
+        .length
+    )
+      this.catalogStore(item, e.createdAt);
   }
   private accept(e: Entry, change?: Change) {
     const { hash, ...header } = e;
@@ -1303,6 +1395,25 @@ export class WorkspaceDO extends DurableObject<Env> {
           throw Error("model");
         }
       }
+      if (path === "/ai/plan") {
+        try {
+          let answer = "";
+          for await (const part of this.assistant.generate({
+            ...(input as object),
+            system:
+              "Produce a concise step-by-step plan in the user language from the supplied data. No tools. Nothing has been executed. State assumptions and risks.",
+          })) {
+            answer += part;
+            if (answer.length > 12000) throw Error("limit");
+          }
+          return Response.json({ answer });
+        } catch (e) {
+          return Response.json({
+            error:
+              e instanceof Error && e.message === "quota" ? "quota" : "model",
+          });
+        }
+      }
       if (path === "/ai/settings") return await this.assistant.settings(input);
       if (path === "/ai/chat") return this.assistant.stream(input, req.signal);
       if (path === "/notifications")
@@ -1360,10 +1471,10 @@ export class WorkspaceDO extends DurableObject<Env> {
         }
         const result = this.ctx.storage.transactionSync(() => {
           if (guest) {
- const response=directory.public(input)
- if(seq!==this.last())validateResources(this.list())
- return response
-}
+            const response = directory.public(input);
+            if (seq !== this.last()) validateResources(this.list());
+            return response;
+          }
           const { action, channel, ...data } = input;
           if (
             ![
@@ -1382,13 +1493,15 @@ export class WorkspaceDO extends DurableObject<Env> {
             ...z.object(op.inputSchema).parse(data),
             action,
           } as DirectoryCommand);
-          if (action === "import_directory"||action==="flatten_directory") validateResources(this.list());
+          if (action === "import_directory" || action === "flatten_directory")
+            validateResources(this.list());
           return out;
         });
         if (seq !== this.last()) await this.notify();
         // Render directly from the visitor projection to avoid serializing the
         // entire table across the DO boundary and parsing it a second time.
-        if (guest && input.visitorPage) return new Response(publicLinkHtml(result));
+        if (guest && input.visitorPage)
+          return new Response(publicLinkHtml(result));
         return Response.json(result);
       }
       if (path === "/mcp-form") return this.forms.owner(input);
@@ -1492,7 +1605,8 @@ export class WorkspaceDO extends DurableObject<Env> {
           return Response.json(this.list().filter((r) => this.visible(r)));
         }
         if (q.action === "query_note_library") {
-          const all = this.list();
+          const indexed = this.catalog();
+          const all = indexed.map((row) => JSON.parse(row.body) as Resource);
           const byId = new Map(all.map((r) => [r.id, r]));
           const config = noteLibrary(all);
           const view = q.viewId
@@ -1506,21 +1620,20 @@ export class WorkspaceDO extends DurableObject<Env> {
             { id: "created", title: "创建时间", type: "date" },
             ...libraryPropertyFields(config),
           ];
-          // Use the existing resource/revision index for endpoints of each history.
-          // Never scan a note's full version history merely to render the catalog.
+          const tag = q.tagId ?? view?.tagId;
+          if (tag && !canonicalTag(config.tags ?? [], tag))
+            return new Response(null, { status: 404 });
+          const within = q.within ?? view?.within;
+          if (within && !byId.has(within))
+            return new Response(null, { status: 404 });
           const times = new Map(
-            this.sql
-              .exec<{ id: string; created: number; edited: number }>(
-                "SELECT r.id, (SELECT json_extract(data,'$.createdAt') FROM ops_log WHERE resource=r.id ORDER BY revision LIMIT 1) created, json_extract(l.data,'$.createdAt') edited FROM resources r JOIN ops_log l ON l.seq=r.head",
-              )
-              .toArray()
-              .map((r) => [
-                r.id,
-                {
-                  created: r.created ? new Date(r.created).toISOString() : "",
-                  edited: r.edited ? new Date(r.edited).toISOString() : "",
-                },
-              ]),
+            indexed.map((r) => [
+              r.id,
+              {
+                created: r.created ? new Date(r.created).toISOString() : "",
+                edited: r.edited ? new Date(r.edited).toISOString() : "",
+              },
+            ]),
           );
           const visible = (r: Resource) => {
             const visited = new Set<string>();
@@ -1542,6 +1655,8 @@ export class WorkspaceDO extends DurableObject<Env> {
                 (r.kind === "note" || r.kind === "table") &&
                 !r.detailOf &&
                 visible(r) &&
+                (!tag || matchesNoteTag(r, config, tag)) &&
+                (!within || withinNoteLibrary(r, within, byId)) &&
                 (!view || view.kind === "all" || r.kind === view.kind),
             )
             .map((r) => ({
@@ -1551,7 +1666,7 @@ export class WorkspaceDO extends DurableObject<Env> {
                 path: libraryPath(r, byId) || "根目录",
                 created: times.get(r.id)?.created ?? "",
                 edited: times.get(r.id)?.edited ?? "",
-                ...notePropertyCells(r, config),
+                ...notePropertyCells(r, config, byId),
               },
             }));
           const projected = projectNoteLibrary(
@@ -1564,7 +1679,7 @@ export class WorkspaceDO extends DurableObject<Env> {
               sort: false,
               sorts: [{ field: "edited", desc: true }],
             },
-            view?.query ?? "",
+            q.query ?? view?.query ?? "",
             "zh-CN",
           );
           return Response.json({
@@ -1576,6 +1691,10 @@ export class WorkspaceDO extends DurableObject<Env> {
               ...row,
               revision: byId.get(row.id)!.revision,
               kind: byId.get(row.id)!.kind,
+              metadata:
+                byId.get(row.id)!.kind === "note"
+                  ? noteMeta(byId.get(row.id)!)
+                  : undefined,
             })),
           });
         }
@@ -1737,12 +1856,18 @@ export class WorkspaceDO extends DurableObject<Env> {
               revision: item.revision,
               count: plan.changes.length,
               added: plan.added.length,
-              ...(plan.addedFields.length ? {addedFields:plan.addedFields.map(f=>f.title)}:{}),
+              ...(plan.addedFields.length
+                ? { addedFields: plan.addedFields.map((f) => f.title) }
+                : {}),
               changes: plan.changes
                 .slice(q.offset, q.offset + q.limit)
-                .map((v)=>{
-                  const index=plan.addedFields.findIndex(f=>f.id===v.fieldId)
-                  return index<0?v:{...v,fieldId:null,newColumnIndex:index}
+                .map((v) => {
+                  const index = plan.addedFields.findIndex(
+                    (f) => f.id === v.fieldId,
+                  );
+                  return index < 0
+                    ? v
+                    : { ...v, fieldId: null, newColumnIndex: index };
                 })
                 .map((v) =>
                   plan.added.includes(v.recordId)
@@ -2352,11 +2477,20 @@ export class WorkspaceDO extends DurableObject<Env> {
           !this.visible(this.head(input.target)!.item)
         )
           throw Error("target");
-        const item: Resource = create
+        let item: Resource = create
           ? newItem(
               input.action === "create_from_template" ? this.templates() : [],
             )
           : structuredClone(prev!.item);
+        if (create && (!input.action || input.action === "create_note"))
+          item = applyNoteDefaults(
+            item,
+            noteLibrary(
+              [this.head(HOME_BOARD_ID)?.item].filter(
+                (r): r is Resource => !!r,
+              ),
+            ),
+          );
         if (create && item.kind === "table") {
           if (input.action === "create_table")
             for (const field of item.fields ?? []) assignOptionColors(field);
@@ -2490,23 +2624,28 @@ export class WorkspaceDO extends DurableObject<Env> {
           } else if (input.action === "set_note_library") {
             Object.assign(item, withNoteLibrary(item, input.config));
             mapResult = {
-              config:
-                item.kind === "note" ? item.pageStyle?.noteLibrary : undefined,
+              config: item.kind === "note" ? item.noteLibraryConfig : undefined,
             };
-          } else if (input.action === "set_note_properties") {
+          } else if (
+            input.action === "set_note_properties" ||
+            input.action === "set_note_metadata"
+          ) {
+            const all = this.list().filter((r) => this.visible(r));
+            const config = noteLibrary(all);
             Object.assign(
               item,
-              withNoteProperties(
+              withNoteMetadata(
                 item,
-                noteLibrary([this.head(HOME_BOARD_ID)?.item].filter((r): r is Resource => !!r)),
-                input.properties,
+                config,
+                input.action === "set_note_properties"
+                  ? { properties: input.properties }
+                  : input.metadata,
+                all,
               ),
             );
             mapResult = {
-              properties:
-                item.kind === "note"
-                  ? item.pageStyle?.noteProperties
-                  : undefined,
+              properties: noteMeta(item).properties,
+              metadata: noteMeta(item),
             };
           } else if (
             input.action === "set_page_style" &&
@@ -2553,6 +2692,15 @@ export class WorkspaceDO extends DurableObject<Env> {
               childId: result.child.id,
               childRevision: result.child.revision,
             };
+          } else if (input.action === "transform_page") {
+            const { next } = transformPage(item, input.format, "page-" + mutationId);
+            if (next.id === item.id && next.kind === "note" && item.kind === "note") {
+              item.doc = next.doc;
+            } else {
+              if (this.head(next.id)) throw Error("conflict");
+              mergeTargets = [next];
+            }
+            mapResult = { pageId: next.id };
           } else if (input.action === "convert_map" && item.kind === "note") {
             const { note, table } = convertMap(
               item,

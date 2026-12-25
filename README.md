@@ -342,15 +342,21 @@ Luma 使用 [GNU Affero General Public License v3.0](./LICENSE)（AGPL-3.0-only�
 
 登录后在「个人设置 → AI → 模型与权限」选择默认服务并测试连接。模型调用按 UTC 日计数，默认每天 50 次，连接测试和工作流摘要也计入。Worker 使用 `AI` 绑定。用 `pnpm preview:worker --port 8788` 连接真实 Workers AI，需先登录 Wrangler。即使在本地调用也可能计费。使用 `--local` 进行不访问远程绑定的回归。可用 `LUMA_AI_MODELS` 指定逗号分隔的 Workers AI 模型 ID，默认 `@cf/deepseek-ai/deepseek-v4.1-flash-1214`。OpenAI 兼容服务的 Base URL 必须与 `LUMA_AI_BASES` 中某个 HTTPS 地址精确匹配，默认包含 OpenAI、DeepSeek 和 OpenRouter。凭据只通过登录后的账号接口设置，保存在工作区 Durable Object 的 SQLite 中。请只授权你信任的服务。
 
-用 ⌘J 或 Ctrl+J 打开面板。也可以选中文字后点 AI、输入 /ai、从搜索进入「问 AI」。手机端从底部导航栏中间的 AI 按钮打开，桌面端从页面右上角打开。面板随当前视图和网格选区更新，保留输入的问题。筛选掉的记录与隐藏列不进入当前视图引用。点发送即向所选模型提交问题、引用和会话摘录。引用笔记时也会包含嵌入表格的可见字段和最多 8 行样例，选区模式只引用选中文本。对话最多携带最近四轮的截取内容，每份笔记取前 18,000 字符，表格最多取 50 行（优先包含选区，按视图顺序排列），填充列在有选区时只处理选中的目标单元格，单元格取前 300 字符。@ 可选页面、工作区目录的前 100 项和本地附件。附件最多 3 个，每个 8 MB，提取前 16,000 字符，PDF 最多读取前 25 页文本。请求总长上限 48,000 字符。
+用 ⌘J 或 Ctrl+J 打开面板。也可以选中文字后点 AI、输入 /ai、从搜索进入「问 AI」。手机端从底部导航栏中间的 AI 按钮打开，桌面端从页面右上角打开。面板随当前视图和网格选区更新，保留输入的问题。筛选掉的记录与隐藏列不进入当前视图引用。点发送即向所选模型提交问题、引用和会话摘录。引用笔记时也会包含嵌入表格的可见字段和最多 8 行样例，选区模式只引用选中文本。同一会话按约 6,500 字符的预算携带近期问答和操作结果，每份笔记取前 18,000 字符，表格最多取 50 行（优先包含选区，按视图顺序排列），填充列在有选区时只处理选中的目标单元格，单元格取前 300 字符。@ 可选页面、工作区目录的前 100 项和本地附件。附件最多 3 个，每个 8 MB，提取前 16,000 字符，PDF 最多读取前 25 页文本。请求总长上限 48,000 字符。
 
-对话和内置操作记录保存在当前浏览器按工作区隔离的 IndexedDB。清空本机历史不删除已写入的版本、MCP/API 审计和自动化执行记录。权限偏好只控制本机面板。默认只在写入时显示审批，另可选择只读、自动追加或自动执行。自动执行仅对当前页明确要求的普通新增、更新和追加生效。删除、跨页和结构变更仍需审批。自动追加仅用于明确选择追加且没有启用工作流的笔记。公式提案存为草稿，在自动化中确认建列。公式编辑器内生成的表达式直接进入编辑器预览，仍需应用并保存字段。工作流提案一律停用，模拟并确认后才能发布。
+对话和内置操作记录保存在当前浏览器按工作区隔离的 IndexedDB。开启云同步后，Cloudflare Agents 按用户在 Durable Object SQLite 中保存最近 100 轮问题、截断回答、来源标题和状态，审批内容与撤销快照只在发起设备可执行。设置中清空历史会同时清空当前已连接的云端会话。清空历史不删除已写入的版本、MCP/API 审计和自动化执行记录。权限偏好只控制本机面板。默认只在写入时显示审批，另可选择只读、自动追加或自动执行。自动执行仅对当前页明确要求的普通新增、更新和追加生效。删除、跨页和结构变更仍需审批。自动追加仅用于明确选择追加且没有启用工作流的笔记。公式提案存为草稿，在自动化中确认建列。公式编辑器内生成的表达式直接进入编辑器预览，仍需应用并保存字段。工作流提案一律停用，模拟并确认后才能发布。
 
 ### AI 工作区操作
 
-用 @ 选择页面，或选择工作区目录让模型检索前 100 项并按需读取。每轮最多 5 次模型请求，分别计入配额。多页整理可一次预览和确认，启用工作流的资源需分开操作。AI Elements 审批卡可选择目标表、修改待填值、确认或取消。表格新增写入原生字段。写入后可定位，当前面板保留最近 20 组无工作流操作的撤销快照，版本变化后拒绝覆盖。跨资源提交在本机使用一个 IndexedDB 事务，云端沿用逐资源同步。
+在已登录并开启同步的完整工作区，AI 可以按名称搜索 MCP 和 HTTP v1 共用的操作目录。通过所有者会话访问 `GET /api/ai/tools` 和 `GET /api/ai/tools/:operation`，无需给模型提供 MCP 密钥。先按问题推荐最多 16 项，再按需查询参数。通用工具每次审批执行一项操作，单项可包含批量参数。选区、嵌入表、受限视图和本地工作区沿用范围内的工具。
 
-登录态 `POST /api/ai/chat` 支持 `proposal=workspace`，只返回提案，不授予模型写权限。OpenAI 兼容服务使用 AI SDK 工具，Workers AI 绑定使用同一结构的 JSON。MCP 与 HTTP v1 继续使用现有注册表。读取与查询使用 `list_blocks`、`query_records`，笔记操作使用 `create_note`、`insert_block`、`replace_note_text`、`update_resource`、`trash_resource`，表格操作使用 `batch_records`、`create_field`、`update_field`、`update_view`。外部调用仍需对应授权、修订号与 mutationId，聊天审批不会代替接口鉴权。
+`POST /api/ai/tools/:operation` 用 `preview=true` 校验 args，执行需提供 mode、scope、confirmed 和 args，管理、分享、发布和永久删除还需 confirmName 匹配操作名。Ask 只读，Plan 禁止执行。结果在回执中最多显示 12000 个字符，原始结果不会自动回传模型。云端操作能否恢复取决于具体操作的历史支持。
+
+MCP 的 `transform_page` 与 `POST /api/v1/transform_page` 需要 edit 权限、id、expectedRevision、mutationId 和 format。format 取 `format` 或 `tasks` 时整理原笔记段落和待办，取 `table` 或 `note` 时在同一目录创建新页面并保留来源，返回 pageId。普通笔记按段落、列表或制表符及竖线分隔的文本提取记录，附件等非文本内容保留在原笔记。表格转笔记按全部字段输出文本。
+
+用 @ 选择页面，或选择工作区目录让模型检索前 100 项并按需读取。默认 Agent 准备修改，Ask 只读，Plan 先出方案，切换到 Agent 再确认修改。登录并开启同步后，多来源或工作区目录的 Plan 交给 Cloudflare Workflows 只读处理。普通对话每轮最多 8 次模型请求，分别计入配额。多页整理可一次预览和确认，启用工作流的资源需分开操作。AI Elements 审批卡可选择目标表、修改待填值、确认或取消。表格新增写入原生字段。同主字段或链接会提示跳过、仍然新增或更新唯一匹配的可见记录。「改为纯多维表格」复用嵌入原表，预览改名和目录调整。含其他正文、引用或受保护设置的原笔记会保留。写入后可定位，当前面板保留最近 20 组无工作流操作的撤销快照，版本变化后拒绝覆盖。跨资源提交在本机使用一个 IndexedDB 事务，云端沿用逐资源同步。
+
+登录态 `POST /api/ai/chat` 支持 `proposal=workspace`，只返回提案，不授予模型写权限。登录会话通过 `/api/ai/session` 管理历史，通过 `/api/ai/plan` 启动、查询或终止只读规划。OpenAI 兼容服务使用 Vercel AI SDK ToolLoopAgent 分操作提供工具，Workers AI 绑定使用同一结构的 JSON。MCP 与 HTTP v1 继续使用现有注册表。读取与查询使用 `list_blocks`、`query_records`，笔记操作使用 `create_note`、`insert_block`、`replace_note_text`、`update_resource`、`trash_resource`，表格操作使用 `batch_records`、`create_field`、`update_field`、`update_view`。外部调用仍需对应授权、修订号与 mutationId，聊天审批不会代替接口鉴权。
 
 ### 行情与财报工作流
 
@@ -596,18 +602,21 @@ MCP 与 HTTP v1 共用 `ensure_note_map`，提供 UUID `mutationId` 和可选 `f
 
 MCP 与 HTTP v1 的 create_table、create_field、update_field 复用单选存储。字段 type 为 choice，statusGroups 数组与 options 一一对应，取值为 todo、doing、done。传 false 明确切回普通单选。更新字段需提供完整定义，重排时让 optionIds、options、colors、statusGroups 保持同序。筛选、看板、自动化仍按具体选项值工作。公开快照只投影可见选项的分组及颜色。
 
-## 全部笔记：属性和保存视图
+## 全部笔记：Note Base、属性、标签和保存视图
 
-在「全部笔记 → 属性管理」添加文本、数字、日期、单选、多选（例如标签）和复选框属性。每个属性有独立稳定 ID；标题可重命名，单选/多选的已有选项暂不支持删除或改名（可追加），避免破坏旧值。桌面点击属性单元格原位编辑；行操作「编辑笔记属性」可一次编辑该篇笔记的全部属性，手机端使用底部编辑弹窗。点击笔记名称仍打开原笔记。锁定笔记不能编辑属性，表格没有笔记属性。
+笔记始终是一个独立 Resource。普通笔记标题下有可折叠的「笔记属性」面板；侧栏标签支持层级、创建、改名、合并及按标签查询（包含子标签）。一篇笔记可绑定多个稳定标签 ID，合并通过保留旧 ID 的重定向完成，不重写正文或批量修改历史笔记。别名和属性值进入检索；笔记引用保存目标资源 ID，在标题变更后仍能定位。锁定、回收、内部白板和记录详情笔记不可编辑属性。
 
-「新建视图」将当前资源类型、筛选、排序、搜索词、显示列和列宽保存为命名视图。编辑视图后点击「保存视图」更新配置；可以改名或删除。删除视图不删除笔记；移除属性列保留原笔记已有值及历史，并清理保存视图对该列的筛选/排序/显示引用。默认视图偏好仍保存在本机。不同命名视图不复制笔记或生成独立业务记录。
+在「全部笔记 → 属性管理」定义文本、数字、日期、单选、多选、复选框、列表与笔记引用属性；支持可选默认值（普通新笔记初始化，既有笔记不回填，清空后不自动恢复）。属性 ID 独立于显示名称，已有值和类型不静默转换。单选/多选可追加选项；移除属性定义保留原笔记中的历史值。桌面点击属性单元格编辑，手机由行操作或正文标题下打开底部属性表单。
 
-属性定义和命名视图存放在默认工作台的 `pageStyle.noteLibrary`；属性值存放在各笔记的 `pageStyle.noteProperties`。二者走既有资源版本、IndexedDB、云同步、历史和备份；旧笔记无需迁移。全局笔记地图和文件夹白板的内部场景资源不属于全部笔记查询，也不允许笔记属性写入。使用新属性前，请将各设备的 Luma Web 客户端刷新至包含此契约的新版本，避免旧客户端的严格资源校验拒绝新字段。普通 Markdown 文件交换不承诺保留 Luma 私有属性和命名视图，完整迁移使用 Luma 备份。属性不进入公开访问的笔记正文或分享表格。
+命名视图保存目录及标签范围、资源类型、筛选、排序、搜索词、显示列及列宽、表格/列表/画册布局和列表/画册分组。切换不复制原笔记，所有编辑都回写原 Resource；工作区标签入口打开同一查询视图。表格沿用 CanvasGrid/VTable，列表和画册只渲染可见页，避免一次构建大量卡片。
 
-MCP 与 HTTP API v1 共用以下操作（写入唯一 UUID 和当前 expectedRevision）：
+业务契约：普通笔记 Resource 的可选 `noteMetadata` 存放类型化 properties、tagIds、aliases；工作区默认工作台 Resource 的 `noteLibraryConfig` 存放字段、标签和视图定义，不存入 PageStyle。历史旧格式只读兼容，后续修改迁出旧键，历史哈希链不改写。属性和视图使用现有版本、IndexedDB、云同步、历史、完整 JSON 备份；本地目录投影升级 v6 并增量更新元数据，服务端在 Workspace Durable Object 的 SQLite 建立可重建目录投影，一次回填并随资源修改更新；不新增 D1 数据库或周期轮询。普通 Markdown 文件交换不承诺保留 Luma 私有属性与视图，完整迁移使用 Luma 备份。私有属性不自动进入公开分享正文。老客户端应刷新到新版本。
+
+MCP 与 HTTP API v1 共用以下操作（写入使用唯一 UUID 和当前 expectedRevision）：
 
 | 操作 | 权限 | 参数 |
 | --- | --- | --- |
-| `query_note_library` | read | 可选 `viewId`、`offset`、`limit`，返回配置、工作台 revision、列定义、分页行（原资源 ID、revision、kind 和 cells） |
-| `set_note_library` | edit | `id` 为 `luma-default-board`（尚未创建时先调用 `ensure_default_board`），`config` 包含 `fields` 和 `views`，按版本整体校验并更新。属性 ID 以 np- 开头，视图 ID 以 nv- 开头 |
-| `set_note_properties` | edit | `id` 为原笔记 ID，`properties` 为属性 ID 到文本值的部分映射。空字符串清空，多选用中文逗号分隔，布尔用 true/false 字符串，日期 YYYY-MM-DD |
+| `query_note_library` | read | 可选 `viewId`、`tagId`、`within`、`query`、`offset`、`limit`；返回配置、工作台 revision、列及真实资源 ID、revision、kind、cells、metadata |
+| `set_note_library` | edit | `id=luma-default-board`（未创建时先 `ensure_default_board`），`config` 包含 `fields`、`views`、可选 `tags`；标签 `nt-`、属性 `np-`、视图 `nv-` ID 稳定。标签 `parentId` 表示层级、`mergedInto` 表示旧 ID 重定向，不移除已存在标签 ID |
+| `set_note_properties` | edit | 原笔记 ID，`properties` 部分映射，支持文本兼容输入或原生数值、布尔、字符串数组；null/空字符串清空，日期 YYYY-MM-DD，笔记引用为有效 Resource ID |
+| `set_note_metadata` | edit | 原笔记 ID，`metadata` 包含可选 `properties` 部分映射、`tagIds`、`aliases`；未给出的部分保持不变，填空数组清除标签或别名 |

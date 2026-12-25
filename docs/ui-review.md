@@ -123,6 +123,7 @@ Grid 沿用 [Stitch 表格菜单](https://stitch.withgoogle.com/projects/2404011
 | 流程 | 组件 | 原图 | 核对重点 |
 | --- | --- | --- | --- |
 | 规则、工作流与运行管理 | `Automation`、`AutomationManager`、`Flows`、`ExternalStep` | [workflow-editor](design/Luma-workflow-editor.png) · [ai-flow](design/Luma-ai-flow.png) · [补稿 · automation](design/review/automation.png) · [补稿 · flow](design/review/flow.png) | 管理、草稿、试运行与实际发送分开核对。 |
+| Agent 模式和操作 | `AIPanel`、`Approval` | [Stitch](https://stitch.withgoogle.com/projects/240401153725006838?node-id=bce1856c787d422681bc85bea072c171) · [原图](design/Luma-agent.png) | Chrome 核对桌面侧栏与 390px 手机。采用输入区模式菜单、行内选项和进度，复用现有审批卡，转换时并列展示保留和回收选项。未采用偏好面板。 |
 | AI 变更审批 | `AIPanel`、`Approval` | [Stitch 桌面和手机](https://stitch.withgoogle.com/projects/240401153725006838?node-id=7155393d992f48f1a264d760901778b0) · [采用原图](design/Luma-ai-approval.png) | Chrome 核对 400px 侧栏和 390px 手机，沿用 Luma 主题和现有输入框。单条进度压缩成一行，差异与批量修改放在同一卡片。聊天不再弹出发送确认。 |
 | AI 会话与授权 | `AIPanel`、`AIMessage`、`AIConsent`、`AISettings`、`AIActivity` | [聊天桌面](design/Luma-chat-desktop.png) · [聊天手机](design/Luma-chat-mobile.png) · [原版](design/Luma-ai-panel.png) · [ai-settings](design/Luma-ai-settings.png) · [ai-activity](design/Luma-ai-activity.png) · [补稿 · consent](design/review/consent.png) | 不得从稿件推断新增授权。 |
 | 工作台编辑与数据映射 | `Workbench`、`BoardCanvas`、`BoardSelect`、`BoardSettings`、`BoardAI` | [board/01-compact](design/board/01-compact.png) · [board/02-edit](design/board/02-edit.png) · [board/03-widgets](design/board/03-widgets.png) · [board/04-mapping](design/board/04-mapping.png) · [board/05-food](design/board/05-food.png) · [补稿 · boardai](design/review/boardai.png) | AI 生成只追加到布局草稿。 |
@@ -322,3 +323,18 @@ Chrome 对照迭代计划、状态选择器、字段编辑器及分组标题。�
 ResourceLibrary 保留现有系统入口、资源类型切换、行选择和批量操作。命名视图单独一行；列名与筛选复用原组件。属性定义管理浮层和单元格浮层按稿实现；窄屏沿用单列 Canvas 和行操作入口，底部编辑弹窗与稿件一致。省略未经确认的拖拽属性排序、彩色标签样式、嵌入其他笔记。
 
 Chrome for Testing 161 headless-shell 实测 1440×900 与 390×780：标题、系统类型标签、命名视图、原有列和紫色焦点保持原设计，桌面属性单元格点击后定位浮层，移动端编辑弹窗贴底、滚动与保存按钮可用；样本使用仓库内置演示笔记。两端未要求像素级照搬参考稿，现有侧栏和资源行菜单不改动。
+
+
+## Note Base V1 扩展稿
+
+- [属性桌面原图](design/Luma-note-metadata-desktop.png) · [Stitch](https://stitch.withgoogle.com/projects/240401153725006838?node-id=bdb54879d10d4807983e8c3f323e94ff)；[手机底部弹层](design/Luma-note-metadata-mobile.png) · [Stitch](https://stitch.withgoogle.com/projects/240401153725006838?node-id=b426547f9b3b42d4aadcd79faf1d6cfc)。笔记正文顶部可折叠卡片、字段编辑复用现有表单；默认不替换原目录和移动导航。
+- [画册与管理原图](design/Luma-note-metadata-base.png) · [Stitch](https://stitch.withgoogle.com/projects/240401153725006838?node-id=dbe2bdb70b8745c396671abf4f06e136)；[手机列表原图](design/Luma-note-metadata-base-mobile.png) · [Stitch](https://stitch.withgoogle.com/projects/240401153725006838?node-id=09825f05b463434bbb5070ad89c06ecd)。侧栏标签可收起/展开；目录和标签范围使用现有选择器；列表/画册使用同一查询结果、行操作入口和属性表单，标签管理使用 shadcn dialog（窄屏贴底）。
+
+
+### AI 工具确认与页面转换（2026-12-25）
+
+沿用已采用的 [Stitch 审批卡](https://stitch.withgoogle.com/projects/240401153725006838?node-id=7155393d992f48f1a264d760901778b0) 和 [原图](design/Luma-ai-approval.png)。在 Luma AI → Agent 中输入「整理一下笔记格式」或「改为纯多维表格」，检查预览、取消、确认和回执。在线通用工具沿用相同卡片，差异区展示操作名、权限和实际 JSON 参数，敏感操作需再次确认。Chrome 回归覆盖本地转换和登录态新建笔记，模型响应使用测试数据。
+
+Chrome 1440×900 与 390×780 实测（目录内置演示笔记与虚构标签）：桌面画册卡片、标签计数和现有工具栏正常，手机列表不横滚且底栏保留。手机属性编辑弹层贴底，显示别名、筛选标签及保存入口。与 Stitch 的差异：现有 Luma 的命名视图、资源类型、布局/范围分别成行，密度更适合窄屏；标签管理复用现有居中 Dialog（手机贴底）而不是独立悬浮窗口；属性卡沿用可共享的统一编辑表单，未复刻评分星形和额外配色。无权限或数据范围扩展。
+
+空属性笔记将入口放在已有正文工具栏，不新增空白占位；有属性的笔记默认折叠，启动快照仅在已有元数据时从 IndexedDB 显示相同高度的属性摘要占位，不向 Web Storage 复制数据。

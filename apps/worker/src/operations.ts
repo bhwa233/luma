@@ -1,4 +1,8 @@
-import { noteLibrarySchema, notePropertyValuesSchema } from "@luma/contracts";
+import {
+  noteLibrarySchema,
+  noteMetadataPatchSchema,
+  notePropertyPatchSchema,
+} from "@luma/contracts";
 import { journalSchema } from "@luma/contracts";
 import { HOME_BOARD_ID, boardSchema, boardTile } from "@luma/contracts";
 import { mapChoices, importPlaces } from "@luma/contracts";
@@ -230,12 +234,16 @@ export const extraTools = {
     groups: z.array(group).min(1).max(1000),
   }),
   directory_status: op("share", "读取关联清单配置与协作历史", { id }),
-  set_directory: op("share", "设置关联清单链接，keepLink 保留同一来源的现有链接及标注，null 撤销", {
-    ...write,
-    version: revision,
-    config: config.nullable(),
-    keepLink: z.boolean().optional(),
-  }),
+  set_directory: op(
+    "share",
+    "设置关联清单链接，keepLink 保留同一来源的现有链接及标注，null 撤销",
+    {
+      ...write,
+      version: revision,
+      config: config.nullable(),
+      keepLink: z.boolean().optional(),
+    },
+  ),
   review_directory: op("manage", "审核、撤销关联操作或解决标注", {
     ...write,
     version: revision,
@@ -313,10 +321,14 @@ export const extraTools = {
   }),
   create_folder: op("edit", "创建目录", create),
   create_shortcut: op("edit", "创建快捷方式", { ...create, target: id }),
-  create_table: op("edit", "创建多维表，字段 ID 自定义。状态字段使用 type=choice，statusGroups 与 options 逐项对应（todo/doing/done）", {
-    ...create,
-    fields: z.array(field).min(1).max(200).optional(),
-  }),
+  create_table: op(
+    "edit",
+    "创建多维表，字段 ID 自定义。状态字段使用 type=choice，statusGroups 与 options 逐项对应（todo/doing/done）",
+    {
+      ...create,
+      fields: z.array(field).min(1).max(200).optional(),
+    },
+  ),
   batch_blocks: op(
     "edit",
     "按正文顺序批量复制、删除、移至开头或末尾、合并分栏或取消分栏",
@@ -338,6 +350,9 @@ export const extraTools = {
   ),
   query_note_library: op("read", "查询全部笔记的自定义属性及保存视图", {
     viewId: id.optional(),
+    tagId: id.optional(),
+    within: id.optional(),
+    query: z.string().max(500).optional(),
     ...page,
   }),
   set_note_library: op(
@@ -350,7 +365,11 @@ export const extraTools = {
   ),
   set_note_properties: op("edit", "按版本更新原笔记的属性，空字符串清除值", {
     ...write,
-    properties: notePropertyValuesSchema,
+    properties: notePropertyPatchSchema,
+  }),
+  set_note_metadata: op("edit", "更新原笔记的类型化属性、标签和别名", {
+    ...write,
+    metadata: noteMetadataPatchSchema,
   }),
   set_page_style: op(
     "edit",
@@ -359,6 +378,11 @@ export const extraTools = {
       ...write,
       style: pageStyle.omit({ noteLibrary: true, noteProperties: true }),
     },
+  ),
+  transform_page: op(
+    "edit",
+    "整理笔记格式 format 或转换为待办 tasks。table 从笔记创建同目录独立表格，note 从表格创建笔记，均保留原页面。",
+    { ...write, format: z.enum(["format", "tasks", "table", "note"]) },
   ),
   block_to_page: op("edit", "将顶层块转换为子页", {
     ...write,
@@ -593,15 +617,21 @@ export const extraTools = {
       filters: z.array(chartFilter).max(40).default([]),
     },
   ),
-  query_records: op("read", "按条件查询记录，支持排序、分页和分页前的数字列统计", {
-    stats: z.record(id, z.enum(["sum", "avg", "min", "max", "count"])).optional(),
-    id,
-    viewId: id.optional(),
-    ...page,
-    conditions: view.shape.conditions,
-    matchAny: z.boolean().optional(),
-    sorts: view.shape.sorts,
-  }),
+  query_records: op(
+    "read",
+    "按条件查询记录，支持排序、分页和分页前的数字列统计",
+    {
+      stats: z
+        .record(id, z.enum(["sum", "avg", "min", "max", "count"]))
+        .optional(),
+      id,
+      viewId: id.optional(),
+      ...page,
+      conditions: view.shape.conditions,
+      matchAny: z.boolean().optional(),
+      sorts: view.shape.sorts,
+    },
+  ),
   comment_record: op("edit", "新增、修改或删除记录备注，修改删除需 commentId", {
     ...write,
     recordId: id,

@@ -1,1 +1,1 @@
-export const databaseVersion = 5;
+export const databaseVersion = 6;

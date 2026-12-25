@@ -265,3 +265,136 @@ test("桌面属性单元格浮层、数值与选择型属性和视图维护", as
     p.getByRole("button", { name: "研究", exact: true }),
   ).toHaveCount(0);
 });
+
+test("层级标签、原笔记属性、别名检索及画册列表保持同源", async ({
+  page: p,
+}) => {
+  test.setTimeout(120000);
+  p.setDefaultTimeout(10000);
+  p.setDefaultNavigationTimeout(60000);
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.goto("/#/all");
+  const list = p.locator(".library");
+  const sidebar = p.locator('aside section[aria-label="标签"]');
+  await expect(sidebar.getByLabel("管理标签")).toBeEnabled();
+  await sidebar.getByLabel("管理标签").click();
+  const dialog = p.getByRole("dialog");
+  await dialog.getByLabel("标签名称").fill("阅读");
+  await dialog.getByRole("button", { name: "创建标签", exact: true }).click();
+  await expect(dialog.getByLabel("编辑标签 阅读")).toBeVisible();
+  await expect(dialog.getByLabel("标签名称")).toBeEnabled();
+  await dialog.getByLabel("标签名称").fill("产品");
+  await dialog.getByLabel("上级标签").click();
+  await p.getByRole("option", { name: "阅读", exact: true }).click();
+  await dialog.getByRole("button", { name: "创建标签", exact: true }).click();
+  await expect(dialog.getByLabel("编辑标签 产品")).toBeVisible();
+  await expect(dialog.getByLabel("标签名称")).toBeEnabled();
+  await dialog.getByLabel("标签名称").fill("研究");
+  await dialog.getByRole("button", { name: "创建标签", exact: true }).click();
+  await expect(dialog.getByLabel("编辑标签 研究")).toBeVisible();
+  await dialog.getByLabel("关闭标签管理").click();
+  await expect(dialog).toHaveCount(0);
+  await p.goto("/#intro");
+  await expect(p.locator(".tiptap").first()).toBeVisible();
+  const original = (await p.locator(".tiptap").first().textContent()) ?? "";
+  await p.getByRole("button", { name: "编辑属性", exact: true }).click();
+  await dialog.getByLabel("别名", { exact: true }).fill("Unique Product Alias");
+  await dialog.getByRole("button", { name: "阅读/产品", exact: true }).click();
+  await dialog.getByRole("button", { name: "研究", exact: true }).click();
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(p.locator(".tiptap").first()).toHaveText(original);
+  const props = p.getByRole("region", { name: "笔记属性" });
+  if (
+    (await props
+      .getByRole("button", { name: "笔记属性", exact: true })
+      .getAttribute("aria-expanded")) === "false"
+  )
+    await props.getByRole("button", { name: "笔记属性", exact: true }).click();
+  await expect(p.getByRole("region", { name: "笔记属性" })).toContainText(
+    "Unique Product Alias",
+  );
+  const persisted = async () =>
+    p.evaluate(
+      () =>
+        new Promise<any>((resolve, reject) => {
+          const req = indexedDB.open("luma");
+          req.onerror = () => reject(req.error);
+          req.onsuccess = () => {
+            const db = req.result;
+            const tx = db.transaction(["resources", "directory"]);
+            const r = tx.objectStore("resources").get("intro"),
+              d = tx.objectStore("directory").get("intro");
+            tx.oncomplete = () => {
+              db.close();
+              resolve({ resource: r.result, directory: d.result });
+            };
+          };
+        }),
+    );
+  await expect
+    .poll(async () => (await persisted()).resource.noteMetadata?.aliases)
+    .toEqual(["Unique Product Alias"]);
+  const first = await persisted();
+  expect(first.resource.pageStyle?.noteProperties).toBeUndefined();
+  expect(first.directory.noteMetadata.tagIds).toHaveLength(2);
+  await p.keyboard.press("Control+k");
+  await p.getByRole("combobox", { name: "搜索" }).fill("Unique Product Alias");
+  await expect(p.getByRole("option", { selected: true })).toContainText(
+    "产品设计原则",
+  );
+  await p.keyboard.press("Escape");
+
+  await sidebar.getByRole("button", { name: /阅读.*1/ }).click();
+  await expect(list.getByLabel("选择 产品设计原则")).toBeVisible();
+  await expect(list.getByLabel(/^选择 /)).toHaveCount(1);
+  await list.getByRole("button", { name: "画册", exact: true }).click();
+  await expect(list.getByLabel("笔记画册")).toContainText("产品设计原则");
+  await expect(list.getByLabel("笔记画册")).toContainText("阅读/产品");
+  if (process.env.LUMA_TEST_SCREENSHOTS)
+    await p.screenshot({
+      path: process.env.LUMA_TEST_SCREENSHOTS + "/base-gallery.png",
+    });
+  await list.getByRole("button", { name: "列表", exact: true }).click();
+  await expect(list.getByLabel("笔记列表")).toContainText(
+    "Unique Product Alias",
+  );
+  await list.getByLabel("新建视图", { exact: true }).click();
+  await p.getByLabel("视图名称").fill("我的阅读");
+  await p.getByRole("button", { name: "保存", exact: true }).click();
+  await sidebar.getByLabel("管理标签").click();
+  await dialog.getByLabel("编辑标签 产品").click();
+  await dialog.getByLabel("标签名称").fill("产品设计");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog.getByLabel("编辑标签 产品设计")).toBeVisible();
+  await dialog.getByLabel("编辑标签 研究").click();
+  await dialog.getByRole("button", { name: "合并标签", exact: true }).click();
+  await dialog.getByLabel("合并目标").click();
+  await p.getByRole("option", { name: "阅读/产品设计", exact: true }).click();
+  await dialog.getByRole("button", { name: "确认合并", exact: true }).click();
+  await expect(dialog.getByLabel("编辑标签 研究")).toHaveCount(0);
+  await dialog.getByLabel("关闭标签管理").click();
+  await expect(dialog).toHaveCount(0);
+  expect((await persisted()).resource.revision).toBe(first.resource.revision);
+  await p.reload();
+  await list.getByRole("button", { name: "我的阅读", exact: true }).click();
+  await expect(list.getByLabel("笔记列表")).toContainText("阅读/产品设计");
+  await expect(list.getByLabel("笔记列表").locator("article")).toHaveCount(1);
+  await p.setViewportSize({ width: 390, height: 780 });
+  await expect(list.getByLabel("笔记列表")).toBeVisible();
+  if (process.env.LUMA_TEST_SCREENSHOTS)
+    await p.screenshot({
+      path: process.env.LUMA_TEST_SCREENSHOTS + "/base-mobile-list.png",
+    });
+  await p.goto("/#intro");
+  await p.getByRole("button", { name: "编辑属性", exact: true }).click();
+  await expect(dialog.getByLabel("别名", { exact: true })).toHaveValue(
+    "Unique Product Alias",
+  );
+  if (process.env.LUMA_TEST_SCREENSHOTS)
+    await p.screenshot({
+      path: process.env.LUMA_TEST_SCREENSHOTS + "/metadata-mobile.png",
+    });
+  await p.keyboard.press("Escape");
+  await expect(p.locator(".tiptap").first()).toHaveText(original);
+});

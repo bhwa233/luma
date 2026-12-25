@@ -1,4 +1,4 @@
-import { profile } from "./spaces";
+import { profile, online } from "./spaces";
 import { useEffect, useState } from "react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -243,11 +243,19 @@ export function AISettings() {
         />
       </div>
       <div className="settings-row" data-search={tr("清空 AI 历史")}>
-        <span>{tr("本机对话与内置 AI 操作记录")}</span>
+        <span>
+          {online
+            ? "本机操作记录和云端最近 100 轮会话摘要"
+            : tr("本机对话与内置 AI 操作记录")}
+        </span>
         <Button
           variant="destructive"
           onClick={() =>
-            confirm ? void clearRounds().then(() => ask(false)) : ask(true)
+            confirm
+              ? void clearRounds()
+                  .then(() => ask(false))
+                  .catch(() => report("云端清空失败，请重试"))
+              : ask(true)
           }
         >
           {tr(confirm ? "确认清空？" : "清空 AI 历史")}

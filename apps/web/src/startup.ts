@@ -27,6 +27,23 @@ function paint(page: Resource, scroll: number) {
   title.textContent = page.title;
   snapshot.appendChild(title);
   if (page.kind === "note") {
+    const meta = page.noteMetadata;
+    const count =
+      (meta?.aliases?.length ?? 0) +
+      (meta?.tagIds?.length ?? 0) +
+      Object.keys(meta?.properties ?? page.pageStyle?.noteProperties ?? {})
+        .length;
+    if (count && !page.pageStyle?.board) {
+      const props = document.createElement("div");
+      props.className = "boot-properties";
+      props.textContent =
+        (document.documentElement.lang === "en"
+          ? "Note properties"
+          : "笔记属性") +
+        " · " +
+        count;
+      snapshot.appendChild(props);
+    }
     const body = document.createElement("div");
     body.className = "boot-body";
     body.innerHTML = renderPreview(page.doc, scroll);

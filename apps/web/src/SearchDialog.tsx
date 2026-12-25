@@ -218,6 +218,7 @@ function menu<T extends string>(
 }
 type Props = {
   details: Resource[];
+  catalog?: Resource;
   activeId?: string;
   items: Resource[];
   db: LocalRepository;
@@ -228,6 +229,7 @@ type Props = {
 };
 export function SearchDialog({
   activeId,
+  catalog,
   details,
   items,
   db,
@@ -249,7 +251,10 @@ export function SearchDialog({
   const input = useRef<HTMLInputElement>(null),
     results = useRef<HTMLDivElement>(null),
     article = useRef<HTMLDivElement>(null);
-  const index = useMemo(() => fullText(items, details), [items, details]);
+  const index = useMemo(
+    () => fullText(items, details, catalog),
+    [items, details, catalog],
+  );
   const [area, setArea] = useState<SearchArea>("all"),
     [within, setWithin] = useState(""),
     [saved, save] = useState(savedSearches),

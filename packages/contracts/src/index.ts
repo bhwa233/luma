@@ -1,4 +1,5 @@
 export * from "./selection";
+export * from "./pageTransform";
 export * from "./columnLimits";
 export * from "./boards";
 export * from "./boardModel";
@@ -178,7 +179,13 @@ export type Resource = {
   deleted?: boolean;
   purged?: boolean;
 } & (
-  | { kind: "note"; pageStyle?: import("./pages").PageStyle; doc: Block }
+  | {
+      kind: "note";
+      pageStyle?: import("./pages").PageStyle;
+      doc: Block;
+      noteMetadata?: import("./noteLibrary").NoteMetadata;
+      noteLibraryConfig?: import("./noteLibrary").NoteLibrary;
+    }
   | { kind: "folder" }
   | { kind: "shortcut"; target: string }
   | {

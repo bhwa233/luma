@@ -1,6 +1,6 @@
-import type { MiddlewareHandler } from "hono";
 import type { Env } from "./env";
-import { grants } from "./operations";
+import type { MiddlewareHandler } from "hono";
+import { grant, grants } from "./operations";
 import { digest, operationNames } from "@luma/contracts";
 export type Trace = {
   edit: boolean;
@@ -15,7 +15,7 @@ export type Trace = {
   retry?: boolean;
   group?: string;
 };
-type Context = { Bindings: Env; Variables: { trace: Trace } };
+type Context = import("./auth").AppEnv;
 const methods = new Set([
   "tools/call",
   "tools/list",
@@ -34,7 +34,9 @@ export const audit: MiddlewareHandler<Context> = async (c, next) => {
     db = c.env.DB;
   const auth = c.req.header("Authorization") ?? "";
   const hash = auth.startsWith("Bearer ") ? digest(auth.slice(7)) : "";
-  const api = c.req.path.startsWith("/api/v1");
+  // Only the owner session router installs this middleware on the AI path.
+  const assistant = c.req.path.startsWith("/api/ai/tools");
+  const api = assistant || c.req.path.startsWith("/api/v1");
   const body =
     !api && c.req.method === "POST"
       ? await c.req.raw
@@ -43,7 +45,9 @@ export const audit: MiddlewareHandler<Context> = async (c, next) => {
           .catch(() => null)
       : null;
   const method = api
-    ? "api"
+    ? assistant
+      ? "assistant"
+      : "api"
     : Array.isArray(body)
       ? "batch"
       : body?.method && methods.has(body.method)
@@ -60,7 +64,12 @@ export const audit: MiddlewareHandler<Context> = async (c, next) => {
     .prepare(
       "INSERT INTO ai_activity(started,client,method,tool) VALUES(?,?,?,?) RETURNING seq",
     )
-    .bind(started, hash ? digest(hash).slice(0, 12) : "—", method, tool)
+    .bind(
+      started,
+      assistant ? "Luma AI" : hash ? digest(hash).slice(0, 12) : "—",
+      method,
+      tool,
+    )
     .first<{ seq: number }>();
   if (!row) return c.json({ error: "Audit unavailable" }, 503);
   const trace: Trace = { edit: false, api, scopes: [] };
@@ -69,14 +78,22 @@ export const audit: MiddlewareHandler<Context> = async (c, next) => {
   let status = 500,
     outcome = "failed";
   try {
-    const token = hash
-      ? await db
-          .prepare(
-            "SELECT edit,user_id,scopes FROM api_tokens JOIN workspace_members USING(user_id) WHERE hash=? AND revoked IS NULL AND (expires IS NULL OR expires>?) AND workspace_id='personal'",
-          )
-          .bind(hash, started)
-          .first<{ edit: number; user_id: string; scopes: string }>()
-      : null;
+    const token = assistant
+      ? c.get("session")
+        ? {
+            user_id: c.get("session").userId,
+            edit: 1,
+            scopes: JSON.stringify(grant.options.filter((x) => x !== "edit")),
+          }
+        : null
+      : hash
+        ? await db
+            .prepare(
+              "SELECT edit,user_id,scopes FROM api_tokens JOIN workspace_members USING(user_id) WHERE hash=? AND revoked IS NULL AND (expires IS NULL OR expires>?) AND workspace_id='personal'",
+            )
+            .bind(hash, started)
+            .first<{ edit: number; user_id: string; scopes: string }>()
+        : null;
     if (!token) {
       status = 401;
       outcome = "denied";

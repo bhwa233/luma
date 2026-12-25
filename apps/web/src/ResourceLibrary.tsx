@@ -4,6 +4,12 @@ import {
   noteLibrary,
   libraryPropertyFields,
   notePropertyCells,
+  noteMeta,
+  matchesNoteTag,
+  withinNoteLibrary,
+  withNoteMetadata,
+  tagPath,
+  type NoteMetadataPatch,
   projectNoteLibrary,
   withNoteLibrary,
   withNoteProperties,
@@ -15,6 +21,7 @@ import {
   type NotePropertyField,
   type NotePropertyValues,
 } from "@luma/contracts";
+import { BoardSelect as Picker } from "./BoardSelect";
 import {
   PropertyManager,
   NotePropertyEditor,
@@ -55,6 +62,10 @@ import {
   Star,
   Trash2,
   X,
+  LayoutGrid,
+  List,
+  Table2,
+  Hash,
 } from "lucide-react";
 import { Workspace } from "./References";
 import { locale, tr } from "./i18n";
@@ -82,6 +93,8 @@ import { download } from "./download";
 type Route = "/all" | "/favorites" | "/trash";
 type Props = {
   route: Route;
+  tagScope?: string;
+  tagEpoch?: number;
   title: string;
   active: Resource[];
   disabled: boolean;
@@ -146,6 +159,8 @@ function preferences(key: string, defaults: TableView) {
 }
 export default function ResourceLibrary({
   route,
+  tagScope,
+  tagEpoch,
   title,
   active,
   batch,
@@ -183,6 +198,36 @@ export default function ResourceLibrary({
   };
   const [view, setView] = useState<TableView>(() => preferences(key, defaults));
   const [selectedView, setSelectedView] = useState("");
+  const [tagId, setTagId] = useState<string | undefined>(tagScope);
+  const [within, setWithin] = useState<string>();
+  useEffect(() => {
+    if (isCatalog && tagEpoch) {
+      setTagId(tagScope);
+      setSelectedView("");
+      setBaseNamedView(undefined);
+      setWithin(undefined);
+      const prefs = preferences(key, defaults);
+      if (tagScope) {
+        setView({
+          ...prefs,
+          conditions: undefined,
+          extraConditions: undefined,
+          matchAny: undefined,
+          extraAny: undefined,
+          eitherGroup: undefined,
+          group: undefined,
+        });
+        tab("note");
+        search("");
+        toggle(false);
+      } else {
+        setView(prefs);
+        tab(memory.type);
+        search(memory.query);
+        toggle(!!memory.query);
+      }
+    }
+  }, [tagEpoch]);
   const [viewDialog, setViewDialog] = useState<{
     mode: "new" | "rename";
     view?: NoteLibraryView;
@@ -269,14 +314,24 @@ export default function ResourceLibrary({
         ? [{ id: "marked", title: tr("收藏时间"), type: "date" as const }]
         : []),
       { id: "created", title: tr("创建时间"), type: "date" },
-      ...(isCatalog ? libraryPropertyFields(config) : []),
+      ...(isCatalog
+        ? libraryPropertyFields(config).map((f) =>
+            f.id === "tags" || f.id === "aliases"
+              ? { ...f, title: tr(f.title) }
+              : f,
+          )
+        : []),
     ],
     [trash, fav, isCatalog, config],
   );
   const activeIds = useMemo(() => new Set(fields.map((f) => f.id)), [fields]);
+  const [cardLimit, setCardLimit] = useState(200);
+  const alternate =
+    isCatalog && (view.layout === "list" || view.layout === "gallery");
   const visibleView = useMemo(
     () => ({
       ...view,
+      group: view.group && activeIds.has(view.group) ? view.group : undefined,
       conditions: view.conditions?.filter((c) => activeIds.has(c.field)),
       extraConditions: view.extraConditions?.filter((c) =>
         activeIds.has(c.field),
@@ -295,7 +350,12 @@ export default function ResourceLibrary({
   const canDrag =
     manual && type === "all" && !query && !view.conditions?.length && !disabled;
   const rows = useMemo(() => {
-    const list = entries.filter((r) => type === "all" || type === r.kind);
+    const list = entries.filter(
+      (r) =>
+        (type === "all" || type === r.kind) &&
+        (!isCatalog || !tagId || matchesNoteTag(r, config, tagId)) &&
+        (!isCatalog || !within || withinNoteLibrary(r, within, byId)),
+    );
     if (manual)
       list.sort(
         (a, b) => (a.favoriteOrder ?? Infinity) - (b.favoriteOrder ?? Infinity),
@@ -312,7 +372,7 @@ export default function ResourceLibrary({
           marked: iso(t?.marked),
           symbol: symbols[r.kind],
           star: r.favorite && !fav && !trash ? "  ☆" : "",
-          ...(isCatalog ? notePropertyCells(r, config) : {}),
+          ...(isCatalog ? notePropertyCells(r, config, byId) : {}),
         },
       };
     });
@@ -336,6 +396,8 @@ export default function ResourceLibrary({
     byId,
     isCatalog,
     config,
+    tagId,
+    within,
   ]);
   const selectedIds = useMemo(() => new Set(selected), [selected]);
   const picked = rows
@@ -352,10 +414,7 @@ export default function ResourceLibrary({
     if (disabled || !ready || !home) return false;
     try {
       const updated = withNoteLibrary(home, next);
-      if (
-        JSON.stringify(config) ===
-        JSON.stringify(updated.pageStyle?.noteLibrary)
-      )
+      if (JSON.stringify(config) === JSON.stringify(updated.noteLibraryConfig))
         return true;
       return (
         (await saveResource(updated, {
@@ -376,6 +435,12 @@ export default function ResourceLibrary({
       sort: false,
       query,
       kind: type,
+      tagId,
+      within,
+      layout: ["list", "gallery"].includes(visibleView.layout ?? "")
+        ? visibleView.layout
+        : "grid",
+      group: visibleView.group,
       conditions: visibleView.conditions,
       extraConditions: visibleView.extraConditions,
       matchAny: visibleView.matchAny,
@@ -399,11 +464,15 @@ export default function ResourceLibrary({
     setBaseNamedView(next);
     if (next) {
       setView(next);
+      setTagId(next.tagId);
+      setWithin(next.within);
       tab(next.kind);
       search(next.query);
       toggle(!!next.query);
     } else {
       setView(preferences(key, defaults));
+      setTagId(undefined);
+      setWithin(undefined);
       tab(memory.type);
       search(memory.query);
       toggle(!!memory.query);
@@ -442,13 +511,15 @@ export default function ResourceLibrary({
       r.kind !== "note" ||
       isMapId(r.id) ||
       r.detailOf ||
-      r.pageStyle?.locked ||
-      !config.fields.length
+      r.pageStyle?.locked
     )
       return;
     setPropertyEditor({ note: r, field, anchor });
   }
   async function saveProperties(patch: NotePropertyValues) {
+    return saveMetadata({ properties: patch });
+  }
+  async function saveMetadata(patch: NoteMetadataPatch) {
     const current = propertyEditor && byId.get(propertyEditor.note.id);
     if (
       !current ||
@@ -456,17 +527,16 @@ export default function ResourceLibrary({
       disabled
     )
       return false;
-    const next = withNoteProperties(current, config, patch);
+    const next = withNoteMetadata(current, config, patch, items);
     if (
       current.kind === "note" &&
-      JSON.stringify(current.pageStyle?.noteProperties ?? {}) ===
-        JSON.stringify(next.pageStyle.noteProperties)
+      JSON.stringify(noteMeta(current)) === JSON.stringify(noteMeta(next))
     )
       return true;
     return (
       (await saveResource(next, {
         op: "command",
-        label: tr("编辑笔记属性"),
+        label: tr("编辑笔记元数据"),
       })) === true
     );
   }
@@ -647,7 +717,7 @@ export default function ResourceLibrary({
           });
       });
     },
-    [columns, height],
+    [columns, height, alternate],
     rows,
     (!view.widths && !(isCatalog && config.fields.length)) || mobile,
     emptyText,
@@ -664,6 +734,7 @@ export default function ResourceLibrary({
   }, [selectedIds]);
   function reset() {
     memory.offset = 0;
+    setCardLimit(200);
     scroll(0);
     clear();
   }
@@ -736,17 +807,14 @@ export default function ResourceLibrary({
       <>
         {menu && action("重命名", null, () => rename(first))}
         {menu && action("复制", null, () => copy(first))}
-        {menu &&
-          isCatalog &&
-          first.kind === "note" &&
-          config.fields.length > 0 && (
-            <DropdownMenuItem
-              disabled={disabled || first.pageStyle?.locked}
-              onClick={() => openProperties(first)}
-            >
-              {tr("编辑笔记属性")}
-            </DropdownMenuItem>
-          )}
+        {menu && isCatalog && first.kind === "note" && (
+          <DropdownMenuItem
+            disabled={disabled || first.pageStyle?.locked}
+            onClick={() => openProperties(first)}
+          >
+            {tr("编辑笔记属性")}
+          </DropdownMenuItem>
+        )}
         {action("移动到", <FolderInput />, () =>
           show({ action: "move", items: targets }),
         )}
@@ -1055,147 +1123,412 @@ export default function ResourceLibrary({
             }}
           />
         )}
-        {error && <p role="alert">{error}</p>}
-        <div className="flex flex-1 min-h-0 relative">
-          <GridGutter
-            rows={rows}
-            offset={offset}
-            height={height}
-            header={
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={tr("全选")}
-                disabled={!rows.length}
-                onClick={() =>
-                  picked.length === rows.length
-                    ? clear()
-                    : pick(rows.map((r) => r.id))
-                }
+        {isCatalog && !selecting && (
+          <div className="flex flex-wrap items-center gap-2 py-2 border-b border-border">
+            <div className="inline-flex rounded-md border border-border p-0.5">
+              {(
+                [
+                  ["grid", Table2, "表格"],
+                  ["list", List, "列表"],
+                  ["gallery", LayoutGrid, "画册"],
+                ] as const
+              ).map(([layout, Icon, label]) => (
+                <Button
+                  key={layout}
+                  variant={
+                    (view.layout ?? "grid") === layout ? "secondary" : "ghost"
+                  }
+                  size="sm"
+                  aria-pressed={(view.layout ?? "grid") === layout}
+                  onClick={() => {
+                    save({ ...visibleView, layout });
+                    reset();
+                  }}
+                >
+                  <Icon />
+                  {tr(label)}
+                </Button>
+              ))}
+            </div>
+            <Popover>
+              <PopoverTrigger render={<Button variant="outline" size="sm" />}>
+                <Hash />
+                {tagId ? tagPath(config.tags ?? [], tagId) : tr("标签范围")}
+                {within
+                  ? " · " + (byId.get(within)?.title ?? tr("已删除"))
+                  : ""}
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                className="w-72 max-w-[calc(100vw-24px)]"
               >
-                {picked.length && picked.length === rows.length ? (
-                  <SquareCheck />
-                ) : (
-                  <Square />
-                )}
-              </Button>
-            }
-          >
-            {(r, i, style) => (
-              <Button
-                key={r.id}
-                className="absolute w-full border-b rounded-none border-border text-muted-foreground aria-pressed:text-[var(--blue)]"
-                variant="ghost"
-                style={style}
-                draggable={canDrag}
-                onDragStart={(e) =>
-                  e.dataTransfer.setData("application/x-favorite", r.id)
-                }
-                onDragOver={(e) => {
-                  if (canDrag) e.preventDefault();
-                }}
-                onDrop={(e) =>
-                  drop(e.dataTransfer.getData("application/x-favorite"), r.id)
-                }
-                aria-label={tr("选择") + " " + byId.get(r.id)?.title}
-                aria-pressed={selectedIds.has(r.id)}
-                onClick={() => check(r.id)}
-              >
-                {selectedIds.has(r.id) ? (
-                  <SquareCheck />
-                ) : canDrag ? (
-                  <GripVertical />
-                ) : (
-                  <Square />
-                )}
-              </Button>
-            )}
-          </GridGutter>
-          <div className="min-w-0 flex-1 relative">
-            <div ref={host} className="h-full w-full" aria-label={title} />
-            {propertyEditor && (
-              <NotePropertyEditor
-                key={propertyEditor.note.id + (propertyEditor.field ?? "")}
-                note={propertyEditor.note}
-                fields={config.fields.filter(
-                  (f) => !propertyEditor.field || f.id === propertyEditor.field,
-                )}
-                anchor={propertyEditor.anchor}
-                mobile={mobile}
-                close={() => setPropertyEditor(undefined)}
-                save={saveProperties}
+                <strong>{tr("查询范围")}</strong>
+                <Picker
+                  label={tr("标签范围")}
+                  value={tagId ?? ""}
+                  options={[
+                    { value: "", label: tr("全部标签") },
+                    ...(config.tags ?? [])
+                      .filter((t) => !t.mergedInto)
+                      .map((t) => ({
+                        value: t.id,
+                        label: tagPath(config.tags ?? [], t.id),
+                      })),
+                  ]}
+                  change={(v) => {
+                    setTagId(v || undefined);
+                    reset();
+                  }}
+                />
+                <Picker
+                  label={tr("目录范围")}
+                  value={within ?? ""}
+                  options={[
+                    { value: "", label: tr("全部目录") },
+                    ...active
+                      .filter((r) => r.kind === "folder" || r.kind === "note")
+                      .map((r) => ({
+                        value: r.id,
+                        label:
+                          (libraryPath(r, byId)
+                            ? libraryPath(r, byId) + " / "
+                            : "") + r.title,
+                      })),
+                  ]}
+                  change={(v) => {
+                    setWithin(v || undefined);
+                    reset();
+                  }}
+                />
+              </PopoverContent>
+            </Popover>
+            {alternate && (
+              <Picker
+                label={tr("分组")}
+                value={visibleView.group ?? ""}
+                options={[
+                  { value: "", label: tr("不分组") },
+                  ...fields.map((f) => ({ value: f.id, label: f.title })),
+                ]}
+                change={(v) => save({ ...visibleView, group: v || undefined })}
               />
             )}
+          </div>
+        )}
+        {error && <p role="alert">{error}</p>}
+        {alternate ? (
+          <div
+            className="flex-1 min-h-0 overflow-auto py-3"
+            aria-label={tr(view.layout === "gallery" ? "笔记画册" : "笔记列表")}
+          >
             {!rows.length && (
-              <p className="sr-only" aria-live="polite">
+              <p className="text-center py-6 text-muted-foreground">
                 {emptyText}
               </p>
             )}
-          </div>
-          <GridGutter
-            rows={rows}
-            offset={offset}
-            height={height}
-            header={null}
-            className={
-              trash && !mobile ? "!w-24" : fav && !mobile ? "!w-16" : ""
-            }
-          >
-            {(row, i, style) => {
-              const r = byId.get(row.id)!;
-              return (
-                <div
-                  key={r.id}
-                  style={style}
-                  className="absolute flex items-center justify-center w-full border-b border-border"
-                >
-                  <Button
-                    className="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:bg-background"
-                    variant="plain"
-                    onClick={() => activate(r)}
-                  >
-                    {r.title || tr("未命名")}
-                  </Button>
-                  {selecting ? null : trash && !mobile ? (
-                    actions([r], false, true)
-                  ) : (
-                    <>
-                      {fav && !mobile && (
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          disabled={disabled}
-                          aria-label={tr("取消收藏") + " " + r.title}
-                          onClick={() =>
-                            run([r], { favorite: false }, "取消收藏")
-                          }
-                        >
-                          <Star className="text-[var(--blue)]" />
-                        </Button>
-                      )}
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={r.title + tr("操作")}
-                            />
-                          }
-                        >
-                          <Ellipsis />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          {actions([r], true)}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </>
+            {(() => {
+              const groups = new Map<string, typeof rows>();
+              for (const row of rows.slice(0, cardLimit)) {
+                const key = visibleView.group
+                  ? (row as Record<string, string>)[visibleView.group] ||
+                    tr("未填写")
+                  : "";
+                const group = groups.get(key);
+                if (group) group.push(row);
+                else groups.set(key, [row]);
+              }
+              return [...groups].map(([group, records]) => (
+                <section key={group} className="mb-3">
+                  {group && (
+                    <h3 className="py-2 text-sm text-muted-foreground">
+                      {group} · {records.length}
+                    </h3>
                   )}
-                </div>
-              );
-            }}
-          </GridGutter>
-        </div>
+                  <div
+                    className={
+                      view.layout === "gallery"
+                        ? "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"
+                        : "flex flex-col gap-1"
+                    }
+                  >
+                    {records.map((row) => {
+                      const r = byId.get(row.id)!;
+                      const data = row as Record<string, string>,
+                        meta = noteMeta(r);
+                      return (
+                        <article
+                          key={r.id}
+                          className="border border-border rounded-lg p-3 min-w-0 flex gap-2 items-start bg-background"
+                        >
+                          {selecting && (
+                            <Button
+                              size="icon-sm"
+                              variant="ghost"
+                              aria-label={tr("选择") + " " + r.title}
+                              aria-pressed={selectedIds.has(r.id)}
+                              onClick={() => check(r.id)}
+                            >
+                              {selectedIds.has(r.id) ? (
+                                <SquareCheck />
+                              ) : (
+                                <Square />
+                              )}
+                            </Button>
+                          )}
+                          <button
+                            className="flex-1 text-left min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                            onClick={() => activate(r)}
+                          >
+                            <div className="flex justify-between gap-2">
+                              <strong className="truncate">
+                                {r.title || tr("未命名")}
+                              </strong>
+                              <span className="text-xs text-muted-foreground whitespace-nowrap">
+                                {when(data.edited)}
+                              </span>
+                            </div>
+                            {view.layout === "gallery" && (
+                              <p className="text-sm text-muted-foreground line-clamp-2 my-2">
+                                {r.kind === "note"
+                                  ? plainText(r.doc).slice(0, 240)
+                                  : tr("多维表格")}
+                              </p>
+                            )}
+                            {data.tags && (
+                              <div className="flex flex-wrap gap-1 my-1">
+                                {data.tags.split("，").map((t) => (
+                                  <span
+                                    key={t}
+                                    className="bg-muted rounded px-2 py-0.5 text-xs"
+                                  >
+                                    #{t}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            {meta.aliases?.length && (
+                              <div className="text-xs text-muted-foreground truncate">
+                                {tr("别名")}: {meta.aliases.join("，")}
+                              </div>
+                            )}
+                            <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs mt-1 text-muted-foreground">
+                              {config.fields
+                                .filter(
+                                  (f) =>
+                                    !visibleView.hidden?.includes(f.id) &&
+                                    data[f.id],
+                                )
+                                .slice(0, 5)
+                                .map((f) => (
+                                  <span
+                                    key={f.id}
+                                    className="truncate max-w-full"
+                                  >
+                                    {f.title}: {data[f.id]}
+                                  </span>
+                                ))}
+                            </div>
+                          </button>
+                          {!selecting && (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger
+                                render={
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={r.title + tr("操作")}
+                                  />
+                                }
+                              >
+                                <Ellipsis />
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                {actions([r], true)}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+              ));
+            })()}
+            {rows.length > cardLimit && (
+              <Button
+                variant="ghost"
+                className="w-full"
+                onClick={() => setCardLimit(cardLimit + 200)}
+              >
+                {tr("加载更多")}
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-1 min-h-0 relative">
+            <GridGutter
+              rows={rows}
+              offset={offset}
+              height={height}
+              header={
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={tr("全选")}
+                  disabled={!rows.length}
+                  onClick={() =>
+                    picked.length === rows.length
+                      ? clear()
+                      : pick(rows.map((r) => r.id))
+                  }
+                >
+                  {picked.length && picked.length === rows.length ? (
+                    <SquareCheck />
+                  ) : (
+                    <Square />
+                  )}
+                </Button>
+              }
+            >
+              {(r, i, style) => (
+                <Button
+                  key={r.id}
+                  className="absolute w-full border-b rounded-none border-border text-muted-foreground aria-pressed:text-[var(--blue)]"
+                  variant="ghost"
+                  style={style}
+                  draggable={canDrag}
+                  onDragStart={(e) =>
+                    e.dataTransfer.setData("application/x-favorite", r.id)
+                  }
+                  onDragOver={(e) => {
+                    if (canDrag) e.preventDefault();
+                  }}
+                  onDrop={(e) =>
+                    drop(e.dataTransfer.getData("application/x-favorite"), r.id)
+                  }
+                  aria-label={tr("选择") + " " + byId.get(r.id)?.title}
+                  aria-pressed={selectedIds.has(r.id)}
+                  onClick={() => check(r.id)}
+                >
+                  {selectedIds.has(r.id) ? (
+                    <SquareCheck />
+                  ) : canDrag ? (
+                    <GripVertical />
+                  ) : (
+                    <Square />
+                  )}
+                </Button>
+              )}
+            </GridGutter>
+            <div className="min-w-0 flex-1 relative">
+              <div ref={host} className="h-full w-full" aria-label={title} />
+              {propertyEditor && (
+                <NotePropertyEditor
+                  key={propertyEditor.note.id + (propertyEditor.field ?? "")}
+                  note={propertyEditor.note}
+                  fields={config.fields.filter(
+                    (f) =>
+                      !propertyEditor.field || f.id === propertyEditor.field,
+                  )}
+                  anchor={propertyEditor.anchor}
+                  mobile={mobile}
+                  close={() => setPropertyEditor(undefined)}
+                  resources={items}
+                  config={!propertyEditor.field ? config : undefined}
+                  saveMetadata={
+                    !propertyEditor.field ? saveMetadata : undefined
+                  }
+                  save={saveProperties}
+                />
+              )}
+
+              {!rows.length && (
+                <p className="sr-only" aria-live="polite">
+                  {emptyText}
+                </p>
+              )}
+            </div>
+            <GridGutter
+              rows={rows}
+              offset={offset}
+              height={height}
+              header={null}
+              className={
+                trash && !mobile ? "!w-24" : fav && !mobile ? "!w-16" : ""
+              }
+            >
+              {(row, i, style) => {
+                const r = byId.get(row.id)!;
+                return (
+                  <div
+                    key={r.id}
+                    style={style}
+                    className="absolute flex items-center justify-center w-full border-b border-border"
+                  >
+                    <Button
+                      className="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:bg-background"
+                      variant="plain"
+                      onClick={() => activate(r)}
+                    >
+                      {r.title || tr("未命名")}
+                    </Button>
+                    {selecting ? null : trash && !mobile ? (
+                      actions([r], false, true)
+                    ) : (
+                      <>
+                        {fav && !mobile && (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            disabled={disabled}
+                            aria-label={tr("取消收藏") + " " + r.title}
+                            onClick={() =>
+                              run([r], { favorite: false }, "取消收藏")
+                            }
+                          >
+                            <Star className="text-[var(--blue)]" />
+                          </Button>
+                        )}
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            render={
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={r.title + tr("操作")}
+                              />
+                            }
+                          >
+                            <Ellipsis />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {actions([r], true)}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </>
+                    )}
+                  </div>
+                );
+              }}
+            </GridGutter>
+          </div>
+        )}
+        {alternate && propertyEditor && (
+          <NotePropertyEditor
+            key={propertyEditor.note.id + (propertyEditor.field ?? "")}
+            note={propertyEditor.note}
+            fields={config.fields.filter(
+              (f) => !propertyEditor.field || f.id === propertyEditor.field,
+            )}
+            anchor={propertyEditor.anchor}
+            mobile={mobile}
+            close={() => setPropertyEditor(undefined)}
+            resources={items}
+            config={!propertyEditor.field ? config : undefined}
+            saveMetadata={!propertyEditor.field ? saveMetadata : undefined}
+            save={saveProperties}
+          />
+        )}
         {viewDialog && (
           <ViewNameDialog
             initial={viewDialog.view?.title ?? ""}

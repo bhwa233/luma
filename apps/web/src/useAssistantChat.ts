@@ -14,6 +14,13 @@ export function requestedEdit(question: string, intent: Intent) {
   )
     return;
   if (
+    !intent.selection &&
+    /全文改写|重写全文|润色全文|全文润色|纠错|修正错别字|改写.{0,4}笔记|重写.{0,4}笔记|proofread|rewrite the note/i.test(
+      question,
+    )
+  )
+    return "replace";
+  if (
     intent.selection &&
     /改写|替换|润色|\b(rewrite|replace|polish)\b/i.test(question)
   )
@@ -51,6 +58,7 @@ type Request = {
   system: string;
   proposal?: Intent["mode"] | "workspace";
   roundId?: string;
+  agent?: import("./ai-client").Context;
 };
 function content(message?: UIMessage) {
   return message?.role === "assistant"
@@ -92,11 +100,15 @@ export function useAssistantChat() {
                     c.enqueue({ type: "text-delta", id, delta });
                   },
                   req.proposal,
+                  req.agent,
                 );
                 if (structured && /^\{\s*"steps"/.test(unfence(buffer))) {
-                  const input = assistantPlan.parse(
-                    JSON.parse(unfence(buffer)),
-                  );
+                  let input;
+                  try {
+                    input = assistantPlan.parse(JSON.parse(unfence(buffer)));
+                  } catch {
+                    throw Error("format");
+                  }
                   c.enqueue({ type: "text-end", id });
                   c.enqueue({
                     type: "tool-input-available",

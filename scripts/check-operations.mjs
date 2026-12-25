@@ -126,6 +126,7 @@ const mappings = {
   笔记地图: "list_blocks set_page_style",
   设置笔记属性与视图: "set_note_library query_note_library",
   编辑笔记属性: "set_note_properties",
+  编辑笔记元数据: "set_note_metadata",
   转为多维表格: "convert_map",
   "Luma AI": "ai_suggest",
   增量导入: "preview_import commit_import",

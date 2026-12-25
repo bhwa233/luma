@@ -1,3 +1,5 @@
+import { applyNoteDefaults, noteLibrary } from "@luma/contracts";
+import { TagSidebar } from "./NoteLibraryControls";
 import { FolderViews, folderRoute, type Mode } from "./FolderViews";
 import {
   mapId,
@@ -246,6 +248,8 @@ function App({
   const [items, setItems] = useState(initial);
   const current = useRef(new Map(initial.map((r) => [r.id, r])));
   const [id, setId] = useState(() => pageRoute(location.hash));
+  const [catalogTag, setCatalogTag] = useState<string>();
+  const [catalogEpoch, setCatalogEpoch] = useState(0);
   const authRequested = useRef(false);
   const [panel, show] = useState("");
   const [tableContext, setTableContext] = useState<Intent>();
@@ -665,6 +669,10 @@ function App({
       className: "nav",
       "aria-pressed": id === route,
       onClick: () => {
+        if (route === "/all") {
+          setCatalogTag(undefined);
+          setCatalogEpoch((x) => x + 1);
+        }
         location.hash = route;
         setId(route);
         if (innerWidth <= 760) hide(true);
@@ -737,7 +745,7 @@ function App({
     const target = page?.id ?? "/all";
     history.replaceState(null, "", "#" + target);
     setId(target);
-    if (ai?.id === id) {
+    if (ai?.id === id && !ai.follow) {
       ask(undefined);
       reveal(false);
     }
@@ -1105,7 +1113,11 @@ function App({
     const previous = current.current.get(item.id);
     if (
       change.op === "command" &&
-      [tr("设置笔记属性与视图"), tr("编辑笔记属性")].includes(change.label) &&
+      [
+        tr("设置笔记属性与视图"),
+        tr("编辑笔记属性"),
+        tr("编辑笔记元数据"),
+      ].includes(change.label) &&
       previous?.revision !== item.revision
     ) {
       rejectRecord(tr("视图已更新，请重新打开"));
@@ -1470,7 +1482,11 @@ function App({
     folder = (route ? route[1] : page?.parent) ?? null,
     label = "",
   ) {
-    const resource = create(kind, folder, label);
+    const resource = applyNoteDefaults(
+      create(kind, folder, label),
+      noteLibrary(items),
+      items,
+    );
     insert(resource);
     return resource.id;
   }
@@ -2299,6 +2315,28 @@ function App({
                       )}
                     </nav>
                   )}
+                  {!mini && ready && (
+                    <TagSidebar
+                      ensureHome={async () => {
+                        if (!current.current.has(HOME_BOARD_ID)) {
+                          const item = await db.ensureHome(
+                            homeBoard(active, tr),
+                          );
+                          current.current.set(item.id, item);
+                          setItems([...current.current.values()]);
+                          requestSync();
+                        }
+                      }}
+                      active={library === "/all" ? catalogTag : undefined}
+                      onSelect={(tag) => {
+                        setCatalogTag(tag);
+                        setCatalogEpoch((x) => x + 1);
+                        location.hash = "/all";
+                        setId("/all");
+                        if (innerWidth <= 760) hide(true);
+                      }}
+                    />
+                  )}
                 </div>
               </ScrollArea>
               <div className="rail-footer">
@@ -2658,6 +2696,8 @@ function App({
               <ResourceLibrary
                 key={library}
                 route={library}
+                tagScope={catalogTag}
+                tagEpoch={catalogEpoch}
                 title={libraryTitle}
                 active={active}
                 batch={batchResources}
@@ -3414,6 +3454,7 @@ function App({
             ) : panel === tr("搜索") ? (
               <SearchDialog
                 details={items.filter((r) => !!r.detailOf && !r.deleted)}
+                catalog={homePage}
                 activeId={page?.id}
                 items={active}
                 db={db}

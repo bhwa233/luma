@@ -12,6 +12,7 @@
     "@luma/contracts": "workspace:*",
     "@luma/formula": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.3",
+    "agents": "0.38.1",
     "ai": "^6.0.351",
     "better-auth": "1.7.31",
     "hono": "^4.12.0",

@@ -1,3 +1,5 @@
+import { sensitive } from "./cloud-tools";
+import { duplicates, inspection, promotion } from "./agent-tasks";
 import { useState, useMemo } from "react";
 import {
   Confirmation,
@@ -23,8 +25,16 @@ export function Approval({
   cancel,
   undo,
   locate,
+  mode,
+  review,
+  switchAgent,
+  all,
 }: {
   r: Round;
+  mode: import("@luma/contracts").AgentMode;
+  review: () => void;
+  switchAgent: () => void;
+  all: Resource[];
   items: Resource[];
   busy: boolean;
   execute: (plan: Plan) => void;
@@ -36,13 +46,37 @@ export function Approval({
   const [draft, set] = useState(saved);
   const [edit, toggle] = useState(false);
   const { state } = saved;
+  const [excluded, exclude] = useState<number[]>([]);
+  const selected = draft.steps
+    .map((_, j) => j)
+    .filter((j) => !excluded.includes(j));
+  const chosen = {
+    ...draft,
+    steps: selected.map((j) => draft.steps[j]),
+    duplicatesAllowed: selected.flatMap((j, k) =>
+      draft.duplicatesAllowed?.includes(j) ? [k] : [],
+    ),
+  };
+  const conflicts = state
+    ? new Map<number, string[]>()
+    : duplicates(chosen, items);
+  const conversion = draft.conversion;
+  const note = items.find((x) => x.id === conversion?.note);
+  const table = items.find((x) => x.id === conversion?.table);
+  const locked =
+    !note ||
+    note.kind !== "note" ||
+    note.detailOf ||
+    note.pageStyle?.locked ||
+    inspection(note, all);
+
   const tables = items.filter(
     (x) => x.kind === "table" && Object.hasOwn(draft.versions, x.id),
   );
   const preview = useMemo(() => {
     if (state) return;
     try {
-      return { data: prepare(draft, items, r.id) };
+      return { data: prepare(chosen, conversion ? all : items, r.id) };
     } catch (e) {
       return {
         error:
@@ -59,11 +93,14 @@ export function Approval({
             : "内容已变更或字段无效，请检查后重试",
       };
     }
-  }, [draft, items, r.id, state]);
-  const risky = draft.steps.some((s) => s.op === "remove" || s.op === "trash");
+  }, [draft, items, r.id, state, excluded, all]);
+  const [armed, arm] = useState(false);
+  const extraCheck = !!saved.cloud && sensitive(saved.cloud);
+  const risky = chosen.steps.some((s) => s.op === "remove" || s.op === "trash");
   const first = draft.steps[0];
   const target = saved.steps[0];
-  const disabled = busy || policy() === "read";
+  const disabled =
+    busy || (policy() === "read" && saved.cloud?.scope !== "read");
   return (
     <Confirmation
       className="min-w-0 rounded-xl border border-border bg-muted/40 p-3 text-sm"
@@ -81,8 +118,44 @@ export function Approval({
       <ConfirmationRequest>
         <div className="text-xs text-muted-foreground flex gap-2 items-center">
           <Check size={14} className="text-emerald-500" />
-          已读取 {r.sources.length} 个来源 · 等待确认
+          已读取 {r.sources.length} 个来源 ·{" "}
+          {r.mode === "Plan" ? "计划预览" : "等待确认"}
         </div>
+        {conversion && note && table && (
+          <>
+            <strong>将嵌入表格转为独立表格</strong>
+            <div className="flex gap-1 flex-wrap">
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => locate(table.id)}
+              >
+                打开原表
+              </Button>
+              {[true, false].map((keep) => (
+                <Button
+                  key={String(keep)}
+                  size="xs"
+                  disabled={!keep && !!locked}
+                  variant={conversion.keep === keep ? "default" : "ghost"}
+                  onClick={() =>
+                    set({
+                      ...promotion(note, table, all, keep),
+                      versions: saved.versions,
+                    })
+                  }
+                >
+                  {keep ? "保留原笔记" : "移至回收站"}
+                </Button>
+              ))}
+            </div>
+            {locked && (
+              <small>
+                原笔记含其他内容、引用或受保护的设置，将保留原笔记。
+              </small>
+            )}
+          </>
+        )}
         {tables.length > 1 &&
           draft.steps.every(
             (s) => s.op === "insert" && s.target === first.target,
@@ -94,6 +167,7 @@ export function Approval({
               change={(target) =>
                 set({
                   ...draft,
+                  duplicatesAllowed: [],
                   steps: draft.steps.map((s) => ({ ...s, target })),
                 })
               }
@@ -102,37 +176,127 @@ export function Approval({
         <div className="grid gap-3 max-h-[45dvh] overflow-auto">
           {draft.steps.map((s, j) => {
             const t = items.find((x) => x.id === s.target);
-            const label = preview?.data?.labels[j];
+            const k = selected.indexOf(j);
+            const label = preview?.data?.labels[k];
+            const hits = conflicts.get(k);
+            const canReplace =
+              hits?.length === 1 &&
+              draft.visibleRows?.[s.target]?.includes(hits[0]) !== false &&
+              hits[0];
             return (
               <div className="border-t border-border pt-2 grid gap-1" key={j}>
-                <strong>{label?.split("\n")[0] ?? t?.title}</strong>
-                {label
-                  ?.split("\n")
-                  .slice(1)
-                  .map((line, k) => (
-                    <div className="whitespace-pre-wrap break-words" key={k}>
-                      {line.includes(" → ") ? (
-                        <>
-                          <del className="text-destructive">
-                            {line.split(" → ")[0]}
-                          </del>{" "}
-                          →{" "}
-                          <span className="text-emerald-600 dark:text-emerald-400">
-                            {line.slice(line.indexOf(" → ") + 3)}
-                          </span>
-                        </>
-                      ) : line.includes("  ") ? (
-                        <span className="grid grid-cols-[30%_1fr] gap-2">
-                          <span className="text-muted-foreground">
-                            {line.slice(0, line.indexOf("  "))}
-                          </span>
-                          <span>{line.slice(line.indexOf("  ") + 2)}</span>
-                        </span>
-                      ) : (
-                        line
+                {!conversion && draft.steps.length > 1 && (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    aria-pressed={k !== -1}
+                    className="justify-start"
+                    onClick={() =>
+                      exclude(
+                        k === -1
+                          ? excluded.filter((n) => n !== j)
+                          : [...excluded, j],
+                      )
+                    }
+                  >
+                    {k === -1 ? "□ 已跳过" : "☑ 已选择"} · {j + 1}
+                  </Button>
+                )}
+                {hits && (
+                  <div role="alert" className="grid gap-2">
+                    <strong>发现相同名称或链接，请选择操作</strong>
+                    <div className="flex gap-1 flex-wrap">
+                      {canReplace && (
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          onClick={() => {
+                            const copy = structuredClone(draft);
+                            copy.steps[j] = {
+                              ...s,
+                              op: "update",
+                              row: canReplace,
+                            };
+                            set(copy);
+                          }}
+                        >
+                          更新已有记录
+                        </Button>
                       )}
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        onClick={() =>
+                          set({
+                            ...draft,
+                            duplicatesAllowed: [
+                              ...(draft.duplicatesAllowed ?? []),
+                              j,
+                            ],
+                          })
+                        }
+                      >
+                        仍然新增
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        onClick={() =>
+                          draft.steps.length === 1
+                            ? cancel()
+                            : exclude([...excluded, j])
+                        }
+                      >
+                        跳过
+                      </Button>
                     </div>
-                  ))}
+                  </div>
+                )}
+                {saved.cloud ? (
+                  <>
+                    <strong>{saved.cloud.description}</strong>
+                    <code>
+                      {saved.cloud.name} · {saved.cloud.scope}
+                    </code>
+                    <pre className="whitespace-pre-wrap break-all">
+                      {JSON.stringify(saved.cloud.args, null, 2)}
+                    </pre>
+                  </>
+                ) : (
+                  <>
+                    <strong>{label?.split("\n")[0] ?? t?.title}</strong>
+                    {label
+                      ?.split("\n")
+                      .slice(1)
+                      .map((line, k) => (
+                        <div
+                          className="whitespace-pre-wrap break-words"
+                          key={k}
+                        >
+                          {line.includes(" → ") ? (
+                            <>
+                              <del className="text-destructive">
+                                {line.split(" → ")[0]}
+                              </del>{" "}
+                              →{" "}
+                              <span className="text-emerald-600 dark:text-emerald-400">
+                                {line.slice(line.indexOf(" → ") + 3)}
+                              </span>
+                            </>
+                          ) : line.includes("  ") ? (
+                            <span className="grid grid-cols-[30%_1fr] gap-2">
+                              <span className="text-muted-foreground">
+                                {line.slice(0, line.indexOf("  "))}
+                              </span>
+                              <span>{line.slice(line.indexOf("  ") + 2)}</span>
+                            </span>
+                          ) : (
+                            line
+                          )}
+                        </div>
+                      ))}
+                  </>
+                )}
                 {edit &&
                   s.values?.map((v, k) => {
                     const f =
@@ -160,7 +324,7 @@ export function Approval({
                             change={(value) => {
                               const copy = structuredClone(draft);
                               copy.steps[j].values![k].field = value;
-                              set(copy);
+                              set({ ...copy, duplicatesAllowed: [] });
                             }}
                           />
                         ) : (
@@ -173,7 +337,7 @@ export function Approval({
                             onChange={(e) => {
                               const copy = structuredClone(draft);
                               copy.steps[j].values![k].value = e.target.value;
-                              set(copy);
+                              set({ ...copy, duplicatesAllowed: [] });
                             }}
                           />
                         </InputGroup>
@@ -188,7 +352,7 @@ export function Approval({
                       onChange={(e) => {
                         const copy = structuredClone(draft);
                         copy.steps[j].text = e.target.value;
-                        set(copy);
+                        set({ ...copy, duplicatesAllowed: [] });
                       }}
                     />
                   </InputGroup>
@@ -203,27 +367,71 @@ export function Approval({
           </div>
         )}
         <ConfirmationActions className="w-full flex-wrap border-t border-border pt-2">
-          {draft.steps.some((s) => s.values || s.text !== undefined) && (
-            <ConfirmationAction variant="outline" onClick={() => toggle(!edit)}>
-              {edit ? "完成编辑" : "编辑内容"}
-            </ConfirmationAction>
-          )}
+          {!conversion &&
+            draft.steps.some((s) => s.values || s.text !== undefined) && (
+              <ConfirmationAction
+                variant="outline"
+                onClick={() => toggle(!edit)}
+              >
+                {edit ? "完成编辑" : "编辑内容"}
+              </ConfirmationAction>
+            )}
           <ConfirmationAction variant="ghost" disabled={busy} onClick={cancel}>
             取消
           </ConfirmationAction>
-          <ConfirmationAction
-            disabled={disabled || !preview?.data || edit}
-            variant={risky ? "destructive" : "default"}
-            onClick={() => execute(draft)}
-          >
-            {risky
-              ? "确认删除"
-              : draft.steps.length > 1
-                ? "确认全部变更 (" + draft.steps.length + ")"
-                : first.op === "insert"
-                  ? "确认添加"
-                  : "确认修改"}
-          </ConfirmationAction>
+          {r.mode === "Plan" ? (
+            <ConfirmationAction onClick={review} disabled={disabled}>
+              转为 Agent 执行
+            </ConfirmationAction>
+          ) : saved.cloud &&
+            (mode === "Agent" ||
+              (saved.cloud.scope === "read" && mode === "Ask")) ? (
+            <ConfirmationAction
+              disabled={busy || disabled}
+              variant={extraCheck ? "destructive" : "default"}
+              onClick={() =>
+                extraCheck && !armed ? arm(true) : execute(chosen)
+              }
+            >
+              {extraCheck && !armed
+                ? "检查高风险操作"
+                : saved.cloud.scope === "read"
+                  ? "确认读取"
+                  : "确认执行 " + saved.cloud.name}
+            </ConfirmationAction>
+          ) : mode !== "Agent" ? (
+            <ConfirmationAction onClick={switchAgent}>
+              切换到 Agent
+            </ConfirmationAction>
+          ) : (
+            <ConfirmationAction
+              disabled={
+                disabled ||
+                !selected.length ||
+                !!conflicts.size ||
+                !preview?.data ||
+                edit
+              }
+              variant={risky ? "destructive" : "default"}
+              onClick={() => execute(chosen)}
+            >
+              {saved.transform
+                ? ["table", "note"].includes(saved.transform)
+                  ? "确认转换"
+                  : "确认整理"
+                : conversion
+                  ? preview?.data?.next.length === 0
+                    ? "打开独立表格"
+                    : "确认转换"
+                  : risky
+                    ? "确认删除"
+                    : chosen.steps.length > 1
+                      ? "确认全部变更 (" + chosen.steps.length + ")"
+                      : first.op === "insert"
+                        ? "确认添加"
+                        : "确认修改"}
+            </ConfirmationAction>
+          )}
         </ConfirmationActions>
       </ConfirmationRequest>
       <ConfirmationRejected>已取消</ConfirmationRejected>
@@ -232,17 +440,28 @@ export function Approval({
           <Check size={15} className="text-emerald-500" />
           {state === "undone"
             ? "已撤销"
-            : "已写入 " + saved.steps.length + " 项"}
+            : saved.cloud
+              ? "已执行 · " + saved.cloud.name
+              : saved.transform
+                ? saved.labels?.[0]?.split("\n")[0]
+                : saved.conversion
+                  ? "已转换为独立表格"
+                  : "已写入 " + saved.steps.length + " 项"}
           {state === "applied" && (
             <>
-              {target.op !== "trash" && (
+              {!saved.cloud && target.op !== "trash" && (
                 <Button
                   className="ml-auto"
                   variant="ghost"
                   size="xs"
                   onClick={() =>
                     locate(
-                      target.op === "createNote" ? r.id + "-0" : target.target,
+                      saved.transform &&
+                        ["table", "note"].includes(saved.transform)
+                        ? "page-" + r.id
+                        : target.op === "createNote"
+                          ? r.id + "-0"
+                          : target.target,
                       saved.steps.length === 1 ? saved.row : undefined,
                     )
                   }
@@ -263,7 +482,7 @@ export function Approval({
             </>
           )}
         </div>
-        <details>
+        <details open={!!saved.cloud}>
           <summary>查看变更</summary>
           <div className="whitespace-pre-wrap">{saved.labels?.join("\n")}</div>
         </details>

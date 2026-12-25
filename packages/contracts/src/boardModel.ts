@@ -187,6 +187,8 @@ export function validHome(item: Resource) {
     return (
       item.kind === "note" &&
       !item.detailOf &&
+      !item.noteMetadata &&
+      !item.noteLibraryConfig &&
       item.id === mapId(item.parent) &&
       (item.purged ||
         (!!item.pageStyle?.noteMap &&
@@ -199,6 +201,7 @@ export function validHome(item: Resource) {
     (item.id === HOME_BOARD_ID &&
       item.kind === "note" &&
       !!item.pageStyle?.board &&
+      !item.noteMetadata &&
       !item.deleted &&
       !item.purged &&
       !item.detailOf &&

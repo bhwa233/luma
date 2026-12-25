@@ -1,4 +1,11 @@
-import { isMapId, HOME_BOARD_ID, validHome, container } from "@luma/contracts";
+import {
+  isMapId,
+  HOME_BOARD_ID,
+  validHome,
+  container,
+  noteMeta,
+  type NoteMetadata,
+} from "@luma/contracts";
 import {
   isNoteEdit,
   validateResources,
@@ -19,7 +26,7 @@ import type { Resource, Repository, Mutation, Change } from "@luma/contracts";
 export type DirectoryItem = Pick<
   Resource,
   "id" | "kind" | "title" | "parent" | "order" | "favorite"
->;
+> & { noteMetadata?: NoteMetadata };
 
 // A rebuildable projection. Keep document bodies, rows and record details out.
 function project(
@@ -37,7 +44,17 @@ function project(
     resource.detailOf
   )
     return store.delete(id);
-  return store.put({ id, kind, title, parent, order, favorite });
+  return store.put({
+    id,
+    kind,
+    title,
+    parent,
+    order,
+    favorite,
+    ...(kind === "note" && Object.keys(noteMeta(resource)).length
+      ? { noteMetadata: noteMeta(resource) }
+      : {}),
+  });
 }
 export type TemplatePage = Extract<Resource, { kind: "note" | "table" }>;
 interface Schema extends DBSchema {
@@ -71,8 +88,11 @@ export class LocalRepository implements Repository {
             "title",
             { unique: true },
           );
-        if (old >= 4) return;
-        const directory = db.createObjectStore("directory", { keyPath: "id" });
+        if (old >= 6) return;
+        const directory =
+          old >= 4
+            ? transaction.objectStore("directory")
+            : db.createObjectStore("directory", { keyPath: "id" });
         if (old > 0) {
           // Keep the upgrade transaction alive while backfilling one resource at a time.
           const backfill = async () => {
@@ -90,6 +110,7 @@ export class LocalRepository implements Repository {
             } catch {}
           });
         }
+        if (old >= 4) return;
         if (old < 3) db.createObjectStore("assets", { keyPath: "id" });
         if (old >= 2) return;
         db.createObjectStore("history", {
@@ -298,7 +319,9 @@ export class LocalRepository implements Repository {
         current.parent !== next.parent ||
         current.favorite !== next.favorite ||
         current.deleted !== next.deleted ||
-        !!current.detailOf !== !!next.detailOf
+        !!current.detailOf !== !!next.detailOf ||
+        (next.kind === "note" &&
+          digest(noteMeta(current)) !== digest(noteMeta(next)))
       )
         await project(tx.objectStore("directory"), next);
       for (const child of related) {

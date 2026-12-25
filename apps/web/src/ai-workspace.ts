@@ -1,4 +1,5 @@
-import { assistantPlan } from "@luma/contracts";
+import { promote } from "./agent-tasks";
+import { transformPage, assistantPlan } from "@luma/contracts";
 import { source, markdownBlocks } from "./ai-proposals";
 import { calculate } from "./derived";
 import { project } from "./projection";
@@ -6,6 +7,8 @@ import { unfence, type Intent } from "./ai-client";
 
 import {
   appendOptions,
+  applyNoteDefaults,
+  noteLibrary,
   assignRecord,
   assertConstraints,
   cellWire,
@@ -68,10 +71,40 @@ const names = {
   replaceText: "修改正文",
   addField: "新增字段",
   editField: "修改字段",
+  operation: "工作区操作",
   read: "读取",
   search: "搜索",
 };
 export function prepare(plan: Plan, items: Resource[], id: string) {
+  if (plan.cloud) {
+    const { name, description, args } = plan.cloud;
+    return {
+      next: [] as Resource[],
+      labels: [
+        description + " · " + name + "\n" + JSON.stringify(args, null, 2),
+      ],
+      row: undefined,
+    };
+  }
+  if (plan.transform) {
+    const source = items.find((x) => x.id === plan.steps[0].target);
+    if (
+      !source ||
+      source.revision !== plan.versions[source.id] ||
+      items.some((x) => x.id === "page-" + id)
+    )
+      throw Error("内容已变更");
+    const { next, labels } = transformPage(
+      source,
+      plan.transform,
+      "page-" + id,
+    );
+    if (next.kind === "note")
+      getSchema(extensions).nodeFromJSON(next.doc).check();
+    resourceSchema.parse(next);
+    return { next: [next], labels, row: undefined };
+  }
+  if (plan.conversion) return promote(plan, items);
   const changes = new Map<string, Resource>(),
     labels: string[] = [];
   let row: string | undefined;
@@ -91,11 +124,17 @@ export function prepare(plan: Plan, items: Resource[], id: string) {
   for (const [j, s] of plan.steps.entries()) {
     const r = structuredClone(find(s.target)),
       uid = id + "-" + j;
+    if (s.row && plan.visibleRows?.[r.id]?.includes(s.row) === false)
+      throw Error("scope");
     const title = s.text?.trim();
     let info = s.text ?? "";
     if (s.op === "createNote" && r.kind === "note" && title && !r.detailOf) {
       if (items.some((x) => x.id === uid)) throw Error();
-      const n = create("note", r.id, title, uid);
+      const n = applyNoteDefaults(
+        create("note", r.id, title, uid),
+        noteLibrary(items),
+        items,
+      );
       if (n.kind === "note" && s.match) n.doc = doc(markdownBlocks(s.match));
       changes.set(uid, n);
       info += ", " + (s.match ?? "");

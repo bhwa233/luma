@@ -154,6 +154,7 @@ Geist Sans 搭配系统中文字体。界面只用 400、500、600 三档字重�
 Stitch 参考图见 [对话与提案](docs/design/Luma-ai-panel.png)、[模型与权限](docs/design/Luma-ai-settings.png)、[外部数据工作流](docs/design/Luma-ai-flow.png) 和 [操作记录](docs/design/Luma-ai-activity.png)。
 
 - 桌面默认 400px 右侧面板，可拖动调整宽度或全屏。手机从底部导航栏中央的 AI 按钮进入，窄屏使用不透明背景覆盖工作区。灵感紫用于星光图标，组件沿用现有 shadcn/ui、明暗主题和键盘操作。
+- [Agent 操作](docs/design/Luma-agent.png)在输入框底部切换 Agent、Plan 和 Ask。查重选项、原表转换与确认留在消息内，手机端折行显示。
 - 聊天直接发送，默认在写入时展示 [AI Elements 审批卡](docs/design/Luma-ai-approval.png)，原表字段、批量差异、编辑内容、取消和确认都留在会话内。成功后显示定位和撤销。处理过程只展示上下文、模型请求、校验和应用状态。对话保留可跳转来源，历史版本和提案共享文字差异组件。
 - 设置分组与个人偏好并列。操作记录按 MCP / API、内置 AI、自动化切换，左侧展示详情，右侧选择记录。工作流预览和实际执行状态分别展示。
 
@@ -197,3 +198,8 @@ Stitch 参考图见 [对话与提案](docs/design/Luma-ai-panel.png)、[模型�
 ## 全部笔记的自定义属性和命名视图
 
 采用 Stitch [桌面稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=7325ea987f9d484997f2c9dadc7ea17a)（[原图](docs/design/Luma-note-library-desktop.png)）与 [390px 手机稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=663c94fdaf9f472bb0c1a124c39f636d)（[原图](docs/design/Luma-note-library-mobile.png)）。保留系统视图入口、类型筛选、目录布局、VTable 和行操作；新增命名视图标签、新建及管理菜单、保存视图和属性管理浮层。属性单元格使用 shadcn 输入与选择器；手机从行操作进入底部属性表单。保留原有标题、目录和时间列，桌面新增属性列后允许横滚；属性值直接更新原笔记。稿件中的属性拖拽和额外颜色样式不属于本轮范围；不新增协作、嵌入或独立数据表。
+
+
+### Note Base V1 属性、标签与卡片视图
+
+沿用原笔记库参考稿，并采用 Stitch [笔记属性桌面](https://stitch.withgoogle.com/projects/240401153725006838?node-id=bdb54879d10d4807983e8c3f323e94ff)、[笔记属性手机](https://stitch.withgoogle.com/projects/240401153725006838?node-id=b426547f9b3b42d4aadcd79faf1d6cfc)、[画册与标签管理](https://stitch.withgoogle.com/projects/240401153725006838?node-id=dbe2bdb70b8745c396671abf4f06e136)、[手机列表](https://stitch.withgoogle.com/projects/240401153725006838?node-id=09825f05b463434bbb5070ad89c06ecd)。保持侧栏、底栏、原笔记工具条；增加标题下折叠属性、侧栏标签计数与层级管理、查询范围和三种布局。属性编辑沿用已有 shadcn 表单及桌面单元格浮层、移动端底部弹层；默认数据不复制。参考稿额外的多标签查询组合、评分星形组件、独立底栏不采用。

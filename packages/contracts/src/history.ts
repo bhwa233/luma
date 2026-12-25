@@ -1,3 +1,4 @@
+import { noteMetadataSchema, noteLibrarySchema } from "./noteLibrary";
 import { journalSchema } from "./journal";
 import { validHome } from "./boardModel";
 import { mapStyle } from "./mapViews";
@@ -361,6 +362,8 @@ export const resourceSchema = z.discriminatedUnion("kind", [
     ...base,
     kind: z.literal("note"),
     pageStyle: pageStyle.optional(),
+    noteMetadata: noteMetadataSchema.optional(),
+    noteLibraryConfig: noteLibrarySchema.optional(),
     doc: z.looseObject({
       type: z.literal("doc"),
       content: z.array(z.unknown()).optional(),

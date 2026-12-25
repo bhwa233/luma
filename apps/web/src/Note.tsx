@@ -1,6 +1,7 @@
+import { NoteMetadataPanel } from "./NoteLibraryControls";
 import { activeDialog, findShortcut } from "./PageFind";
 import { BlockBatch } from "./BlockBatch";
-import { columns } from "@luma/contracts";
+import { columns, noteMeta } from "@luma/contracts";
 import { widgetNames } from "./NoteWidget";
 import { referencesTo, sourceNode } from "@luma/contracts";
 import { askAI } from "./ai-client";
@@ -86,6 +87,13 @@ export function Note({
     return () => screen.removeEventListener("change", resize);
   }, []);
   const [finding, find] = useState(false);
+  const [metadataExpanded, setMetadataExpanded] = useState(false);
+  const metadata = noteMeta(item);
+  const hasMetadata = !!(
+    metadata.aliases?.length ||
+    metadata.tagIds?.length ||
+    Object.keys(metadata.properties ?? {}).length
+  );
   const [panel, show] = useState(""),
     [outline, toggle] = useState(false),
     [link, url] = useState(""),
@@ -776,6 +784,16 @@ export function Note({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        {!compact && !hasMetadata && (
+          <NoteMetadataPanel
+            key={item.id + ":trigger"}
+            note={item}
+            mobile={isNarrowScreen}
+            inlineTrigger
+            expanded={metadataExpanded}
+            setExpanded={setMetadataExpanded}
+          />
+        )}
         <small className="ml-auto tabular-nums">
           {count} {tr("字")}
         </small>
@@ -1076,6 +1094,15 @@ export function Note({
             </Popover>
           </DragHandle>
         </>
+      )}
+      {!compact && hasMetadata && (
+        <NoteMetadataPanel
+          key={item.id}
+          note={item}
+          mobile={isNarrowScreen}
+          expanded={metadataExpanded}
+          setExpanded={setMetadataExpanded}
+        />
       )}
       <EditorContent editor={editor} />
       {!locked && !compact && isNarrowScreen && (

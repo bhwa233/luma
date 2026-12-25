@@ -47,6 +47,52 @@ assert.equal(
   ).status,
   200,
 );
+const sessionTurn = {
+  id: uuid(),
+  thread: uuid(),
+  at: Date.now(),
+  mode: "Agent",
+  question: "test",
+  answer: "ready",
+  outcome: "answer",
+  status: "done",
+  model: "test",
+  sources: [],
+};
+assert.equal(
+  (await request("/api/ai/session", { action: "save", turn: sessionTurn }))
+    .status,
+  200,
+);
+assert.deepEqual(
+  (await request("/api/ai/session", { action: "list" })).result.turns,
+  [sessionTurn],
+);
+await request("/api/ai/session", { action: "clear" });
+assert.deepEqual(
+  (await request("/api/ai/session", { action: "list" })).result.turns,
+  [],
+);
+console.log("Agent sessions and clear verified");
+// Exercise the durable path without invoking a paid model.
+const planId = uuid();
+const start = await request("/api/ai/plan", {
+  action: "start",
+  id: planId,
+  prompt: "test",
+  provider: "missing",
+  model: "test",
+});
+assert.equal(start.status, 200);
+let plan;
+for (let poll = 0; poll < 40; poll++) {
+  plan = (await request("/api/ai/plan", { action: "status", id: planId }))
+    .result;
+  if (plan.status === "complete") break;
+  await new Promise((resolve) => setTimeout(resolve, 250));
+}
+assert.equal(plan.output?.error, "model");
+console.log("Background planning provider failure handled");
 await access("read");
 async function rpc(method, params) {
   const { result } = await request("/mcp", {
@@ -60,6 +106,64 @@ async function rpc(method, params) {
 }
 const catalog = (await request("/api/v1")).result.operations;
 const tools = (await rpc("tools/list", {})).tools;
+const keyBeforeAI = token;
+token = "";
+assert.deepEqual((await request("/api/ai/tools")).result.operations, catalog);
+assert.equal(
+  (
+    await request("/api/ai/tools/transform_page", {
+      mode: "Ask",
+      scope: "edit",
+      confirmed: true,
+      args: {},
+    })
+  ).status,
+  403,
+);
+assert.equal(
+  (
+    await request("/api/ai/tools/create_note", {
+      mode: "Agent",
+      scope: "edit",
+      confirmed: false,
+      args: {},
+    })
+  ).status,
+  403,
+);
+assert.equal(
+  (
+    await request("/api/ai/tools/purge_resource", {
+      mode: "Agent",
+      scope: "purge",
+      confirmed: true,
+      args: {},
+    })
+  ).status,
+  403,
+);
+assert.equal(
+  (
+    await request("/api/ai/tools/purge_resource", {
+      mode: "Agent",
+      scope: "edit",
+      confirmed: true,
+      confirmName: "purge_resource",
+      args: {},
+    })
+  ).status,
+  403,
+);
+assert.deepEqual(
+  (
+    await request("/api/ai/tools/create_note", {
+      preview: true,
+      args: { title: "incomplete" },
+    })
+  ).result,
+  { valid: false },
+);
+token = keyBeforeAI;
 const labels = readFileSync("packages/contracts/src/operationNames.ts", "utf8");
 const names = [...labels.matchAll(/^\s+(\w+):/gm)].map((m) => m[1]).sort();
 assert.deepEqual(tools.map((x) => x.name).sort(), names);
@@ -229,6 +333,44 @@ const project = await both("create_board", {
   mutationId: uuid(),
 });
 assert.ok((await both("query_board", { id: project.id })).board.tiles.length);
+const checklist = await both("create_note", {
+  title: "Checklist",
+  text: "- [ ] A\n- [x] B",
+  mutationId: uuid(),
+});
+const conversion = write(checklist, { format: "table" });
+const converted = await both("transform_page", conversion);
+const sheetCopy = await both("read_resource", { id: converted.pageId });
+assert.equal(sheetCopy.rows.length, 2);
+assert.equal(sheetCopy.rows[1].cells.done, "1");
+const userToken = token;
+token = "";
+const runAI = (name, args, scope = "read", mode = "Ask") =>
+  request("/api/ai/tools/" + name, { mode, scope, args, confirmed: true });
+assert.deepEqual(
+  (await runAI("read_resource", { id: converted.pageId })).result,
+  sheetCopy,
+);
+assert.deepEqual(
+  (await runAI("transform_page", conversion, "edit", "Agent")).result,
+  converted,
+);
+assert.equal(
+  (await runAI("transform_page", conversion, "edit", "Plan")).status,
+  403,
+);
+const copied = await runAI(
+  "transform_page",
+  write(sheetCopy, { format: "note" }),
+  "edit",
+  "Agent",
+);
+assert.equal(copied.status, 200);
+token = userToken;
+assert.equal(
+  (await both("read_resource", { id: copied.result.pageId })).kind,
+  "note",
+);
 const note = await both("create_note", {
   title: "Replace",
   text: "Word word\nWORD",
@@ -719,7 +861,7 @@ const catalogConfig = {
       type: "choice",
       options: ["Open", "Done"],
     },
-    { id: "np-score", title: "Score", type: "number" },
+    { id: "np-score", title: "Score", type: "number", defaultValue:2 },
     {
       id: "np-tags",
       title: "Tags",
@@ -728,6 +870,13 @@ const catalogConfig = {
     },
     { id: "np-date", title: "Date", type: "date" },
     { id: "np-check", title: "Archived", type: "check" },
+    { id: "np-list", title: "List", type: "list" },
+    { id: "np-ref", title: "Reference", type: "reference" },
+  ],
+  tags: [
+    { id: "nt-reading", name: "Reading" },
+    { id: "nt-product", name: "Product", parentId: "nt-reading" },
+    { id: "nt-research", name: "Research" },
   ],
   views: [
     {
@@ -751,6 +900,11 @@ await both(
 await both(
   "set_note_properties",
   write(propertyNote, { properties: { "np-status": "Open" } }),
+  403,
+);
+await both(
+  "set_note_metadata",
+  write(propertyNote, { metadata: { tagIds: ["nt-reading"] } }),
   403,
 );
 await access("edit");
@@ -833,10 +987,80 @@ assert.deepEqual(
 assert.equal(propertyQuery.rows[1].cells["np-tags"], "Research，Book");
 const originalNote = await both("read_resource", { id: propertyNote.id });
 assert.equal(originalNote.doc.content[0].content[0].text, "Original content");
-assert.equal(originalNote.pageStyle.noteProperties["np-score"], "4.5");
+assert.equal(originalNote.noteMetadata.properties["np-score"], 4.5);
+assert.equal(originalNote.noteMetadata.properties["np-check"], false);
+assert.equal(originalNote.pageStyle?.noteProperties, undefined);
+await both(
+  "set_note_metadata",
+  write(propertyEdited, { metadata: { tagIds: ["nt-does-not-exist"] } }),
+  400,
+);
+await both(
+  "set_note_metadata",
+  write(propertyEdited, {
+    metadata: { properties: { "np-ref": sceneOwner.id } },
+  }),
+  400,
+);
+const propertyMeta = await both(
+  "set_note_metadata",
+  write(propertyEdited, {
+    metadata: {
+      tagIds: ["nt-product", "nt-research"],
+      aliases: ["Unique Alias"],
+      properties: { "np-list": ["one", "two"], "np-ref": otherPropertyNote.id },
+    },
+  }),
+);
+const byTag = await both("query_note_library", { tagId: "nt-reading" });
+assert.equal(byTag.total, 1);
+assert.equal(byTag.rows[0].id, propertyNote.id);
+assert.deepEqual(byTag.rows[0].metadata.tagIds, ["nt-product", "nt-research"]);
+assert.deepEqual(byTag.rows[0].metadata.properties["np-list"], ["one", "two"]);
+assert.equal(byTag.rows[0].metadata.properties["np-ref"], otherPropertyNote.id);
+assert.equal(
+  (await both("query_note_library", { query: "Unique Alias" })).rows[0].id,
+  propertyNote.id,
+);
+const renamed = {
+  ...catalogConfig,
+  tags: catalogConfig.tags.map((t) =>
+    t.id === "nt-product" ? { ...t, name: "Product Design" } : t,
+  ),
+};
+const renamedSaved = await both(
+  "set_note_library",
+  write(catalogSaved, { config: renamed }),
+);
+assert.equal(
+  (await both("query_note_library", { tagId: "nt-product" })).rows[0].id,
+  propertyNote.id,
+);
+assert.equal(
+  (await both("read_resource", { id: propertyNote.id })).revision,
+  propertyMeta.revision,
+);
+const merged = {
+  ...renamed,
+  tags: renamed.tags.map((t) =>
+    t.id === "nt-research" ? { ...t, mergedInto: "nt-product" } : t,
+  ),
+};
+const mergedSaved = await both(
+  "set_note_library",
+  write(renamedSaved, { config: merged }),
+);
+assert.equal(
+  (await both("query_note_library", { tagId: "nt-research" })).total,
+  1,
+);
+assert.equal(
+  (await both("read_resource", { id: propertyNote.id })).revision,
+  propertyMeta.revision,
+);
 await both(
   "set_note_properties",
-  write(propertyEdited, { properties: { "np-status": "Done" } }),
+  write(propertyMeta, { properties: { "np-status": "Done" } }),
 );
 assert.deepEqual(
   (await both("query_note_library", { viewId: "nv-open" })).rows.map(
@@ -844,9 +1068,12 @@ assert.deepEqual(
   ),
   [otherPropertyNote.id],
 );
-const trimmed = { ...catalogConfig, views: [] };
-await both("set_note_library", write(catalogSaved, { config: trimmed }));
+const trimmed = { ...merged, views: [] };
+await both("set_note_library", write(mergedSaved, { config: trimmed }));
 assert.equal((await both("query_note_library", {})).config.views.length, 0);
+const withDefault=await both("create_note",{title:"Default value sample",text:"Default",mutationId:uuid()});
+assert.equal((await both("read_resource",{id:withDefault.id})).noteMetadata.properties["np-score"],2);
+
 console.log(
   "Note catalog attributes, saved filters, permissions, stale revisions and original content verified",
 );
