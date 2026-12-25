@@ -576,3 +576,10 @@ MCP 和 HTTP v1 的 create_table、create_field、update_field 共用选项配�
 ### 通用实时表格
 
 同步表格后打开「分享 → 实时表格 · 协作与 API」。支持免登录查看、直接编辑和完全编辑，另可开启记录、键值映射或 CSV 只读接口。[公开范围、接口契约与旧清单迁移](docs/stock-directory.md#单表实时协作)。原有快照和关联清单不会自动升级。
+
+
+### 文件夹三视图与笔记地图
+
+点击目录箭头展开，点击文件夹名称在列表、卡片和白板之间切换。悬浮或右键可直达白板。全局笔记地图入口为 `#/note-map`。拖动卡片只改布局，移动资源需单独操作。
+
+MCP 与 HTTP v1 共用 `ensure_note_map`，提供 UUID `mutationId` 和可选 `folderId`，省略文件夹即全局。用返回的 ID 调用 `list_blocks` 读取 `pageStyle.noteMap` 和版本，再以 `set_page_style` 提交 `id`、`expectedRevision`、新 `mutationId` 和 `style.noteMap`。真实移动使用 `update_resource`。详见[白板架构与设计](docs/note-map.md)。

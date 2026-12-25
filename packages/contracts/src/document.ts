@@ -45,9 +45,41 @@ export function copyNote(
     revision: 0,
     doc: cloneBlock(source.doc),
     ...(source.pageStyle?.board
-      ? { pageStyle: structuredClone(source.pageStyle) }
+      ? {
+          pageStyle: structuredClone({
+            ...source.pageStyle,
+            noteMap: undefined,
+          }),
+        }
       : {}),
   };
+}
+// Recovery copies of the private default dashboard cannot be another map owner.
+// Preserve its recoverable JSON in an ordinary note rather than dropping the draft.
+export function copyDraftNote(
+  source: NoteResource,
+  title: string,
+): NoteResource {
+  const copy = copyNote(source, title, null);
+  if (!source.pageStyle?.noteMap) return copy;
+  delete copy.pageStyle;
+  copy.doc = {
+    type: "doc",
+    content: [
+      ...(copy.doc.content ?? []),
+      {
+        type: "heading",
+        attrs: { level: 2, block_id: crypto.randomUUID() },
+        content: [{ type: "text", text: "Note map recovery JSON" }],
+      },
+      {
+        type: "codeBlock",
+        attrs: { language: "json", block_id: crypto.randomUUID() },
+        content: [{ type: "text", text: JSON.stringify(source.pageStyle) }],
+      },
+    ],
+  };
+  return copy;
 }
 export function documentReferences(doc: Block) {
   const links = new Map<string, string>();

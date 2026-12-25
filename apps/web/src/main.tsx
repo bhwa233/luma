@@ -1,4 +1,13 @@
-import { HOME_BOARD_ID, homeBoard } from "@luma/contracts";
+import { FolderViews, folderRoute, type Mode } from "./FolderViews";
+import {
+  mapId,
+  mapResource,
+  isMapId,
+  HOME_BOARD_ID,
+  homeBoard,
+  noteMapSchema,
+  type NoteMapLayout as NoteMapState,
+} from "@luma/contracts";
 import { DirectoryTools, useDirectory } from "./DirectoryTools";
 import { ChevronsDownUp, FolderPlus } from "lucide-react";
 import { pageRoute } from "./page-route";
@@ -35,7 +44,7 @@ import {
 } from "@luma/contracts";
 import { Activity } from "./Activity";
 import { ChangeFeed } from "./ChangeFeed";
-import { copyNote, type NoteResource } from "@luma/contracts";
+import { copyNote, copyDraftNote, type NoteResource } from "@luma/contracts";
 import { RevisionConflict } from "@luma/repository";
 import { contributions } from "./contributions";
 import { Templates } from "./Templates";
@@ -83,6 +92,7 @@ import {
   Trash2,
   Table2,
   LayoutDashboard,
+  Workflow,
   LayoutTemplate,
   Zap,
   Ellipsis,
@@ -104,6 +114,7 @@ import { seed, create, extensions } from "./data";
 import { lazy, Suspense } from "react";
 const AIPanel = lazy(() => import("./AIPanel"));
 // A failed split chunk must not unmount the offline directory.
+const NoteMap = lazy(() => import("./NoteMap"));
 const Workbench = lazy(() =>
   import("./Workbench").catch(() => ({
     default: () => (
@@ -310,6 +321,7 @@ function App({
       items.filter(
         (r) =>
           r.id !== HOME_BOARD_ID &&
+          !isMapId(r.id) &&
           !r.detailOf &&
           !path(r).some((x) => x.deleted),
       ),
@@ -564,6 +576,7 @@ function App({
 
   const desk = id === "/desk",
     home = id === "/home",
+    noteMap = id === "/note-map",
     inbox = id === "/inbox";
   const auditLog = id === "/audit";
   const auditing = id === "/activity" || auditLog;
@@ -583,6 +596,38 @@ function App({
   }, [auditLog]);
   const library =
     id === "/all" || id === "/favorites" || id === "/trash" ? id : undefined;
+  const route = /^\/folder\/([\w-]+)\/(list|cards|board)$/.exec(id);
+  const folder = route
+    ? active.find((r) => r.id === route[1] && r.kind === "folder")
+    : undefined;
+  const mode = route?.[2] as Mode;
+  const owner = folder?.id ?? null;
+  const sceneId = mapId(owner);
+  const sceneRecord = items.find((r) => r.id === sceneId);
+  const scoped = useMemo(() => {
+    if (!folder) return ordered;
+    const result: Resource[] = [],
+      seen = new Set<string>(),
+      queue = [folder];
+    for (const r of queue) {
+      if (seen.has(r.id)) continue;
+      seen.add(r.id);
+      result.push(r);
+      for (const child of children.get(r.id) ?? []) queue.push(child);
+    }
+    return result;
+  }, [folder, children, ordered]);
+  useEffect(() => {
+    if (folder) localStorage.setItem(prefix + "folder-view:" + folder.id, mode);
+  }, [folder, mode]);
+  function goFolder(r: Resource, m?: Mode) {
+    const target = folderRoute(r.id, m);
+    location.hash = target;
+    setId(target);
+    show("");
+    menu(undefined);
+    if (innerWidth <= 760) hide(true);
+  }
   const homePage = items.find((r) => r.id === HOME_BOARD_ID);
   useEffect(() => {
     if (!ready || !desk || homePage) return;
@@ -601,18 +646,20 @@ function App({
       cancelled = true;
     };
   }, [db, ready, desk, homePage, active]);
-  const browsing = !!library || home || inbox || desk;
-  const libraryTitle = desk
-    ? tr("工作台")
-    : home
-      ? tr("首页")
-      : inbox
-        ? tr("收件箱")
-        : library === "/trash"
-          ? tr("回收站")
-          : library === "/favorites"
-            ? tr("收藏")
-            : tr("全部笔记");
+  const browsing = !!library || home || inbox || desk || noteMap || !!folder;
+  const libraryTitle = noteMap
+    ? tr("笔记地图")
+    : desk
+      ? tr("工作台")
+      : home
+        ? tr("首页")
+        : inbox
+          ? tr("收件箱")
+          : library === "/trash"
+            ? tr("回收站")
+            : library === "/favorites"
+              ? tr("收藏")
+              : tr("全部笔记");
   function libraryLink(route: string) {
     return {
       className: "nav",
@@ -623,6 +670,55 @@ function App({
         if (innerWidth <= 760) hide(true);
       },
     };
+  }
+  async function persistNoteMap(state: NoteMapState, expected: string) {
+    const prior = current.current.get(sceneId);
+    if (
+      conflicts.includes(sceneId) ||
+      (prior &&
+        (prior.kind !== "note" ||
+          prior.deleted ||
+          !prior.pageStyle?.noteMap)) ||
+      (owner && current.current.get(owner)?.kind !== "folder")
+    )
+      return false;
+    const before =
+      prior?.kind === "note" ? prior.pageStyle?.noteMap : undefined;
+    if (
+      (before ? JSON.stringify(noteMapSchema.parse(before)) : "") !== expected
+    )
+      return false;
+    const next = mapResource(owner, noteMapSchema.parse(state));
+    next.revision = (prior?.revision ?? -1) + 1;
+    setPending((n) => n + 1);
+    try {
+      // Publish only after the durable transaction succeeds. Failed writes remain retryable.
+      await db.commit(
+        next,
+        prior
+          ? { op: "command", label: tr("笔记地图") }
+          : { op: "create", initial: next },
+        [],
+        prior,
+      );
+      if (current.current.get(sceneId) === prior) {
+        current.current.set(sceneId, next);
+        setItems([...current.current.values()]);
+      }
+      requestSync();
+      return true;
+    } catch (e) {
+      if (e instanceof RevisionConflict) {
+        const latest = await db.current(sceneId);
+        if (latest && current.current.get(sceneId) === prior) {
+          current.current.set(sceneId, latest);
+          setItems([...current.current.values()]);
+        }
+      }
+      return false;
+    } finally {
+      setPending((n) => n - 1);
+    }
   }
   const page =
     auditing || browsing
@@ -1287,7 +1383,7 @@ function App({
     if (local?.kind !== "note") return;
     setPending((n) => n + 1);
     try {
-      const copy = copyNote(local, local.title + tr("（冲突副本）"), null);
+      const copy = copyDraftNote(local, local.title + tr("（冲突副本）"));
       await db.commit(copy, { op: "create", initial: copy });
       const original = await db.current(id);
       if (current.current.get(id) !== local) {
@@ -1330,10 +1426,7 @@ function App({
       r = target;
     }
     if (r.kind === "folder") {
-      if (mini) toggleRail();
-      hide(false);
-      expand([...new Set([...expanded, ...path(r).map((x) => x.id)])]);
-      show("");
+      goFolder(r);
       return;
     }
     location.hash = r.id;
@@ -1347,7 +1440,7 @@ function App({
   }
   function add(
     kind: Exclude<Resource["kind"], "shortcut">,
-    folder = page?.parent ?? null,
+    folder = (route ? route[1] : page?.parent) ?? null,
     label = "",
   ) {
     const resource = create(kind, folder, label);
@@ -1523,7 +1616,7 @@ function App({
         legal(from, target) &&
         (!bulkDrag ||
           (!chosenIds.has(id ?? "") && roots.every((n) => legal(n, target))));
-      if (e.type === "dragover") {
+      if (e.type === "dragover" || e.type === "dragenter") {
         e.dataTransfer.dropEffect = valid ? "move" : "none";
         if (!valid) over(undefined);
         else if (drop?.id !== id || drop.mode !== mode) over({ id, mode });
@@ -1557,6 +1650,7 @@ function App({
     }
     return {
       "data-drop": drop?.id === id ? drop.mode : undefined,
+      onDragEnter: handle,
       onDragOver: handle,
       onDrop: handle,
       onDragLeave(e: DragEvent<HTMLElement>) {
@@ -1579,7 +1673,11 @@ function App({
       return (
         <div key={r.id}>
           <div
-            className={"row " + (r.id === page?.id ? "selected" : "")}
+            className={
+              "row " +
+              (isFolder ? "folder-row " : "") +
+              (r.id === (folder?.id ?? page?.id) ? "selected" : "")
+            }
             style={{ marginLeft: depth * 14 }}
             {...dragProps(r)}
             onContextMenu={(e) => {
@@ -1591,29 +1689,16 @@ function App({
             {...dropProps(r)}
           >
             <Button
+              className={isFolder ? "folder-name" : undefined}
               variant="plain"
               title={nameOf(r)}
               aria-expanded={isFolder ? opened : undefined}
-              aria-current={r.id === page?.id ? "page" : undefined}
-              aria-pressed={r.kind === "note" ? chosenIds.has(r.id) : undefined}
-              onClick={(e) =>
-                r.kind === "note"
-                  ? selectNote(e, r)
-                  : isFolder
-                    ? expand(
-                        opened
-                          ? expanded.filter((x) => x !== r.id)
-                          : [...expanded, r.id],
-                      )
-                    : open(r)
+              aria-current={
+                r.id === (folder?.id ?? page?.id) ? "page" : undefined
               }
+              aria-pressed={r.kind === "note" ? chosenIds.has(r.id) : undefined}
+              onClick={(e) => (r.kind === "note" ? selectNote(e, r) : open(r))}
             >
-              {isFolder &&
-                (opened ? (
-                  <ChevronDown size={13} />
-                ) : (
-                  <ChevronRight size={13} />
-                ))}
               {r.kind === "note" && r.pageStyle?.icon ? (
                 <span>{r.pageStyle.icon}</span>
               ) : (
@@ -1624,6 +1709,34 @@ function App({
                 <small>{pageCounts.get(r.id) ?? 0}</small>
               )}
             </Button>
+            {isFolder && (
+              <Button
+                className="folder-toggle"
+                variant="plain"
+                aria-expanded={opened}
+                aria-label={(opened ? tr("收起") : tr("展开")) + nameOf(r)}
+                onClick={() =>
+                  expand(
+                    opened
+                      ? expanded.filter((x) => x !== r.id)
+                      : [...expanded, r.id],
+                  )
+                }
+              >
+                {opened ? <ChevronDown /> : <ChevronRight />}
+              </Button>
+            )}
+            {isFolder && (
+              <Button
+                variant="plain"
+                className="icon folder-board"
+                title={tr("在白板中打开")}
+                aria-label={nameOf(r) + " " + tr("在白板中打开")}
+                onClick={() => goFolder(r, "board")}
+              >
+                <Workflow />
+              </Button>
+            )}
             {branch && (
               <Button
                 variant="plain"
@@ -1669,6 +1782,10 @@ function App({
                 <DropdownMenuContent align="end" className="w-44">
                   {isFolder && (
                     <>
+                      <DropdownMenuItem onClick={() => goFolder(r, "board")}>
+                        <Workflow />
+                        {tr("在白板中打开")}
+                      </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => add("note", r.id)}>
                         <FileText />
                         {tr("新建笔记")}
@@ -2044,6 +2161,12 @@ function App({
                         tr("工作台"),
                         locale === "en" ? "Desk" : tr("工作台"),
                       ],
+                      [
+                        "/note-map",
+                        Workflow,
+                        tr("笔记地图"),
+                        locale === "en" ? "Map" : tr("笔记地图"),
+                      ],
                       ["/inbox", Bell, tr("收件箱"), tr("收件箱")],
 
                       [
@@ -2214,16 +2337,21 @@ function App({
               </Button>
             )}
             <Breadcrumbs
+              enterFolder={folder ? (r) => goFolder(r, mode) : undefined}
               key={page?.id ?? id}
-              path={page && !boardPage ? path(page) : []}
+              path={
+                folder ? path(folder) : page && !boardPage ? path(page) : []
+              }
               section={
-                boardPage
-                  ? tr("工作台")
-                  : browsing
-                    ? libraryTitle
-                    : auditing
-                      ? tr(auditLog ? "操作审计" : "AI 变更记录")
-                      : undefined
+                folder
+                  ? undefined
+                  : boardPage
+                    ? tr("工作台")
+                    : browsing
+                      ? libraryTitle
+                      : auditing
+                        ? tr(auditLog ? "操作审计" : "AI 变更记录")
+                        : undefined
               }
               items={sorted}
               ready={ready}
@@ -2449,7 +2577,42 @@ function App({
               </Button>
             </div>
           )}
-          {desk ? (
+          {folder && (
+            <FolderViews
+              mode={mode}
+              items={children.get(folder.id) ?? []}
+              counts={children}
+              change={(m) => goFolder(folder, m)}
+              open={open}
+              add={() => add("note", folder.id)}
+            />
+          )}
+          {folder && mode !== "board" ? null : noteMap || folder ? (
+            <Suspense fallback={<p>{tr("加载中…")}</p>}>
+              {ready && (
+                <NoteMap
+                  key={sceneId}
+                  owner={owner}
+                  resources={scoped}
+                  initial={
+                    sceneRecord?.kind === "note"
+                      ? sceneRecord.pageStyle?.noteMap
+                      : undefined
+                  }
+                  dark={
+                    theme === "dark" ||
+                    (theme === "system" &&
+                      matchMedia("(prefers-color-scheme: dark)").matches)
+                  }
+                  open={(r) =>
+                    r.kind === "folder" ? goFolder(r, "board") : open(r)
+                  }
+                  move={(r) => resourceAction(r, tr("移动到"))}
+                  persist={persistNoteMap}
+                />
+              )}
+            </Suspense>
+          ) : desk ? (
             <section className="page-note wide-note">
               <Suspense fallback={null}>
                 {homePage?.kind === "note" && (

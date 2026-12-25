@@ -68,6 +68,7 @@ export function paintDirectory(
   shortcuts.className = "rail-shortcuts";
   scroll.appendChild(shortcuts);
   action("LayoutDashboard", "工作台", "Desk", shortcuts);
+  action("Workflow", "笔记地图", "Map", shortcuts);
   action("Bell", "收件箱", "Inbox", shortcuts);
   action("Star", "收藏", "Stars", shortcuts);
   scroll.appendChild(tree);

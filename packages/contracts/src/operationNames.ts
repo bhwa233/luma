@@ -1,4 +1,5 @@
 export const operationNames = {
+  ensure_note_map: "初始化私人白板",
   ensure_default_board: "初始化默认首页",
   create_board: "创建工作台",
   duplicate_board: "复制工作台",

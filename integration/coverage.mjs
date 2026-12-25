@@ -112,6 +112,7 @@ const write = (r, props = {}) => ({
   ...props,
 });
 await both("ensure_default_board", { mutationId: uuid() }, 403);
+await both("ensure_note_map", { mutationId: uuid() }, 403);
 await access("edit");
 const home = await both("ensure_default_board", { mutationId: uuid() });
 assert.equal(home.id, "luma-default-board");
@@ -156,8 +157,72 @@ const removed = await both(
   "edit_board_tiles",
   write(moved, { edits: [remove] }),
 );
-const reset = await both("reset_board_layout", write(removed));
+let reset = await both("reset_board_layout", write(removed));
 assert.equal(reset.board.tiles.length, original.board.tiles.length);
+const canvas = {
+  version: 1,
+  positions: [{ id: copy.id, x: 50, y: 75 }],
+  collapsed: [],
+  annotations: [
+    {
+      id: "sample-remark",
+      type: "text",
+      x: 10,
+      y: 20,
+      width: 120,
+      height: 20,
+      text: "Personal remark",
+      boundElements: [],
+    },
+  ],
+};
+const sceneOwner = await both("ensure_note_map", { mutationId: uuid() });
+const folderOwner = await both("create_folder", {
+  title: "Map scope",
+  mutationId: uuid(),
+});
+const scopedScene = await both("ensure_note_map", {
+  folderId: folderOwner.id,
+  mutationId: uuid(),
+});
+assert.notEqual(scopedScene.id, sceneOwner.id);
+await both("ensure_note_map", { folderId: copy.id, mutationId: uuid() }, 400);
+await both(
+  "set_page_style",
+  write(scopedScene, { style: { noteMap: { ...canvas, positions: [] } } }),
+);
+assert.equal(
+  (await both("list_blocks", { id: sceneOwner.id })).revision,
+  sceneOwner.revision,
+);
+const mapWrite = write(sceneOwner, { style: { noteMap: canvas } });
+const noteMapSaved = await both("set_page_style", mapWrite);
+assert.deepEqual(noteMapSaved.pageStyle.noteMap, canvas);
+assert.deepEqual(
+  (await both("list_blocks", { id: sceneOwner.id })).pageStyle.noteMap,
+  canvas,
+);
+assert.deepEqual(await both("set_page_style", mapWrite), noteMapSaved);
+await both(
+  "set_page_style",
+  write(sceneOwner, { style: { noteMap: canvas } }),
+  409,
+);
+await both("set_page_style", write(copy, { style: { noteMap: canvas } }), 400);
+await both(
+  "set_page_style",
+  write(noteMapSaved, {
+    style: {
+      noteMap: {
+        ...canvas,
+        annotations: [{ ...canvas.annotations[0], type: "iframe" }],
+      },
+    },
+  }),
+  400,
+);
+assert.equal((await both("query_board")).revision, reset.revision);
+
 const project = await both("create_board", {
   title: "Project",
   template: "project",

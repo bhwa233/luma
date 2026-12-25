@@ -181,10 +181,23 @@ export function homeBoard(
   };
 }
 
+import { isMapId, mapId } from "./noteMap";
 export function validHome(item: Resource) {
+  if (isMapId(item.id))
+    return (
+      item.kind === "note" &&
+      !item.detailOf &&
+      item.id === mapId(item.parent) &&
+      (item.purged ||
+        (!!item.pageStyle?.noteMap &&
+          Object.keys(item.pageStyle).length === 1 &&
+          !item.doc.content?.length))
+    );
+  if (item.kind === "note" && item.pageStyle?.noteMap) return false;
   return (
     item.id !== HOME_BOARD_ID ||
-    (item.kind === "note" &&
+    (item.id === HOME_BOARD_ID &&
+      item.kind === "note" &&
       !!item.pageStyle?.board &&
       !item.deleted &&
       !item.purged &&

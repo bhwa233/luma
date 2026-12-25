@@ -2,7 +2,7 @@ import { FieldSelect } from "./BoardSelect";
 import { useEffect, useState } from "react";
 import {
   type Resource,
-  copyNote,
+  copyDraftNote,
   resourceSchema,
   digest,
 } from "@luma/contracts";
@@ -129,7 +129,7 @@ export function Drafts({
             const title = item.title + tr("（草稿副本）");
             const copy: Resource =
               item.kind === "note"
-                ? copyNote(item, title, null)
+                ? copyDraftNote(item, title)
                 : {
                     ...item,
                     id: crypto.randomUUID(),

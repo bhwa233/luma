@@ -1,10 +1,12 @@
 import { boardSchema } from "./boards";
+import { isMapId, noteMapSchema } from "./noteMap";
 import { z } from "zod";
 import { cloneBlock, plainText, type NoteResource } from "./document";
 import type { Resource, Block } from "./index";
 
 export const pageStyle = z.strictObject({
   board: boardSchema.optional(),
+  noteMap: noteMapSchema.optional(),
   icon: z.string().max(16).optional(),
   cover: z.enum(["", "dawn", "ocean", "forest", "violet"]).optional(),
   fullWidth: z.boolean().optional(),
@@ -15,7 +17,12 @@ export type PageStyle = z.infer<typeof pageStyle>;
 export function container(
   r?: Resource,
 ): r is Extract<Resource, { kind: "folder" | "note" }> {
-  return !!r && !r.detailOf && (r.kind === "folder" || r.kind === "note");
+  return (
+    !!r &&
+    !isMapId(r.id) &&
+    !r.detailOf &&
+    (r.kind === "folder" || r.kind === "note")
+  );
 }
 
 export function toPage(parent: NoteResource, blockId: string, title?: string) {

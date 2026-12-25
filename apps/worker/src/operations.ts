@@ -135,6 +135,11 @@ const boardTemplate = z.enum([
   "blank",
 ]);
 export const extraTools = {
+  ensure_note_map: op(
+    "edit",
+    "按需初始化私人白板，省略 folderId 表示全局，已有白板只返回 ID 和版本",
+    { folderId: id.optional(), mutationId },
+  ),
   ensure_default_board: op(
     "edit",
     "初始化默认首页，已存在时返回原 ID 和版本，不覆盖",
@@ -332,7 +337,7 @@ export const extraTools = {
   ),
   set_page_style: op(
     "edit",
-    "设置工作台布局及数据源（style.board）、笔记图标、封面、全宽与锁定",
+    "设置工作台布局及数据源（style.board）、私人笔记地图（style.noteMap，仅 ensure_note_map 返回的资源）、笔记图标、封面、全宽与锁定",
     {
       ...write,
       style: pageStyle,

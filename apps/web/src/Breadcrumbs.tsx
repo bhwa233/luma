@@ -28,6 +28,7 @@ const icons = {
   shortcut: ArrowUpRight,
 };
 type Props = {
+  enterFolder?: (r: Resource) => void;
   path: Resource[];
   section?: string;
   items: Resource[];
@@ -83,6 +84,25 @@ export function Breadcrumbs(props: Props) {
     >
       {levels.map(({ key, label, parent }, i) => {
         const collapsed = key === "...";
+        const ancestor = path.find((r) => r.id === key);
+        if (
+          props.enterFolder &&
+          ancestor?.kind === "folder" &&
+          i < levels.length - 1
+        )
+          return (
+            <Fragment key={key}>
+              {i > 0 && <b aria-hidden="true">/</b>}
+              <Button
+                variant="plain"
+                className="crumb-item"
+                title={label}
+                onClick={() => props.enterFolder?.(ancestor)}
+              >
+                <span>{label}</span>
+              </Button>
+            </Fragment>
+          );
         return (
           <Fragment key={key}>
             {i > 0 && <b aria-hidden="true">/</b>}
