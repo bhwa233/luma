@@ -445,9 +445,19 @@ test("拖动行高跟随记录，重载并恢复默认行高", async ({ page: p 
   await p.mouse.move(box.x + 95, y);
   await p.mouse.down();
   await p.mouse.move(box.x + 95, y + 50, { steps: 10 });
+  // Wait for VTable to publish the new geometry, then check the rendered
+  // bounds immediately. Polling the rendered height would hide a CSS lag.
   await expect
-    .poll(async () => (await first.boundingBox())?.height)
+    .poll(() => first.evaluate((n) => parseFloat(n.style.height)))
     .toBeGreaterThan(86);
+  const lag = await first.evaluate((n) => {
+    const next = n.nextElementSibling as HTMLElement;
+    return [
+      Math.abs((n as HTMLElement).offsetHeight - parseFloat(n.style.height)),
+      Math.abs(next.offsetTop - parseFloat(next.style.top)),
+    ];
+  });
+  expect(Math.max(...lag)).toBeLessThan(1);
   if (process.env.LIVE_SHOTS) await p.screenshot({ path: "/tmp/sizing.png" });
   await p.mouse.up();
   const height = async (n: number) =>
