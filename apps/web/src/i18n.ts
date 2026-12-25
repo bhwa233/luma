@@ -188,6 +188,7 @@ const messages: Record<string, string> = {
   "确认转换": "Confirm conversion",
   "地图操作": "Map actions",
   "导出地点": "Export places",
+  "轻触地图进行操作": "Tap to interact with the map",
   "点击地图后可用滚轮缩放": "Click the map to zoom with the wheel",
   "地图设置": "Map settings",
   "地图字段不可用": "Map fields unavailable",

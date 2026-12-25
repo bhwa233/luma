@@ -202,6 +202,7 @@ export default function MapView({
         <p role="alert">{tr("仅显示前 1000 个地点，请筛选记录")}</p>
       )}
       <MapPanel
+        embedded={embedded}
         data={{
           title: view.title,
           block_id: view.id,

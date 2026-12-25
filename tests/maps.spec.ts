@@ -57,7 +57,10 @@ test("POI 仅在提交时搜索，预览、保存、刷新、编辑与删除", a
   await p.locator(".place-results button").first().click();
   expect(searches).toBe(1);
   await expect(p.locator(".place-row")).toHaveCount(0);
-  await p.getByText("添加地点", { exact: true }).click();
+  await p
+    .locator(".place-candidate")
+    .getByRole("button", { name: "添加地点", exact: true })
+    .click();
   await expect(p.getByLabel("地址", { exact: true })).toHaveValue("杭州");
   await p.getByLabel("地点备注").fill("上午九点集合");
   await commit(p);
@@ -109,7 +112,10 @@ test("无底图时仍能标点、拖动和输入坐标，拒绝非法坐标", as
   await expect(p.getByText("坐标超出范围")).toBeVisible();
   await q.fill("30.4,120.2");
   await q.press("Enter");
-  await p.getByText("添加地点", { exact: true }).click();
+  await p
+    .locator(".place-candidate")
+    .getByRole("button", { name: "添加地点", exact: true })
+    .click();
   await p.getByLabel("地点名称", { exact: true }).fill("坐标点");
   await commit(p);
   await saved(p);
@@ -142,7 +148,10 @@ test("窄屏地图展开与收起，输入和保存不撑宽页面", async ({ pa
   const q = p.getByLabel("地点名称或坐标");
   await q.fill("30.4,120.2");
   await q.press("Enter");
-  await p.getByText("添加地点", { exact: true }).click();
+  await p
+    .locator(".place-candidate")
+    .getByRole("button", { name: "添加地点", exact: true })
+    .click();
   await p
     .getByLabel("地点名称", { exact: true })
     .fill("一条很长的地名".repeat(10));
@@ -304,15 +313,25 @@ test("原表新建地图视图、配置范围、地图新增记录和刷新", as
   await p.getByLabel("视图布局").click();
   await p.getByRole("option", { name: "地图", exact: true }).click();
   await p.getByText("创建视图", { exact: true }).click();
+  await expect(p.locator(".place-surface")).toHaveCSS("touch-action", "none");
   await p.getByText("地图设置", { exact: true }).click();
   await pickOption(p.getByLabel("标记名称"), "name");
-  await pickOption(p.getByLabel("分类颜色"), "category");
+  await expect(p.getByRole("listbox")).toHaveCount(0);
+  await saved(p);
+  await pickOption(p.getByRole("combobox", { name: /分类颜色/ }), "category");
+  await expect(p.getByRole("combobox", { name: /分类颜色/ })).toContainText(
+    "分类",
+  );
+  await saved(p);
   await pickOption(p.getByRole("combobox", { name: "图标" }), "star");
   await p.getByText("设为默认范围").click();
   const q = p.getByLabel("地点名称或坐标");
   await q.fill("30.4,120.2");
   await q.press("Enter");
-  await p.getByText("添加地点", { exact: true }).click();
+  await p
+    .locator(".place-candidate")
+    .getByRole("button", { name: "添加地点", exact: true })
+    .click();
   await p.getByLabel("地点名称", { exact: true }).fill("周末小店");
   await commit(p);
   await expect(p.getByRole("dialog").first()).toBeVisible();
@@ -432,4 +451,92 @@ test("地图菜单设置、文件选择及筛选后导出全部地点", async ({
   expect(content).toContain("茶社,30,120");
   expect(content).toContain("'=1+2");
   expect(content).toContain('小馆,-31,-121,,"一,二",餐厅');
+});
+
+test.describe("触屏笔记地图", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 810 },
+  });
+  test("单指默认滚动笔记，轻触后平移，点外部解锁，展开可直接拖动", async ({
+    page: p,
+  }) => {
+    await insert(p, true);
+    const map = p.locator(".place-surface");
+    const pane = map.locator(".leaflet-map-pane");
+    const main = p.locator("main");
+    await p
+      .locator(".tiptap")
+      .evaluate((el) => (el.style.minHeight = "2000px"));
+    await map.scrollIntoViewIfNeeded();
+    const session = await p.context().newCDPSession(p);
+    async function drag() {
+      const box = (await map.boundingBox())!;
+      const x = box.x + 90,
+        y = box.y + box.height * 0.72;
+      for (let i = 0; i < 9; i++)
+        await session.send("Input.dispatchTouchEvent", {
+          type: i ? "touchMove" : "touchStart",
+          touchPoints: [{ x, y: y - i * 10 }],
+        });
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+    }
+    const top = () => main.evaluate((el) => el.scrollTop);
+    const start = await top();
+    await drag();
+    await expect.poll(top).toBeGreaterThan(start + 15);
+    await expect(map).toHaveAttribute("data-touch-hint", "true");
+    await expect(p.locator(".map-touch-hint")).toBeVisible();
+    await p.screenshot({ path: test.info().outputPath("hint.png") });
+    await main.evaluate((el) => (el.scrollTop = 0));
+    await map.scrollIntoViewIfNeeded();
+    const b = (await map.boundingBox())!;
+    const zoom = p.waitForRequest(
+      (r) => /tile.openstreetmap.org\/1[45]\//.test(r.url()),
+      { timeout: 5000 },
+    );
+    for (let i = 0; i < 8; i++)
+      await session.send("Input.dispatchTouchEvent", {
+        type: i ? "touchMove" : "touchStart",
+        touchPoints: [-1, 1].map((side, id) => ({
+          id,
+          x: b.x + b.width / 2 + side * (30 + i * 7),
+          y: b.y + b.height / 2,
+        })),
+      });
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await zoom;
+    await expect(pane).not.toHaveClass(/leaflet-zoom-anim/);
+    await expect(map).toHaveCSS("touch-action", "pan-y");
+    await map.tap({ position: { x: 100, y: 110 } });
+    await expect(map).toHaveCSS("touch-action", "none");
+    const offset = () =>
+      pane.evaluate(
+        (el) =>
+          el.getBoundingClientRect().top -
+          el.parentElement!.getBoundingClientRect().top,
+      );
+    const before = await offset();
+    await drag();
+    await expect.poll(offset).toBeLessThan(before - 20);
+    await p.locator(".place-heading").tap();
+    await expect(map).toHaveCSS("touch-action", "pan-y");
+    const collapsed = await offset();
+    await p.getByLabel("展开地图").tap();
+    await expect(map).toHaveCSS("touch-action", "none");
+    // Wait for Leaflet to recenter after the full-screen ResizeObserver delivery.
+    await expect.poll(offset).not.toBe(collapsed);
+    const full = await offset();
+    await drag();
+    await expect.poll(offset).toBeLessThan(full - 20);
+    await p.getByLabel("收起地图").tap();
+    await expect(map).toHaveCSS("touch-action", "pan-y");
+  });
 });

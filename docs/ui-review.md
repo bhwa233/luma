@@ -209,9 +209,12 @@ Grid 沿用 [Stitch 表格菜单](https://stitch.withgoogle.com/projects/2404011
 | [固定详情](design/poi/pin.png) | [73a7c6542e2e4bf68f14df74e696ac90](https://stitch.withgoogle.com/projects/240401153725006838?node-id=73a7c6542e2e4bf68f14df74e696ac90) |
 | [重叠地点](design/poi/overlap.png) | [b504f58fa593486f969ad473f789f103](https://stitch.withgoogle.com/projects/240401153725006838?node-id=b504f58fa593486f969ad473f789f103) |
 | [列表联动](design/poi/search.png) | [d725fc936da8488f845a21801403b676](https://stitch.withgoogle.com/projects/240401153725006838?node-id=d725fc936da8488f845a21801403b676) |
+| [手机笔记轻触激活](design/review/map-touch.png) | [21979cedecaa4fc7aeac58949641d245](https://stitch.withgoogle.com/projects/240401153725006838?node-id=21979cedecaa4fc7aeac58949641d245) |
 | [手机摘要](design/poi/phonepeek.png) | [b53b71ea967942a482923b1bfd4b09f0](https://stitch.withgoogle.com/projects/240401153725006838?node-id=b53b71ea967942a482923b1bfd4b09f0) |
 | [手机详情](design/poi/phonefull.png) | [c8f643449c7942e3a03240fadbe42ea0](https://stitch.withgoogle.com/projects/240401153725006838?node-id=c8f643449c7942e3a03240fadbe42ea0) |
 | [标点编辑](design/poi/edit.png) | [f4319ea92c944d9782efaa7fa010d709](https://stitch.withgoogle.com/projects/240401153725006838?node-id=f4319ea92c944d9782efaa7fa010d709) |
+
+Chrome 390px 触屏对照已采用左下轻触提示，保留现有搜索栏和缩放控件。笔记内嵌地图首次单指滑动时提示，轻触后可平移，触碰图外恢复正文滚动。分享页、独立地图视图、标点和全屏状态可直接拖动。
 
 ### 多维表格列宽
 

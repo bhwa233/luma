@@ -5,9 +5,10 @@ import type { MapPoint, MapStyle } from "@luma/contracts";
 import "leaflet/dist/leaflet.css";
 import "./map.css";
 // Bind after Leaflet mounts. Capture clicks on markers and controls too.
-export function useMapWheel(
+export function useMapGestures(
   ref: { readonly current?: L.Map | null },
   expanded: boolean,
+  embedded = false,
 ) {
   useEffect(() => {
     const map = ref.current!;
@@ -31,31 +32,85 @@ export function useMapWheel(
       window.clearTimeout(timer);
       timer = window.setTimeout(clearHint, 1400);
     }
-    // Let the page handle a single finger in embedded maps. Leaflet pinch zoom also pans.
-    const touch = (e: PointerEvent) => {
-      if (!expanded && e.pointerType === "touch") map.dragging.disable();
-      else map.dragging.enable();
-    };
-    if (expanded) map.dragging.enable();
-    host.addEventListener("pointerdown", touch, true);
+    map.dragging.enable();
     if (expanded) {
       activate();
-      return () => {
-        host.removeEventListener("pointerdown", touch, true);
-        reset();
-      };
+      return reset;
     }
     host.addEventListener("click", activate, true);
     host.addEventListener("mouseleave", reset);
     host.addEventListener("wheel", hint, { passive: true });
     return () => {
       reset();
-      host.removeEventListener("pointerdown", touch, true);
       host.removeEventListener("click", activate, true);
       host.removeEventListener("mouseleave", reset);
       host.removeEventListener("wheel", hint);
     };
   }, [ref, expanded]);
+
+  // Only a note needs a reading mode. Set touch-action before contact;
+  // changing it after pointerdown cannot redirect an in-flight gesture.
+  useEffect(() => {
+    if (!embedded || expanded) return;
+    const map = ref.current!;
+    const host = map.getContainer();
+    let start: PointerEvent | undefined;
+    let timer: number | undefined;
+    let hinted = false;
+    function clear() {
+      start = undefined;
+      clearTimeout(timer);
+      delete host.dataset.touchHint;
+    }
+    function outside(e: PointerEvent) {
+      if (e.composedPath().includes(host)) return;
+      clear();
+      host.dataset.reading = "true";
+    }
+    function begin(e: PointerEvent) {
+      if (!host.dataset.reading) return;
+      if (e.pointerType !== "touch") {
+        map.dragging.enable();
+        clear();
+        return;
+      }
+      map.dragging.disable();
+      if (e.isPrimary) start = e;
+      else clear();
+    }
+    function move(e: PointerEvent) {
+      if (
+        !start ||
+        hinted ||
+        start.pointerId !== e.pointerId ||
+        Math.abs(e.clientY - start.clientY) < 6
+      )
+        return;
+      hinted = true;
+      host.dataset.touchHint = "true";
+      timer = window.setTimeout(clear, 1600);
+    }
+    function tap() {
+      if (!start) return;
+      clear();
+      delete host.dataset.reading;
+      map.dragging.enable();
+    }
+    host.dataset.reading = "true";
+    document.addEventListener("pointerdown", outside, true);
+    host.addEventListener("pointerdown", begin, true);
+    host.addEventListener("pointermove", move, true);
+    host.addEventListener("click", tap, true);
+    return () => {
+      clear();
+      delete host.dataset.reading;
+      document.removeEventListener("pointerdown", outside, true);
+      host.removeEventListener("pointerdown", begin, true);
+      host.removeEventListener("pointermove", move, true);
+      host.removeEventListener("click", tap, true);
+      if (ref.current === map) map.dragging.enable();
+    };
+  }, [ref, expanded, embedded]);
 }
 
 export const point = (p: MapPoint): L.LatLngTuple => [p.lat, p.lng];

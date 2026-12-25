@@ -400,11 +400,29 @@ form.place-form {
   padding: 6px 0;
   border-bottom: 1px solid var(--line);
 }
-.place-card .place-surface:not([data-picking="true"]) {
+.place-card .place-surface.leaflet-container {
+  touch-action: none;
+}
+.place-card .place-surface.leaflet-container[data-reading] {
   touch-action: pan-y;
 }
-.place-card.is-wide .place-surface {
-  touch-action: none;
+.map-touch-hint {
+  display: none;
+}
+.place-surface[data-touch-hint] + .map-touch-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  position: absolute;
+  bottom: 16px;
+  left: 12px;
+  z-index: 900;
+  padding: 7px 12px;
+  border-radius: 14px;
+  background: #18181bea;
+  color: white;
+  font-size: 12px;
+  pointer-events: none;
 }
 @media (min-width: 900px) {
   .place-card.is-wide:not(.wb-list-only) {

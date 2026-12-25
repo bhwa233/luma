@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   Map as MapIcon,
   MapPinPlus,
+  Pointer,
   Search,
   ArrowUpRight,
   Maximize2,
@@ -34,7 +35,7 @@ import {
   point,
   icon,
   color,
-  useMapWheel,
+  useMapGestures,
   paint,
   usePoi,
   PoiDetail,
@@ -58,6 +59,7 @@ function blank(lat: number, lng: number): Place {
 }
 type Props = {
   data: NoteMap;
+  embedded?: boolean;
   readOnly?: boolean;
   style?: MapStyle;
   convert?: () => void;
@@ -66,6 +68,7 @@ type Props = {
   save: (attrs: Partial<NoteMap>) => unknown;
 };
 export default function MapPanel({
+  embedded,
   data,
   save,
   readOnly,
@@ -176,7 +179,7 @@ export default function MapPanel({
       request.current?.abort();
     };
   }, []);
-  useMapWheel(ref, expanded);
+  useMapGestures(ref, expanded, embedded && !picking);
   useEffect(() => {
     choose.current = picking;
   }, [picking]);
@@ -503,6 +506,12 @@ export default function MapPanel({
           role="region"
           aria-label={tr("地图")}
         />
+        {embedded && (
+          <span className="map-touch-hint">
+            <Pointer size={15} />
+            {tr("轻触地图进行操作")}
+          </span>
+        )}
         {!readOnly && (
           <div className="place-bar">
             <div className="min-w-0 w-72">

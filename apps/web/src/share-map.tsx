@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { useEffect, useRef, useState, useMemo } from "react";
 import L from "leaflet";
 import {
-  useMapWheel,
+  useMapGestures,
   paint,
   usePoi,
   PoiDetail,
@@ -122,7 +122,7 @@ export function SharedMap({
       paint(ref.current!, visible, style, selected?.id ?? "", jump, ui.cluster),
     [scope, selected, focus],
   );
-  useMapWheel(ref, wide);
+  useMapGestures(ref, wide);
   useEffect(() => {
     const p = visible.find((p) => p.id === focus);
     if (p && p.id !== selected?.id) jump(p, true);

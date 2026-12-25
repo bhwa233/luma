@@ -134,7 +134,9 @@ test.describe("触屏", () => {
     isMobile: true,
     viewport: { width: 390, height: 740 },
   });
-  test("单指滚动正文，点图钉后上拉详情", async ({ page: p }) => {
+  test("分享地图单指直接平移，图外滚动正文，点图钉后上拉详情", async ({
+    page: p,
+  }) => {
     await fixture(p);
     await p.evaluate(() => (document.body.style.minHeight = "1800px"));
     const session = await p.context().newCDPSession(p);
@@ -149,10 +151,18 @@ test.describe("触屏", () => {
         touchPoints: [],
       });
     }
+    const pane = p.locator(".leaflet-map-pane");
+    const before = await pane.evaluate((el) => el.getBoundingClientRect().top);
     await swipe(330);
+    await expect
+      .poll(() => pane.evaluate((el) => el.getBoundingClientRect().top))
+      .toBeLessThan(before - 30);
+    expect(await p.evaluate(() => window.scrollY)).toBe(0);
+    await swipe(710);
     await expect
       .poll(() => p.evaluate(() => window.scrollY))
       .toBeGreaterThan(30);
+    await p.reload();
     await p.evaluate(() => window.scrollTo(0, 0));
     await p.locator(".luma-pin").last().tap();
     const title = p.locator(".poi-title");

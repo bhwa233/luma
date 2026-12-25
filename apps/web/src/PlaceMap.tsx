@@ -24,6 +24,7 @@ function View({ node, editor, updateAttributes }: NodeViewProps) {
           }
         >
           <MapPanel
+            embedded
             data={attrs.data}
             readOnly={!editor.isEditable}
             convert={
