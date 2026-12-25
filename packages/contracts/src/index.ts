@@ -268,6 +268,7 @@ export function detailId(table: string, row: string) {
 export * from "./cells";
 export * from "./document";
 export * from "./records";
+export * from "./journal";
 export * from "./activity";
 export * from "./workflow";
 export * from "./reminders";

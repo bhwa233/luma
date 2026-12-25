@@ -572,4 +572,35 @@ assert.deepEqual(
   ["existing", " → Open", "Open → Done", "Done → "],
 );
 console.log("Choice history verified");
+const journalRule = {
+  ...auditRule,
+  watch: "__journal__",
+  value: "{{操作来源}} {{变更字段}} {{变更前的值}} → {{变更后的值}}",
+  journal: { fields: ["name", "status"], position: "start" },
+};
+await both(
+  "save_rule",
+  write(ref, {
+    rule: { ...journalRule, journal: { fields: ["log"], position: "end" } },
+  }),
+  400,
+);
+const savedLog = await both("save_rule", write(ref, { rule: journalRule }));
+const editName = write(savedLog, {
+  changes: [{ op: "update", recordId: "task1", cells: { name: "final" } }],
+});
+const changedLog = await both("batch_records", editName);
+const latest = (await both("read_resource", { id: journal.id })).rows[0].cells
+  .log;
+assert.equal(latest, "API Name renamed → final\n" + log);
+const changeLog = write(changedLog, {
+  changes: [{ op: "update", recordId: "task1", cells: { name: "next" } }],
+});
+await rpc("tools/call", { name: "batch_records", arguments: changeLog });
+await both("batch_records", changeLog);
+assert.equal(
+  (await both("read_resource", { id: journal.id })).rows[0].cells.log,
+  "MCP Name final → next\n" + latest,
+);
+console.log("Journal rules, API and MCP attribution verified");
 await (await import("./board-sync.mjs")).boardSync(base, both);

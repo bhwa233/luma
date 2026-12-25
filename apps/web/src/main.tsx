@@ -1,4 +1,6 @@
 import { HOME_BOARD_ID, homeBoard } from "@luma/contracts";
+import { DirectoryTools, useDirectory } from "./DirectoryTools";
+import { ChevronsDownUp, FolderPlus } from "lucide-react";
 import { pageRoute } from "./page-route";
 import {
   AccountSummary,
@@ -101,7 +103,16 @@ import type { Resource, Change } from "@luma/contracts";
 import { seed, create, extensions } from "./data";
 import { lazy, Suspense } from "react";
 const AIPanel = lazy(() => import("./AIPanel"));
-const Workbench = lazy(() => import("./Workbench"));
+// A failed split chunk must not unmount the offline directory.
+const Workbench = lazy(() =>
+  import("./Workbench").catch(() => ({
+    default: () => (
+      <Button variant="outline" onClick={() => location.reload()}>
+        {tr("工作台加载失败，刷新重试")}
+      </Button>
+    ),
+  })),
+);
 const Inbox = lazy(() => import("./Inbox"));
 import { Settings as Preferences } from "./Storage";
 import { patches, clean } from "@luma/contracts";
@@ -343,6 +354,27 @@ function App({
     () => [...active].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     [active],
   );
+  const treeState = useDirectory(db, sorted, !!pending);
+  const { settings, ordered, children } = treeState;
+  const pageCounts = useMemo(() => {
+    const totals = new Map<string, number>();
+    if (settings.counts)
+      for (const r of pages)
+        for (const ancestor of path(r))
+          if (ancestor.kind === "folder")
+            totals.set(ancestor.id, (totals.get(ancestor.id) ?? 0) + 1);
+    return totals;
+  }, [pages, settings.counts]);
+  function foldTree(open: boolean, root?: string) {
+    const ids = treeState.branches(root);
+    expand((prev) =>
+      open
+        ? [...new Set([...prev, ...ids])]
+        : root
+          ? prev.filter((id) => !ids.has(id))
+          : [],
+    );
+  }
   const [picked, pick] = useState<string[]>([]);
   const anchor = useRef<string | undefined>(undefined);
   const ghost = useRef<HTMLDivElement>(null);
@@ -362,7 +394,7 @@ function App({
     const group = notes.filter((n) => ids.has(n.id));
     if (group.length < 2) return group;
     // Order by the directory, even when selection started in recent notes.
-    const rank = new Map(sorted.map((r, i) => [r.id, i]));
+    const rank = new Map(ordered.map((r, i) => [r.id, i]));
     const paths = new Map(
       group.map((r) => [r.id, path(r).map((x) => rank.get(x.id)!)]),
     );
@@ -373,7 +405,7 @@ function App({
         if (x[i] !== y[i]) return x[i] - y[i];
       return x.length - y.length;
     });
-  }, [picked, notes, sorted]);
+  }, [picked, notes, ordered]);
   const chosenIds = new Set(chosen.map((n) => n.id));
   const roots = chosen.filter(
     (n) =>
@@ -636,6 +668,38 @@ function App({
     // The editor now owns the tree. Release the detached read-only rows.
     if (ready) previewTree?.replaceChildren();
   }, [ready, hidden, previewTree, mini]);
+  const lastDirectoryPage = useRef<string | null | undefined>(undefined);
+  const [locating, locateId] = useState<string>();
+  function locatePage() {
+    if (!page) return;
+    if (mini) toggleRail();
+    hide(false);
+    revealParents([page]);
+    locateId(page.id);
+  }
+  useLayoutEffect(() => {
+    if (!ready) return;
+    const next = page?.id ?? null;
+    if (
+      lastDirectoryPage.current !== undefined &&
+      lastDirectoryPage.current !== next &&
+      settings.auto &&
+      page
+    ) {
+      revealParents([page]);
+      locateId(next ?? undefined);
+    }
+    lastDirectoryPage.current = next;
+  }, [ready, page?.id, settings.auto]);
+  useLayoutEffect(() => {
+    if (!locating || mini || hidden) return;
+    const el = directoryView.current?.querySelector(
+      'nav [aria-current="page"]',
+    );
+    if (locating === page?.id)
+      el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    locateId(undefined);
+  }, [locating, expanded, mini, hidden, page?.id]);
   const viewport = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const el = viewport.current;
@@ -829,6 +893,29 @@ function App({
     page?.kind === "note" && !page.pageStyle?.board && !page.pageStyle?.locked;
   useEffect(() => {
     function key(e: KeyboardEvent) {
+      if (
+        !panel &&
+        ready &&
+        !e.isComposing &&
+        !e.defaultPrevented &&
+        (e.ctrlKey || e.metaKey) &&
+        e.shiftKey &&
+        !e.altKey &&
+        !document.querySelector(
+          '[role="menu"]:not([data-closed]),[role="dialog"]:not([data-closed])',
+        )
+      ) {
+        if (e.code === "KeyL" && page) {
+          e.preventDefault();
+          locatePage();
+          return;
+        }
+        if (e.code === "KeyU") {
+          e.preventDefault();
+          foldTree(false);
+          return;
+        }
+      }
       if (browsing || auditing || panel || e.isComposing || e.defaultPrevented)
         return;
       const el = e.target;
@@ -1252,14 +1339,10 @@ function App({
     location.hash = r.id;
     setId(r.id);
     show("");
-    expand([
-      ...new Set([
-        ...expanded,
-        ...path(r)
-          .slice(0, -1)
-          .map((a) => a.id),
-      ]),
-    ]);
+    if (settings.auto && page?.id === r.id) {
+      revealParents([r]);
+      locateId(r.id);
+    }
     if (innerWidth <= 760) hide(true);
   }
   function add(
@@ -1283,6 +1366,7 @@ function App({
       expand([...new Set([...expanded, ...path(r).map((x) => x.id)])]);
       show("");
     } else {
+      revealParents([r]);
       open(r);
       if (r.kind !== "note" || !r.pageStyle?.board)
         requestAnimationFrame(() => title.current?.focus());
@@ -1432,6 +1516,10 @@ function App({
         from &&
         !from.deleted &&
         from.id !== id &&
+        (mode === "inside" ||
+          (settings.sort === "manual" &&
+            (!settings.folders ||
+              (from.kind === "folder") === (r?.kind === "folder")))) &&
         legal(from, target) &&
         (!bulkDrag ||
           (!chosenIds.has(id ?? "") && roots.every((n) => legal(n, target))));
@@ -1483,160 +1571,188 @@ function App({
   }
 
   function tree(pid: string | null, depth = 0): ReactNode {
-    return sorted
-      .filter((r) => r.parent === pid)
-      .map((r) => {
-        const Icon = icons[r.kind],
-          isFolder = r.kind === "folder",
-          branch = r.kind === "note" && sorted.some((x) => x.parent === r.id),
-          opened = expanded.includes(r.id);
-        return (
-          <div key={r.id}>
-            <div
-              className={"row " + (r.id === page?.id ? "selected" : "")}
-              style={{ marginLeft: depth * 14 }}
-              {...dragProps(r)}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                if (selectionMenu(e, r)) return;
-                clearPicked();
-                menu(r.id);
-              }}
-              {...dropProps(r)}
+    return (children.get(pid) ?? []).map((r) => {
+      const Icon = icons[r.kind],
+        isFolder = r.kind === "folder",
+        branch = r.kind === "note" && children.has(r.id),
+        opened = expanded.includes(r.id);
+      return (
+        <div key={r.id}>
+          <div
+            className={"row " + (r.id === page?.id ? "selected" : "")}
+            style={{ marginLeft: depth * 14 }}
+            {...dragProps(r)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              if (selectionMenu(e, r)) return;
+              clearPicked();
+              menu(r.id);
+            }}
+            {...dropProps(r)}
+          >
+            <Button
+              variant="plain"
+              title={nameOf(r)}
+              aria-expanded={isFolder ? opened : undefined}
+              aria-current={r.id === page?.id ? "page" : undefined}
+              aria-pressed={r.kind === "note" ? chosenIds.has(r.id) : undefined}
+              onClick={(e) =>
+                r.kind === "note"
+                  ? selectNote(e, r)
+                  : isFolder
+                    ? expand(
+                        opened
+                          ? expanded.filter((x) => x !== r.id)
+                          : [...expanded, r.id],
+                      )
+                    : open(r)
+              }
             >
+              {isFolder &&
+                (opened ? (
+                  <ChevronDown size={13} />
+                ) : (
+                  <ChevronRight size={13} />
+                ))}
+              {r.kind === "note" && r.pageStyle?.icon ? (
+                <span>{r.pageStyle.icon}</span>
+              ) : (
+                <Icon />
+              )}
+              <span>{nameOf(r)}</span>
+              {isFolder && settings.counts && (
+                <small>{pageCounts.get(r.id) ?? 0}</small>
+              )}
+            </Button>
+            {branch && (
               <Button
                 variant="plain"
-                title={nameOf(r)}
-                aria-expanded={isFolder ? opened : undefined}
-                aria-current={r.id === page?.id ? "page" : undefined}
-                aria-pressed={
-                  r.kind === "note" ? chosenIds.has(r.id) : undefined
-                }
-                onClick={(e) =>
-                  r.kind === "note"
-                    ? selectNote(e, r)
-                    : isFolder
-                      ? expand(
-                          opened
-                            ? expanded.filter((x) => x !== r.id)
-                            : [...expanded, r.id],
-                        )
-                      : open(r)
+                className="absolute right-7"
+                aria-expanded={opened}
+                aria-label={tr("子页面") + " " + nameOf(r)}
+                onClick={() =>
+                  expand(
+                    opened
+                      ? expanded.filter((x) => x !== r.id)
+                      : [...expanded, r.id],
+                  )
                 }
               >
-                {isFolder &&
-                  (opened ? (
-                    <ChevronDown size={13} />
-                  ) : (
-                    <ChevronRight size={13} />
-                  ))}
-                {r.kind === "note" && r.pageStyle?.icon ? (
-                  <span>{r.pageStyle.icon}</span>
-                ) : (
-                  <Icon />
-                )}
-                <span>{nameOf(r)}</span>
-                {isFolder && (
-                  <small>
-                    {pages.filter((p) => path(p).includes(r)).length}
-                  </small>
-                )}
+                {opened ? <ChevronDown /> : <ChevronRight />}
               </Button>
-              {branch && (
-                <Button
-                  variant="plain"
-                  className="absolute right-7"
-                  aria-expanded={opened}
-                  aria-label={tr("子页面") + " " + nameOf(r)}
-                  onClick={() =>
-                    expand(
-                      opened
-                        ? expanded.filter((x) => x !== r.id)
-                        : [...expanded, r.id],
-                    )
-                  }
-                >
-                  {opened ? <ChevronDown /> : <ChevronRight />}
-                </Button>
-              )}
-              {multi && chosenIds.has(r.id) ? (
-                <Button
-                  variant="plain"
-                  className="icon"
-                  style={{ right: 0 }}
+            )}
+            {multi && chosenIds.has(r.id) ? (
+              <Button
+                variant="plain"
+                className="icon"
+                style={{ right: 0 }}
+                aria-label={nameOf(r) + tr("操作")}
+                onClick={(e) => {
+                  const box = e.currentTarget.getBoundingClientRect();
+                  positionMenu({ x: box.left, y: box.bottom });
+                }}
+              >
+                <Ellipsis />
+              </Button>
+            ) : (
+              <DropdownMenu
+                open={context === r.id}
+                onOpenChange={(v) => menu(v ? r.id : undefined)}
+              >
+                <DropdownMenuTrigger
                   aria-label={nameOf(r) + tr("操作")}
-                  onClick={(e) => {
-                    const box = e.currentTarget.getBoundingClientRect();
-                    positionMenu({ x: box.left, y: box.bottom });
-                  }}
+                  className="icon"
+                  style={{ right: isFolder ? 26 : 0 }}
                 >
                   <Ellipsis />
-                </Button>
-              ) : (
-                <DropdownMenu
-                  open={context === r.id}
-                  onOpenChange={(v) => menu(v ? r.id : undefined)}
-                >
-                  <DropdownMenuTrigger
-                    aria-label={nameOf(r) + tr("操作")}
-                    className="icon"
-                    style={{ right: isFolder ? 26 : 0 }}
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-44">
+                  {isFolder && (
+                    <>
+                      <DropdownMenuItem onClick={() => add("note", r.id)}>
+                        <FileText />
+                        {tr("新建笔记")}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => add("table", r.id)}>
+                        <Table2 />
+                        {tr("新建多维表格")}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => {
+                          setParent(r.id);
+                          show(tr("新建文件夹"));
+                        }}
+                      >
+                        <FolderPlus />
+                        {tr("新建子文件夹")}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                    </>
+                  )}
+                  <DropdownMenuItem
+                    disabled={r.kind === "note" && r.pageStyle?.locked}
+                    onClick={() => resourceAction(r, tr("重命名"))}
                   >
-                    <Ellipsis />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-44">
-                    <DropdownMenuItem
-                      disabled={r.kind === "note" && r.pageStyle?.locked}
-                      onClick={() => resourceAction(r, tr("重命名"))}
-                    >
-                      <Pencil />
-                      {tr("重命名")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => resourceAction(r, tr("移动到"))}
-                    >
-                      <FolderInput />
-                      {tr("移动到")}
-                    </DropdownMenuItem>
-                    {r.kind === "note" && options(r)}
-                    {r.kind !== "shortcut" && (
-                      <DropdownMenuItem
-                        onClick={() => resourceAction(r, tr("创建快捷方式"))}
-                      >
-                        <ArrowUpRight />
-                        {tr("创建快捷方式")}
+                    <Pencil />
+                    {tr("重命名")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => resourceAction(r, tr("移动到"))}
+                  >
+                    <FolderInput />
+                    {tr("移动到")}
+                  </DropdownMenuItem>
+                  {isFolder && (
+                    <>
+                      <DropdownMenuItem onClick={() => foldTree(true, r.id)}>
+                        <ChevronsUpDown />
+                        {tr("展开所有子目录")}
                       </DropdownMenuItem>
-                    )}
-                    {r.kind !== "folder" && (
-                      <DropdownMenuItem
-                        onClick={() =>
-                          navigator.clipboard.writeText(
-                            location.href.split("#")[0] +
-                              "#" +
-                              (r.kind === "shortcut" ? r.target : r.id),
-                          )
-                        }
-                      >
-                        <Link2 />
-                        {tr("复制链接")}
+                      <DropdownMenuItem onClick={() => foldTree(false, r.id)}>
+                        <ChevronsDownUp />
+                        {tr("收起所有子目录")}
                       </DropdownMenuItem>
-                    )}
+                    </>
+                  )}
+                  {r.kind === "note" && options(r)}
+                  {r.kind !== "shortcut" && (
                     <DropdownMenuItem
-                      disabled={r.kind === "note" && r.pageStyle?.locked}
-                      onClick={() => patch(r, { deleted: true })}
+                      onClick={() => resourceAction(r, tr("创建快捷方式"))}
                     >
-                      <Trash2 />
-                      {tr("移到回收站")}
+                      <ArrowUpRight />
+                      {tr("创建快捷方式")}
                     </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-              {isFolder && actions(r.id)}
-            </div>
-            {(isFolder || branch) && opened && tree(r.id, depth + 1)}
+                  )}
+                  {r.kind !== "folder" && (
+                    <DropdownMenuItem
+                      onClick={() =>
+                        navigator.clipboard.writeText(
+                          location.href.split("#")[0] +
+                            "#" +
+                            (r.kind === "shortcut" ? r.target : r.id),
+                        )
+                      }
+                    >
+                      <Link2 />
+                      {tr("复制链接")}
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem
+                    disabled={r.kind === "note" && r.pageStyle?.locked}
+                    onClick={() => patch(r, { deleted: true })}
+                  >
+                    <Trash2 />
+                    {tr("移到回收站")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            {isFolder && actions(r.id)}
           </div>
-        );
-      });
+          {(isFolder || branch) && opened && tree(r.id, depth + 1)}
+        </div>
+      );
+    });
   }
   const boardPage = page?.kind === "note" && !!page.pageStyle?.board;
   const pageTitle = page && (
@@ -1968,8 +2084,24 @@ function App({
                     />
                   )}
                   {(ready || !previewTree) && (
-                    <div className="rail-directory-head" {...dropProps()}>
+                    <div
+                      className="rail-directory-head"
+                      onPointerDown={clearPicked}
+                      {...dropProps()}
+                    >
                       <span>{tr("目录")}</span>
+                      {!mini && drop?.id !== null && (
+                        <DirectoryTools
+                          settings={settings}
+                          update={treeState.update}
+                          fold={foldTree}
+                          locate={page ? locatePage : undefined}
+                          create={() => {
+                            setParent(null);
+                            show(tr("新建文件夹"));
+                          }}
+                        />
+                      )}
                       {drop?.id === null ? (
                         <span>{tr("移至根目录")}</span>
                       ) : (

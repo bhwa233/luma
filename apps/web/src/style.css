@@ -1894,6 +1894,39 @@ aside .row:is([data-drop="before"], [data-drop="after"])::before {
 .rail-actions .search kbd {
   white-space: nowrap;
 }
+.directory-tools {
+  display: flex;
+  margin-left: auto;
+  align-items: center;
+}
+.directory-tools button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 26px;
+  border-radius: 5px;
+  padding: 0;
+  color: var(--muted);
+}
+.directory-tools button:is(:hover, [aria-expanded="true"]) {
+  color: var(--text);
+  background: var(--hover);
+}
+.directory-tools button:disabled {
+  opacity: 0.4;
+}
+.directory-tools button svg {
+  width: 14px;
+  height: 14px;
+}
+.rail-directory-head:has(.directory-tools) {
+  container-type: inline-size;
+}
+@container (max-width: 194px) {
+  .rail-directory-head .directory-tools + .nav span {
+    display: none;
+  }
+}
 .rail-directory-head .nav {
   width: auto;
   gap: 5px;

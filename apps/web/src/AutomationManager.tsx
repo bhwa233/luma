@@ -366,11 +366,19 @@ export function AutomationManager({
               {rule && (
                 <>
                   <span>
-                    {tr(triggers[rule.trigger])} · {field(rule.watch)}{" "}
+                    {tr(triggers[rule.trigger])} ·{" "}
+                    {rule.journal
+                      ? rule.journal.fields === "all"
+                        ? tr("任意字段变化")
+                        : rule.journal.fields.map((id) => field(id)).join("、")
+                      : field(rule.watch)}{" "}
                     {rule.equals && "= " + rule.equals}
                   </span>
                   <span>
-                    {field(rule.target)} → {rule.value}
+                    {field(rule.target)} →{" "}
+                    {rule.journal
+                      ? tr(rule.journal.position === "start" ? "开头" : "末尾")
+                      : rule.value}
                   </span>
                 </>
               )}

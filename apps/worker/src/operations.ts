@@ -1,3 +1,4 @@
+import { journalSchema } from "@luma/contracts";
 import { HOME_BOARD_ID, boardSchema, boardTile } from "@luma/contracts";
 import { mapChoices, importPlaces } from "@luma/contracts";
 import { rangeOperation, rangeScope } from "@luma/contracts";
@@ -639,7 +640,7 @@ export const extraTools = {
   publish_workflow: op("publish", "发布并启用已审核的工作流草稿", flow),
   save_rule: op(
     "publish",
-    "新增快捷规则或按 ruleId 更新已有规则。change 监听单选字段，value 为 @history 时按北京时间追加变化到文本字段",
+    "新增快捷规则或按 ruleId 更新已有规则。change 监听单选字段，value 为 @history 时按北京时间追加变化到文本字段。通用日志用 journal.fields（all 或字段 ID 列表）、position（start/end）、watch=__journal__、equals 为空、value 为含 {{操作时间}} {{变更字段}} {{变更前的值}} {{变更后的值}} {{操作来源}} 的模板",
     {
       ...write,
       ruleId: id.optional(),
@@ -647,6 +648,7 @@ export const extraTools = {
         name: title,
         enabled: z.boolean(),
         trigger: z.enum(["create", "change"]),
+        journal: journalSchema.optional(),
         watch: id,
         equals: text,
         target: id,

@@ -1,3 +1,4 @@
+import { appendJournals, beijingTimestamp, type Journal } from "./journal";
 import { placeSchema } from "./maps";
 import { cellWire, cellText, initialFields } from "./cells";
 import type { Field, Resource } from "./index";
@@ -136,7 +137,13 @@ export function fieldUsers(
     }
   }
   for (const rule of sheet.rules ?? [])
-    if (rule.watch === id || rule.target === id) users.add(rule.name);
+    if (
+      (!rule.journal && rule.watch === id) ||
+      (Array.isArray(rule.journal?.fields) &&
+        rule.journal.fields.includes(id)) ||
+      rule.target === id
+    )
+      users.add(rule.name);
   for (const v of sheet.views ?? [])
     if (
       v.group === id ||
@@ -171,6 +178,7 @@ export type Rule = {
   id: string;
   name: string;
   enabled: boolean;
+  journal?: Journal;
   trigger: "create" | "change";
   watch: string;
   equals: string;
@@ -188,11 +196,6 @@ export function validHistoryRule(
     ) &&
     fields.some((f) => f.id === rule.target && f.type === "text" && !f.system)
   );
-}
-
-export function beijingTimestamp(iso: string) {
-  const date = new Date(Date.parse(iso) + 8 * 3600000);
-  return date.toISOString().slice(0, 19).replace("T", " ");
 }
 
 export type Run = {
@@ -253,6 +256,7 @@ export function applyRules(
           );
     const original = { ...cells };
     for (const rule of rules) {
+      if (rule.journal) continue;
       if (
         rule.trigger === "create"
           ? !!prev
@@ -327,7 +331,16 @@ export function applyRules(
   });
   if (runs.size)
     next.runs = [...runs.values(), ...(table.runs ?? [])].slice(0, 100);
-  return { ...next, rows };
+  const result = { ...next, rows };
+  return rules.some((r) => r.journal)
+    ? appendJournals(
+        previous,
+        result,
+        source,
+        now,
+        new Map(table.rows.map((r) => [r.id, r])),
+      )
+    : result;
 }
 
 // Inverse cells are projections. Only the source records have stored links.

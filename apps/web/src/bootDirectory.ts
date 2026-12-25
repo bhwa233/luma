@@ -10,11 +10,25 @@ export function paintDirectory(
   prefix: string,
 ) {
   const en = localStorage.getItem("luma-language") === "en";
+  const prefs = JSON.parse(
+    localStorage.getItem(prefix + "directory-settings") || "{}",
+  );
   const expanded = new Set<string>(
     JSON.parse(localStorage.getItem(prefix + "expanded") || '["work","luma"]'),
   );
   const groups = new Map<string | null, DirectoryItem[]>();
-  for (const item of items.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) {
+  for (const item of items.sort((a, b) => {
+    if (prefs.folders && (a.kind === "folder") !== (b.kind === "folder"))
+      return a.kind === "folder" ? -1 : 1;
+    if (prefs.sort === "name") {
+      const n = a.title.localeCompare(b.title, en ? "en" : "zh-CN", {
+        numeric: true,
+        sensitivity: "base",
+      });
+      if (n) return n;
+    }
+    return (a.order ?? 0) - (b.order ?? 0);
+  })) {
     const group = groups.get(item.parent) ?? [];
     group.push(item);
     groups.set(item.parent, group);
@@ -106,7 +120,7 @@ export function paintDirectory(
       if (folder || groups.has(item.id)) {
         const total = visit(item.id, depth + 1, visible && open);
         count += total + (folder ? 0 : 1);
-        if (row && folder) {
+        if (row && folder && prefs.counts !== false) {
           const badge = document.createElement("small");
           badge.textContent = String(total);
           row.appendChild(badge);

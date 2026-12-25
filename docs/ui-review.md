@@ -4,6 +4,11 @@
 
 [Google Stitch 项目](https://stitch.withgoogle.com/projects/240401153725006838) · [本轮 37 张补稿的节点](#stitch-原稿)
 
+## 目录工具栏与表格变更日志（2026-12-25）
+
+- DirectoryTools 和 main 采用 [Stitch 目录工具栏与文件夹菜单](https://stitch.withgoogle.com/projects/240401153725006838?node-id=f2961bb071a948ba82f46b6ac6039eb3)（[原图](design/dirs.png)）。保留原目录标题行高度、字体、全部笔记入口及移到回收站语义。手机沿用侧栏抽屉。
+- Automation 与 JournalEditor 采用 [Stitch 变更日志表单](https://stitch.withgoogle.com/projects/240401153725006838?node-id=37355d4dab8a4cd0ba0ba44e28c66fc1)（[原图](design/logdesign.png)）。沿用快捷规则弹窗尺寸和主题，手机端字段、位置改为两行。已用 Chrome 核对深色菜单、变量和预览、375px 侧栏与表单。
+
 ## 多维表格视图标签（2026-12-24）
 
 TableControls 的 Views 与 Grid 采用 [Stitch 菜单与确认状态](https://stitch.withgoogle.com/projects/240401153725006838?node-id=7f348ca13c56482ca91aa0d0001a0815)（[原图](design/stview.png)）和[带链接的菜单](https://stitch.withgoogle.com/projects/240401153725006838?node-id=225d4683f73f4086a2a8a10b2e16b528)（[原图](design/stlink.png)）。Chrome 深色模式核对目标标题、操作排序、边界禁用和红色删除项。保留现有胶囊标签、主题色及确认弹窗，沿用 shadcn 输入框与保存按钮，不展示稿件旁的状态说明。

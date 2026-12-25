@@ -1,3 +1,5 @@
+import { JournalEditor } from "./JournalEditor";
+import { journalDefault } from "@luma/contracts";
 import { useState } from "react";
 import { Recycle } from "./Recycle";
 import Flows from "./Flows";
@@ -38,6 +40,15 @@ export function Automation({
   function patch(changes: Partial<Rule>) {
     if (draft) edit({ ...draft, ...changes });
   }
+  function submit() {
+    if (!draft) return;
+    save(
+      rules.some((r) => r.id === draft.id)
+        ? rules.map((r) => (r.id === draft.id ? draft : r))
+        : [...rules, draft],
+    );
+    edit(undefined);
+  }
   function valid() {
     if (!draft?.name.trim()) return false;
     try {
@@ -64,7 +75,15 @@ export function Automation({
         }}
       >
         <DialogContent className="sm:max-w-2xl grid-cols-[minmax(0,1fr)] max-h-[90dvh] overflow-auto">
-          <DialogTitle>{tr("自动化")}</DialogTitle>
+          <DialogTitle>
+            {tr(
+              draft?.journal
+                ? rules.some((r) => r.id === draft.id)
+                  ? "编辑变更日志"
+                  : "新建变更日志"
+                : "自动化",
+            )}
+          </DialogTitle>
           {!draft && (
             <div className="flex gap-1">
               <Button
@@ -84,6 +103,14 @@ export function Automation({
           )}
           {advanced ? (
             <Flows initial={table.id} scoped close={() => show(false)} />
+          ) : draft?.journal ? (
+            <JournalEditor
+              draft={draft}
+              fields={fields}
+              patch={patch}
+              cancel={() => edit(undefined)}
+              submit={submit}
+            />
           ) : draft ? (
             <div className="grid gap-3">
               <Input
@@ -139,17 +166,7 @@ export function Automation({
                 <Button variant="outline" onClick={() => edit(undefined)}>
                   {tr("取消")}
                 </Button>
-                <Button
-                  disabled={!valid()}
-                  onClick={() => {
-                    save(
-                      rules.some((r) => r.id === draft.id)
-                        ? rules.map((r) => (r.id === draft.id ? draft : r))
-                        : [...rules, draft],
-                    );
-                    edit(undefined);
-                  }}
-                >
+                <Button disabled={!valid()} onClick={submit}>
                   {tr("保存规则")}
                 </Button>
               </div>
@@ -203,6 +220,31 @@ export function Automation({
                 }
               >
                 {tr("新建规则")}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() =>
+                  edit({
+                    id: crypto.randomUUID(),
+                    name: tr("变更日志"),
+                    enabled: true,
+                    trigger: "change",
+                    watch: "__journal__",
+                    equals: "",
+                    target:
+                      simple.find(
+                        (f) =>
+                          f.type === "text" &&
+                          /^(变更日志|历史记录|日志|history|change log)$/i.test(
+                            f.title,
+                          ),
+                      )?.id ?? "",
+                    value: journalDefault,
+                    journal: { fields: "all", position: "end" },
+                  })
+                }
+              >
+                {tr("新建变更日志")}
               </Button>
               <h3>{tr("最近执行")}</h3>
               <div className="max-h-56 overflow-auto">

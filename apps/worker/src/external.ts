@@ -4,6 +4,7 @@ import {
   cellText,
   assignRecord,
   applyRules,
+  appendJournals,
   type Definition,
   cellWire,
   scalar,
@@ -385,9 +386,9 @@ export async function pipeline(
             });
           }
         }
-        targets.set(h.table, applyRules(prev, target, run.origin, run.at));
+        targets.set(h.table, applyRules(prev, target, "automation", run.at));
       }
-      table = staged;
+      table = appendJournals(table, staged, "automation", run.at);
       notes.push(...result.notes);
       receipts.push(...result.receipts);
       changes.push(...part.changes.map((c) => ({ ...c, step: i + 1 })));

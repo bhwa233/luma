@@ -1,5 +1,6 @@
 import {
   applyRules,
+  appendJournals,
   assignRecord,
   cellText,
   cellWire,
@@ -501,10 +502,12 @@ export function plan(
       const follow: [Resource, Resource][] = [];
       for (let [id, next] of staged) {
         const old = world.get(id);
+        if (old?.kind === "table" && next.kind === "table" && id === current.id)
+          next = appendJournals(old, next, "automation", now);
         if (old && id !== current.id) {
           if (!changed.has(id) && id !== source.id) next.revision++;
           if (next.kind === "table" && old.kind === "table")
-            next = applyRules(old, next, trigger.origin, now);
+            next = applyRules(old, next, "automation", now);
           if (def.cascade && chain.length < 4) follow.push([old, next]);
         }
         changed.set(id, next);

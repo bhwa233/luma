@@ -1,5 +1,6 @@
 import { replaceNoteText } from "./note-replace";
 import {
+  validJournal,
   validHistoryRule,
   boardSchema,
   boardModel,
@@ -504,9 +505,14 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
           ),
       );
       const target = simple.find((f) => f.id === c.rule.target);
-      check(target && simple.some((f) => f.id === c.rule.watch));
-      if (c.rule.value === "@history") check(validHistoryRule(c.rule, simple));
-      scalar(target, c.rule.value === "@today" ? "2026-01-01" : c.rule.value);
+      if (c.rule.journal)
+        check(validJournal(c.rule, item.fields ?? initialFields));
+      else {
+        check(target && simple.some((f) => f.id === c.rule.watch));
+        if (c.rule.value === "@history")
+          check(validHistoryRule(c.rule, simple));
+        scalar(target, c.rule.value === "@today" ? "2026-01-01" : c.rule.value);
+      }
       const rule = { ...c.rule, id: c.ruleId ?? c.mutationId };
       if (index < 0) rules.push(rule);
       else rules[index] = rule;

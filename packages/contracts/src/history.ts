@@ -1,3 +1,4 @@
+import { journalSchema } from "./journal";
 import { validHome } from "./boardModel";
 import { mapStyle } from "./mapViews";
 import { scheduleSchema } from "./schedule";
@@ -384,6 +385,7 @@ export const resourceSchema = z.discriminatedUnion("kind", [
           name: z.string(),
           enabled: z.boolean(),
           trigger: z.enum(["create", "change"]),
+          journal: journalSchema.optional(),
           watch: id,
           equals: z.string(),
           target: id,
