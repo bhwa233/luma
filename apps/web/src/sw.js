@@ -9,28 +9,38 @@ import { NavigationRoute, registerRoute } from "workbox-routing";
 self.importScripts("/push.js");
 // During a rollout the SPA fallback can briefly serve HTML with a 200
 // for a new chunk. Reject it on both download and reuse of a prior cache.
-function usable(request, response) {
+async function usable(request, response, event) {
   if (!response?.ok) return null;
   const type = response.headers.get("Content-Type") || "";
-  if (
-    !new URL(request.url).pathname.endsWith(".html") &&
-    /text\/html/i.test(type)
-  )
-    return null;
+  if (new URL(request.url).pathname.endsWith(".html")) {
+    if (!/text\/html/i.test(type)) return null;
+    // The edge can still serve the preceding shell while the new worker
+    // is already available. Never bind that shell to a new revision key.
+    if (event.type === "install") {
+      const html = await response.clone().text();
+      for (const [, path] of html.matchAll(
+        /(?:src|href)=["'](\/assets\/[^"']+\.(?:js|css))["']/g,
+      )) {
+        if (!precache.getCacheKeyForURL(path)) return null;
+      }
+    }
+  } else if (/text\/html/i.test(type)) return null;
   return response;
 }
 const precache = new PrecacheController({
   plugins: [
     {
-      cacheWillUpdate: async ({ request, response }) =>
-        usable(request, response),
-      cachedResponseWillBeUsed: async ({ request, cachedResponse }) =>
-        usable(request, cachedResponse),
+      cacheWillUpdate: async ({ request, response, event }) =>
+        usable(request, response, event),
+      cachedResponseWillBeUsed: async ({ request, cachedResponse, event }) =>
+        usable(request, cachedResponse, event),
     },
   ],
 });
 precache.addToCacheList(self.__WB_MANIFEST);
-const entries = [...precache.getURLsToCacheKeys()];
+const entries = [...precache.getURLsToCacheKeys()].sort(
+  ([a], [b]) => Number(a.endsWith(".html")) - Number(b.endsWith(".html")),
+);
 let completed = 0;
 const progress = () => ({
   type: "LUMA_INSTALL",

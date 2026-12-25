@@ -33,6 +33,8 @@ test("PWA 下载进度、安装失败、重试和跨标签页激活", async ({
   } catch {
     upstream.hostname = "[::1]";
   }
+  let stale = false,
+    shells = 0;
   const server = createServer(async (req, res) => {
     const url = req.url!.split("?")[0];
     res.setHeader("Cache-Control", "no-store");
@@ -59,6 +61,16 @@ test("PWA 下载进度、安装失败、重试和跨标签页激活", async ({
           .writeHead(200, { "Content-Type": "text/javascript" })
           .end("/* test */");
     } else if (url === "/" || url === "/index.html") {
+      if (url === "/index.html" && !fail && version === 3) {
+        shells++;
+        if (stale) {
+          stale = false;
+          res
+            .writeHead(200, { "Content-Type": "text/html" })
+            .end('<script src="/assets/previous.js"></script>');
+          return;
+        }
+      }
       const html = await (await fetch(upstream)).text();
       res.setHeader("Content-Type", "text/html;charset=utf-8");
       res.end(
@@ -106,17 +118,20 @@ test("PWA 下载进度、安装失败、重试和跨标签页激活", async ({
     });
     expect(attempts).toBeGreaterThanOrEqual(2);
     fail = false;
+    version = 3;
+    stale = true;
     await check.click();
     await page
       .getByRole("button", { name: "刷新更新", exact: true })
       .click({ timeout: 12000 });
+    expect(shells).toBeGreaterThanOrEqual(2);
     const release = "meta[name=release]";
-    await expect(page.locator(release)).toHaveAttribute("content", "2", {
+    await expect(page.locator(release)).toHaveAttribute("content", "3", {
       timeout: 12000,
     });
     await expect(other.locator(release)).toHaveAttribute("content", "1");
     await other.getByLabel("发现新版本，点击刷新").click();
-    await expect(other.locator(release)).toHaveAttribute("content", "2");
+    await expect(other.locator(release)).toHaveAttribute("content", "3");
   } finally {
     await ctx.close();
     server.closeAllConnections();
