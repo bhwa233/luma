@@ -1186,3 +1186,38 @@ test("全文润色须确认后替换正文", async ({ page: p }) => {
   await expect(editor).toContainText("润色后的正文");
   await expect(editor).not.toContainText("测试原文");
 });
+
+test("转为多维表格处理有序待办和重复引用", async ({ page: p }) => {
+  await mock(p);
+  const editor = p.locator(".tiptap").first();
+  await editor.press("Control+Home");
+  await editor.press("Control+Shift+End");
+  await p.keyboard.type("1. ");
+  await p.keyboard.insertText("制作郑州美食表格，附上地图标点。");
+  await p.keyboard.press("Enter");
+  await p.keyboard.insertText("股票定时记录。");
+  await p.keyboard.press("Enter");
+  await p.keyboard.insertText(
+    "- [ ] 做一个游戏：3 人自走棋，你可以控制其中一个角色玩该场游戏",
+  );
+  await expect(editor.locator("ol li")).toHaveCount(3);
+  await expect(p.getByRole("status")).toHaveAttribute("aria-busy", "false");
+  await p.getByLabel("打开 AI", { exact: true }).click();
+  const ai = p.locator(".ai-panel");
+  async function send() {
+    await ai.locator("textarea").fill("转为多维表格");
+    await ai.getByLabel("发送给 AI").click();
+    await expect(ai.getByText("确认转换", { exact: true })).toBeVisible();
+  }
+  await send();
+  await ai.getByText("取消", { exact: true }).click();
+  await ai.getByLabel("引用内容").click();
+  await p.getByRole("menuitem", { name: "产品设计原则" }).click();
+  await send();
+  await ai.getByText("取消", { exact: true }).click();
+  await ai.getByRole("button", { name: "产品设计原则 ×" }).first().click();
+  await send();
+  await ai.getByText("确认转换", { exact: true }).click();
+  await expect(p.locator(".vgrid canvas")).toBeVisible();
+  await expect(p.locator("body")).toContainText(/3\s*条记录/);
+});

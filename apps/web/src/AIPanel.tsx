@@ -538,6 +538,12 @@ export default function AIPanel({
       .map((id) => pages.find((p) => p.id === id))
       .filter((p): p is Resource => !!p);
     const chat = !i.mode || i.mode === "chat";
+    // Resolve the source before choosing extraction or embedded-table promotion.
+    const targetPage =
+      page ??
+      (!i.id && sources.length === 1 && sources[0].kind === "note"
+        ? sources[0]
+        : undefined);
     const linked = chat && !i.selection ? embeds(items, sources) : [];
     const scopes = new Map<string, Intent>([
       ...sources.map((p) => [p.id, p === page ? i : {}] as const),
@@ -555,14 +561,22 @@ export default function AIPanel({
       );
     });
     const last = conversation(messages.filter((m) => m.intent.id === page?.id));
-    const explicit =
-      chat && !i.selection && !extra.length && !files.length && page
-        ? pageAction(q, page)
+    const action =
+      chat && !i.selection && targetPage
+        ? pageAction(q, targetPage)
         : undefined;
     const convert =
-      chat && converting(q) && explicit !== "note" && !i.selection;
+      targetPage?.kind === "note"
+        ? action === "table"
+        : chat && !i.selection && converting(q) && action !== "note";
+    const explicit =
+      convert && targetPage?.kind === "note"
+        ? "table"
+        : !extra.length && !files.length && page
+          ? action
+          : undefined;
     const localTables =
-      convert && page?.kind === "note" ? embeds(items, [page]) : [];
+      convert && targetPage?.kind === "note" ? embeds(items, [targetPage]) : [];
     const access = policy() === "read" || i.readonly ? "Ask" : mode;
     const fullPage =
       !i.selection &&
@@ -664,14 +678,18 @@ export default function AIPanel({
         (p) => scopes.has(p.id) || catalog?.some((c) => c.id === p.id),
       );
       const known = new Map<string, Tool>();
-      if (explicit && !(explicit === "table" && localTables.length) && page) {
+      if (
+        explicit &&
+        !(explicit === "table" && localTables.length) &&
+        targetPage
+      ) {
         if (access === "Ask") raw = "当前为只读模式，未执行修改。";
         else if (!fullPage) raw = "请打开完整原表后再转换。";
         else {
           r.plan = {
             transform: explicit,
-            versions: { [page.id]: page.revision },
-            steps: [{ op: "operation", target: page.id }],
+            versions: { [targetPage.id]: targetPage.revision },
+            steps: [{ op: "operation", target: targetPage.id }],
           };
           try {
             prepare(r.plan, items, r.id);
@@ -685,11 +703,15 @@ export default function AIPanel({
           r.tools = [{ name: "检查当前页面", status: "done" }];
         }
       } else if (convert) {
-        if (page?.kind === "table")
+        if (targetPage?.kind === "table")
           raw = "当前页面已经是独立多维表格，无需新增记录。";
-        else if (page?.kind !== "note" || !localTables.length)
-          raw = "当前页面未找到嵌入的原表。请先打开包含多维表格的笔记。";
-        else if (access === "Ask" || page.pageStyle?.locked || page.detailOf)
+        else if (targetPage?.kind !== "note" || !localTables.length)
+          raw = "请通过 @ 引用一篇要转换的笔记。";
+        else if (
+          access === "Ask" ||
+          targetPage.pageStyle?.locked ||
+          targetPage.detailOf
+        )
           raw = "当前仅可查看。可在嵌入表格右上角选择“打开原表”。";
         else {
           const chosen =
@@ -702,7 +724,7 @@ export default function AIPanel({
               (t) => "转为独立多维表格「" + t.title + "」",
             );
           } else {
-            r.plan = promotion(page, chosen, all);
+            r.plan = promotion(targetPage, chosen, all);
             raw = "复用原表，保留记录、字段与视图。";
             r.tools = [{ name: "检查原表和页面引用", status: "done" }];
           }
