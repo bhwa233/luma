@@ -16,7 +16,7 @@ test("本地工作区联网与断网不改变身份，工具向右弹出且最�
   await p.getByText("隐藏最近编辑").click();
   await expect(p.getByRole("region", { name: "最近编辑" })).toHaveCount(0);
   const buttons = p.locator(".rail-shortcuts .nav");
-  await expect(buttons).toHaveText(["工作台", "收件箱", "收藏"]);
+  await expect(buttons).toHaveText(["工作台", "笔记地图", "收件箱", "收藏", "日记与任务"]);
   await expect(buttons.first()).toHaveCSS("font-size", "12px");
   await expect(buttons.first()).toHaveCSS("height", "48px");
   await expect(p.locator("aside > .nav,aside .account-footer")).toHaveCount(0);
@@ -28,9 +28,16 @@ test("本地工作区联网与断网不改变身份，工具向右弹出且最�
   ).toBe(true);
   expect(
     await buttons.evaluateAll(
-      (bs) => new Set(bs.map((b) => b.getBoundingClientRect().y)).size,
+      (bs) => new Set(bs.slice(0, 4).map((b) => b.getBoundingClientRect().y)).size,
     ),
   ).toBe(1);
+  const daily = buttons.last();
+  await expect(daily).toHaveCSS("height", "28px");
+  await expect(daily).toHaveCSS("font-size", "14px");
+  const firstRow = (await buttons.first().boundingBox())!;
+  const dailyRow = (await daily.boundingBox())!;
+  expect(dailyRow.y).toBeGreaterThanOrEqual(firstRow.y + firstRow.height);
+  expect(dailyRow.width).toBeGreaterThan(firstRow.width * 3);
   await p.getByLabel("收起目录").click();
   const tools = p.getByRole("button", { name: "工作区工具" });
   await tools.click();
@@ -60,7 +67,7 @@ test("深色窄侧栏滚动条可拖动，目录位置刷新恢复且顶部工�
   await p.emulateMedia({ colorScheme: "dark" });
   await p.addInitScript(() => (localStorage.width = "208"));
   await p.goto("/");
-  await expect(p.locator(".rail-shortcuts .nav")).toHaveCount(3);
+  await expect(p.locator(".rail-shortcuts .nav")).toHaveCount(5);
   await expect(p.locator(".rail-shortcuts .nav > span").first()).toBeVisible();
   const trash = p.getByRole("button", { name: "回收站", exact: true });
 
