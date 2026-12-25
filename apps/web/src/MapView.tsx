@@ -219,13 +219,20 @@ export default function MapView({
         }}
         style={style}
         readOnly={!editable}
+        layerLocked={!!view.locked}
         openRecord={open}
         saveCenter={
           configurable ? (center) => configure({ center }) : undefined
         }
         save={(patch) =>
           apply(() => {
-            if (!editable || !patch.places) return;
+            if (!editable) return;
+            if (patch.layers) {
+              if (view.locked) throw Error("视图已锁定");
+              configure({ layers: patch.layers });
+              return;
+            }
+            if (!patch.places) return;
             const before = points.slice(0, mapLimit),
               next = patch.places;
             if (next.length > before.length) {

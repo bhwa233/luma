@@ -131,7 +131,7 @@ export function noteEmbeds(
         const published = publishPoints(
           m.title,
           m.places,
-          { cluster: m.cluster ?? true },
+          { layers: m.layers, cluster: m.cluster ?? true },
           options,
         );
         result.maps.push([key, published]);
@@ -166,7 +166,9 @@ export function noteEmbeds(
       const { view, table, rows, columns } = data;
       if (view.layout === "map") {
         if (options.show === false) return;
-        const points = mapPoints(table, view, rows);
+        const points = mapPoints(table, view, rows).filter(
+          (p) => !view.map?.layers?.some((l) => l.hidden && l.id === p.layerId),
+        );
         const data = publishPoints(view.title, points, view.map ?? {}, options);
         const byId = new Map(rows.map((r) => [r.id, r]));
         const selected = points

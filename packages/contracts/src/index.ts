@@ -292,3 +292,4 @@ export * from "./constraints";
 export * from "./mergeRecords";
 export * from "./assistant";
 export * from "./agentCatalog";
+export * from "./geography";

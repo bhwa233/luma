@@ -73,7 +73,7 @@ header b {
   font-size: 15px;
   letter-spacing: -0.5px;
 }
-svg {
+svg:not(:where(.leaflet-overlay-pane > svg)) {
   width: 16px;
   height: 16px;
   flex: none;

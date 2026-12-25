@@ -2501,7 +2501,10 @@ export class WorkspaceDO extends DurableObject<Env> {
                 skipped: result.skipped,
                 count: result.places.length,
               };
-            } else m.cluster = input.cluster;
+            } else {
+              m.cluster = input.cluster;
+              if (input.layers) m.layers = input.layers;
+            }
             const replace = (b: import("@luma/contracts").Block) => {
               if (b.type === "placeMap" && b.attrs?.block_id === input.mapId)
                 b.attrs = m;

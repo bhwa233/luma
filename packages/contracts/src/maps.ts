@@ -1,3 +1,4 @@
+import { geoFields, geoLayers } from "./geography";
 import { z } from "zod";
 import type { Block } from "./index";
 
@@ -9,6 +10,7 @@ export const coords = z.object({
   lng: z.number().min(-180).max(180),
 });
 export const placeData = coords.extend({
+  ...geoFields,
   category: z.string().max(120).optional(),
   name: mapName,
   address: z.string().max(500).default(""),
@@ -23,6 +25,7 @@ export type Place = z.infer<typeof placeSchema>;
 export const mapData = z.object({
   block_id: id,
   title: mapName,
+  layers: geoLayers.optional(),
   cluster: z.boolean().nullish(),
   places: z
     .array(placeSchema)
@@ -89,6 +92,7 @@ export function editMap(
 }
 export const placePatch = z
   .object({
+    ...geoFields,
     category: z.string().max(120).optional(),
     name: mapName.optional(),
     address: z.string().max(500).optional(),

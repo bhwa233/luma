@@ -505,7 +505,7 @@ form.place-form {
   position: relative;
   width: min(100%, max(380px, var(--map-width, 100%)));
 }
-.resizable-map:not(.is-wide) > .place-stage {
+.resizable-map:not(.is-wide) .place-stage {
   height: var(--map-height, clamp(380px, 52dvh, 720px));
 }
 .map-resize {
@@ -567,7 +567,7 @@ form.place-form {
   .place-card.resizable-map:not(.is-wide) {
     width: 100%;
   }
-  .resizable-map:not(.is-wide) > .place-stage {
+  .resizable-map:not(.is-wide) .place-stage {
     height: min(var(--map-height, clamp(280px, 42dvh, 420px)), 75dvh);
   }
   .map-resize-width {

@@ -8,6 +8,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { createServer } from "node:net";
 import { createServer as httpServer } from "node:http";
 const photon = httpServer((req, res) => {
+  if (req.url === "/route") {
+    res.end(
+      JSON.stringify({
+        trip: { legs: [{ shape: "??AA" }], summary: { length: 2, time: 480 } },
+      }),
+    );
+    return;
+  }
   const q = new URL(req.url, "http://localhost").searchParams.get("q");
   res.writeHead(200, { "Content-Type": "application/json" });
   res.end(
@@ -82,6 +90,8 @@ try {
       port,
       "--var",
       "LUMA_WEBHOOK_URL:disabled",
+      "--var",
+      "LUMA_VALHALLA_URL:http://127.0.0.1:" + photon.address().port + "/route",
       "--var",
       "LUMA_PHOTON_URL:http://127.0.0.1:" + photon.address().port + "/api/",
       "--var",

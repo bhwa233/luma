@@ -24,6 +24,18 @@ export function ImportPoints({
     warn("");
     try {
       if (f.size > 10 * 1024 * 1024) throw Error();
+      if (/\.(geojson|json|gpx|kml)$/i.test(f.name)) {
+        const items = await (await import("./geoFiles")).readGeography(f);
+        set({
+          ...mergePlaces(
+            places,
+            importPlaces.parse(items),
+            crypto.randomUUID(),
+          ),
+          base: JSON.stringify(places),
+        });
+        return;
+      }
       let matrix: string[][];
       if (/\.xlsx$/i.test(f.name)) {
         const { readExcel } = await import("@luma/contracts/migration");
@@ -71,7 +83,7 @@ export function ImportPoints({
         hidden
         ref={inputRef ?? file}
         type="file"
-        accept=".xlsx,.csv"
+        accept=".xlsx,.csv,.geojson,.json,.gpx,.kml"
         aria-label={tr("导入地点文件")}
         onChange={(e) => {
           const f = e.target.files?.[0];
@@ -83,9 +95,12 @@ export function ImportPoints({
         <Button
           variant="ghost"
           size="sm"
-          title={tr(
-            "CSV 或 Excel 首张表，包含名称、纬度、经度，可选地址、备注、分类",
-          )}
+          title={
+            "GeoJSON · GPX · KML · " +
+            tr(
+              "CSV 或 Excel 首张表，包含名称、纬度、经度，可选地址、备注、分类",
+            )
+          }
           onClick={() => file.current?.click()}
         >
           {tr("导入地点")}

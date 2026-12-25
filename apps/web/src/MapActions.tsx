@@ -74,9 +74,12 @@ export function MapActions({
         <DropdownMenuContent align="end" className="min-w-48">
           <DropdownMenuItem
             onClick={() => file.current?.click()}
-            title={tr(
-              "CSV 或 Excel 首张表，包含名称、纬度、经度，可选地址、备注、分类",
-            )}
+            title={
+              "GeoJSON · GPX · KML · " +
+              tr(
+                "CSV 或 Excel 首张表，包含名称、纬度、经度，可选地址、备注、分类",
+              )
+            }
           >
             <Upload />
             {tr("导入地点")}

@@ -15,6 +15,7 @@ export interface Env {
   TURNSTILE_SECRET?: string;
   TURNSTILE_SITE_KEY?: string;
   LUMA_PHOTON_URL?: string;
+  LUMA_VALHALLA_URL?: string;
   LUMA_WEBHOOK_URL?: string;
   DB: D1Database;
   FILES: R2Bucket;

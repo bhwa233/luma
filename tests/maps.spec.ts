@@ -578,3 +578,148 @@ test("内嵌地图按屏幕调高，拖动两边、键盘调整、刷新和还�
   await expect(w).toBeHidden();
   expect(await width()).toBeLessThan(390);
 });
+
+test("绘制矩形、图层和节点，撤销重做与路线规划", async ({ page: p }) => {
+  p.on("pageerror", (e) => console.log(e.message.slice(0, 180)));
+  await p.setViewportSize({ width: 1650, height: 980 });
+  await insert(p, true);
+  const button = (name: string) => p.getByRole("button", { name, exact: true });
+  const map = p.locator(".place-surface");
+  const tap = async (x: number, y: number) => {
+    await map.hover({ position: { x, y } });
+    await map.click({ position: { x, y } });
+  };
+  await button("图层").click();
+  await button("新建图层").click();
+  await expect(p.getByLabel("图层名称")).toHaveValue("图层 1");
+  await button("矩形").click();
+  await tap(100, 120);
+  await tap(250, 235);
+  await commit(p);
+  await expect(map.locator("path.leaflet-interactive")).toHaveCount(1);
+  await button("撤销绘制").click();
+  await expect(map.locator("path.leaflet-interactive")).toHaveCount(0);
+  await button("重做绘制").click();
+  await button("数据").click();
+  await p.locator(".place-row button").first().click();
+  await button("属性").click();
+  await expect(p.locator(".geo-stack")).toContainText("m²");
+  await button("编辑节点").click();
+  await expect(map.locator(".marker-icon").first()).toBeVisible();
+  await button("保存节点").click();
+  await commit(p);
+  await p.screenshot({ path: test.info().outputPath("shape.png") });
+  let calls = 0;
+  await p.route("https://valhalla1.openstreetmap.de/route", (r) => {
+    calls++;
+    return r.fulfill({
+      json: {
+        trip: {
+          legs: [{ shape: "??AA" }],
+          summary: { time: 360, length: 1.5 },
+        },
+      },
+    });
+  });
+  await button("路线").click();
+  await tap(70, 150);
+  await tap(145, 172);
+  expect(calls).toBe(0);
+  await button("步行").click();
+  await button("规划").click();
+  await expect(p.locator(".geo-stack")).toContainText("1.50 km");
+  await button("保存路线").click();
+  await commit(p);
+  await saved(p);
+  await p.reload();
+  await expect(p.locator(".place-row")).toHaveCount(2);
+});
+
+test("GeoJSON、KML 和 GPX 文件导入、导出，宽屏右侧面板及手机抽屉", async ({
+  page: p,
+}) => {
+  await insert(p, true);
+  const button = (name: string) => p.getByRole("button", { name, exact: true });
+  for (const [ext, data] of [
+    [
+      "geojson",
+      JSON.stringify({
+        type: "Feature",
+        properties: { name: "湖滨" },
+        geometry: { type: "Point", coordinates: [120, 30] },
+      }),
+    ],
+    [
+      "gpx",
+      '<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><name>沿湖</name><trkseg><trkpt lon="120" lat="30"><ele>22</ele></trkpt><trkpt lon="120.1" lat="30.1"/></trkseg></trk></gpx>',
+    ],
+    [
+      "kml",
+      '<kml xmlns="http://www.opengis.net/kml/2.2"><Placemark><name>西湖</name><Point><coordinates>120.1,30.1,11</coordinates></Point></Placemark></kml>',
+    ],
+  ]) {
+    await p.getByLabel("导入地点文件").setInputFiles({
+      name: "example." + ext,
+      mimeType: "application/octet-stream",
+      buffer: Buffer.from(data),
+    });
+    await button("确认导入").click();
+  }
+  await expect(p.locator(".place-row")).toHaveCount(3);
+  await button("显示全部地点").click();
+  await button("展开地图").click();
+  await expect(
+    p.locator(".place-surface path.leaflet-interactive").first(),
+  ).toBeVisible();
+  await p.screenshot({ path: test.info().outputPath("dock.png") });
+  await expect(p.locator(".geo-divider")).toBeVisible();
+  await expect
+    .poll(() =>
+      p
+        .locator(".place-surface .leaflet-overlay-pane > svg")
+        .first()
+        .evaluate((el) => el.getBoundingClientRect().width),
+    )
+    .toBeGreaterThan(500);
+  for (const f of ["GeoJSON", "GPX", "KML"]) {
+    await p.locator(".geo-tools").getByText("导出").click();
+    const file = p.waitForEvent("download");
+    await p.getByRole("menuitem", { name: f }).click();
+    const text = await (
+      await import("node:fs/promises")
+    ).readFile(await (await file).path(), "utf8");
+    expect(text).toContain("沿湖");
+  }
+  await p.setViewportSize({ width: 390, height: 830 });
+  await expect(p.locator(".geo-handle")).toBeVisible();
+  await p.screenshot({ path: test.info().outputPath("drawer.png") });
+  await button("收起地点列表").click();
+  await p.locator(".geo-reopen").click();
+  await expect(p.locator(".place-row")).toHaveCount(3);
+});
+
+test("折线和圆形可绘制，测距与取消不会写入地点", async ({ page: p }) => {
+  await insert(p, true);
+  const button = (name: string) => p.getByRole("button", { name, exact: true });
+  const map = p.locator(".place-surface");
+  const tap = async (x: number, y: number) => {
+    await map.hover({ position: { x, y } });
+    await map.click({ position: { x, y } });
+  };
+  for (const tool of ["折线", "圆形", "测距"]) {
+    await button(tool).click();
+    await tap(110, 130);
+    await tap(200, 205);
+    if (tool !== "圆形") await tap(200, 205);
+    if (tool === "测距")
+      await expect(p.locator(".geo-status")).toContainText("km");
+    else await commit(p);
+  }
+  await button("区域").click();
+  await tap(235, 126);
+  await p.keyboard.press("Escape");
+  await expect(p.locator(".place-row")).toHaveCount(2);
+  await saved(p);
+  await p.reload();
+  await expect(map.locator(".geo-saved")).toHaveCount(2);
+});

@@ -344,3 +344,18 @@ Chrome 对照迭代计划、状态选择器、字段编辑器及分组标题。�
 
 - [Stitch 高度拖动](https://stitch.withgoogle.com/projects/240401153725006838?node-id=ed023f04f8ae4388bac0dc3067d3ef81)（[原图](design/review/resizemap.png)）及 [宽度拖动](https://stitch.withgoogle.com/projects/240401153725006838?node-id=76f4f1511107474fb98ae073142e077f)（[原图](design/review/widthmap.png)）用于普通地图块及表格地图视图。
 - Chrome 深色 1500 × 1000 对照了分隔线、边缘抓手和双击提示。保留现有筛选及编辑工具栏。宽度百分比在拖动时显示，避免常驻遮挡。390px 下固定铺满正文。与内嵌网格相同使用可聚焦 separator，项目的 shadcn 封装没有双轴地图调节手柄。尺寸为本机展示偏好，无业务写入。
+
+## 地图编辑器和地点面板（2026-12-25）
+
+入口为笔记地图块和多维表格地图视图。Stitch 工具与面板原稿如下。
+
+| 状态 | 设计节点 | 原图 |
+| --- | --- | --- |
+| 采用，绘制工具、图层与属性 | [图层](https://stitch.withgoogle.com/projects/240401153725006838?node-id=ab3b08cab18943229332c998fd7b76b8) | [PNG](design/review/geoLayers.png) |
+| 采用，驾驶、步行、骑行与结果 | [路线](https://stitch.withgoogle.com/projects/240401153725006838?node-id=44d4b23e446b4bd79e10957eb43210f2) | [PNG](design/review/geoRoutes.png) |
+| 采用，桌面并排和收起 | [A](https://stitch.withgoogle.com/projects/240401153725006838?node-id=e613d4b64c6146aa969d7ad4d5244301) · [C](https://stitch.withgoogle.com/projects/240401153725006838?node-id=eeeb766a23b746e5a2a63be4c03e97d8) | [A](design/review/A-split.png) · [C](design/review/C-collapsed.png) |
+| 采用，窄屏三档抽屉 | [D](https://stitch.withgoogle.com/projects/240401153725006838?node-id=33513d423b834e9f8995ec631bae8cee) | [PNG](design/review/D-mobile.png) |
+| 候选，浮层会遮挡 POI | [B](https://stitch.withgoogle.com/projects/240401153725006838?node-id=bad5481a1f01493d903dea0e81795d1d) | [PNG](design/review/B-overlay.png) |
+| 候选，手机补稿返回桌面构图，沿用 D | [补稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=65a78b193a9849a4b9a5e862a4c750dc) | [PNG](design/review/geoMobile.png) |
+
+Chrome 对照 tests/maps.spec.ts 中的宽屏和手机截图。地图容器至少 900px 时列表停靠右边，较窄时在地图下方。实际界面沿用原有地图标题、搜索栏和主题。属性表单复用地点对话框，图层与路线使用侧栏。颜色和连续数值沿用原生颜色与范围输入，选择和菜单复用 BoardSelect、shadcn/ui。嵌入地图仍可调整整体尺寸，分享页仅展示允许的图形和列表。

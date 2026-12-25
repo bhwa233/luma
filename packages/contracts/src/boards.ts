@@ -215,6 +215,14 @@ export function boardRows(board: Board, items: Resource[], guest = false) {
           const p = placeSchema.parse(JSON.parse(row.cells[loc.id]));
           point = {
             id: guest ? String(result.length) : t.id + "-" + row.id,
+            geometry: p.geometry,
+            radius: p.radius,
+            label: p.label,
+            color: p.color,
+            weight: p.weight,
+            dashed: p.dashed,
+            opacity: p.opacity,
+            icon: p.icon,
             lat: p.lat,
             lng: p.lng,
             name:

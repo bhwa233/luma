@@ -1,3 +1,4 @@
+import { geoLayers } from "./geography";
 import { z } from "zod";
 import { placeSchema, placeData, type Place, mapsIn, mapLimit } from "./maps";
 import { type SheetResource } from "./records";
@@ -6,6 +7,7 @@ import { selectRows } from "./projection";
 import type { Block, Field, Resource, TableView } from "./index";
 const key = z.string().regex(/^[\w-]{1,160}$/);
 export const mapStyle = z.strictObject({
+  layers: geoLayers.optional(),
   name: key.optional(),
   category: key.optional(),
   details: z.array(key).max(20).optional(),
@@ -166,6 +168,7 @@ export function convertMap(
         map: {
           name: "name",
           category: "category",
+          layers: map.layers,
           cluster: map.cluster ?? true,
         },
       },
@@ -199,6 +202,8 @@ export function mergePlaces(
     if (
       next.some(
         (q) =>
+          JSON.stringify(q.geometry) === JSON.stringify(p.geometry) &&
+          q.radius === p.radius &&
           q.name.trim().toLowerCase() === name &&
           ((p.address && p.address === q.address) ||
             Math.hypot(
@@ -242,15 +247,26 @@ export function publishPoints(
     title,
     style: { cluster: style.cluster, icon: style.icon, center: style.center },
     options,
-    places: places.slice(0, mapLimit).map((p, i) => ({
-      id: String(i + 1),
-      lat: p.lat,
-      lng: p.lng,
-      category: p.category,
-      name: options.name === false ? "#" + (i + 1) : p.name,
-      address: options.address === false ? "" : p.address,
-      note: options.note === false ? "" : p.note,
-      info: p.info,
-    })),
+    places: places
+      .filter((p) => !style.layers?.some((l) => l.hidden && l.id === p.layerId))
+      .slice(0, mapLimit)
+      .map((p, i) => ({
+        geometry: p.geometry,
+        radius: p.radius,
+        label: p.label,
+        weight: p.weight,
+        dashed: p.dashed,
+        opacity: p.opacity,
+        icon: p.icon,
+        color: p.color ?? style.layers?.find((l) => l.id === p.layerId)?.color,
+        id: String(i + 1),
+        lat: p.lat,
+        lng: p.lng,
+        category: p.category,
+        name: options.name === false ? "#" + (i + 1) : p.name,
+        address: options.address === false ? "" : p.address,
+        note: options.note === false ? "" : p.note,
+        info: p.info,
+      })),
   };
 }

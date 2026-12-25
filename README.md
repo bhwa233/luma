@@ -618,3 +618,17 @@ MCP 与 HTTP v1 的 create_table、create_field、update_field 复用单选存�
 MCP 和 HTTP v1 均可通过 `set_page_style` 写入 `style.linkage`，工作台随完整的 `style.board.linkage` 保存。通过 `read_resource` 回读。模式 `mode` 支持 auto、custom、off，`rules` 最多 64 项。自定义规则的 source、target 为笔记块或工作台组件 ID，action 取 select、filter、navigate，both 和 scroll 为布尔值。跨表等值匹配同时提供 sourceField 与 targetField，忽略空值。笔记分享仅按已公开投影建立关系，不发布原始匹配键。选区和临时筛选留在当前页面。
 
 `embed_table` 可传 replaceBlockId 原位替换顶层表格引用并保留块 ID，不能同时传 index。替换会使用指定的原表视图，旧块局部视图不沿用。写入仍需 edit 权限、expectedRevision 和唯一 mutationId。
+
+### 地图绘制、空间分析和路线
+
+笔记地图和多维表格地图共用绘制工具。选择「添加地点」可标点和移动图钉。折线和测距可点末端完成，多边形点起点闭合。选中图形后在「属性」里修改样式、编辑节点或查看区域内地点。测距不写入。图层锁用于防误编辑，权限仍由笔记、表和视图控制。地图隐藏图层不会在该地图的分享投影中出现，独立分享的表格按各自视图授权。
+
+「地图操作 → 导入地点」或表格地图的「导入地点」支持 CSV、XLSX、GeoJSON、KML 和 GPX。工具栏从当前筛选可见集合导出。GeoJSON 保留几何和扩展属性，导入时按当前地图重新生成 ID，归入默认图层。KML 和 GPX 用于几何交换，圆导出为圆心，GPX 以轨迹表示边界，不保证保留样式、面语义或路线属性。
+
+MCP、HTTP v1 和已连接工作区的 AI 共用操作目录。
+
+- 用 `list_maps` 查笔记地图，在 `add_place`、`update_place`、`import_places` 的地点参数中传 WGS84 的 lat、lng 和可选 geometry。GeoJSON 使用 [经度, 纬度]，支持 Point、LineString、Polygon、MultiLineString、MultiPolygon。圆用 radius（米），文字用 label，样式可用 color、weight、opacity、dashed、icon、layerId。普通地点只需原字段。每张地图最多 1000 个对象。
+- `set_map_cluster` 接受 cluster 和可选的完整 layers 列表（最多 64 层，每项包含 id、title、color，可选 hidden、locked）。表格的地理位置字段沿用记录操作，图层存入地图视图的 map.layers。写入照常携带 expectedRevision 和唯一 mutationId。
+- `analyze_map` 接受带 id 的 places 和可选 featureId，返回 GeoJSON collection 及所选对象的 metrics（km 或 squareMeters 和 inside）。无需访问外部服务。
+- `plan_route` 仅在用户同意后传 consent=true、2 至 20 个有序 stops 和 mode（auto、pedestrian、bicycle）。返回 geometry 和 route，包含 stops、km 和 seconds。需另行保存才写入。访客仅收到已发布的路径几何，不下发原始途经点清单。
+- 点击「规划」会把所选坐标和方式发送给 Valhalla。默认使用[公共演示服务](https://github.com/valhalla/valhalla#demo-server)，有频率和路线长度限制，禁止批处理。生产规模使用请在 Cloudflare 配置浏览器构建变量 `VITE_VALHALLA_URL` 和 Worker 变量 `LUMA_VALHALLA_URL` 为自建服务的完整 /route 地址，允许浏览器跨域 POST 及 X-Client-Id。浏览器变量不能包含密钥。服务失败或路径超出单图形限制时不会以直线代替道路。

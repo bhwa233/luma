@@ -164,7 +164,7 @@ export function SharedMap({
   return (
     <div
       className={
-        "place-card" + (list ? " wb-list-only" : "") + (wide ? " is-wide" : "")
+        "place-card public-geography" + (list ? " wb-list-only" : "") + (wide ? " is-wide" : "")
       }
     >
       <div className="place-heading">
@@ -321,7 +321,7 @@ export function SharedMap({
             >
               <span
                 className="place-number"
-                style={{ background: color(p.category) }}
+                style={{ background: p.color??color(p.category) }}
               >
                 {p.number ?? i + 1}
               </span>

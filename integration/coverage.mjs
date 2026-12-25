@@ -580,6 +580,29 @@ assert.equal(
   (await both("list_blocks", { id: note.id })).blocks[0].node.content[0].text,
   "B",
 );
+const itinerary = await both("plan_route", {
+  stops: [
+    [0, 0],
+    [0.000001, 0.000001],
+  ],
+  mode: "pedestrian",
+  consent: true,
+});
+assert.equal(itinerary.route.seconds, 480);
+const road = {
+  name: "test",
+  id: "road",
+  lat: 0,
+  lng: 0,
+  geometry: itinerary.geometry,
+  route: itinerary.route,
+};
+const analysis = await both("analyze_map", {
+  places: [road],
+  featureId: "road",
+});
+assert.ok(analysis.metrics.km > 0);
+assert.equal(analysis.collection.features[0].geometry.type, "LineString");
 const found = await both("search_places", { query: "湖滨" });
 const map = await both("create_map", write(reordered, { title: "Map" }));
 const point = await both(
@@ -587,9 +610,27 @@ const point = await both(
   write(map, { mapId: map.mapId, place: found.places[0] }),
 );
 const keys = { mapId: map.mapId, placeId: point.placeId };
+const layered = await both(
+  "set_map_cluster",
+  write(point, {
+    mapId: map.mapId,
+    cluster: true,
+    layers: [{ id: "walks", title: "Walks", color: "#123456" }],
+  }),
+);
+const drawn = await both(
+  "update_place",
+  write(layered, {
+    ...keys,
+    changes: { layerId: "walks", geometry: road.geometry },
+  }),
+);
+const stored = (await both("list_maps", { id: note.id })).maps[0];
+assert.equal(stored.layers[0].id, "walks");
+assert.deepEqual(stored.places[0].geometry, road.geometry);
 const updated = await both(
   "update_place",
-  write(point, { ...keys, changes: { name: "Edited" } }),
+  write(drawn, { ...keys, changes: { name: "Edited" } }),
 );
 await both("delete_place", write(updated, keys));
 assert.equal(

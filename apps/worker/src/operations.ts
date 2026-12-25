@@ -1,6 +1,6 @@
 import { journalSchema } from "@luma/contracts";
 import { HOME_BOARD_ID, boardSchema, boardTile } from "@luma/contracts";
-import { mapChoices, importPlaces } from "@luma/contracts";
+import { geoLayers, mapChoices, importPlaces } from "@luma/contracts";
 import { rangeOperation, rangeScope } from "@luma/contracts";
 import { taskEdit } from "@luma/contracts";
 import { chartFilter } from "@luma/contracts";
@@ -772,10 +772,11 @@ export const extraTools = {
     mapId: id,
     places: importPlaces,
   }),
-  set_map_cluster: op("edit", "设置地图聚合", {
+  set_map_cluster: op("edit", "设置地图聚合和图层顺序、颜色、显隐、编辑锁", {
     ...write,
     mapId: id,
     cluster: z.boolean(),
+    layers: geoLayers.optional(),
   }),
   create_share: op(
     "share",

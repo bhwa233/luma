@@ -3,6 +3,11 @@ import type { NoteEmbeds } from "./shared-note";
 import { projection, renderBoard } from "./shared-board";
 import { grantMaps, sharedMaps } from "./shared-maps";
 import {
+  analyzePlace,
+  featureCollection,
+  placeSchema,
+  planRoute,
+  routeInput,
   searchAreas,
   mapName,
   placeData,
@@ -295,6 +300,58 @@ async function gateway(c: Context<AppEnv>) {
     async ({ id }) => {
       trace.resource = id;
       return call("/item?id=" + id + "&maps=1");
+    },
+  );
+  register(
+    "plan_route",
+    {
+      description:
+        "仅在用户明确同意向 Valhalla 发送所选坐标后调用。按顺序提供 2 至 20 个 [经度,纬度] 点。禁止后台或批量调用。",
+      inputSchema: { ...routeInput, consent: z.literal(true) },
+    },
+    async ({ mode, stops }) => {
+      try {
+        const result = await planRoute(stops, mode, c.env.LUMA_VALHALLA_URL);
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify({
+                ...result,
+                attribution: "Valhalla · © OpenStreetMap contributors",
+              }),
+            },
+          ],
+        };
+      } catch {
+        return fail(503, "路线规划失败，请检查途经点或稍后重试");
+      }
+    },
+  );
+  register(
+    "analyze_map",
+    {
+      description:
+        "将地图地点和图形导出为 GeoJSON，按指定对象计算长度、面积、所含地点 ID",
+      inputSchema: {
+        places: z.array(placeSchema).max(1000),
+        featureId: resourceId.optional(),
+      },
+    },
+    async ({ places, featureId }) => {
+      const selected = places.find((p) => p.id === featureId);
+      if (featureId && !selected) return fail(400, "找不到图形");
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              collection: featureCollection(places),
+              metrics: selected ? analyzePlace(selected, places) : undefined,
+            }),
+          },
+        ],
+      };
     },
   );
   register(

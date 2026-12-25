@@ -138,6 +138,8 @@ export const operationNames = {
   import_places: "导入地点",
   set_map_cluster: "地图聚合",
   list_maps: "查询地图",
+  plan_route: "规划道路路线",
+  analyze_map: "分析地图图形",
   search_places: "搜索地点",
   create_map: "创建地图",
   add_place: "添加地点",

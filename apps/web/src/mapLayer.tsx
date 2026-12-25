@@ -7,14 +7,42 @@ import "./map.css";
 export const point = (p: MapPoint): L.LatLngTuple => [p.lat, p.lng];
 export const position = (p: MapPoint) =>
   p.lat.toFixed(6) + ", " + p.lng.toFixed(6);
+export function shapeLayer(p: MapPoint, selected = false) {
+  const options = {
+    className: "geo-saved",
+    color: p.color ?? "#3478eb",
+    weight: (p.weight ?? 3) + (selected ? 2 : 0),
+    fillOpacity: p.opacity ?? 0.18,
+    dashArray: p.dashed ? "8 6" : undefined,
+  };
+  if (p.radius) return L.circle(point(p), { ...options, radius: p.radius });
+  if (p.geometry && p.geometry.type !== "Point")
+    return L.geoJSON(p.geometry, { style: options });
+}
+// Leaflet Circle.getBounds() is only available after it has been added
+// to an initialized map. Fit circles before the first setView, too.
+function shapeBounds(p: MapPoint) {
+  if (p.radius) return L.latLng(p.lat, p.lng).toBounds(2 * p.radius);
+  return shapeLayer(p)?.getBounds();
+}
 export function locate(map: L.Map, ps: MapPoint[]) {
   if (ps.length)
-    map.fitBounds(ps.map(point), {
-      paddingTopLeft: [44, 92],
-      paddingBottomRight: [46, 38],
-      maxZoom: 16,
-      animate: false,
-    });
+    map.fitBounds(
+      L.latLngBounds(
+        ps.flatMap((p) => {
+          const bounds = shapeBounds(p);
+          return bounds
+            ? [point(p), bounds.getSouthWest(), bounds.getNorthEast()]
+            : [point(p)];
+        }),
+      ),
+      {
+        paddingTopLeft: [44, 92],
+        paddingBottomRight: [46, 38],
+        maxZoom: 16,
+        animate: false,
+      },
+    );
   else map.setView([30.246, 120.142], 13);
 }
 export function color(category?: string) {
@@ -30,16 +58,16 @@ export function icon(
 ) {
   const label = !n
     ? "+"
-    : style?.icon === "star"
+    : (p?.icon ?? style?.icon) === "star"
       ? "★"
-      : style?.icon === "dot"
+      : (p?.icon ?? style?.icon) === "dot"
         ? "●"
         : n;
   return L.divIcon({
     className: "luma-pin" + (active ? " selected" : ""),
     html:
       '<b style="background:' +
-      color(p?.category) +
+      (p?.color ?? color(p?.category)) +
       '"><span>' +
       label +
       "</span></b>",
@@ -61,6 +89,11 @@ export function focusPlace(
   places: MapPoint[],
   style: MapStyle,
 ) {
+  const bounds = shapeBounds(p);
+  if (bounds) {
+    map.fitBounds(bounds, { padding: [45, 55], maxZoom: 17, animate: false });
+    return;
+  }
   const zoom = map.getZoom(),
     limit = Math.min(19, map.getMaxZoom());
   const key = bucketKey(map, p, style, zoom);
@@ -257,7 +290,35 @@ export function paint(
   const layer = L.layerGroup().addTo(map),
     host = map.getContainer(),
     stage = host.parentElement!,
-    card = stage.parentElement!;
+    card = stage.closest<HTMLElement>(".place-card")!;
+  const sourceById = new Map(places.map((p) => [p.id, p]));
+  places = places.map((p) => {
+    const c = style.layers?.find((l) => l.id === p.layerId)?.color;
+    return !p.color && c ? { ...p, color: c } : p;
+  });
+  const vectors = L.layerGroup().addTo(map);
+  const order = new Map(style.layers?.map((l, i) => [l.id, i]));
+  for (const p of [...places].sort(
+    (a, b) =>
+      (order.get(b.layerId ?? "") ?? 100) - (order.get(a.layerId ?? "") ?? 100),
+  )) {
+    const vector = shapeLayer(p, p.id === selected);
+    if (vector) {
+      vector.addTo(vectors).on("click", (e) => {
+        L.DomEvent.stopPropagation(e.originalEvent);
+        click(p);
+      });
+    }
+    if (p.label) {
+      const el = document.createElement("span");
+      el.textContent = p.name;
+      el.style.color = p.color ?? "#185eca";
+      L.tooltip({ permanent: true, direction: "top", offset: [0, -34] })
+        .setContent(el)
+        .setLatLng(point(p))
+        .addTo(vectors);
+    }
+  }
   const preview = document.createElement("div");
   preview.id = "poi-preview-" + L.Util.stamp(host);
   preview.className = "poi-hover";
@@ -356,7 +417,11 @@ export function paint(
     );
     if (!item) return;
     hide();
-    active = markers.get(places[Number(item.dataset.placeIndex) - 1]?.id);
+    active = markers.get(
+      places.find(
+        (p, i) => (p.number ?? i + 1) === Number(item.dataset.placeIndex),
+      )?.id ?? "",
+    );
     active?.classList.add("poi-hot");
   }
   function out(e: Event) {
@@ -390,7 +455,11 @@ export function paint(
                 iconSize: [40, 40],
               })
             : icon(numbers.get(p.id)!, activeGroup, p, style),
-          draggable: !many && !!drag,
+          draggable:
+            !many &&
+            !!drag &&
+            !p.geometry &&
+            !style.layers?.find((l) => l.id === p.layerId)?.locked,
           autoPanOnFocus: false,
           zIndexOffset: activeGroup ? 1000 : 0,
         },
@@ -458,7 +527,7 @@ export function paint(
           const ll = marker.getLatLng().wrap();
           marker.setLatLng(point(p));
           drag({
-            ...p,
+            ...sourceById.get(p.id)!,
             lat: +ll.lat.toFixed(6),
             lng: +ll.lng.toFixed(6),
             osm: undefined,
@@ -484,6 +553,7 @@ export function paint(
     card.removeEventListener("focusout", out);
     map.off("movestart zoomstart", hide);
     map.off("moveend resize", draw);
+    vectors.remove();
     layer.remove();
   };
 }

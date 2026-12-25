@@ -74,6 +74,7 @@ export const PlaceMap = Node.create({
   selectable: true,
   addAttributes: () => ({
     title: { default: "" },
+    layers: { default: [] },
     cluster: { default: true },
     places: { default: [] },
   }),
