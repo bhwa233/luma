@@ -7,7 +7,7 @@ import {
 import { Info, Settings2, Copy, RotateCcw, Pencil, AtSign } from "lucide-react";
 import { ScrollArea } from "./ui/scroll-area";
 import { api } from "./sync";
-import { useConsent } from "./AIConsent";
+
 import { lazy, Suspense, useEffect, useContext, useState, useRef } from "react";
 import {
   ArrowUp,
@@ -46,6 +46,18 @@ import {
 } from "./ai-client";
 import { apply, instruction, propose, source } from "./ai-proposals";
 import "./ai.css";
+import {
+  embeds,
+  embeddedIntent,
+  instructions,
+  decode,
+  lookup,
+  prepare,
+  type Plan,
+} from "./ai-workspace";
+import { Approval } from "./Approval";
+
+import { prefix } from "./spaces";
 const Message = lazy(() => import("./AIMessage"));
 const modes = {
   chat: "问 AI",
@@ -95,16 +107,17 @@ export default function AIPanel({
   current,
   close,
   write,
+  writePlan,
   configure,
 }: {
   request: Intent;
   current: Intent;
   close: () => void;
+  writePlan: (next: Resource[], undo: boolean) => Promise<boolean>;
   write: (r: Resource) => Promise<boolean>;
   configure: () => void;
 }) {
-  const { confirm, dialog } = useConsent();
-  const { items: visible, all } = useContext(Workspace);
+  const { items: visible, all, open } = useContext(Workspace);
   const [files, upload] = useState<{ title: string; text: string }[]>([]),
     [directory, index] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
@@ -254,6 +267,64 @@ export default function AIPanel({
     upsert(r);
     await saveRound(r);
   }
+  const restoring = useRef(new Map<string, Resource[]>());
+  const applying = useRef(false);
+  async function execute(r: Round, plan: Plan, undo = false) {
+    if (applying.current || busy || policy() === "read" || r.intent.readonly)
+      return;
+    applying.current = true;
+    wait(true);
+    report("");
+    try {
+      if (undo) {
+        const next = restoring.current.get(r.id);
+        if (!next || !(await writePlan(next, true))) throw Error();
+        restoring.current.delete(r.id);
+        await record({
+          ...r,
+          message: undefined,
+          answer: "已撤销",
+          plan: { ...plan, state: "undone" },
+        });
+        return;
+      }
+      const { next, labels, row } = prepare(plan, items, r.id);
+      const previous = next.map((n) => {
+        const old = items.find((x) => x.id === n.id);
+        return old
+          ? { ...old, revision: old.revision + 1 }
+          : { ...n, deleted: true };
+      });
+      if (!(await writePlan(next, false))) throw Error();
+      if (!next.some((n) => n.workflows?.some((f) => f.enabled))) {
+        restoring.current.set(r.id, previous);
+        if (restoring.current.size > 20)
+          restoring.current.delete(restoring.current.keys().next().value!);
+      }
+      if (row && plan.steps.length === 1) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const visible = !window.dispatchEvent(
+          new CustomEvent("luma-ai-row", {
+            cancelable: true,
+            detail: { table: plan.steps[0].target, row },
+          }),
+        );
+        if (!visible)
+          r = { ...r, message: "当前视图未显示该记录，可点击定位查看。" };
+      }
+      await record({
+        ...r,
+        appliedAt: Date.now(),
+        answer: labels.join("\n"),
+        plan: { ...plan, labels, row, state: "applied" },
+      });
+    } catch {
+      report(tr("内容已变更或无法应用，请重新生成"));
+    } finally {
+      applying.current = false;
+      wait(false);
+    }
+  }
   async function accept(r: Round, index?: number) {
     const resource = items.find((p) => p.id === r.intent.id);
     if (
@@ -355,7 +426,23 @@ export default function AIPanel({
     const sources = [...new Set([i.id, ...extra])]
       .map((id) => pages.find((p) => p.id === id))
       .filter((p): p is Resource => !!p);
-    const context = sources.map((p) => source(p, p === page ? i : {}, items));
+    const chat = !i.mode || i.mode === "chat";
+    const linked = chat && !i.selection ? embeds(items, sources) : [];
+    const scopes = new Map<string, Intent>([
+      ...sources.map((p) => [p.id, p === page ? i : {}] as const),
+      ...linked.map((p) => [p.id, embeddedIntent(p, sources, items)] as const),
+    ]);
+    sources.push(...linked);
+    const context = sources.map((p) => {
+      const scope = scopes.get(p.id)!;
+      return source(
+        p,
+        linked.includes(p)
+          ? { ...scope, rows: scope.rows?.slice(0, 8) }
+          : scope,
+        items,
+      );
+    });
     const last = messages
       .filter((m) => m.status === "done")
       .slice(-4)
@@ -377,6 +464,9 @@ export default function AIPanel({
     });
     if (prompt.length > 48000)
       return report(tr("上下文过长，请减少引用或缩小选区"));
+    const rowRequest = /(?:加|增|插入|添加).{0,5}行|(?:add|insert).*row/i.test(
+      q,
+    );
     const candidate =
       page?.kind === "note" &&
       !page.pageStyle?.locked &&
@@ -385,31 +475,13 @@ export default function AIPanel({
         ? i.mode === "append"
           ? "append"
           : !extra.length && !files.length && !directory
-            ? requestedEdit(q, i)
+            ? linked.length || rowRequest
+              ? undefined
+              : requestedEdit(q, i)
             : undefined
         : undefined;
+    const workspace = chat && !candidate && !!(sources.length || catalog);
     const model = serviceName(config);
-    if (
-      !(await confirm(
-        tr("将问题、最近四轮对话及以下上下文发送至") +
-          " " +
-          model +
-          "?\n" +
-          [
-            ...sources.map((p) => p.title),
-            ...files.map((f) => f.title),
-            directory ? tr("工作区目录") : "",
-          ]
-            .filter(Boolean)
-            .join(" · ") +
-          "\n" +
-          prompt.length +
-          " " +
-          tr("字符"),
-        prompt,
-      ))
-    )
-      return;
     if (token !== generation.current) return;
     const controller = new AbortController();
     candidateForLive.current = !!candidate;
@@ -440,19 +512,114 @@ export default function AIPanel({
     };
     try {
       await record(r);
-      const raw = await run(
-        q,
-        {
-          config,
-          prompt,
-          system: instruction(candidate ? { ...i, mode: "chat" } : i),
-          proposal: candidate,
-        },
-        controller.signal,
-        (partial) => {
-          r = { ...r, answer: partial };
-        },
+      let raw = "",
+        payload = prompt;
+      const scope = pages.filter(
+        (p) => scopes.has(p.id) || catalog?.some((c) => c.id === p.id),
       );
+      for (let pass = 0; pass < 5; pass++) {
+        raw = await run(
+          q,
+          {
+            config,
+            prompt: payload,
+            system: workspace
+              ? instructions
+              : instruction(candidate ? { ...i, mode: "chat" } : i),
+            roundId: r.id,
+            proposal: workspace ? "workspace" : candidate,
+          },
+          controller.signal,
+          (partial) => {
+            r = { ...r, answer: partial };
+          },
+        );
+        if (!workspace) break;
+        const steps = decode(raw);
+        if (!steps) {
+          if (
+            (rowRequest && !/[?？]|如何|怎么|能否|不要/.test(q)) ||
+            /^(?:已(?:成功)?(?:添加|修改|插入|写入|删除|加|更新)|I(?:'ve| have) (?:added|updated|deleted))/i.test(
+              raw.trim(),
+            )
+          )
+            raw = "未执行修改，请检查目标和字段后重试。";
+          break;
+        }
+        if (steps.some((s) => s.op === "read" || s.op === "search")) {
+          if (pass === 4 || steps.length > 5) throw Error();
+          const results = lookup(steps, scope, scopes, items);
+          payload = JSON.stringify({
+            ...JSON.parse(payload),
+            results: [
+              ...(JSON.parse(payload).results ?? []),
+              { steps, results },
+            ],
+          });
+          if (payload.length > 48000) throw Error();
+          for (const s of steps)
+            if (s.op === "read" && !r.sources.some((x) => x.id === s.target)) {
+              const p = scope.find((p) => p.id === s.target)!;
+              r.sources.push({ id: p.id, title: p.title });
+            }
+          r.tools!.splice(-1, 0, {
+            name: "读取上下文",
+            status: "done",
+            count: steps.length,
+          });
+          upsert({ ...r });
+          continue;
+        }
+        if (policy() === "read" || i.readonly) {
+          raw = "当前为只读模式，未执行修改。";
+          break;
+        }
+        if (rowRequest && steps.some((s) => s.op === "append")) {
+          raw = "未新增记录，模型未返回有效的表格操作。";
+          break;
+        }
+        const versions = Object.fromEntries(
+          scope
+            .filter(
+              (p) =>
+                r.sources.some((x) => x.id === p.id) &&
+                !scopes.get(p.id)?.readonly,
+            )
+            .map((p) => [p.id, p.revision]),
+        );
+        const tables = scope.filter(
+          (p) => p.kind === "table" && Object.hasOwn(versions, p.id),
+        );
+        for (const step of steps) {
+          if (
+            step.op === "insert" &&
+            step.target === "?" &&
+            tables.length === 1
+          )
+            step.target = tables[0].id;
+          const limits = scopes.get(step.target);
+          if (step.row && limits?.rows && !limits.rows.includes(step.row))
+            throw Error();
+          if (
+            limits?.columns &&
+            step.values?.some((v) => !limits.columns!.includes(v.field))
+          )
+            throw Error();
+          if (
+            limits?.selection &&
+            (step.op !== "replaceText" || step.match !== limits.selection.text)
+          )
+            throw Error();
+        }
+        const columns = Object.fromEntries(
+          [...scopes].flatMap(([id, scope]) =>
+            scope.columns ? [[id, scope.columns]] : [],
+          ),
+        );
+        r.plan = { steps, versions, columns };
+        raw = "待确认";
+        break;
+      }
       const { answer, preview: proposed } = candidate
         ? readPreview(raw)
         : { answer: raw, preview: false };
@@ -481,7 +648,10 @@ export default function AIPanel({
       r = {
         ...r,
         status: "done",
-        proposals: page ? propose(page, r.intent, r.answer, items) : undefined,
+        proposals:
+          !r.plan && page
+            ? propose(page, r.intent, r.answer, items)
+            : undefined,
       };
     } catch (e) {
       r = {
@@ -498,8 +668,27 @@ export default function AIPanel({
     r.duration = Date.now() - r.at;
     await record(r);
     if (
+      r.plan &&
+      policy() === "execute" &&
+      r.plan.steps.every(
+        (s) =>
+          s.target === page?.id &&
+          ["insert", "update", "append"].includes(s.op),
+      ) &&
+      !page?.workflows?.some((f) => f.enabled) &&
+      !extra.length &&
+      !files.length &&
+      !directory &&
+      !i.selection &&
+      /^(请|帮我|麻烦)?(新增|添加|插入|追加|修改|更新|加一行|add |insert |append |update )/i.test(
+        q.trim(),
+      ) &&
+      !/[?？]|不要|不用|是否|如何|怎么/.test(q)
+    )
+      await execute(r, r.plan);
+    if (
       r.proposals &&
-      policy() === "auto" &&
+      ["auto", "execute"].includes(policy()) &&
       i.mode === "append" &&
       !page?.workflows?.some((f) => f.enabled)
     )
@@ -525,7 +714,6 @@ export default function AIPanel({
       style={{ width }}
       aria-label="Luma AI"
     >
-      {dialog}
       <div
         className="ai-grip"
         onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
@@ -686,12 +874,57 @@ export default function AIPanel({
                     <div className="justify-self-end max-w-[90%] whitespace-pre-wrap bg-muted rounded-xl px-3 py-2">
                       {r.question}
                     </div>
-                    {!r.proposals && (
+                    {r.plan && (
+                      <Approval
+                        key={r.id}
+                        r={r}
+                        items={items}
+                        busy={busy}
+                        execute={(plan) => execute(r, plan)}
+                        cancel={() =>
+                          record({
+                            ...r,
+                            answer: "已取消",
+                            plan: { ...r.plan!, state: "rejected" },
+                          })
+                        }
+                        undo={
+                          restoring.current.has(r.id)
+                            ? () => execute(r, r.plan!, true)
+                            : undefined
+                        }
+                        locate={(id, row) => {
+                          const resource = items.find((x) => x.id === id);
+                          if (!resource) return;
+                          if (row)
+                            sessionStorage.setItem(
+                              prefix + "reminder-row:" + id,
+                              row,
+                            );
+                          open(resource);
+                          window.dispatchEvent(new Event("luma-record"));
+                        }}
+                      />
+                    )}
+                    {running && (
+                      <div
+                        role="status"
+                        className="text-xs text-muted-foreground"
+                      >
+                        {r.tools
+                          ?.filter((t) => t.status === "done")
+                          .map((t) => tr(t.name))
+                          .join(" · ")}{" "}
+                        · 正在处理…
+                      </div>
+                    )}
+                    {!r.plan && !r.proposals && (
                       <Suspense fallback={<div>{r.answer}</div>}>
                         <Message
                           text={
                             running
-                              ? candidateForLive.current
+                              ? candidateForLive.current ||
+                                /^\s*(?:\{|\x60{3}json)/.test(live)
                                 ? "…"
                                 : live
                               : r.answer

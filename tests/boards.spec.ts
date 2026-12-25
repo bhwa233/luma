@@ -123,7 +123,6 @@ test("工作台 AI 只追加草稿，撤销后不持久化", async ({ page: p })
   await b("✦ AI 添加组件").click();
   await p.getByPlaceholder("例如，加一张全宽地图和城市排行榜").fill("城市排名");
   await b("生成草稿").click();
-  await b("确认发送").click();
   await expect(p.locator(".wb-head").getByText(/城市排行榜/)).toBeVisible();
   await p.locator(".wb-top").getByText("撤销").click();
   await expect(p.locator(".wb-head").getByText(/城市排行榜/)).toHaveCount(0);

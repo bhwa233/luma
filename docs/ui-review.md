@@ -123,6 +123,7 @@ Grid 沿用 [Stitch 表格菜单](https://stitch.withgoogle.com/projects/2404011
 | 流程 | 组件 | 原图 | 核对重点 |
 | --- | --- | --- | --- |
 | 规则、工作流与运行管理 | `Automation`、`AutomationManager`、`Flows`、`ExternalStep` | [workflow-editor](design/Luma-workflow-editor.png) · [ai-flow](design/Luma-ai-flow.png) · [补稿 · automation](design/review/automation.png) · [补稿 · flow](design/review/flow.png) | 管理、草稿、试运行与实际发送分开核对。 |
+| AI 变更审批 | `AIPanel`、`Approval` | [Stitch 桌面和手机](https://stitch.withgoogle.com/projects/240401153725006838?node-id=7155393d992f48f1a264d760901778b0) · [采用原图](design/Luma-ai-approval.png) | Chrome 核对 400px 侧栏和 390px 手机，沿用 Luma 主题和现有输入框。单条进度压缩成一行，差异与批量修改放在同一卡片。聊天不再弹出发送确认。 |
 | AI 会话与授权 | `AIPanel`、`AIMessage`、`AIConsent`、`AISettings`、`AIActivity` | [聊天桌面](design/Luma-chat-desktop.png) · [聊天手机](design/Luma-chat-mobile.png) · [原版](design/Luma-ai-panel.png) · [ai-settings](design/Luma-ai-settings.png) · [ai-activity](design/Luma-ai-activity.png) · [补稿 · consent](design/review/consent.png) | 不得从稿件推断新增授权。 |
 | 工作台编辑与数据映射 | `Workbench`、`BoardCanvas`、`BoardSelect`、`BoardSettings`、`BoardAI` | [board/01-compact](design/board/01-compact.png) · [board/02-edit](design/board/02-edit.png) · [board/03-widgets](design/board/03-widgets.png) · [board/04-mapping](design/board/04-mapping.png) · [board/05-food](design/board/05-food.png) · [补稿 · boardai](design/review/boardai.png) | AI 生成只追加到布局草稿。 |
 | 工作台分享 | `share-board` | [board/06-share](design/board/06-share.png) · [board/07-guest](design/board/07-guest.png) · [board/08-phone](design/board/08-phone.png) | 与笔记分享分别验收。 |

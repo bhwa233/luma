@@ -174,13 +174,14 @@ test("AI 追加须确认，保存后可重载，内置操作保留差异", async
   await respond(p, JSON.stringify({ change: "改写成功" }));
   await ai.locator("textarea").fill("追加一个段落");
   await ai.getByLabel("发送给 AI").click();
-  await p.getByRole("button", { name: "确认发送" }).click();
+
   await expect(
     ai.getByText("改写成功", { exact: false }).first(),
   ).toBeVisible();
   await expect(p.locator(".tiptap").first()).not.toContainText("改写成功");
   await ai.getByRole("button", { name: "确认添加", exact: true }).click();
   await expect(ai.getByText("已应用")).toBeVisible();
+  await expect(p.locator(".tiptap").first()).toContainText("改写成功");
   await p.reload();
   await expect(p.locator(".tiptap").first()).toContainText("改写成功");
   await p.goto("/#/activity");
@@ -195,7 +196,7 @@ test("AI 变更遇到并发修改拒绝应用", async ({ page: p }) => {
   await p.getByRole("menuitem", { name: "生成标题" }).click();
   await ai.locator("textarea").fill("生成标题");
   await ai.getByLabel("发送给 AI").click();
-  await p.getByRole("button", { name: "确认发送" }).click();
+
   await expect(
     ai.getByRole("button", { name: "应用", exact: true }),
   ).toBeEnabled();
@@ -225,7 +226,7 @@ test("AI 公式三行预览与二次确认", async ({ page: p }) => {
   await p.getByRole("button", { name: "编辑公式" }).click();
   await p.getByPlaceholder("描述你想计算的内容").fill("一加二");
   await p.getByRole("button", { name: "用 AI 写公式" }).click();
-  await p.getByRole("button", { name: "确认发送" }).click();
+
   await expect(p.getByText("1 · 3", { exact: true })).toBeVisible();
   await p.getByRole("button", { name: "应用公式" }).click();
   await expect(p.getByLabel("公式表达式")).toHaveValue("1+2");
@@ -239,7 +240,7 @@ test("AI 选区与 Markdown、公式、来源", async ({ page: p }) => {
   const ai = p.locator(".ai-panel");
   await ai.getByRole("button", { name: "润色" }).click();
   await ai.getByLabel("发送给 AI").click();
-  await p.getByRole("button", { name: "确认发送" }).click();
+
   await ai.getByRole("button", { name: "应用", exact: true }).click();
   await expect(editor).toContainText("改写成功");
   await ai.getByLabel("新对话").click();
@@ -249,7 +250,7 @@ test("AI 选区与 Markdown、公式、来源", async ({ page: p }) => {
   );
   await ai.locator("textarea").fill("总结");
   await ai.getByLabel("发送给 AI").click();
-  await p.getByRole("button", { name: "确认发送" }).click();
+
   await expect(
     ai.locator('[data-streamdown="strong"]').filter({ hasText: "摘要" }),
   ).toBeVisible();
@@ -259,7 +260,7 @@ test("AI 选区与 Markdown、公式、来源", async ({ page: p }) => {
   await ai.locator('a[href="#memo=plan"]').click();
   await expect(p.locator(".vgrid canvas")).toBeVisible();
 });
-test("搜索问 AI，不发送取消的请求", async ({ page: p }) => {
+test("搜索问 AI，直接发送无需确认", async ({ page: p }) => {
   await mock(p);
   let sent = false;
   p.on("request", (r) => {
@@ -272,8 +273,8 @@ test("搜索问 AI，不发送取消的请求", async ({ page: p }) => {
   const ai = p.locator(".ai-panel");
   await expect(ai.locator("textarea")).toHaveValue("今天如何安排");
   await ai.getByLabel("发送给 AI").click();
-  await p.getByRole("button", { name: "取消", exact: true }).click();
-  expect(sent).toBeFalsy();
+  await expect.poll(() => sent).toBeTruthy();
+  await expect(p.getByText("发送前确认")).toHaveCount(0);
 });
 import { DatabaseSync } from "node:sqlite";
 test("Workers AI 分片流、配额与凭据隔离", async () => {
@@ -322,9 +323,12 @@ test("Workers AI 分片流、配额与凭据隔离", async () => {
     ).not.toContain(service.key);
     const originalFetch = globalThis.fetch;
     try {
+      let workspace = false;
       globalThis.fetch = async (_url, init) => {
         const { tools } = JSON.parse(String(init?.body));
-        expect(tools[0].function.name).toBe("proposeChange");
+        expect(tools[0].function.name).toBe(
+          workspace ? "workspace" : "proposeChange",
+        );
         const delta = {
           tool_calls: [
             {
@@ -332,8 +336,20 @@ test("Workers AI 分片流、配额与凭据隔离", async () => {
               id: "call1",
               type: "function",
               function: {
-                name: "proposeChange",
-                arguments: JSON.stringify({ change: "记录甲" }),
+                name: workspace ? "workspace" : "proposeChange",
+                arguments: JSON.stringify(
+                  workspace
+                    ? {
+                        steps: [
+                          {
+                            op: "insert",
+                            target: "plan",
+                            values: [{ field: "task", value: "记录乙" }],
+                          },
+                        ],
+                      }
+                    : { change: "记录甲" },
+                ),
               },
             },
           ],
@@ -359,6 +375,20 @@ test("Workers AI 分片流、配额与凭据隔离", async () => {
         )
         .text();
       expect(response).toContain("记录甲");
+      workspace = true;
+      expect(
+        await ai
+          .stream(
+            {
+              provider: "sandbox",
+              model: "demo",
+              proposal: "workspace",
+              prompt: "加一行记录乙",
+            },
+            new AbortController().signal,
+          )
+          .text(),
+      ).toContain("记录乙");
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -366,7 +396,7 @@ test("Workers AI 分片流、配额与凭据隔离", async () => {
       action: "defaults",
       model: "demo",
       provider: "cloudflare",
-      limit: 2,
+      limit: 3,
     });
     expect(
       await ai.stream({ prompt: "hello" }, new AbortController().signal).text(),
@@ -399,7 +429,7 @@ test("AI 按当前视图填充列，可逐行拒绝或应用", async ({ page: p 
   await p.getByRole("menuitem", { name: "填充列", exact: true }).click();
   await ai.locator("textarea").fill("填写任务");
   await ai.getByLabel("发送给 AI").click();
-  await p.getByRole("button", { name: "确认发送" }).click();
+
   await expect(ai.getByRole("button", { name: "全部应用" })).toBeVisible();
   await ai.getByRole("button", { name: "拒绝", exact: true }).first().click();
   await ai.getByRole("button", { name: "应用", exact: true }).click();
@@ -413,7 +443,7 @@ test("停止 AI 不生成写入提案", async ({ page: p }) => {
   const ai = p.locator(".ai-panel");
   await ai.locator("textarea").fill("等待");
   await ai.getByLabel("发送给 AI").click();
-  await p.getByRole("button", { name: "确认发送" }).click();
+
   await ai.getByLabel("停止", { exact: true }).click();
   await expect(ai.getByRole("alert")).toHaveText("已停止");
   await expect(
@@ -744,7 +774,7 @@ test("右上角 AI 与快捷键引用筛选后的当前视图和实时选区，�
   await ai.locator("textarea").fill("分析当前选区");
   const request = p.waitForRequest("**/api/ai/chat");
   await ai.getByLabel("发送给 AI").click();
-  await p.getByRole("button", { name: "确认发送" }).click();
+
   const payload = JSON.parse((await request).postDataJSON().prompt).sources[0];
   expect(payload.view.title).toBe("已完成任务");
   expect(payload.rows).toHaveLength(3);
@@ -816,7 +846,6 @@ test("普通问答和单次追加分离，模型拒绝不会成为提案", async
     await respond(p, result);
     await panel.locator("textarea").fill(q);
     await panel.getByLabel("发送给 AI").click();
-    await p.getByRole("button", { name: "确认发送" }).click();
   };
   await send("追加到当前笔记一个任务", JSON.stringify({ change: "任务甲" }));
   await panel.getByRole("button", { name: "取消", exact: true }).click();
@@ -843,6 +872,151 @@ test("AI 返回字段 ID 时公式编辑器显示字段标题", async ({ page: p
   await p.getByRole("button", { name: "编辑公式" }).click();
   await p.getByPlaceholder("描述你想计算的内容").fill("剩余天数");
   await p.getByRole("button", { name: "用 AI 写公式" }).click();
-  await p.getByRole("button", { name: "确认发送" }).click();
+
   await expect(p.locator(".cm-content")).toContainText("{截止日期}");
+});
+
+test("嵌入原表直接预览、编辑、确认和撤销，无需刷新", async ({ page: p }) => {
+  await mock(p);
+  await p.getByLabel("笔记操作").click();
+  await p.getByRole("menuitem", { name: "嵌入资源" }).click();
+  await p.getByRole("dialog").getByText("迭代计划", { exact: true }).click();
+  const host = p.locator(".inline-grid-host");
+  await expect(host.locator("canvas")).toBeVisible();
+  let requests = 0;
+  await p.route("**/api/ai/chat", async (r) => {
+    requests++;
+    const prompt = JSON.parse(r.request().postDataJSON().prompt);
+    expect(prompt.sources[1].id).toBe("plan");
+    const text = JSON.stringify({
+      steps: [
+        {
+          op: "insert",
+          target: "plan",
+          values: [
+            { field: "task", value: "Argus" },
+            { field: "status", value: "进行中" },
+          ],
+        },
+      ],
+    });
+    await r.fulfill({
+      contentType: "text/event-stream",
+      body: "data: " + JSON.stringify({ text }) + '\n\ndata: {"done":true}\n\n',
+    });
+  });
+  await p.getByLabel("打开 AI", { exact: true }).click();
+  const ai = p.locator(".ai-panel");
+  await ai.locator("textarea").fill("加一行 Argus");
+  await ai.getByLabel("发送给 AI").click();
+  await expect(ai.getByText("确认添加")).toBeEnabled();
+  await expect(host).toContainText(/8\s*条记录/);
+  await ai.getByText("编辑内容").click();
+  await ai
+    .getByRole("textbox", { name: "任务", exact: true })
+    .fill("Argus Pro");
+  await ai.getByText("完成编辑").click();
+  await ai.getByText("确认添加").click();
+  await expect(host).toContainText(/9\s*条记录/);
+  await expect(
+    ai.getByText("已写入 1 项", { exact: false }).first(),
+  ).toBeVisible();
+  expect(requests).toBe(1);
+  await ai.getByText("撤销", { exact: true }).click();
+  await expect(p.locator(".inline-grid-host")).toContainText(/8\s*条记录/);
+  await expect(ai.getByText("已撤销", { exact: false }).first()).toBeVisible();
+});
+
+test("AI 读取后合并跨页计划，确认后实时更新正文和子页", async ({ page: p }) => {
+  await mock(p);
+  let requests = 0;
+  await p.route("**/api/ai/chat", (r) => {
+    const text = JSON.stringify({
+      steps:
+        ++requests === 1
+          ? [{ op: "read", target: "intro" }]
+          : [
+              { op: "append", target: "intro", text: "**跨页结果**" },
+              {
+                op: "createNote",
+                target: "intro",
+                text: "会议归档",
+                match: "- [ ] 复核",
+              },
+            ],
+    });
+    return r.fulfill({
+      contentType: "text/event-stream",
+      body: "data: " + JSON.stringify({ text }) + '\n\ndata: {"done":true}\n\n',
+    });
+  });
+  await p.getByLabel("打开 AI", { exact: true }).click();
+  const ai = p.locator(".ai-panel");
+  await ai.locator("textarea").fill("阅读内容，整理会议并创建子页");
+  await ai.getByLabel("发送给 AI").click();
+  await ai.getByText(/确认全部变更/).click();
+  await expect(
+    p.locator(".tiptap strong").filter({ hasText: "跨页结果" }),
+  ).toBeVisible();
+  expect(requests).toBe(2);
+  await ai.getByText("撤销", { exact: true }).click();
+  await expect(p.locator(".tiptap")).not.toContainText("跨页结果");
+});
+test("AI 拒绝伪成功和 Markdown 追加，取消操作不会改笔记", async ({
+  page: p,
+}) => {
+  await mock(p);
+  await p.getByLabel("打开 AI", { exact: true }).click();
+  const ai = p.locator(".ai-panel");
+  for (const result of [
+    "已添加记录",
+    JSON.stringify({
+      steps: [{ op: "append", target: "intro", text: "| Argus |" }],
+    }),
+  ]) {
+    await respond(p, result);
+    await ai.locator("textarea").fill("加一行 Argus");
+    await ai.getByLabel("发送给 AI").click();
+    await expect(ai.getByText(/未执行修改|未新增记录/).last()).toBeVisible();
+  }
+  await expect(ai.getByText("确认添加")).toHaveCount(0);
+  await expect(p.locator(".tiptap")).not.toContainText("Argus");
+});
+test("AI 表格批量更新和删除在审批前可取消，审批后可撤销", async ({
+  page: p,
+}) => {
+  await mock(p);
+  await p.goto("/#plan");
+  await expect(p.locator(".vgrid canvas").first()).toBeVisible();
+  await p.getByLabel("打开 AI", { exact: true }).click();
+  const ai = p.locator(".ai-panel");
+  await p.route("**/api/ai/chat", (r) => {
+    const [a, b] = JSON.parse(r.request().postDataJSON().prompt).sources[0]
+      .rows;
+    const text = JSON.stringify({
+      steps: [
+        {
+          op: "update",
+          target: "plan",
+          row: a.id,
+          values: [{ field: "task", value: "第一行已调整" }],
+        },
+        { op: "remove", target: "plan", row: b.id },
+      ],
+    });
+    return r.fulfill({
+      contentType: "text/event-stream",
+      body: "data: " + JSON.stringify({ text }) + '\n\ndata: {"done":true}\n\n',
+    });
+  });
+  for (const name of ["取消", "确认删除"]) {
+    await ai.locator("textarea").fill("修改第一行并删除第二行");
+    await ai.getByLabel("发送给 AI").click();
+    await expect(ai.getByText("确认删除")).toBeEnabled();
+    await ai.getByText(name, { exact: true }).click();
+    if (name === "取消") await expect(ai.getByText("已取消")).toBeVisible();
+  }
+  await expect(ai.getByText(/已写入 2 项/)).toBeVisible();
+  await ai.getByText("撤销", { exact: true }).click();
+  await expect(ai.getByText(/已撤销/)).toBeVisible();
 });

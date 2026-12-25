@@ -1,3 +1,4 @@
+import { assistantPlan } from "@luma/contracts";
 import { Chat, useChat } from "@ai-sdk/react";
 import type { UIMessageChunk, UIMessage } from "ai";
 import { useState } from "react";
@@ -48,7 +49,8 @@ type Request = {
   config: Settings;
   prompt: string;
   system: string;
-  proposal?: Intent["mode"];
+  proposal?: Intent["mode"] | "workspace";
+  roundId?: string;
 };
 function content(message?: UIMessage) {
   return message?.role === "assistant"
@@ -56,7 +58,7 @@ function content(message?: UIMessage) {
     : "";
 }
 
-// The Worker and other editors share Luma SSE. Only send the reviewed payload.
+// Normalize compatible tool calls and Workers AI JSON into the same SDK parts.
 // IndexedDB remains the source of approved history, including revisions.
 export function useAssistantChat() {
   const [chat] = useState(
@@ -71,16 +73,52 @@ export function useAssistantChat() {
             return new ReadableStream<UIMessageChunk>({
               async start(c) {
                 const id = crypto.randomUUID();
+                let buffer = "",
+                  structured = req.proposal === "workspace";
                 c.enqueue({ type: "text-start", id });
                 await stream(
                   req.config,
                   req.prompt,
                   req.system,
                   abortSignal ?? new AbortController().signal,
-                  (delta) => c.enqueue({ type: "text-delta", id, delta }),
+                  (delta) => {
+                    if (structured) {
+                      buffer += delta;
+                      if (!buffer.trim() || /^\s*(?:\{|\x60)/.test(buffer))
+                        return;
+                      structured = false;
+                      delta = buffer;
+                    }
+                    c.enqueue({ type: "text-delta", id, delta });
+                  },
                   req.proposal,
                 );
-                c.enqueue({ type: "text-end", id });
+                if (structured && /^\{\s*"steps"/.test(unfence(buffer))) {
+                  const input = assistantPlan.parse(
+                    JSON.parse(unfence(buffer)),
+                  );
+                  c.enqueue({ type: "text-end", id });
+                  c.enqueue({
+                    type: "tool-input-available",
+                    toolName: "workspace",
+                    toolCallId: id,
+                    input,
+                  });
+                  if (
+                    input.steps.some(
+                      (s) => s.op !== "search" && s.op !== "read",
+                    )
+                  )
+                    c.enqueue({
+                      type: "tool-approval-request",
+                      toolCallId: id,
+                      approvalId: req.roundId ?? id,
+                    });
+                } else {
+                  if (structured && buffer)
+                    c.enqueue({ type: "text-delta", id, delta: buffer });
+                  c.enqueue({ type: "text-end", id });
+                }
                 c.close();
               },
             });
@@ -104,7 +142,13 @@ export function useAssistantChat() {
       await session.sendMessage({ text: question }, { body: request });
       signal.throwIfAborted();
       if (chat.error) throw chat.error;
-      const result = content(chat.lastMessage);
+      const call = chat.lastMessage?.parts.find(
+        (p) => p.type === "tool-workspace",
+      );
+      const result =
+        call && "input" in call
+          ? JSON.stringify(call.input)
+          : content(chat.lastMessage);
       if (!result.trim()) throw Error("empty");
       return result;
     } finally {

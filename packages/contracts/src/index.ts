@@ -288,3 +288,4 @@ export * from "./recordTemplates";
 export * from "./hierarchy";
 export * from "./constraints";
 export * from "./mergeRecords";
+export * from "./assistant";

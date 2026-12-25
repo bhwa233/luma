@@ -1939,6 +1939,22 @@ function SheetGrid(props: Props) {
     }
   }, [fields]);
   useLayoutEffect(() => {
+    if (guest) return;
+    function highlight(event: Event) {
+      const detail = (event as CustomEvent<{ table: string; row: string }>)
+        .detail;
+      const instance = grid.current;
+      if (!instance || detail.table !== table.id || !columns.length) return;
+      const cell = recordCell(instance, detail.row, columns[0].id);
+      if (cell) {
+        instance.selectCell(cell.col, cell.row, false, false, true);
+        event.preventDefault();
+      }
+    }
+    window.addEventListener("luma-ai-row", highlight);
+    return () => window.removeEventListener("luma-ai-row", highlight);
+  }, [table, columns, guest]);
+  useLayoutEffect(() => {
     const instance = grid.current;
     if (!instance) return;
     showStats("");

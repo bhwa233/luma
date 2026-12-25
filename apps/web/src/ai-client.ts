@@ -27,6 +27,14 @@ export type Proposal = {
   state?: "applied" | "rejected";
 };
 export type Round = {
+  plan?: {
+    steps: import("@luma/contracts").AssistantStep[];
+    versions: Record<string, number>;
+    columns?: Record<string, string[]>;
+    state?: "applied" | "rejected" | "undone";
+    labels?: string[];
+    row?: string;
+  };
   appliedAt?: number;
   id: string;
   thread: string;
@@ -96,7 +104,7 @@ export async function stream(
   system: string,
   signal: AbortSignal,
   append: (v: string) => void,
-  proposal?: Intent["mode"],
+  proposal?: Intent["mode"] | "workspace",
 ) {
   const res = await fetch("/api/ai/chat", {
     method: "POST",

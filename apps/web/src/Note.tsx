@@ -262,6 +262,47 @@ export function Note({
     [!!item.pageStyle?.locked],
   );
   useEffect(() => {
+    if (!editor) return;
+    function refresh(e: Event) {
+      const saved = (e as CustomEvent<Props["item"]>).detail;
+      if (
+        !editor ||
+        editor.isDestroyed ||
+        saved.id !== latest.current.id ||
+        saved.revision < latest.current.revision
+      )
+        return;
+      const { state, view } = editor;
+      const next = state.schema.nodeFromJSON(saved.doc);
+      const from = state.doc.content.findDiffStart(next.content);
+      if (from == null) return;
+      const end = state.doc.content.findDiffEnd(next.content)!;
+      const overlap = Math.max(0, from - Math.min(end.a, end.b));
+      const tr = state.tr.replace(
+        from,
+        end.a + overlap,
+        next.slice(from, end.b + overlap),
+      );
+      latest.current = saved;
+      view.dispatch(
+        tr.setMeta("preventUpdate", true).setMeta("addToHistory", false),
+      );
+      const el = view.domAtPos(
+        Math.min(from, view.state.doc.content.size),
+      ).node;
+      if (el instanceof HTMLElement && el !== view.dom)
+        el.animate(
+          [
+            { backgroundColor: "#e4ba5255" },
+            { backgroundColor: "transparent" },
+          ],
+          { duration: 1500 },
+        );
+    }
+    window.addEventListener("luma-note-commit", refresh);
+    return () => window.removeEventListener("luma-note-commit", refresh);
+  }, [editor]);
+  useEffect(() => {
     const hide = () => set(undefined);
     window.addEventListener("resize", hide);
     return () => window.removeEventListener("resize", hide);

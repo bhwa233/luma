@@ -10,7 +10,10 @@ import {
 } from "@luma/contracts";
 import { validateFlow, writable } from "@luma/automation";
 import { getSchema } from "@tiptap/react";
-import { extensions, doc } from "./data";
+import { MarkdownManager } from "@tiptap/markdown";
+import { doc } from "./data";
+import type { Block } from "@luma/contracts";
+import { extensions } from "./data";
 import { calculate, samples, inspectFormula, encodeFormula } from "./derived";
 import {
   formulaInstruction,
@@ -44,13 +47,16 @@ export function source(r: Resource, intent: Intent, items: Resource[]) {
   const order = rowIds(intent, r.rows);
   return {
     ...base,
-    fields: fields.map(({ id, title, type, formula, options }) => ({
-      id,
-      title,
-      type,
-      formula,
-      options,
-    })),
+    fields: fields.map(
+      ({ id, title, type, formula, options, targetTable }) => ({
+        id,
+        title,
+        type,
+        formula,
+        options,
+        targetTable,
+      }),
+    ),
     view: intent.view,
     selectedCells: intent.cells?.length
       ? intent.cells.filter((c) => order.includes(c.row))
@@ -177,13 +183,7 @@ export function apply(
       draft,
     });
   } else if (next.kind === "note" && i.mode === "append") {
-    const blocks = doc(
-      after.split("\n").map((text) => ({
-        type: "paragraph",
-        content: text ? [{ type: "text", text }] : [],
-      })),
-    );
-    (next.doc.content ??= []).push(...(blocks.content ?? []));
+    (next.doc.content ??= []).push(...markdownBlocks(after));
   } else if (next.kind === "note" && i.mode === "replace" && i.selection) {
     const schema = getSchema(extensions),
       node = schema.nodeFromJSON(next.doc),
@@ -214,4 +214,20 @@ export function apply(
       );
   } else throw Error();
   return next;
+}
+
+export function markdownBlocks(text: string) {
+  const parsed = new MarkdownManager({ extensions }).parse(text);
+  function check(n: Block) {
+    if (
+      ["resourceEmbed", "noteWidget", "image", "placeMap"].includes(
+        n.type ?? "",
+      )
+    )
+      throw Error();
+    n.content?.forEach(check);
+  }
+  check(parsed);
+  getSchema(extensions).nodeFromJSON(parsed).check();
+  return doc(parsed.content ?? []).content ?? [];
 }

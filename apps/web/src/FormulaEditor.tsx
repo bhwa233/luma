@@ -1,4 +1,3 @@
-import { useConsent } from "./AIConsent";
 import {
   settings,
   stream,
@@ -83,7 +82,6 @@ export default function FormulaEditor({
   save: (v: string) => void;
   close: () => void;
 }) {
-  const { confirm, dialog } = useConsent();
   const fields = table.fields ?? initialFields;
   const [value, set] = useState(initial);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
@@ -193,12 +191,6 @@ export default function FormulaEditor({
     let answer = "";
     try {
       const service = await settings();
-      if (
-        !(await confirm(
-          tr("发送问题和字段定义至") + " " + serviceName(service) + "?",
-        ))
-      )
-        return;
       cancel.current = new AbortController();
       let error = "";
       try {
@@ -272,7 +264,7 @@ export default function FormulaEditor({
         className="studio formula-config sm:max-w-2xl max-h-[90dvh] overflow-auto grid-cols-[minmax(0,1fr)]"
         onKeyDown={(e) => e.stopPropagation()}
       >
-        {dialog} <DialogTitle>{tr("编辑公式")}</DialogTitle>
+        <DialogTitle>{tr("编辑公式")}</DialogTitle>
         {policy() !== "read" && (
           <div className="flex gap-2">
             <Input
