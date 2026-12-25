@@ -314,3 +314,7 @@ Chrome 已核对 1440px 桌面与 390px 手机，浅色/暗色、目录卡片、
 已采用 Stitch [深色](https://stitch.withgoogle.com/projects/240401153725006838?node-id=40df427fa00d4483b3b8f39a20018a34)（[原图](design/Luma-tags-dark.png)）、[浅色](https://stitch.withgoogle.com/projects/240401153725006838?node-id=4fc95cf77efe496ba5ad2d8d46d3c4cc)（[原图](design/Luma-tags-light.png)）和[字段配置及选项菜单](https://stitch.withgoogle.com/projects/240401153725006838?node-id=aa7a404272a049d1a4b09d00a650dac8)（[原图](design/Luma-tags-statusmock.png)）。
 
 Chrome 对照迭代计划、状态选择器、字段编辑器及分组标题。状态采用带色点的 20px 胶囊，普通标签用 4px 圆角，多选间距 4px。根据评审提亮暗色背景，保留现有表头、行高、拖动柄和选项颜色菜单。菜单内继续提供清空及创建，不改变已保存配色。
+
+### AI 工具确认与页面转换（2026-12-25）
+
+沿用已采用的 [Stitch 审批卡](https://stitch.withgoogle.com/projects/240401153725006838?node-id=7155393d992f48f1a264d760901778b0) 和 [原图](design/Luma-ai-approval.png)。在 Luma AI → Agent 中输入「整理一下笔记格式」或「改为纯多维表格」，检查预览、取消、确认和回执。在线通用工具沿用相同卡片，差异区展示操作名、权限和实际 JSON 参数，敏感操作需再次确认。Chrome 回归覆盖本地转换和登录态新建笔记，模型响应使用测试数据。

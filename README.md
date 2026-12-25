@@ -348,6 +348,12 @@ Luma 使用 [GNU Affero General Public License v3.0](./LICENSE)（AGPL-3.0-only�
 
 ### AI 工作区操作
 
+在已登录并开启同步的完整工作区，AI 可以按名称搜索 MCP 和 HTTP v1 共用的操作目录。通过所有者会话访问 `GET /api/ai/tools` 和 `GET /api/ai/tools/:operation`，无需给模型提供 MCP 密钥。先按问题推荐最多 16 项，再按需查询参数。通用工具每次审批执行一项操作，单项可包含批量参数。选区、嵌入表、受限视图和本地工作区沿用范围内的工具。
+
+`POST /api/ai/tools/:operation` 用 `preview=true` 校验 args，执行需提供 mode、scope、confirmed 和 args，管理、分享、发布和永久删除还需 confirmName 匹配操作名。Ask 只读，Plan 禁止执行。结果在回执中最多显示 12000 个字符，原始结果不会自动回传模型。云端操作能否恢复取决于具体操作的历史支持。
+
+MCP 的 `transform_page` 与 `POST /api/v1/transform_page` 需要 edit 权限、id、expectedRevision、mutationId 和 format。format 取 `format` 或 `tasks` 时整理原笔记段落和待办，取 `table` 或 `note` 时在同一目录创建新页面并保留来源，返回 pageId。普通笔记按段落、列表或制表符及竖线分隔的文本提取记录，附件等非文本内容保留在原笔记。表格转笔记按全部字段输出文本。
+
 用 @ 选择页面，或选择工作区目录让模型检索前 100 项并按需读取。默认 Agent 准备修改，Ask 只读，Plan 先出方案，切换到 Agent 再确认修改。登录并开启同步后，多来源或工作区目录的 Plan 交给 Cloudflare Workflows 只读处理。普通对话每轮最多 8 次模型请求，分别计入配额。多页整理可一次预览和确认，启用工作流的资源需分开操作。AI Elements 审批卡可选择目标表、修改待填值、确认或取消。表格新增写入原生字段。同主字段或链接会提示跳过、仍然新增或更新唯一匹配的可见记录。「改为纯多维表格」复用嵌入原表，预览改名和目录调整。含其他正文、引用或受保护设置的原笔记会保留。写入后可定位，当前面板保留最近 20 组无工作流操作的撤销快照，版本变化后拒绝覆盖。跨资源提交在本机使用一个 IndexedDB 事务，云端沿用逐资源同步。
 
 登录态 `POST /api/ai/chat` 支持 `proposal=workspace`，只返回提案，不授予模型写权限。登录会话通过 `/api/ai/session` 管理历史，通过 `/api/ai/plan` 启动、查询或终止只读规划。OpenAI 兼容服务使用 Vercel AI SDK ToolLoopAgent 分操作提供工具，Workers AI 绑定使用同一结构的 JSON。MCP 与 HTTP v1 继续使用现有注册表。读取与查询使用 `list_blocks`、`query_records`，笔记操作使用 `create_note`、`insert_block`、`replace_note_text`、`update_resource`、`trash_resource`，表格操作使用 `batch_records`、`create_field`、`update_field`、`update_view`。外部调用仍需对应授权、修订号与 mutationId，聊天审批不会代替接口鉴权。

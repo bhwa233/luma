@@ -10,15 +10,37 @@ import type { Round } from "./ai-client";
 import { api } from "./sync";
 type Plan = NonNullable<Round["plan"]>;
 export const converting = (q: string) =>
-  !/不要|不用|如何|怎么|是否|[?？]/.test(q) &&
-  /(?:改|转|变|换|独立).{0,10}(?:纯|独立|全页|多维).*表|(?:convert|turn).*(?:standalone|full.page|database)/i.test(
+  !/不要|不用|不想|别把|如何|怎么|是否|能否|已经|[?？]/.test(q) &&
+  /(?:改成|改为|转成|转为|转换成|转换为|变为|变成|换成|独立为|生成)(?:一[个张份])?(?:纯|独立|全页)?的?(?:多维表格?|表格)|(?:convert|turn).*(?:standalone|full.page|database)/i.test(
     q,
   );
+export function pageAction(
+  text: string,
+  page: Resource,
+): import("@luma/contracts").PageAction | undefined {
+  if (/不要|不用|不想|别|如何|怎么|是否|能否|已经|[?？]/.test(text)) return;
+  if (
+    page.kind === "table" &&
+    /(改|转|变|换).{0,8}笔记|convert.*note/i.test(text)
+  )
+    return "note";
+  if (page.kind !== "note") return;
+  if (converting(text)) return "table";
+  if (/(转|改|变|整理).{0,10}(任务列表|待办|复选框|checklist)/i.test(text))
+    return "tasks";
+  if (
+    /(整理|优化|调整|规范|美化).{0,12}(格式|排版)|排版.{0,6}笔记|format (this |the )?note/i.test(
+      text,
+    )
+  )
+    return "format";
+}
 export function conversation(messages: Round[]) {
   let left = 6500;
   const entries: unknown[] = [];
   for (const m of messages.slice().reverse()) {
-    if (m.status !== "done" || left < 150) continue;
+    if (m.status !== "done" || left < 150 || (m.plan && !m.plan.state))
+      continue;
     const outcome = m.plan
       ? (m.plan.state ?? "pending")
       : m.proposals?.some((p) => p.state === "applied")

@@ -855,6 +855,9 @@ app.post("/api/directory", async (c) =>
 );
 app.route("/api", keys);
 app.get("/api/automations", (c) => workspace(c.env, "/automations"));
+app.get("/api/ai/tools", audit, gateway);
+app.get("/api/ai/tools/:operation", audit, gateway);
+app.post("/api/ai/tools/:operation", audit, gateway);
 app.post("/api/ai/preview-http", async (c) =>
   workspace(c.env, "/preview-http", await c.req.json()),
 );

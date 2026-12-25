@@ -7,6 +7,7 @@ import {
   assignOptionColors,
   queryMap,
   convertMap,
+  transformPage,
   mergePlaces,
 } from "@luma/contracts";
 import { searchParts, matchingParts, type SearchArea } from "@luma/contracts";
@@ -2453,6 +2454,15 @@ export class WorkspaceDO extends DurableObject<Env> {
               childId: result.child.id,
               childRevision: result.child.revision,
             };
+          } else if (input.action === "transform_page") {
+            const { next } = transformPage(item, input.format, "page-" + mutationId);
+            if (next.id === item.id && next.kind === "note" && item.kind === "note") {
+              item.doc = next.doc;
+            } else {
+              if (this.head(next.id)) throw Error("conflict");
+              mergeTargets = [next];
+            }
+            mapResult = { pageId: next.id };
           } else if (input.action === "convert_map" && item.kind === "note") {
             const { note, table } = convertMap(
               item,

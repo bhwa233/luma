@@ -92,6 +92,22 @@ export function instruction(i: Intent) {
       return "Answer in Markdown. Cite only known sources as [title](#memo=id). For tables, focus on selectedCells when present. Match row and column IDs to rows and fields. Values are in fields order. Do not treat sampled rows as the complete view.";
   }
 }
+function plainDocument(block: Block): boolean {
+  return (
+    [
+      "doc",
+      "heading",
+      "paragraph",
+      "text",
+      "hardBreak",
+      "bulletList",
+      "orderedList",
+      "listItem",
+    ].includes(block.type ?? "") &&
+    !block.marks?.length &&
+    (block.content?.every(plainDocument) ?? true)
+  );
+}
 export function propose(
   r: Resource,
   i: Intent,
@@ -119,6 +135,20 @@ export function propose(
       i.selection.revision === r.revision
     )
       return one("替换选区", i.selection.text);
+    if (i.mode === "replace" && !i.selection) {
+      const original = plainText(r.doc);
+      if (
+        original.length > 18000 ||
+        !original.trim() ||
+        !plainDocument(r.doc) ||
+        r.pageStyle?.locked ||
+        r.pageStyle?.board ||
+        r.pageStyle?.noteMap
+      )
+        throw Error("rich");
+      markdownBlocks(after);
+      return one("改写全文", original);
+    }
     if (i.mode === "append") return one("追加到笔记");
   }
   if (r.kind === "table") {
@@ -184,6 +214,9 @@ export function apply(
     });
   } else if (next.kind === "note" && i.mode === "append") {
     (next.doc.content ??= []).push(...markdownBlocks(after));
+  } else if (next.kind === "note" && i.mode === "replace" && !i.selection) {
+    if (plainText(next.doc) !== parts[0].before) throw Error();
+    next.doc = doc(markdownBlocks(after));
   } else if (next.kind === "note" && i.mode === "replace" && i.selection) {
     const schema = getSchema(extensions),
       node = schema.nodeFromJSON(next.doc),

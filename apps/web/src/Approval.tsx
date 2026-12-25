@@ -1,3 +1,4 @@
+import { sensitive } from "./cloud-tools";
 import { duplicates, inspection, promotion } from "./agent-tasks";
 import { useState, useMemo } from "react";
 import {
@@ -93,10 +94,13 @@ export function Approval({
       };
     }
   }, [draft, items, r.id, state, excluded, all]);
+  const [armed, arm] = useState(false);
+  const extraCheck = !!saved.cloud && sensitive(saved.cloud);
   const risky = chosen.steps.some((s) => s.op === "remove" || s.op === "trash");
   const first = draft.steps[0];
   const target = saved.steps[0];
-  const disabled = busy || policy() === "read";
+  const disabled =
+    busy || (policy() === "read" && saved.cloud?.scope !== "read");
   return (
     <Confirmation
       className="min-w-0 rounded-xl border border-border bg-muted/40 p-3 text-sm"
@@ -248,34 +252,51 @@ export function Approval({
                     </div>
                   </div>
                 )}
-                <strong>{label?.split("\n")[0] ?? t?.title}</strong>
-                {label
-                  ?.split("\n")
-                  .slice(1)
-                  .map((line, k) => (
-                    <div className="whitespace-pre-wrap break-words" key={k}>
-                      {line.includes(" → ") ? (
-                        <>
-                          <del className="text-destructive">
-                            {line.split(" → ")[0]}
-                          </del>{" "}
-                          →{" "}
-                          <span className="text-emerald-600 dark:text-emerald-400">
-                            {line.slice(line.indexOf(" → ") + 3)}
-                          </span>
-                        </>
-                      ) : line.includes("  ") ? (
-                        <span className="grid grid-cols-[30%_1fr] gap-2">
-                          <span className="text-muted-foreground">
-                            {line.slice(0, line.indexOf("  "))}
-                          </span>
-                          <span>{line.slice(line.indexOf("  ") + 2)}</span>
-                        </span>
-                      ) : (
-                        line
-                      )}
-                    </div>
-                  ))}
+                {saved.cloud ? (
+                  <>
+                    <strong>{saved.cloud.description}</strong>
+                    <code>
+                      {saved.cloud.name} · {saved.cloud.scope}
+                    </code>
+                    <pre className="whitespace-pre-wrap break-all">
+                      {JSON.stringify(saved.cloud.args, null, 2)}
+                    </pre>
+                  </>
+                ) : (
+                  <>
+                    <strong>{label?.split("\n")[0] ?? t?.title}</strong>
+                    {label
+                      ?.split("\n")
+                      .slice(1)
+                      .map((line, k) => (
+                        <div
+                          className="whitespace-pre-wrap break-words"
+                          key={k}
+                        >
+                          {line.includes(" → ") ? (
+                            <>
+                              <del className="text-destructive">
+                                {line.split(" → ")[0]}
+                              </del>{" "}
+                              →{" "}
+                              <span className="text-emerald-600 dark:text-emerald-400">
+                                {line.slice(line.indexOf(" → ") + 3)}
+                              </span>
+                            </>
+                          ) : line.includes("  ") ? (
+                            <span className="grid grid-cols-[30%_1fr] gap-2">
+                              <span className="text-muted-foreground">
+                                {line.slice(0, line.indexOf("  "))}
+                              </span>
+                              <span>{line.slice(line.indexOf("  ") + 2)}</span>
+                            </span>
+                          ) : (
+                            line
+                          )}
+                        </div>
+                      ))}
+                  </>
+                )}
                 {edit &&
                   s.values?.map((v, k) => {
                     const f =
@@ -362,6 +383,22 @@ export function Approval({
             <ConfirmationAction onClick={review} disabled={disabled}>
               转为 Agent 执行
             </ConfirmationAction>
+          ) : saved.cloud &&
+            (mode === "Agent" ||
+              (saved.cloud.scope === "read" && mode === "Ask")) ? (
+            <ConfirmationAction
+              disabled={busy || disabled}
+              variant={extraCheck ? "destructive" : "default"}
+              onClick={() =>
+                extraCheck && !armed ? arm(true) : execute(chosen)
+              }
+            >
+              {extraCheck && !armed
+                ? "检查高风险操作"
+                : saved.cloud.scope === "read"
+                  ? "确认读取"
+                  : "确认执行 " + saved.cloud.name}
+            </ConfirmationAction>
           ) : mode !== "Agent" ? (
             <ConfirmationAction onClick={switchAgent}>
               切换到 Agent
@@ -378,17 +415,21 @@ export function Approval({
               variant={risky ? "destructive" : "default"}
               onClick={() => execute(chosen)}
             >
-              {conversion
-                ? preview?.data?.next.length === 0
-                  ? "打开独立表格"
-                  : "确认转换"
-                : risky
-                  ? "确认删除"
-                  : chosen.steps.length > 1
-                    ? "确认全部变更 (" + chosen.steps.length + ")"
-                    : first.op === "insert"
-                      ? "确认添加"
-                      : "确认修改"}
+              {saved.transform
+                ? ["table", "note"].includes(saved.transform)
+                  ? "确认转换"
+                  : "确认整理"
+                : conversion
+                  ? preview?.data?.next.length === 0
+                    ? "打开独立表格"
+                    : "确认转换"
+                  : risky
+                    ? "确认删除"
+                    : chosen.steps.length > 1
+                      ? "确认全部变更 (" + chosen.steps.length + ")"
+                      : first.op === "insert"
+                        ? "确认添加"
+                        : "确认修改"}
             </ConfirmationAction>
           )}
         </ConfirmationActions>
@@ -399,19 +440,28 @@ export function Approval({
           <Check size={15} className="text-emerald-500" />
           {state === "undone"
             ? "已撤销"
-            : saved.conversion
-              ? "已转换为独立表格"
-              : "已写入 " + saved.steps.length + " 项"}
+            : saved.cloud
+              ? "已执行 · " + saved.cloud.name
+              : saved.transform
+                ? saved.labels?.[0]?.split("\n")[0]
+                : saved.conversion
+                  ? "已转换为独立表格"
+                  : "已写入 " + saved.steps.length + " 项"}
           {state === "applied" && (
             <>
-              {target.op !== "trash" && (
+              {!saved.cloud && target.op !== "trash" && (
                 <Button
                   className="ml-auto"
                   variant="ghost"
                   size="xs"
                   onClick={() =>
                     locate(
-                      target.op === "createNote" ? r.id + "-0" : target.target,
+                      saved.transform &&
+                        ["table", "note"].includes(saved.transform)
+                        ? "page-" + r.id
+                        : target.op === "createNote"
+                          ? r.id + "-0"
+                          : target.target,
                       saved.steps.length === 1 ? saved.row : undefined,
                     )
                   }
@@ -432,7 +482,7 @@ export function Approval({
             </>
           )}
         </div>
-        <details>
+        <details open={!!saved.cloud}>
           <summary>查看变更</summary>
           <div className="whitespace-pre-wrap">{saved.labels?.join("\n")}</div>
         </details>

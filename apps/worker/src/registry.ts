@@ -81,7 +81,38 @@ export function registry(c: Context<AppEnv>) {
         });
       const op = name && ops.get(name);
       if (!op) return c.json({ error: "Unknown operation" }, 404);
-      const result = await op.run(await c.req.json().catch(() => null));
+      let args = await c.req.json().catch(() => null);
+      if (c.req.path.startsWith("/api/ai/tools/")) {
+        if (c.req.method === "GET")
+          return c.json({
+            name,
+            scope: op.scope,
+            description: op.description,
+            inputSchema: z.toJSONSchema(op.schema, { io: "input" }),
+          });
+        if (args?.preview === true)
+          return c.json({ valid: op.schema.safeParse(args.args).success });
+        const request = z
+          .strictObject({
+            mode: z.enum(["Ask", "Plan", "Agent"]),
+            confirmed: z.literal(true),
+            scope: z.literal(op.scope),
+            confirmName: z.string().optional(),
+            args: z.record(z.string(), z.unknown()),
+          })
+          .safeParse(args);
+        if (
+          !request.success ||
+          request.data.mode === "Plan" ||
+          (request.data.mode === "Ask" && op.scope !== "read") ||
+          (op.scope !== "read" &&
+            op.scope !== "edit" &&
+            request.data.confirmName !== name)
+        )
+          return c.json({ error: "请确认操作及权限" }, 403);
+        args = request.data.args;
+      }
+      const result = await op.run(args);
       const value = result.content[0].text;
       return Response.json(
         result.isError ? { error: value } : JSON.parse(value),

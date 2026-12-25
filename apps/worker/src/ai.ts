@@ -51,6 +51,7 @@ function nativeTools(ctx: z.infer<typeof agentContext>) {
   const input = assistantStep.omit({ op: true });
   for (const name of availableTools(ctx)) {
     const keys = {
+      operation: ["text"],
       read: ["offset"],
       search: ["text"],
       insert: ["values"],
@@ -281,7 +282,9 @@ export class Assistant {
       (input.proposal === "workspace"
         ? service
           ? input.agent
-            ? " Call only the supplied named tools. Never invent an ID. Group changes into parallel calls for one review."
+            ? input.agent.cloud
+              ? " Call one tool at a time. Never invent an ID."
+              : " Call only the supplied named tools. Never invent an ID. Group changes into parallel calls for one review."
             : " Use workspace for reads or changes. Otherwise answer normally."
           : ' For reads or changes output only JSON {"steps":[...]} without fences. Otherwise answer normally.'
         : input.proposal

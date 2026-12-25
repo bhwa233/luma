@@ -343,6 +343,11 @@ export const extraTools = {
       style: pageStyle,
     },
   ),
+  transform_page: op(
+    "edit",
+    "整理笔记格式 format 或转换为待办 tasks。table 从笔记创建同目录独立表格，note 从表格创建笔记，均保留原页面。",
+    { ...write, format: z.enum(["format", "tasks", "table", "note"]) },
+  ),
   block_to_page: op("edit", "将顶层块转换为子页", {
     ...write,
     blockId: id,

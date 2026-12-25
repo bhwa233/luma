@@ -3,6 +3,7 @@ const id = z.string().min(1).max(200);
 const text = z.string().max(18000);
 export const assistantStep = z.strictObject({
   op: z.enum([
+    "operation",
     "read",
     "search",
     "insert",
@@ -46,6 +47,8 @@ export type AssistantStep = z.infer<typeof assistantStep>;
 export const agentModes = z.enum(["Ask", "Plan", "Agent"]);
 export type AgentMode = z.infer<typeof agentModes>;
 export const agentCatalog = {
+  operation:
+    "Discover a cloud operation using target=operation name and omit text to retrieve schema. After schema, supply text as a JSON object string of arguments for user approval.",
   read: "Read a referenced page or table by target ID, optional offset",
   search: "Search the supplied directory by text, target *",
   insert: "create_record: add one new row using field IDs in values",
@@ -63,13 +66,15 @@ export const agentCatalog = {
 } satisfies Record<AssistantStep["op"], string>;
 export const agentContext = z.object({
   mode: agentModes,
+  cloud: z.boolean().optional(),
   notes: z.boolean(),
   tables: z.boolean(),
 });
 export function availableTools(ctx: z.infer<typeof agentContext>) {
   return assistantStep.shape.op.options.filter((op) => {
+    if (op === "operation") return !!ctx.cloud;
     if (op === "read" || op === "search") return true;
-    if (ctx.mode === "Ask") return false;
+    if (ctx.mode === "Ask" || ctx.cloud) return false;
     if (
       ["insert", "update", "remove", "addField", "editField", "sort"].includes(
         op,

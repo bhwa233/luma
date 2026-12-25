@@ -1128,3 +1128,61 @@ test("Ask 禁止修改，Plan 转 Agent 需要单独审批", async ({ page: p })
   await ai.getByText("确认修改").click();
   await expect(p.getByLabel("标题", { exact: true })).toHaveValue("计划标题");
 });
+
+test("普通笔记转独立表格，纠正指令和整理格式不沿用目标表格", async ({
+  page: p,
+}) => {
+  await mock(p);
+  let calls = 0;
+  await p.route("**/api/ai/chat", (r) => {
+    calls++;
+    return r.abort();
+  });
+  const editor = p.locator(".tiptap").first();
+  await editor.press("Control+Home");
+  await editor.press("Control+Shift+End");
+  await p.keyboard.insertText("- [ ] 制作地图");
+  await p.keyboard.press("Enter");
+  await p.keyboard.insertText("- [x] 记录行情");
+  await expect(p.getByRole("status")).toHaveAttribute("aria-busy", "false");
+  await p.getByLabel("打开 AI", { exact: true }).click();
+  const ai = p.locator(".ai-panel");
+  async function send(v: string) {
+    await ai.locator("textarea").fill(v);
+    await ai.getByLabel("发送给 AI").click();
+  }
+  await send("改为纯多维表格");
+  await expect(ai.getByText("确认转换", { exact: true })).toBeVisible();
+  await ai.getByText("取消", { exact: true }).click();
+  await send("整理一下笔记格式");
+  await expect(ai).not.toContainText("请选择目标表格");
+  await ai.getByText("确认整理", { exact: true }).click();
+  await expect(editor.locator("li[data-checked]")).toHaveCount(2);
+  await send("我意思把笔记改为纯多维表格");
+  await ai.getByText("确认转换", { exact: true }).click();
+  await expect(p.locator(".vgrid canvas")).toBeVisible();
+  await expect(p.locator("body")).toContainText(/2\s*条记录/);
+  await send("把表格转成笔记");
+  await ai.getByText("确认转换", { exact: true }).click();
+  await expect(editor).toContainText("制作地图");
+  expect(calls).toBe(0);
+});
+test("全文润色须确认后替换正文", async ({ page: p }) => {
+  await mock(p);
+  const editor = p.locator(".tiptap").first();
+  await editor.press("Control+Home");
+  await editor.press("Control+Shift+End");
+  await p.keyboard.insertText("测试原文");
+  await expect(p.getByRole("status")).toHaveAttribute("aria-busy", "false");
+  await p.getByLabel("打开 AI", { exact: true }).click();
+  const ai = p.locator(".ai-panel");
+  await respond(p, JSON.stringify({ change: "润色后的正文" }));
+  await ai.locator("textarea").fill("润色全文");
+  await ai.getByLabel("发送给 AI").click();
+  const apply = ai.getByRole("button", { name: "应用", exact: true });
+  await expect(apply).toBeVisible();
+  await expect(editor).toContainText("测试原文");
+  await apply.click();
+  await expect(editor).toContainText("润色后的正文");
+  await expect(editor).not.toContainText("测试原文");
+});

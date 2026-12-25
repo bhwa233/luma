@@ -38,6 +38,8 @@ export type Round = {
   plan?: {
     steps: import("@luma/contracts").AssistantStep[];
     versions: Record<string, number>;
+    cloud?: import("./cloud-tools").CloudCall;
+    transform?: import("@luma/contracts").PageAction;
     conversion?: { note: string; table: string; keep: boolean };
     visibleRows?: Record<string, string[]>;
     duplicatesAllowed?: number[];
@@ -241,6 +243,10 @@ const errors: Record<string, string> = {
   format: "模型没有返回有效操作，未写入。请指定目标页面或字段。",
   interrupted: "响应中断，未执行操作，请重试",
   scope: "操作超出当前引用或可见范围，请用 @ 引用目标页面",
+  rich: "笔记含特殊内容或篇幅过长，请选中要修改的文字后再试。",
+  tool: "未找到对应的工作区操作，请明确要修改的内容。",
+  noTable: "当前笔记没有可添加记录的表格，请先引用目标表格。",
+  transform: "当前内容无法安全转换，请检查页面类型、空内容或锁定状态。",
   budget: "已达到本次任务的读取上限，请缩小范围后继续",
   model: "模型服务未能完成请求，请重试或切换模型",
   context: "上下文过长，请减少引用或缩小选区",

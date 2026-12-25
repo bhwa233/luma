@@ -1,4 +1,5 @@
 export const operationNames = {
+  transform_page: "整理或转换页面",
   ensure_note_map: "初始化私人白板",
   ensure_default_board: "初始化默认首页",
   create_board: "创建工作台",

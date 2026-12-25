@@ -106,6 +106,64 @@ async function rpc(method, params) {
 }
 const catalog = (await request("/api/v1")).result.operations;
 const tools = (await rpc("tools/list", {})).tools;
+const keyBeforeAI = token;
+token = "";
+assert.deepEqual((await request("/api/ai/tools")).result.operations, catalog);
+assert.equal(
+  (
+    await request("/api/ai/tools/transform_page", {
+      mode: "Ask",
+      scope: "edit",
+      confirmed: true,
+      args: {},
+    })
+  ).status,
+  403,
+);
+assert.equal(
+  (
+    await request("/api/ai/tools/create_note", {
+      mode: "Agent",
+      scope: "edit",
+      confirmed: false,
+      args: {},
+    })
+  ).status,
+  403,
+);
+assert.equal(
+  (
+    await request("/api/ai/tools/purge_resource", {
+      mode: "Agent",
+      scope: "purge",
+      confirmed: true,
+      args: {},
+    })
+  ).status,
+  403,
+);
+assert.equal(
+  (
+    await request("/api/ai/tools/purge_resource", {
+      mode: "Agent",
+      scope: "edit",
+      confirmed: true,
+      confirmName: "purge_resource",
+      args: {},
+    })
+  ).status,
+  403,
+);
+assert.deepEqual(
+  (
+    await request("/api/ai/tools/create_note", {
+      preview: true,
+      args: { title: "incomplete" },
+    })
+  ).result,
+  { valid: false },
+);
+token = keyBeforeAI;
 const labels = readFileSync("packages/contracts/src/operationNames.ts", "utf8");
 const names = [...labels.matchAll(/^\s+(\w+):/gm)].map((m) => m[1]).sort();
 assert.deepEqual(tools.map((x) => x.name).sort(), names);
@@ -275,6 +333,44 @@ const project = await both("create_board", {
   mutationId: uuid(),
 });
 assert.ok((await both("query_board", { id: project.id })).board.tiles.length);
+const checklist = await both("create_note", {
+  title: "Checklist",
+  text: "- [ ] A\n- [x] B",
+  mutationId: uuid(),
+});
+const conversion = write(checklist, { format: "table" });
+const converted = await both("transform_page", conversion);
+const sheetCopy = await both("read_resource", { id: converted.pageId });
+assert.equal(sheetCopy.rows.length, 2);
+assert.equal(sheetCopy.rows[1].cells.done, "1");
+const userToken = token;
+token = "";
+const runAI = (name, args, scope = "read", mode = "Ask") =>
+  request("/api/ai/tools/" + name, { mode, scope, args, confirmed: true });
+assert.deepEqual(
+  (await runAI("read_resource", { id: converted.pageId })).result,
+  sheetCopy,
+);
+assert.deepEqual(
+  (await runAI("transform_page", conversion, "edit", "Agent")).result,
+  converted,
+);
+assert.equal(
+  (await runAI("transform_page", conversion, "edit", "Plan")).status,
+  403,
+);
+const copied = await runAI(
+  "transform_page",
+  write(sheetCopy, { format: "note" }),
+  "edit",
+  "Agent",
+);
+assert.equal(copied.status, 200);
+token = userToken;
+assert.equal(
+  (await both("read_resource", { id: copied.result.pageId })).kind,
+  "note",
+);
 const note = await both("create_note", {
   title: "Replace",
   text: "Word word\nWORD",

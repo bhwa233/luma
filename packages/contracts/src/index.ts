@@ -1,4 +1,5 @@
 export * from "./selection";
+export * from "./pageTransform";
 export * from "./columnLimits";
 export * from "./boards";
 export * from "./boardModel";
