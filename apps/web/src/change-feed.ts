@@ -79,6 +79,29 @@ export function timeline(
         Array.from(new Set(task.parts.map((p) => p.title))).join(" / ");
   }
   for (const r of rounds) {
+    if (r.plan?.labels && r.appliedAt) {
+      const key = "ai:" + r.id;
+      const parts = r.plan.steps.map((s, i) => {
+        const resource = s.op === "createNote" ? r.id + "-" + i : s.target;
+        const [action, ...body] = r.plan!.labels![i].split("\n");
+        return {
+          resource,
+          title: byId.get(resource)?.title ?? resource,
+          action,
+          count: 1,
+          rows: [{ field: action, before: "", after: body.join("\n") }],
+        };
+      });
+      tasks.set(key, {
+        key,
+        at: r.appliedAt,
+        source: "内置 AI",
+        name: r.question + (r.plan.state === "undone" ? "（已撤销）" : ""),
+        parts,
+        info: r.model + " · " + r.id,
+      });
+      continue;
+    }
     const resource = r.intent.id;
     const rows = r.proposals
       ?.filter((p) => p.state === "applied" && p.before !== p.after)

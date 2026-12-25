@@ -1196,13 +1196,19 @@ function App({
       if (undo.length > 200) undo.shift();
       redo.length = 0;
     }
-    if (replaying || (change.op === "command" && change.restoredFrom))
+    if (
+      (replaying && !(change.op === "command" && change.label === "Luma AI")) ||
+      (change.op === "command" && change.restoredFrom)
+    )
       reset((n) => n + 1);
     for (const target of related) current.current.set(target.id, target);
     if (related.length) {
       undo.length = 0;
       redo.length = 0;
-      if (related.some((t) => t.kind === "note" && t.id === id))
+      if (
+        !(change.op === "command" && change.label === "Luma AI") &&
+        related.some((t) => t.kind === "note" && t.id === id)
+      )
         reset((n) => n + 1);
     }
     if (next.kind === "table" && previous?.kind === "table") {
@@ -1287,6 +1293,19 @@ function App({
         fail(tr(e.message));
       })
       .finally(() => setPending((n) => n - 1));
+  }
+  function refreshAssistant(resources: Resource[]) {
+    for (const r of resources) {
+      const saved = current.current.get(r.id);
+      if (
+        saved?.kind === "note" &&
+        !saved.deleted &&
+        saved.revision === r.revision + 1
+      )
+        window.dispatchEvent(
+          new CustomEvent("luma-note-commit", { detail: saved }),
+        );
+    }
   }
   async function batchResources(
     resources: Resource[],
@@ -2920,6 +2939,49 @@ function App({
                 }
                 close={() => reveal(false)}
                 configure={() => show(tr("个人设置"))}
+                writePlan={async (next, reverting) => {
+                  if (!ready || pending || error || !next.length) return false;
+                  const previous = next.map((r) => current.current.get(r.id));
+                  if (
+                    next.some((r, j) => {
+                      const old = previous[j];
+                      return (
+                        conflicts.includes(r.id) ||
+                        (old
+                          ? old.revision !== r.revision ||
+                            (old.deleted && !reverting) ||
+                            (old.kind === "note" && old.pageStyle?.locked)
+                          : r.revision !== 0 || reverting)
+                      );
+                    })
+                  )
+                    return false;
+                  if (
+                    next.length > 1 &&
+                    next.some((r) => r.workflows?.some((w) => w.enabled))
+                  )
+                    return false;
+                  const [first, ...rest] = next;
+                  const related = rest.map((r, j) => {
+                    const old = previous[j + 1];
+                    if (!old) return r;
+                    const next =
+                      !reverting && old.kind === "table" && r.kind === "table"
+                        ? applyRules(old, r, "web")
+                        : r;
+                    return { ...next, revision: r.revision + 1 };
+                  });
+                  const ok = await commit(
+                    first,
+                    previous[0]
+                      ? { op: "command", label: "Luma AI" }
+                      : { op: "create", initial: first },
+                    reverting,
+                    related.length ? related : undefined,
+                  );
+                  if (ok) refreshAssistant(next);
+                  return !!ok;
+                }}
                 write={async (r) => {
                   const old = current.current.get(r.id);
                   if (
@@ -2937,7 +2999,7 @@ function App({
                     { op: "command", label: "Luma AI" },
                     false,
                   );
-                  if (ok && r.kind === "note") reset((n) => n + 1);
+                  if (ok) refreshAssistant([r]);
                   return !!ok;
                 }}
               />

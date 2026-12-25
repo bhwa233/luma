@@ -290,3 +290,5 @@ export * from "./constraints";
 export * from "./mergeRecords";
 
 export * from "./noteLibrary";
+
+export * from "./assistant";

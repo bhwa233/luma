@@ -222,14 +222,18 @@ export function AISettings() {
       <div className="settings-row" data-search={tr("AI 权限")}>
         <div>
           <h3>{tr("AI 权限")}</h3>
-          <p>{tr("仅限本机。自动模式只允许追加笔记，发布工作流仍需确认。")}</p>
+          <p>
+            {tr(
+              "发送时会将问题和引用内容交给当前模型。自动执行仅限当前页的追加、记录新增和更新，删除和跨页修改仍需确认。",
+            )}
+          </p>
         </div>
         <Picker
           label={tr("AI 权限")}
           value={mode}
-          options={["read", "propose", "auto"].map((value, i) => ({
+          options={["read", "propose", "auto", "execute"].map((value, i) => ({
             value,
-            label: tr(["只读", "先确认再应用", "自动追加"][i]),
+            label: tr(["只读", "先确认再应用", "自动追加", "自动执行"][i]),
           }))}
           change={(v) => {
             localStorage.setItem(policyKey, v);

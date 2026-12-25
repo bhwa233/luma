@@ -1,7 +1,7 @@
 import { tr } from "./i18n";
 import { useState, useRef, useEffect } from "react";
-import { settings, serviceName, stream, unfence } from "./ai-client";
-import { useConsent } from "./AIConsent";
+import { settings, stream, unfence } from "./ai-client";
+
 import { boardSchema, type Board } from "@luma/contracts";
 import { Dialog, DialogTitle, DialogContent } from "./ui/dialog";
 import { Button } from "./ui/button";
@@ -20,7 +20,7 @@ export default function BoardAI({
     [error, warn] = useState("");
   const ctrl = useRef<AbortController>();
   useEffect(() => () => ctrl.current?.abort(), []);
-  const { confirm, dialog } = useConsent();
+
   async function generate() {
     const controller = new AbortController();
     ctrl.current = controller;
@@ -40,17 +40,7 @@ export default function BoardAI({
           Object.keys(s).filter((k) => s[k as keyof typeof s]),
         ),
       });
-      if (
-        controller.signal.aborted ||
-        !(await confirm(
-          tr("将需求、现有组件标题、尺寸和映射角色发送至") +
-            " " +
-            serviceName(config) +
-            "？",
-          prompt,
-        ))
-      )
-        return;
+      if (controller.signal.aborted) return;
       let text = "";
       await stream(
         config,
@@ -137,7 +127,6 @@ export default function BoardAI({
           </DialogContent>
         </Dialog>
       )}
-      {dialog}
     </>
   );
 }
