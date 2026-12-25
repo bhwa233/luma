@@ -177,6 +177,24 @@ export type Rule = {
   target: string;
   value: string;
 };
+export function validHistoryRule(
+  rule: Pick<Rule, "watch" | "target" | "trigger">,
+  fields: Field[],
+) {
+  return (
+    rule.trigger === "change" &&
+    fields.some(
+      (f) => f.id === rule.watch && f.type === "choice" && !f.system,
+    ) &&
+    fields.some((f) => f.id === rule.target && f.type === "text" && !f.system)
+  );
+}
+
+export function beijingTimestamp(iso: string) {
+  const date = new Date(Date.parse(iso) + 8 * 3600000);
+  return date.toISOString().slice(0, 19).replace("T", " ");
+}
+
 export type Run = {
   id: string;
   name: string;
@@ -205,6 +223,9 @@ export function applyRules(
   );
   if (!systems.length && !defaults.length && !rules.length) return table;
   const old = new Map(previous.rows.map((row) => [row.id, row]));
+  const priorFields = new Map(
+    (previous.fields ?? initialFields).map((f) => [f.id, f]),
+  );
   const runs = new Map<string, Run>();
   const next = { ...table, counters: { ...table.counters } };
   const byId = new Map(fields.map((f) => [f.id, f]));
@@ -235,7 +256,9 @@ export function applyRules(
       if (
         rule.trigger === "create"
           ? !!prev
-          : !prev || prev.cells[rule.watch] === original[rule.watch]
+          : rule.value === "@history"
+            ? (prev?.cells[rule.watch] ?? "") === (original[rule.watch] ?? "")
+            : !prev || prev.cells[rule.watch] === original[rule.watch]
       )
         continue;
       const watch = byId.get(rule.watch),
@@ -257,8 +280,23 @@ export function applyRules(
       };
       try {
         if (!target || !watch) throw Error("Missing field");
-        const value = rule.value === "@today" ? now.slice(0, 10) : rule.value;
-        cells[target.id] = cellWire(target, scalar(target, value));
+        if (rule.value === "@history") {
+          if (!validHistoryRule(rule, fields))
+            throw Error("Invalid history rule");
+          const from = cellText(
+            priorFields.get(watch.id) ?? watch,
+            prev?.cells[watch.id] ?? "",
+          );
+          const to = cellText(watch, original[watch.id] ?? "");
+          if (from === to) continue;
+          const log = cells[target.id] ?? "";
+          const line = beijingTimestamp(now) + "  " + from + " → " + to;
+          cells[target.id] =
+            log + (log && !log.endsWith("\n") ? "\n" : "") + line;
+        } else {
+          const value = rule.value === "@today" ? now.slice(0, 10) : rule.value;
+          cells[target.id] = cellWire(target, scalar(target, value));
+        }
         run.rows++;
       } catch {
         run.result = "invalid";

@@ -4,6 +4,7 @@ import Flows from "./Flows";
 import { Zap } from "lucide-react";
 import {
   scalar,
+  validHistoryRule,
   type Rule,
   type SheetResource,
   type Field,
@@ -41,6 +42,7 @@ export function Automation({
     if (!draft?.name.trim()) return false;
     try {
       const target = simple.find((f) => f.id === draft.target)!;
+      if (draft.value === "@history") return validHistoryRule(draft, simple);
       scalar(target, draft.value === "@today" ? "2026-01-01" : draft.value);
       return !!simple.find((f) => f.id === draft.watch);
     } catch {
@@ -129,7 +131,7 @@ export function Automation({
               </div>
               <small>
                 {tr(
-                  "日期可填 @today，复选框填 1 或 0。留空清除。按列表顺序执行一次，不递归。",
+                  "单选字段变化时可填 @history 将变更追加到文本字段（北京时间）。日期可填 @today，复选框填 1 或 0。留空清除。按列表顺序执行一次，不递归。",
                 )}
               </small>
               {!valid() && <small>{tr("请检查规则名称和写入值")}</small>}

@@ -1,5 +1,10 @@
 import { replaceNoteText } from "./note-replace";
-import { boardSchema, boardModel, columnLimits } from "@luma/contracts";
+import {
+  validHistoryRule,
+  boardSchema,
+  boardModel,
+  columnLimits,
+} from "@luma/contracts";
 import { checkMap } from "@luma/contracts";
 import { editRange, writeSheet, insertFieldOrder } from "@luma/contracts";
 import {
@@ -500,6 +505,7 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
       );
       const target = simple.find((f) => f.id === c.rule.target);
       check(target && simple.some((f) => f.id === c.rule.watch));
+      if (c.rule.value === "@history") check(validHistoryRule(c.rule, simple));
       scalar(target, c.rule.value === "@today" ? "2026-01-01" : c.rule.value);
       const rule = { ...c.rule, id: c.ruleId ?? c.mutationId };
       if (index < 0) rules.push(rule);

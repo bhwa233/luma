@@ -173,7 +173,7 @@ MCP 工具名与 `POST /api/v1/{操作名}` 一致。写入提供 UUID mutationI
 | fit_columns | manage | viewId、可选 fieldIds，默认处理当前网格全部可见列。服务端按字符估算，复用浏览器列宽限制，可能与字体实测值略有差异 |
 | set_table_options | manage | 可更新 primary、detailMode 和 viewOrder。排序需要提供全部视图 ID |
 | ensure_record_detail | edit | recordId，返回详情页 detailId 和 detailRevision |
-| save_rule、delete_rule | publish | 保存快捷规则传 rule，更新及删除指定 ruleId |
+| save_rule、delete_rule | publish | 保存快捷规则传 rule，更新及删除指定 ruleId。trigger 为 change、watch 为单选、target 为普通文本、value 为 @history 时，在原文末尾逐行追加北京时间 YYYY-MM-DD HH:mm:ss 和旧值 → 新值。含首次赋值、清空，跳过同值。 |
 
 ### 操作覆盖检查
 

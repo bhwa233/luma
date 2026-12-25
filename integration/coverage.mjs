@@ -526,4 +526,50 @@ await both("delete_rule", write(enabled, { ruleId: saved.ruleId }));
 console.log(
   "Record details, views, notes, fields, maps, rules and automation verified",
 );
+const journal = await both("create_table", {
+  title: "Journal",
+  mutationId: uuid(),
+  fields: [
+    { id: "name", title: "Name", type: "text" },
+    {
+      id: "status",
+      title: "Status",
+      type: "choice",
+      options: ["Open", "Done"],
+    },
+    { id: "log", title: "History", type: "text" },
+  ],
+});
+const auditRule = {
+  ...rule,
+  enabled: true,
+  trigger: "change",
+  watch: "status",
+  equals: "",
+  target: "log",
+  value: "@history",
+};
+await both(
+  "save_rule",
+  write(journal, { rule: { ...auditRule, watch: "name" } }),
+  400,
+);
+let ref = await both("save_rule", write(journal, { rule: auditRule }));
+for (const [op, cells] of [
+  ["insert", { name: "task", status: "Open", log: "existing" }],
+  ["update", { status: "Done" }],
+  ["update", { status: "Done", name: "renamed" }],
+  ["update", { status: "" }],
+]) {
+  ref = await both(
+    "batch_records",
+    write(ref, { changes: [{ op, recordId: "task1", cells }] }),
+  );
+}
+const log = (await both("read_resource", { id: journal.id })).rows[0].cells.log;
+assert.deepEqual(
+  log.replace(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d  /gm, "").split("\n"),
+  ["existing", " → Open", "Open → Done", "Done → "],
+);
+console.log("Choice history verified");
 await (await import("./board-sync.mjs")).boardSync(base, both);

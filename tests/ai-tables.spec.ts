@@ -347,3 +347,49 @@ test("内联表格可从斜杠选择视图、切换、调整高度和打开源�
     "false",
   );
 });
+
+test("状态历史按北京时间追加，保留原文并解析单选 ID", () => {
+  const t: SheetResource = {
+    kind: "table",
+    id: "todo",
+    parent: null,
+    title: "待办",
+    revision: 0,
+    fields: [
+      {
+        id: "state",
+        title: "状态",
+        type: "choice",
+        options: ["待办", "完成"],
+        optionIds: ["a", "b"],
+      },
+      { id: "log", type: "text", title: "历史" },
+    ],
+    rows: [{ id: "row", cells: { state: "a", log: "原文\n" } }],
+    rules: [
+      {
+        id: "r",
+        name: "状态历史",
+        watch: "state",
+        trigger: "change",
+        target: "log",
+        equals: "",
+        enabled: true,
+        value: "@history",
+      },
+    ],
+  };
+  function change(before: SheetResource, state: string) {
+    const next = structuredClone(before);
+    next.rows[0].cells.state = state;
+    return applyRules(before, next, "web", "2026-12-31T16:07:01.123Z");
+  }
+  const after = change(t, "b");
+  expect(after.rows[0].cells.log).toBe(
+    "原文\n2027-01-01 00:07:01  待办 → 完成",
+  );
+  expect(change(after, "b").rows).toEqual(after.rows);
+  expect(change(after, "").rows[0].cells.log).toBe(
+    after.rows[0].cells.log + "\n2027-01-01 00:07:01  完成 → ",
+  );
+});

@@ -637,19 +637,23 @@ export const extraTools = {
     definition: definitionSchema,
   }),
   publish_workflow: op("publish", "发布并启用已审核的工作流草稿", flow),
-  save_rule: op("publish", "新增快捷规则或按 ruleId 更新已有规则", {
-    ...write,
-    ruleId: id.optional(),
-    rule: z.strictObject({
-      name: title,
-      enabled: z.boolean(),
-      trigger: z.enum(["create", "change"]),
-      watch: id,
-      equals: text,
-      target: id,
-      value: text,
-    }),
-  }),
+  save_rule: op(
+    "publish",
+    "新增快捷规则或按 ruleId 更新已有规则。change 监听单选字段，value 为 @history 时按北京时间追加变化到文本字段",
+    {
+      ...write,
+      ruleId: id.optional(),
+      rule: z.strictObject({
+        name: title,
+        enabled: z.boolean(),
+        trigger: z.enum(["create", "change"]),
+        watch: id,
+        equals: text,
+        target: id,
+        value: text,
+      }),
+    },
+  ),
   delete_rule: op("publish", "按 ID 删除快捷规则", { ...write, ruleId: id }),
   set_table_options: op(
     "manage",

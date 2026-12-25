@@ -2023,8 +2023,8 @@ const messages: Record<string, string> = {
   将同一记录的字段设置为: "Set a field on the same record",
   写入字段: "Target field",
   写入值: "New value",
-  "日期可填 @today，复选框填 1 或 0。留空清除。按列表顺序执行一次，不递归。":
-    "Use @today for dates and 1 or 0 for checkboxes. Blank clears the field. Rules run once in order without recursion.",
+  "单选字段变化时可填 @history 将变更追加到文本字段（北京时间）。日期可填 @today，复选框填 1 或 0。留空清除。按列表顺序执行一次，不递归。":
+    "Use @history to append single-select changes to a text field (Beijing time). Use @today for dates and 1 or 0 for checkboxes. Blank clears the field. Rules run once in order without recursion.",
   请检查规则名称和写入值: "Check the rule name and value",
   保存规则: "Save rule",
   新建规则: "New rule",
