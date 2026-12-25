@@ -1,3 +1,4 @@
+import { useLink } from "./link-runtime";
 import { useContext } from "react";
 import { Workspace } from "./References";
 import { lazy, Suspense } from "react";
@@ -13,6 +14,9 @@ const MapPanel = lazy(() => import("./MapPanel"));
 function View({ node, editor, updateAttributes }: NodeViewProps) {
   const ws = useContext(Workspace);
   const attrs = mapData.safeParse(node.attrs);
+  const { selection, emit, clear, port } = useLink(node.attrs.block_id);
+  const points = attrs.success ? attrs.data.places : [];
+
   return (
     <NodeViewWrapper contentEditable={false} className="my-4">
       {attrs.success ? (
@@ -24,8 +28,25 @@ function View({ node, editor, updateAttributes }: NodeViewProps) {
           }
         >
           <MapPanel
-            embedded
             data={attrs.data}
+            linkage={
+              port
+                ? {
+                    change: selection,
+                    scroll: selection?.scroll,
+                    focus:
+                      selection && !selection.local
+                        ? points[[...selection.indices][0]]?.id
+                        : undefined,
+                    pick: (id) => emit(points.findIndex((p) => p.id === id)),
+                    clear,
+                    filter:
+                      selection?.action === "filter"
+                        ? selection.indices
+                        : undefined,
+                  }
+                : undefined
+            }
             readOnly={!editor.isEditable}
             convert={
               ws?.convertMap

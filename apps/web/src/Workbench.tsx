@@ -35,6 +35,7 @@ import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { templates, template } from "./boardModel";
 import BoardAI from "./BoardAI";
 import Settings from "./BoardSettings";
+import { LinkSettings } from "./LinkSettings";
 import BoardCanvas from "./BoardCanvas";
 function Quick({ target }: { target?: Resource }) {
   const [v, set] = useState(""),
@@ -359,6 +360,34 @@ export default function Workbench({
           <>
             <Button onClick={() => dialog("add")}>{tr("＋ 添加组件")}</Button>
             <button onClick={() => dialog("sources")}>{tr("数据源")}</button>
+            <LinkSettings
+              board
+              sources={board.tiles
+                .filter((t) =>
+                  [
+                    "map",
+                    "calendar",
+                    "filter",
+                    "tasks",
+                    "metric",
+                    "list",
+                    "bar",
+                    "line",
+                    "pie",
+                    "rank",
+                    "pivot",
+                    "timeline",
+                  ].includes(t.type),
+                )
+                .map((t) => ({
+                  ...t,
+                  table: "board",
+                  fields: [],
+                  kind: t.type,
+                }))}
+              value={board.linkage}
+              save={(linkage) => change({ ...board, linkage })}
+            />
             <BoardAI
               title={page.title || tr("默认首页")}
               board={board}

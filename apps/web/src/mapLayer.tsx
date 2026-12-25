@@ -4,76 +4,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { MapPoint, MapStyle } from "@luma/contracts";
 import "leaflet/dist/leaflet.css";
 import "./map.css";
-export function useMapGestures(
-  ref: { readonly current?: L.Map | null },
-  expanded: boolean,
-  embedded = false,
-) {
-  // Only a note needs a reading mode. Set touch-action before contact;
-  // changing it after pointerdown cannot redirect an in-flight gesture.
-  useEffect(() => {
-    if (!embedded || expanded) return;
-    const map = ref.current!;
-    const host = map.getContainer();
-    let start: PointerEvent | undefined;
-    let timer: number | undefined;
-    let hinted = false;
-    function clear() {
-      start = undefined;
-      clearTimeout(timer);
-      delete host.dataset.touchHint;
-    }
-    function outside(e: PointerEvent) {
-      if (e.composedPath().includes(host)) return;
-      clear();
-      host.dataset.reading = "true";
-    }
-    function begin(e: PointerEvent) {
-      if (!host.dataset.reading) return;
-      if (e.pointerType !== "touch") {
-        map.dragging.enable();
-        clear();
-        return;
-      }
-      map.dragging.disable();
-      if (e.isPrimary) start = e;
-      else clear();
-    }
-    function move(e: PointerEvent) {
-      if (
-        !start ||
-        hinted ||
-        start.pointerId !== e.pointerId ||
-        Math.abs(e.clientY - start.clientY) < 6
-      )
-        return;
-      hinted = true;
-      host.dataset.touchHint = "true";
-      timer = window.setTimeout(clear, 1600);
-    }
-    function tap() {
-      if (!start) return;
-      clear();
-      delete host.dataset.reading;
-      map.dragging.enable();
-    }
-    host.dataset.reading = "true";
-    document.addEventListener("pointerdown", outside, true);
-    host.addEventListener("pointerdown", begin, true);
-    host.addEventListener("pointermove", move, true);
-    host.addEventListener("click", tap, true);
-    return () => {
-      clear();
-      delete host.dataset.reading;
-      document.removeEventListener("pointerdown", outside, true);
-      host.removeEventListener("pointerdown", begin, true);
-      host.removeEventListener("pointermove", move, true);
-      host.removeEventListener("click", tap, true);
-      if (ref.current === map) map.dragging.enable();
-    };
-  }, [ref, expanded, embedded]);
-}
-
 export const point = (p: MapPoint): L.LatLngTuple => [p.lat, p.lng];
 export const position = (p: MapPoint) =>
   p.lat.toFixed(6) + ", " + p.lng.toFixed(6);
@@ -334,7 +264,7 @@ export function paint(
   preview.hidden = true;
   preview.role = "tooltip";
   stage.appendChild(preview);
-  const numbers = new Map(places.map((p, i) => [p.id, i + 1]));
+  const numbers = new Map(places.map((p, i) => [p.id, p.number ?? i + 1]));
   const markers = new Map<string, HTMLElement>();
   let timer: number | undefined,
     active: HTMLElement | undefined,
@@ -471,6 +401,8 @@ export function paint(
         "aria-label",
         many ? items.length + (en() ? " places" : " 个地点") : p.name,
       );
+      // Leaflet focuses the container on mousedown and scrolls nested editors before mouseup.
+      if (!drag) el.onmousedown = (event) => event.stopPropagation();
       el.tabIndex = first ? 0 : -1;
       first = false;
       el.onkeydown = (e) => {

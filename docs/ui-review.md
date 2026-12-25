@@ -209,12 +209,12 @@ Grid 沿用 [Stitch 表格菜单](https://stitch.withgoogle.com/projects/2404011
 | [固定详情](design/poi/pin.png) | [73a7c6542e2e4bf68f14df74e696ac90](https://stitch.withgoogle.com/projects/240401153725006838?node-id=73a7c6542e2e4bf68f14df74e696ac90) |
 | [重叠地点](design/poi/overlap.png) | [b504f58fa593486f969ad473f789f103](https://stitch.withgoogle.com/projects/240401153725006838?node-id=b504f58fa593486f969ad473f789f103) |
 | [列表联动](design/poi/search.png) | [d725fc936da8488f845a21801403b676](https://stitch.withgoogle.com/projects/240401153725006838?node-id=d725fc936da8488f845a21801403b676) |
-| [手机笔记轻触激活](design/review/map-touch.png) | [21979cedecaa4fc7aeac58949641d245](https://stitch.withgoogle.com/projects/240401153725006838?node-id=21979cedecaa4fc7aeac58949641d245) |
+| [旧稿，已停用轻触激活](design/review/map-touch.png) | [21979cedecaa4fc7aeac58949641d245](https://stitch.withgoogle.com/projects/240401153725006838?node-id=21979cedecaa4fc7aeac58949641d245) |
 | [手机摘要](design/poi/phonepeek.png) | [b53b71ea967942a482923b1bfd4b09f0](https://stitch.withgoogle.com/projects/240401153725006838?node-id=b53b71ea967942a482923b1bfd4b09f0) |
 | [手机详情](design/poi/phonefull.png) | [c8f643449c7942e3a03240fadbe42ea0](https://stitch.withgoogle.com/projects/240401153725006838?node-id=c8f643449c7942e3a03240fadbe42ea0) |
 | [标点编辑](design/poi/edit.png) | [f4319ea92c944d9782efaa7fa010d709](https://stitch.withgoogle.com/projects/240401153725006838?node-id=f4319ea92c944d9782efaa7fa010d709) |
 
-Chrome 390px 触屏对照已采用左下轻触提示，保留现有搜索栏和缩放控件。笔记内嵌地图首次单指滑动时提示，轻触后可平移，触碰图外恢复正文滚动。分享页、独立地图视图、标点和全屏状态可直接拖动。
+按用户确认，笔记、分享、独立视图和全屏均从第一次单指拖动开始平移。Chrome 390px 已验证双指缩放和图外正文滚动。
 
 ### 多维表格列宽
 
@@ -334,3 +334,8 @@ Chrome 对照迭代计划、状态选择器、字段编辑器及分组标题。�
 - [Stitch 滚动吸顶](https://stitch.withgoogle.com/projects/240401153725006838?node-id=bc4433ee88484af6867f68a0191a073e) · [原图](design/review/fullgrid-scroll.png)
 
 工作区独立表格及实时分享页共用 Grid。Chrome 1380 × 920 深色对照短表和一万行长表，保留工作区侧边栏、原有视图操作与统计口径，横向溢出才显示滚动条。标题滚走后视图栏和列头吸顶，序号与记录同步，新增行紧跟末行，底栏在移动导航上方。看板、日历分别沿用 views 与 calendar 稿，按可用高度适配。手机默认列表和笔记内嵌表格保持原布局。
+
+### 组件联动（已采用）
+
+- 页面设置和工作台编辑布局使用 [Stitch 桌面设置](https://stitch.withgoogle.com/projects/240401153725006838?node-id=ee46153c7072415cb21a5a66c6f037c6)（[原稿](design/review/linkage0.png)）。Chrome 对照采用三档标签、规则卡、方向与滚动开关。沿用 shadcn 的主题色和 Select，触发条件随组件确定。
+- 分享页采用 [Stitch 手机联动](https://stitch.withgoogle.com/projects/240401153725006838?node-id=99d62a82e1cb4a3485531c9904c34db7)（[原稿](design/review/linkage1.png)）。Chrome 390px 验证高亮、编号、定位和详情。保留实际底图和分享页框架，按当前筛选提示显示被挡住的记录，未增加编辑工具栏。

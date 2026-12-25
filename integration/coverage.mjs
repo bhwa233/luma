@@ -218,6 +218,23 @@ const write = (r, props = {}) => ({
 await both("ensure_default_board", { mutationId: uuid() }, 403);
 await both("ensure_note_map", { mutationId: uuid() }, 403);
 await access("edit");
+{
+ const page=await both("create_note",{title:"Linked",text:"Test",mutationId:uuid()})
+ const table=await both("create_table",{title:"Source",mutationId:uuid()})
+ const first=await both("embed_table",write(page,{tableId:table.id}))
+ const swap=write(first,{tableId:table.id,replaceBlockId:first.blockId})
+ const second=await both("embed_table",swap)
+ assert.equal(first.blockId,second.blockId)
+ assert.deepEqual(await both("embed_table",swap),second)
+ const config={mode:"off",rules:[]}
+ const saved=await both("set_page_style",write(second,{style:{linkage:config}}))
+ const read=await both("read_resource",{id:page.id})
+ assert.equal(read.doc.content.filter(n=>n.type==="resourceEmbed").length,1)
+ assert.deepEqual(read.pageStyle.linkage,config)
+ await both("set_page_style",write(saved,{style:{linkage:{mode:"custom",rules:[]}}}),400)
+ const locked=await both("set_page_style",write(saved,{style:{locked:true}}))
+ await both("set_page_style",write(locked,{style:{linkage:{mode:"auto",rules:[]}}}),400)
+}
 const home = await both("ensure_default_board", { mutationId: uuid() });
 assert.equal(home.id, "luma-default-board");
 assert.deepEqual(

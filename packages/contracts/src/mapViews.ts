@@ -42,7 +42,7 @@ export function checkMap(view: TableView, fields: Field[]) {
   )
     throw Error("地图字段不可用");
 }
-export type MapPoint = Place & { info?: [string, string][] };
+export type MapPoint = Place & { number?: number; info?: [string, string][] };
 export function mapPoints(
   table: SheetResource,
   v: TableView,
@@ -226,6 +226,7 @@ export const mapOptions = z.strictObject({
 export type MapOptions = z.infer<typeof mapOptions>;
 export const mapChoices = z.record(key, mapOptions);
 export type PublicMap = {
+  link?: import("./linkage").LinkPort;
   title: string;
   places: MapPoint[];
   style: MapStyle;

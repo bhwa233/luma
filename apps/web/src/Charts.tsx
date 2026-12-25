@@ -302,6 +302,7 @@ export default function Charts({
   rows,
   save,
   open,
+  link,
   primary,
 }: {
   view: TableView;
@@ -309,6 +310,7 @@ export default function Charts({
   rows: ChartRow[];
   save: (v: TableView) => void;
   open: (id: string) => void;
+  link?: (ids: string[]) => boolean;
   primary: Field;
 }) {
   const [editing, edit] = useState<Chart>();
@@ -418,11 +420,13 @@ export default function Charts({
                       : [];
                   if (c.split && key !== undefined)
                     filter.push({ field: c.split, label: key });
+                  const ids =
+                    key === undefined
+                      ? g.ids
+                      : g.series.find((s) => s.key === key)!.ids;
+                  if (link?.(ids)) return;
                   inspect({
-                    ids:
-                      key === undefined
-                        ? g.ids
-                        : g.series.find((s) => s.key === key)!.ids,
+                    ids,
                     title: [
                       title(c),
                       ...filter.map((f) => label(f.label)),

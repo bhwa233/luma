@@ -977,3 +977,43 @@ header div[title] {
     background: var(--hover);
   }
 }
+.linked-row {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+.grid-mobile .linked-row button:first-child {
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 10px;
+}
+.grid-mobile .linked-row button + button {
+  width: 44px;
+  flex: none;
+  border: 0;
+}
+.grid-mobile [data-linked="true"],
+.grid-desktop tr[data-linked="true"] td {
+  background: #357ce52b;
+  box-shadow: inset 0 -1px #357ce570;
+}
+.grid-scroll td:has(.poi-id),
+.grid-scroll table:has(.poi-id) th:first-child {
+  min-width: 56px;
+  width: 56px;
+}
+.poi-id {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  background: #7050cf;
+  color: white;
+  min-width: 24px;
+  height: 24px;
+  font-size: 12px;
+  padding: 0 4px;
+}
+.poi-id[data-empty="true"] {
+  background: transparent;
+  color: inherit;
+}

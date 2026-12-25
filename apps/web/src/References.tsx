@@ -1,3 +1,5 @@
+import { useLink, revealLinked } from "./link-runtime";
+import { useEffect, useRef } from "react";
 import { sourceNode, independentBlock, replaceSource } from "@luma/contracts";
 import { renderPreview } from "./preview";
 import { lazy, Suspense } from "react";
@@ -59,6 +61,11 @@ function Embed({ editor, node, updateAttributes, getPos }: NodeViewProps) {
   const source = sourceNode(r, node.attrs.sourceBlock);
   const inline = r?.kind === "table" && !record;
   const expanded = inline && !compact;
+  const linked = useLink(inline ? undefined : node.attrs.block_id);
+  const marker = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (linked.selection?.scroll) revealLinked(marker.current?.parentElement);
+  }, [linked.selection]);
   const table = r?.kind === "table" ? (expanded ? r : readSheet(r)) : undefined;
   const view =
     (node.attrs.localView as import("@luma/contracts").TableView | null) ??
@@ -99,8 +106,13 @@ function Embed({ editor, node, updateAttributes, getPos }: NodeViewProps) {
           : "my-2 rounded-lg border border-border p-3 text-sm"
       }
       contentEditable={false}
+      onClick={() => linked.emit(0)}
+      style={
+        linked.selection ? { outline: "2px solid var(--blue)" } : undefined
+      }
       data-drag-handle=""
     >
+      <span ref={marker} hidden />
       {node.attrs.sourceBlock && !ready ? (
         <span>{title}</span>
       ) : node.attrs.sourceBlock ? (
@@ -283,6 +295,7 @@ function Embed({ editor, node, updateAttributes, getPos }: NodeViewProps) {
                   notes={items.filter((n) => n.kind === "note")}
                   save={save}
                   embedded={{
+                    linkId: node.attrs.block_id,
                     view: current,
                     picker: (
                       <DropdownMenu>

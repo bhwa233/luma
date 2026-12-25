@@ -1,3 +1,4 @@
+import { routing } from "@luma/contracts";
 import { OptionValue } from "./OptionValue";
 import { BoardSelect } from "./BoardSelect";
 import { ScrollArea } from "./ui/scroll-area";
@@ -5,6 +6,7 @@ import { tr } from "./i18n";
 import { Maximize2, Minimize2, GripVertical } from "lucide-react";
 import {
   useMemo,
+  useRef,
   useState,
   useEffect,
   type ReactNode,
@@ -182,39 +184,88 @@ export default function BoardCanvas({
   const today = dateKey(now),
     end = new Date(now);
   end.setDate(end.getDate() + 6 - ((end.getDay() + 6) % 7));
-  const choose = (k: Dim, v: string) => {
-    set({ ...filters, [k]: filters[k] === v ? "" : v });
-    pick("");
-  };
-  const visible = useMemo(
+  const [owners, origin] = useState<Record<string, string>>({});
+  const [measure, measureBy] = useState<Tile>();
+  const rules = useMemo(
     () =>
-      rows.filter(
-        (r) =>
-          Object.entries(filters).every(([k, v]) => !v || r[k as Dim] === v) &&
-          (!query ||
-            [r.title, r.group, r.category, r.point?.address]
-              .join(" ")
-              .toLowerCase()
-              .includes(query.toLowerCase())),
+      routing(
+        board.linkage,
+        board.tiles.map((t) => ({ id: t.id, table: "board", kind: t.type })),
       ),
-    [rows, filters, query],
+    [board],
   );
-  const places = useMemo(
-    () => visible.flatMap((r) => (r.point ? [r.point] : [])).slice(0, 1000),
-    [visible],
-  );
-  const selected = visible.find((r) => r.point?.id === focus);
+  const keyOf = (r: Row) => r.point?.id ?? r.table + ":" + r.id;
+  const selected = rows.find((r) => keyOf(r) === focus);
+  const root = useRef<HTMLDivElement>(null);
+  function signal(source: string, dim: string) {
+    origin((prev) => ({ ...prev, [dim]: source }));
+    const rule = rules.find(
+      (r) =>
+        r.source === source &&
+        (r.action === "navigate" ||
+          (board.linkage?.mode === "custom" && r.scroll)),
+    );
+    if (rule)
+      requestAnimationFrame(() =>
+        root.current
+          ?.querySelector('[data-tile="' + CSS.escape(rule.target) + '"]')
+          ?.scrollIntoView({ block: "nearest" }),
+      );
+  }
   function draw(t: Tile) {
+    function route(source?: string) {
+      return rules.find((r) => r.source === source && r.target === t.id);
+    }
+    const accepts = (source?: string) =>
+      source === t.id ||
+      (!!route(source) && route(source)?.action !== "navigate");
+    const choose = (k: Dim, v: string) => {
+      signal(t.id, k);
+      set({ ...filters, [k]: filters[k] === v ? "" : v });
+      pick("");
+    };
+    const focusRule = route(owners.focus);
+    const active = accepts(owners.focus) ? selected : undefined;
+    const visible = rows.filter(
+      (r) =>
+        (!active || focusRule?.action !== "filter" || r === active) &&
+        (!measure ||
+          measure.id === t.id ||
+          !accepts(measure.id) ||
+          metric(measure.method, [r], today, notes) === 1) &&
+        Object.entries(filters).every(
+          ([k, v]) => !v || !accepts(owners[k]) || r[k as Dim] === v,
+        ) &&
+        (!query ||
+          !accepts(owners.query) ||
+          [r.title, r.group, r.category, r.point?.address]
+            .join(" ")
+            .toLowerCase()
+            .includes(query.toLowerCase())),
+    );
+    const places = visible
+      .flatMap((r) => (r.point ? [r.point] : []))
+      .slice(0, 1000);
     const by = t.by ?? "group";
     switch (t.type) {
       case "metric":
         return (
-          <strong
+          <button
+            type="button"
+            disabled={
+              !["late", "today", "month", "done"].includes(t.method ?? "") ||
+              !rules.some((r) => r.source === t.id)
+            }
+            aria-pressed={measure?.id === t.id}
+            onClick={() => {
+              signal(t.id, "metric");
+              measureBy(measure?.id === t.id ? undefined : t);
+            }}
             className="wb-num"
             style={{ color: t.method === "late" ? "#cc5545" : undefined }}
           >
             {metric(t.method, visible, today, notes).toLocaleString()}
-          </strong>
+          </button>
         );
       case "text":
         return <div style={{ whiteSpace: "pre-wrap" }}>{t.body}</div>;
@@ -224,7 +275,10 @@ export default function BoardCanvas({
             <input
               placeholder={tr("搜索记录")}
               value={query}
-              onChange={(e) => search(e.target.value)}
+              onChange={(e) => {
+                signal(t.id, "query");
+                search(e.target.value);
+              }}
             />
             {(Object.keys(dims) as Dim[]).map((k) => {
               const opts = new Map(
@@ -252,7 +306,7 @@ export default function BoardCanvas({
         return (
           <Calendar
             today={today}
-            rows={rows}
+            rows={visible}
             day={filters.date}
             choose={(d) => choose("date", d)}
           />
@@ -274,8 +328,11 @@ export default function BoardCanvas({
                   ]}
                 />
               )}
-              focus={focus}
-              onPick={(p) => pick(p.id)}
+              focus={active?.point?.id}
+              onPick={(p) => {
+                signal(t.id, "focus");
+                pick(p.id);
+              }}
               onClear={() => pick("")}
               data={{
                 places,
@@ -321,7 +378,7 @@ export default function BoardCanvas({
             {list.slice(0, limit).map((r) => (
               <div
                 key={r.table + ":" + r.id}
-                className={"wb-line " + (r === selected ? "wb-active" : "")}
+                className={"wb-line " + (r === active ? "wb-active" : "")}
               >
                 {t.type === "tasks" && toggle && r.canToggle && (
                   <input
@@ -335,8 +392,14 @@ export default function BoardCanvas({
                 <button
                   className="wb-link"
                   onClick={() => {
-                    if (r.point) pick(r.point.id);
-                    else open?.(r);
+                    if (
+                      r.point ||
+                      (board.linkage?.mode === "custom" &&
+                        rules.some((r) => r.source === t.id))
+                    ) {
+                      signal(t.id, "focus");
+                      pick(keyOf(r));
+                    } else open?.(r);
                   }}
                 >
                   {r.title || tr("未命名")}
@@ -513,15 +576,17 @@ export default function BoardCanvas({
   }
   return (
     <>
-      {(query || Object.values(filters).some(Boolean)) && (
+      {(query || measure || Object.values(filters).some(Boolean)) && (
         <div className="wb-tools">
           <button
             onClick={() => {
+              measureBy(undefined);
               set({});
               search("");
             }}
           >
             {tr("清除筛选 ·") + " "}
+            {measure?.title}{" "}
             {Object.values(filters).filter(Boolean).join(" / ")} {query} ×
           </button>
         </div>
@@ -536,10 +601,11 @@ export default function BoardCanvas({
           <button onClick={() => pick("")}>×</button>
         </div>
       )}
-      <div className={"wb-grid" + (edit ? " editing" : "")}>
+      <div ref={root} className={"wb-grid" + (edit ? " editing" : "")}>
         {board.tiles.map((t, i) =>
           t.hidden && !edit ? null : (
             <article
+              data-tile={t.id}
               key={t.id}
               className={
                 "wb-tile " +

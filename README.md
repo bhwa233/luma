@@ -610,3 +610,11 @@ MCP 与 HTTP v1 共用 `ensure_note_map`，提供 UUID `mutationId` 和可选 `f
 新建字段或编辑单选字段时选择「状态」，可给每个选项指定未开始、进行中或已完成分组。状态选择器按分组展示，组内遵循选项顺序。新状态字段预设灰、蓝、绿三项。改回单选保留记录、选项 ID、颜色及默认值，移除分组配置。已有字段不会批量迁移。历史内置字段 ID 为 status 的单选默认按状态展示。
 
 MCP 与 HTTP v1 的 create_table、create_field、update_field 复用单选存储。字段 type 为 choice，statusGroups 数组与 options 一一对应，取值为 todo、doing、done。传 false 明确切回普通单选。更新字段需提供完整定义，重排时让 optionIds、options、colors、statusGroups 保持同序。筛选、看板、自动化仍按具体选项值工作。公开快照只投影可见选项的分组及颜色。
+
+### 同页组件联动
+
+笔记的「页面设置 → 组件联动」和工作台的「编辑布局 → 组件联动」可选择智能、自定义或关闭。默认同表视图按记录 ID 匹配。地图与表格共享 POI 编号，无坐标的记录显示横线。访客点行定位，点右侧箭头打开详情。在嵌入网格中可点编号定位。手机直接拖动地图，图外滑动正文。
+
+MCP 和 HTTP v1 均可通过 `set_page_style` 写入 `style.linkage`，工作台随完整的 `style.board.linkage` 保存。通过 `read_resource` 回读。模式 `mode` 支持 auto、custom、off，`rules` 最多 64 项。自定义规则的 source、target 为笔记块或工作台组件 ID，action 取 select、filter、navigate，both 和 scroll 为布尔值。跨表等值匹配同时提供 sourceField 与 targetField，忽略空值。笔记分享仅按已公开投影建立关系，不发布原始匹配键。选区和临时筛选留在当前页面。
+
+`embed_table` 可传 replaceBlockId 原位替换顶层表格引用并保留块 ID，不能同时传 index。替换会使用指定的原表视图，旧块局部视图不沿用。写入仍需 edit 权限、expectedRevision 和唯一 mutationId。

@@ -1,3 +1,4 @@
+import { linkageSchema } from "./linkage";
 import { boardSchema } from "./boards";
 import { isMapId, noteMapSchema } from "./noteMap";
 import { z } from "zod";
@@ -5,6 +6,7 @@ import { cloneBlock, plainText, type NoteResource } from "./document";
 import type { Resource, Block } from "./index";
 
 export const pageStyle = z.strictObject({
+  linkage: linkageSchema.optional(),
   board: boardSchema.optional(),
   noteMap: noteMapSchema.optional(),
   icon: z.string().max(16).optional(),

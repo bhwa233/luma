@@ -1133,6 +1133,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           return target && this.visible(target) ? target : undefined;
         },
         () => (all ??= this.list().filter((r) => this.visible(r))),
+        note.pageStyle?.linkage,
       );
       return Response.json(
         summary
@@ -2351,15 +2352,29 @@ export class WorkspaceDO extends DurableObject<Env> {
             )
               throw Error("table embed");
             const nodes = (item.doc.content ??= []);
-            const index = input.index ?? nodes.length;
+            const index = input.replaceBlockId
+              ? nodes.findIndex(
+                  (n) =>
+                    n.type === "resourceEmbed" &&
+                    n.attrs?.block_id === input.replaceBlockId &&
+                    !n.attrs?.record &&
+                    !n.attrs?.asset &&
+                    !n.attrs?.sourceBlock,
+                )
+              : (input.index ?? nodes.length);
+            if (
+              index < 0 ||
+              (input.replaceBlockId && input.index !== undefined)
+            )
+              throw Error("invalid embed");
             const view = input.viewId ?? table.views?.[0]?.id;
             if (
               index > nodes.length ||
               (view && !views(table).some((v) => v.id === view))
             )
               throw Error("table view");
-            const blockId = crypto.randomUUID();
-            nodes.splice(index, 0, {
+            const blockId = input.replaceBlockId ?? crypto.randomUUID();
+            nodes.splice(index, input.replaceBlockId ? 1 : 0, {
               type: "resourceEmbed",
               attrs: {
                 block_id: blockId,
@@ -2416,7 +2431,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           ) {
             if (
               item.pageStyle?.locked &&
-              (input.style.board || input.style.noteMap)
+              (input.style.board || input.style.noteMap || input.style.linkage)
             )
               throw Error("locked");
             if (input.style.noteMap && !isMapId(item.id))

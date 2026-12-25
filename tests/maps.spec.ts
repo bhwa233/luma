@@ -347,7 +347,8 @@ test("原表新建地图视图、配置范围、地图新增记录和刷新", as
 
 for (const shared of [false, true]) {
   test(
-    (shared ? "分享页" : "笔记") + "地图无需点击即可滚轮缩放，移出再进入和切换全屏后仍可缩放",
+    (shared ? "分享页" : "笔记") +
+      "地图无需点击即可滚轮缩放，移出再进入和切换全屏后仍可缩放",
     async ({ page: p }) => {
       if (shared) {
         const firstTile = p.waitForRequest("https://tile.openstreetmap.org/**");
@@ -455,9 +456,7 @@ test.describe("触屏笔记地图", () => {
     isMobile: true,
     viewport: { width: 390, height: 810 },
   });
-  test("单指默认滚动笔记，轻触后平移，点外部解锁，展开可直接拖动", async ({
-    page: p,
-  }) => {
+  test("内嵌地图首触直接平移，支持双指缩放与全屏拖动", async ({ page: p }) => {
     await insert(p, true);
     const map = p.locator(".place-surface");
     const pane = map.locator(".leaflet-map-pane");
@@ -483,13 +482,16 @@ test.describe("触屏笔记地图", () => {
     }
     const top = () => main.evaluate((el) => el.scrollTop);
     const start = await top();
+    const offset = () =>
+      pane.evaluate(
+        (el) =>
+          el.getBoundingClientRect().top -
+          el.parentElement!.getBoundingClientRect().top,
+      );
+    const before = await offset();
     await drag();
-    await expect.poll(top).toBeGreaterThan(start + 15);
-    await expect(map).toHaveAttribute("data-touch-hint", "true");
-    await expect(p.locator(".map-touch-hint")).toBeVisible();
-    await p.screenshot({ path: test.info().outputPath("hint.png") });
-    await main.evaluate((el) => (el.scrollTop = 0));
-    await map.scrollIntoViewIfNeeded();
+    await expect.poll(offset).toBeLessThan(before - 20);
+    await expect.poll(top).toBe(start);
     const b = (await map.boundingBox())!;
     const zoom = p.waitForRequest(
       (r) => /tile.openstreetmap.org\/1[45]\//.test(r.url()),
@@ -510,20 +512,6 @@ test.describe("触屏笔记地图", () => {
     });
     await zoom;
     await expect(pane).not.toHaveClass(/leaflet-zoom-anim/);
-    await expect(map).toHaveCSS("touch-action", "pan-y");
-    await map.tap({ position: { x: 100, y: 110 } });
-    await expect(map).toHaveCSS("touch-action", "none");
-    const offset = () =>
-      pane.evaluate(
-        (el) =>
-          el.getBoundingClientRect().top -
-          el.parentElement!.getBoundingClientRect().top,
-      );
-    const before = await offset();
-    await drag();
-    await expect.poll(offset).toBeLessThan(before - 20);
-    await p.locator(".place-heading").tap();
-    await expect(map).toHaveCSS("touch-action", "pan-y");
     const collapsed = await offset();
     await p.getByLabel("展开地图").tap();
     await expect(map).toHaveCSS("touch-action", "none");
@@ -533,6 +521,6 @@ test.describe("触屏笔记地图", () => {
     await drag();
     await expect.poll(offset).toBeLessThan(full - 20);
     await p.getByLabel("收起地图").tap();
-    await expect(map).toHaveCSS("touch-action", "pan-y");
+    await expect(map).toHaveCSS("touch-action", "none");
   });
 });

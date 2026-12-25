@@ -337,7 +337,7 @@ export const extraTools = {
   ),
   set_page_style: op(
     "edit",
-    "设置工作台布局及数据源（style.board）、私人笔记地图（style.noteMap，仅 ensure_note_map 返回的资源）、笔记图标、封面、全宽与锁定",
+    "设置组件联动（style.linkage 或 style.board.linkage）、工作台布局及数据源（style.board）、私人笔记地图（style.noteMap，仅 ensure_note_map 返回的资源）、笔记图标、封面、全宽与锁定",
     {
       ...write,
       style: pageStyle,
@@ -374,12 +374,17 @@ export const extraTools = {
   trash_resource: op("manage", "移入回收站", write),
   restore_resource: op("manage", "从回收站恢复", write),
   replace_note: op("edit", "替换笔记全文为纯文本段落", { ...write, text }),
-  embed_table: op("edit", "在笔记中嵌入已有多维表格，默认追加并显示首个视图", {
-    ...write,
-    tableId: id,
-    viewId: id.optional(),
-    index: revision.optional(),
-  }),
+  embed_table: op(
+    "edit",
+    "在笔记中嵌入已有多维表格，默认追加并显示首个视图，可用 replaceBlockId 原位替换表格引用",
+    {
+      ...write,
+      tableId: id,
+      viewId: id.optional(),
+      replaceBlockId: id.optional(),
+      index: revision.optional(),
+    },
+  ),
   insert_block: op("edit", "插入顶层笔记块，默认追加", {
     ...write,
     ...block,

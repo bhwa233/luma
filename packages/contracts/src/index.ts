@@ -14,6 +14,7 @@ export * from "./detailLayout";
 export * from "./blockBatch";
 export * from "./widgets";
 export * from "./pages";
+export * from "./linkage";
 export * from "./noteMap";
 export type Block = {
   type?: string;

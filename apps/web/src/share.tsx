@@ -1,3 +1,5 @@
+import { useLink, revealLinked } from "./link-runtime";
+import { useRef } from "react";
 import type { PublicGrid } from "../../worker/src/shared-note";
 import Papa from "papaparse";
 import { download } from "./download";
@@ -515,6 +517,26 @@ function EmbeddedTable({
   details: ReturnType<typeof recordDetails>;
 }) {
   const { columns, rows, title } = data;
+  const anchor = useRef<HTMLDivElement>(null);
+  const { selection, emit, clear } = useLink(data.link);
+  const index = useMemo(() => new Map(rows.map((r, i) => [r, i])), [rows]);
+  const selected = (r: string[]) =>
+    selection?.indices.has(index.get(r)!) || undefined;
+  const numbers = data.link?.numbers;
+  function number(r: string[]) {
+    const n = numbers?.[index.get(r)!];
+    return (
+      numbers && (
+        <b className="poi-id" data-empty={!n}>
+          {n || "—"}
+        </b>
+      )
+    );
+  }
+  function activate(r: string[]) {
+    if (!emit(index.get(r)!)) open(r);
+  }
+
   const tints = useMemo(() => columns.map((c) => new Map(c.tags)), [columns]);
   function renderValue(v: string, i: number) {
     if (!v || !tints[i]?.size) return display(v, i);
@@ -549,10 +571,39 @@ function EmbeddedTable({
     const tests = Object.entries(filters);
     return rows.filter(
       (r) =>
+        (selection?.action !== "filter" || selected(r)) &&
         (!q || r.some((v) => v.toLocaleLowerCase().includes(q))) &&
         tests.every(([i, v]) => values(r, +i).includes(v)),
     );
-  }, [rows, filters, query]);
+  }, [rows, filters, query, selection]);
+  const first = matches.findIndex(selected);
+  useEffect(() => {
+    if (!selection || selection.local) return;
+    const target = Math.max(first, 0);
+    go(Math.floor(target / 10));
+    show((n) => Math.max(n, target + 10));
+  }, [selection, first]);
+  const pending = useRef<{ selection: typeof selection; first: number }>();
+  useEffect(() => {
+    if (
+      !selection?.scroll ||
+      selection.local ||
+      (pending.current?.selection === selection &&
+        pending.current.first === first)
+    )
+      return;
+    const frame = requestAnimationFrame(() => {
+      const row = Array.from(
+        anchor.current?.parentElement?.querySelectorAll("[data-linked=true]") ??
+          [],
+      ).find((el) => el.getClientRects().length);
+      if (row || first < 0) {
+        revealLinked(row ?? anchor.current);
+        pending.current = { selection, first };
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [selection, first, limit, page]);
   const pages = Math.ceil(matches.length / 10);
   function reset() {
     go(0);
@@ -591,7 +642,29 @@ function EmbeddedTable({
   const active = Object.keys(filters).length;
   return (
     <>
-      <div className="grid-title">
+      <div className="grid-title" ref={anchor}>
+        {selection?.action === "filter" && (
+          <Button
+            variant="plain"
+            onClick={() => {
+              clear();
+              reset();
+            }}
+          >
+            清除联动筛选
+          </Button>
+        )}
+        {!!selection?.indices.size && first < 0 && (
+          <Button
+            variant="plain"
+            onClick={() => {
+              search("");
+              filter({});
+            }}
+          >
+            记录已被筛选，显示记录
+          </Button>
+        )}
         <Table2 />
         <strong>{title || t("未命名")}</strong>
         <small>{recordCount(en, rows.length)}</small>
@@ -697,6 +770,7 @@ function EmbeddedTable({
               <table>
                 <thead>
                   <tr>
+                    {numbers && <th>POI</th>}
                     {columns.map((c, i) => (
                       <th key={i}>{c.title}</th>
                     ))}
@@ -705,7 +779,12 @@ function EmbeddedTable({
                 </thead>
                 <tbody>
                   {matches.slice(page * 10, page * 10 + 10).map((row, i) => (
-                    <tr key={i} onClick={() => open(row)}>
+                    <tr
+                      key={i}
+                      data-linked={selected(row)}
+                      onClick={() => activate(row)}
+                    >
+                      {numbers && <td>{number(row)}</td>}
                       {row.map((v, j) => (
                         <td key={j}>
                           <span title={v} data-type={columns[j].type}>
@@ -716,6 +795,10 @@ function EmbeddedTable({
                       <td>
                         <Button
                           variant="plain"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            open(row);
+                          }}
                           aria-label={t("记录详情") + " " + row[0]}
                         >
                           <ChevronRight />
@@ -747,24 +830,33 @@ function EmbeddedTable({
           </div>
           <div className="grid-mobile">
             {matches.slice(0, limit).map((row, i) => (
-              <Button key={i} variant="plain" onClick={() => open(row)}>
-                <span>
-                  <strong>{renderValue(row[0], 0)}</strong>
-                  <small>
-                    {row
-                      .map((v, i) => (i && v ? i : 0))
-                      .filter(Boolean)
-                      .slice(0, 3)
-                      .map((i, j) => (
-                        <Fragment key={i}>
-                          {j > 0 && " · "}
-                          {renderValue(row[i], i)}
-                        </Fragment>
-                      ))}
-                  </small>
-                </span>
-                <ChevronRight />
-              </Button>
+              <div key={i} data-linked={selected(row)} className="linked-row">
+                <Button variant="plain" onClick={() => activate(row)}>
+                  {number(row)}
+                  <span>
+                    <strong>{renderValue(row[0], 0)}</strong>
+                    <small>
+                      {row
+                        .map((v, i) => (i && v ? i : 0))
+                        .filter(Boolean)
+                        .slice(0, 3)
+                        .map((i, j) => (
+                          <Fragment key={i}>
+                            {j > 0 && " · "}
+                            {renderValue(row[i], i)}
+                          </Fragment>
+                        ))}
+                    </small>
+                  </span>
+                </Button>
+                <Button
+                  variant="plain"
+                  aria-label={t("记录详情") + " " + row[0]}
+                  onClick={() => open(row)}
+                >
+                  <ChevronRight />
+                </Button>
+              </div>
             ))}
             {matches.length > limit && (
               <Button

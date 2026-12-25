@@ -101,3 +101,7 @@ VTableSheet 内部使用 TableSeriesNumber、ContextMenuPlugin、FilterPlugin �
 VTable 1.26.9 以画布为滚动容器，原生滚动条无法贴到页面底部，画布高度直接设为全部行高会失去可视区域限制。独立页由 grid-viewport.ts 根据 getAllRowsHeight 和工具栏、底栏的实测尺寸分配页面滚动距离，只给可见区域创建画布。纵向滚轮交给 main，底部横向滚动条与原生 scrollLeft 联动。公开 scrollTop、SCROLL 和 AFTER_RENDER 事件同步键盘、拖选与行高变更，复用 VTable 的绘制、选区、冻结和命中测试。内嵌表格沿用原生滚动。
 
 升级库时用 tests/grid-viewport.spec.ts 验证一万行、拖选、末行、切换视图和调整窗口，用 grid.spec.ts 和 live-table.spec.ts 核对列宽、横向滚动、行高、共享表格首屏接管和编辑位置。新增工具栏或移动端导航时复核可用高度。
+
+### 组件联动
+
+嵌入视图通过公开的 CLICK_CELL、getCellOriginRecord、scrollToCell 与 selectCells 联动。地图编号由记录 ID 投影，在现有 GridGutter 复用可见行几何和滚动偏移，仅普通未分组网格显示。它依赖同页地图，不属于基础字段，不能参与编辑、复制或写回。升级时运行 tests/note-sharing.spec.ts 检查跨页定位、编号、双向选择、关闭联动和访客投影。

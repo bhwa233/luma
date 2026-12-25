@@ -1,3 +1,4 @@
+import { useLink, revealLinked } from "./link-runtime";
 import { FieldSelect } from "./BoardSelect";
 import { createRoot } from "react-dom/client";
 import { useEffect, useRef, useState, useMemo } from "react";
@@ -38,7 +39,21 @@ export function SharedMap({
 }) {
   const [reveal, setReveal] = useState(false);
   const [list, listOnly] = useState(false);
-  const { title, places, options, style } = data;
+  const { title, options, style } = data;
+  const { emit, selection, clear } = useLink(data.link);
+  const places = useMemo(
+    () =>
+      data.places
+        .map((p, i) => ({ ...p, number: p.number ?? i + 1 }))
+        .filter(
+          (_, i) => selection?.action !== "filter" || selection.indices.has(i),
+        ),
+    [data.places, selection?.action === "filter" ? selection : null],
+  );
+  const incoming =
+    selection && !selection.local && selection.action !== "filter"
+      ? data.places[[...selection.indices][0]]
+      : undefined;
   const [text, query] = useState(""),
     [category, pick] = useState(""),
     [selected, show] = useState<MapPoint>(),
@@ -53,7 +68,9 @@ export function SharedMap({
   useEffect(() => {
     if (category && !places.some((p) => p.category === category)) pick("");
   }, [category, places]);
-  function jump(p: MapPoint, fromList = false) {
+  function jump(p: MapPoint, fromList = false, quiet = false) {
+    if (!quiet && emit(data.places.findIndex((q) => q.id === p.id)))
+      expand(false);
     listOnly(false);
     ui.dismissGroup();
     show(p);
@@ -62,6 +79,10 @@ export function SharedMap({
       requestAnimationFrame(() => {
         if (ref.current && host.current) {
           ref.current.invalidateSize({ animate: false, pan: false });
+          if (quiet)
+            ref.current.setView(point(p), Math.max(15, ref.current.getZoom()), {
+              animate: false,
+            });
           focusPlace(ref.current, p, visible, style);
         }
       });
@@ -102,6 +123,7 @@ export function SharedMap({
     (p) => {
       if (p) jump(p);
       else {
+        clear();
         show(undefined);
         if (selected) onClear?.();
       }
@@ -126,6 +148,16 @@ export function SharedMap({
     if (p && p.id !== selected?.id) jump(p, true);
     else if (!p && onPick) show(undefined);
   }, [focus]);
+  useEffect(() => {
+    if (!selection) {
+      if (data.link) show(undefined);
+      return;
+    }
+    if (selection.local) return;
+    if (incoming && visible.some((p) => p.id === incoming.id))
+      jump(incoming, true, true);
+    if (selection.scroll) revealLinked(host.current);
+  }, [selection]);
   const categories = [
     ...new Set(places.map((p) => p.category).filter(Boolean)),
   ];
@@ -202,6 +234,20 @@ export function SharedMap({
               ))}
             </FieldSelect>
           ))}
+        {selection?.action === "filter" && (
+          <button onClick={clear}>清除联动筛选</button>
+        )}
+        {incoming && !visible.some((p) => p.id === incoming.id) && (
+          <button
+            onClick={() => {
+              query("");
+              pick("");
+              jump(incoming, true, true);
+            }}
+          >
+            地点已被筛选，显示地点
+          </button>
+        )}
         {(text || category) && (
           <button
             onClick={() => {
@@ -269,7 +315,7 @@ export function SharedMap({
             <button
               className="place-row"
               key={p.id}
-              data-place-index={i + 1}
+              data-place-index={p.number ?? i + 1}
               aria-pressed={p.id === selected?.id}
               onClick={() => jump(p, true)}
             >
@@ -277,7 +323,7 @@ export function SharedMap({
                 className="place-number"
                 style={{ background: color(p.category) }}
               >
-                {i + 1}
+                {p.number ?? i + 1}
               </span>
               <span>
                 {p.name}

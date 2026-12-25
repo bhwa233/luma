@@ -1,3 +1,4 @@
+import { revealLinked } from "./link-runtime";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "./map.css";
@@ -5,7 +6,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   Map as MapIcon,
   MapPinPlus,
-  Pointer,
   Search,
   ArrowUpRight,
   Maximize2,
@@ -35,7 +35,6 @@ import {
   point,
   icon,
   color,
-  useMapGestures,
   paint,
   usePoi,
   PoiDetail,
@@ -57,9 +56,17 @@ const config = (import.meta as ImportMeta & { env: Record<string, string> })
 function blank(lat: number, lng: number): Place {
   return { id: crypto.randomUUID(), lat, lng, name: "", note: "", address: "" };
 }
+export type MapLink = {
+  scroll?: boolean;
+  filter?: Set<number>;
+  focus?: string;
+  pick: (id: string) => boolean;
+  clear: () => void;
+  change: unknown;
+};
 type Props = {
+  linkage?: MapLink;
   data: NoteMap;
-  embedded?: boolean;
   readOnly?: boolean;
   style?: MapStyle;
   convert?: () => void;
@@ -68,7 +75,7 @@ type Props = {
   save: (attrs: Partial<NoteMap>) => unknown;
 };
 export default function MapPanel({
-  embedded,
+  linkage,
   data,
   save,
   readOnly,
@@ -80,7 +87,11 @@ export default function MapPanel({
   const { title, places } = data;
   const [filter, find] = useState(""),
     [category, group] = useState("");
-  const visible = filterPlaces(places, filter, category);
+  const visible = filterPlaces(
+    linkage?.filter ? places.filter((_, i) => linkage.filter!.has(i)) : places,
+    filter,
+    category,
+  );
   useEffect(() => {
     if (category && !places.some((p) => p.category === category)) group("");
   }, [category, places]);
@@ -122,6 +133,7 @@ export default function MapPanel({
   const valid = draft && placeSchema.safeParse(draft);
   function jump(p: Place, zoom = false) {
     select(p.id);
+    if (linkage?.pick(p.id)) expand(false);
     if (zoom) ref.current?.setView(point(p), 16, { animate: false });
     else if (ref.current) focusPlace(ref.current, p, visible, style);
   }
@@ -179,7 +191,6 @@ export default function MapPanel({
       request.current?.abort();
     };
   }, []);
-  useMapGestures(ref, expanded, embedded && !picking);
   useEffect(() => {
     choose.current = picking;
   }, [picking]);
@@ -190,6 +201,9 @@ export default function MapPanel({
     selected,
     (p) => {
       select(p?.id ?? "");
+      if (p) {
+        if (linkage?.pick(p.id)) expand(false);
+      } else linkage?.clear();
       if (p) cancelSearch();
       else preview(undefined);
     },
@@ -203,6 +217,20 @@ export default function MapPanel({
   useEffect(() => {
     if (selected && !active && !candidate) select("");
   }, [selected, active, candidate]);
+  useEffect(() => {
+    if (linkage?.scroll) revealLinked(host.current);
+    if (!linkage?.focus || draft || picking) return;
+    const p = places.find((q) => q.id === linkage.focus);
+    if (!p) return;
+    if (!visible.includes(p)) return;
+    select(p.id);
+    if (ref.current) {
+      ref.current.setView(point(p), Math.max(15, ref.current.getZoom()), {
+        animate: false,
+      });
+      focusPlace(ref.current, p, visible, style);
+    }
+  }, [linkage?.change]);
   const signature = JSON.stringify([visible, style, readOnly]);
   useEffect(() => {
     if (visible.length && (filter || category)) locate(ref.current!, visible);
@@ -224,6 +252,7 @@ export default function MapPanel({
           cancelSearch();
           ui.dismissGroup();
           select(p.id);
+          if (linkage?.pick(p.id)) expand(false);
         }
       },
       ui.cluster,
@@ -327,6 +356,27 @@ export default function MapPanel({
       className={"place-card" + (expanded ? " is-wide" : "")}
       onKeyDown={(e) => e.stopPropagation()}
     >
+      {linkage?.filter && (
+        <Button variant="ghost" onClick={linkage.clear}>
+          清除联动筛选
+        </Button>
+      )}
+      {linkage?.focus &&
+        places.some((p) => p.id === linkage.focus) &&
+        !visible.some((p) => p.id === linkage.focus) && (
+          <Button
+            variant="ghost"
+            onClick={() => {
+              find("");
+              group("");
+              const p = places.find((p) => p.id === linkage.focus)!;
+              select(p.id);
+              ref.current?.setView(point(p), 16);
+            }}
+          >
+            地点已被筛选，显示地点
+          </Button>
+        )}
       <div className="place-heading">
         <MapIcon className="size-4 shrink-0" />
         {renaming ? (
@@ -505,12 +555,6 @@ export default function MapPanel({
           role="region"
           aria-label={tr("地图")}
         />
-        {embedded && (
-          <span className="map-touch-hint">
-            <Pointer size={15} />
-            {tr("轻触地图进行操作")}
-          </span>
-        )}
         {!readOnly && (
           <div className="place-bar">
             <div className="min-w-0 w-72">
@@ -649,7 +693,7 @@ export default function MapPanel({
         render={(p, i) => (
           <div
             key={p.id}
-            data-place-index={i + 1}
+            data-place-index={p.number ?? i + 1}
             className={"place-row " + (selected === p.id ? "bg-muted" : "")}
           >
             <button
@@ -664,7 +708,7 @@ export default function MapPanel({
                 style={{ background: color(p.category) }}
                 className="place-number"
               >
-                {i + 1}
+                {p.number ?? i + 1}
               </span>
               <span className="min-w-0">
                 <span className="block truncate font-medium">{p.name}</span>

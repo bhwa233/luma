@@ -23,6 +23,7 @@ export default function MapView({
   save,
   add,
   embedded,
+  linkage,
 }: {
   table: SheetResource;
   view: TableView;
@@ -32,6 +33,7 @@ export default function MapView({
   save: (t: SheetResource) => void;
   add: (cells: Record<string, string>) => void;
   embedded: boolean;
+  linkage?: import("./MapPanel").MapLink;
 }) {
   const [error, warn] = useState("");
   const fields = table.fields ?? [],
@@ -51,6 +53,10 @@ export default function MapView({
       ids.flatMap((id) => byId.get(id) ?? []),
     );
     all = mapPoints(table, view);
+    if (linkage) {
+      const numbers = new Map(all.map((p, i) => [p.id, i + 1]));
+      for (const p of points) p.number = numbers.get(p.id);
+    }
   } catch {
     return <p role="alert">{tr("地图字段不可用")}</p>;
   }
@@ -202,7 +208,7 @@ export default function MapView({
         <p role="alert">{tr("仅显示前 1000 个地点，请筛选记录")}</p>
       )}
       <MapPanel
-        embedded={embedded}
+        linkage={linkage}
         data={{
           title: view.title,
           block_id: view.id,

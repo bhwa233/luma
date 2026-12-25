@@ -1,3 +1,4 @@
+import { linkageSchema } from "./linkage";
 import { isStatus, groupAt, valueColors } from "./optionColors";
 import { z } from "zod";
 import type { Resource } from "./index";
@@ -84,6 +85,7 @@ export const boardTile = z.strictObject({
 });
 export const boardSchema = z
   .strictObject({
+    linkage: linkageSchema.optional(),
     tiles: z.array(boardTile).max(40),
     excluded: z.array(z.enum(roles)).max(7).optional(),
     sources: z.array(source).max(10),
@@ -291,21 +293,42 @@ export const shareable = (t: Tile) =>
     "text",
   ].includes(t.type) && t.method !== "notes";
 export function publicBoard(b: Board) {
-  const tiles = b.tiles
-    .filter((t) => !t.hidden && t.public !== false && shareable(t))
-    .map((t, i) => ({
-      id: String(i),
-      type: t.type,
-      title: t.title,
-      w: t.w,
-      h: t.h,
-      mobile: t.mobile,
-      by: t.by,
-      method: t.method,
-      body: t.type === "text" ? t.body : undefined,
-    }));
+  const visible = b.tiles.filter(
+    (t) => !t.hidden && t.public !== false && shareable(t),
+  );
+  const ids = new Map(visible.map((t, i) => [t.id, String(i)]));
+  const rules =
+    b.linkage?.rules.flatMap((r) => {
+      const source = ids.get(r.source),
+        target = ids.get(r.target);
+      return source && target && !r.sourceField
+        ? [{ source, target, action: r.action, both: r.both, scroll: r.scroll }]
+        : [];
+    }) ?? [];
+  const tiles = visible.map((t, i) => ({
+    id: String(i),
+    type: t.type,
+    title: t.title,
+    w: t.w,
+    h: t.h,
+    mobile: t.mobile,
+    by: t.by,
+    method: t.method,
+    body: t.type === "text" ? t.body : undefined,
+  }));
   return {
     tiles,
+    ...(b.linkage
+      ? {
+          linkage: {
+            mode:
+              b.linkage.mode === "custom" && !rules.length
+                ? ("off" as const)
+                : b.linkage.mode,
+            rules,
+          },
+        }
+      : {}),
     excluded: b.excluded,
     sources: b.sources.map((source) => {
       const s = { ...source };

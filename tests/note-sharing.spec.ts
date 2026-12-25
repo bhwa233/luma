@@ -332,3 +332,173 @@ test("嵌入表格和筛选器使用原表颜色且不泄露未公开选项", as
     "#228844",
   );
 });
+
+test("联动只传投影序号，跨页定位、反向定位、筛选和手机详情", async ({
+  page: p,
+}) => {
+  const source = structuredClone(table);
+  source.fields!.push({ id: "loc", title: "定位", type: "location" });
+  source.views!.push({
+    ...view,
+    id: "places",
+    layout: "map",
+    layoutField: "loc",
+    map: { cluster: false },
+  });
+  for (const i of [0, 23, 462])
+    source.rows[i].cells.loc = JSON.stringify({
+      id: "secret-point",
+      lat: 31,
+      lng: 120 + i / 100,
+      name: "店" + i,
+    });
+  const doc = structuredClone(note.doc);
+  doc.content![0] = {
+    type: "resourceEmbed",
+    attrs: { block_id: "m", target: "tab", view: "places" },
+  };
+  const embeds = noteEmbeds(
+    doc,
+    {},
+    () => source,
+    () => [source],
+  );
+  expect(embeds.grids[0][1].link?.numbers?.slice(0, 3)).toEqual([1, 0, 0]);
+  expect(JSON.stringify(embeds)).not.toMatch(
+    /raw-id|secret|店462|hidden value/,
+  );
+  const html = String(
+    publicPage(
+      { ...note, doc },
+      false,
+      new Map(embeds.maps),
+      new Map(embeds.grids),
+    ),
+  );
+  await p.route("**/link-test", (r) =>
+    r.fulfill({ contentType: "text/html", body: html }),
+  );
+  await p.route("https://tile.openstreetmap.org/**", (r) => r.abort());
+  await p.goto("/link-test");
+  const pin = p.getByRole("button", { name: "店23", exact: true });
+  await pin.click();
+  const match = p.locator("tbody tr[data-linked=true]");
+  await expect(match).toContainText("餐厅 24");
+  await expect(match.locator(".poi-id")).toHaveText("2");
+  await p.getByText("上一页").click();
+  await p.getByText("上一页").click();
+  await p.locator("tbody tr").first().click();
+  await expect(p.locator(".poi-detail")).toContainText("店0");
+  await p.setViewportSize({ width: 390, height: 840 });
+  await p.reload();
+  await p.getByLabel("搜索记录").fill("餐厅 1");
+  await pin.click();
+  await p.getByText("记录已被筛选，显示记录").click();
+  const mobile = p.locator(".grid-mobile [data-linked=true]");
+  await expect(mobile).toContainText("餐厅 24");
+  await expect(mobile).toBeInViewport();
+  await mobile.getByLabel("记录详情 餐厅 24").click();
+  await expect(p.getByRole("dialog")).toContainText("餐厅 24");
+});
+test("笔记内原表地图与表格双向定位，设置可关闭", async ({ page: p }) => {
+  await p.route("https://tile.openstreetmap.org/**", (r) => r.abort());
+  await p.goto("/#intro");
+  await expect(p.locator(".tiptap").first()).toBeVisible();
+  const source = structuredClone(table);
+  source.fields!.push({ id: "loc", title: "定位", type: "location" });
+  source.views!.push({
+    ...view,
+    id: "places",
+    layout: "map",
+    layoutField: "loc",
+    map: { cluster: false },
+  });
+  source.rows = source.rows.slice(0, 35);
+  for (const i of [0, 23])
+    source.rows[i].cells.loc = JSON.stringify({
+      id: "p" + i,
+      lat: 31,
+      lng: 120 + i / 100,
+      name: "店" + i,
+    });
+  const doc = structuredClone(note.doc);
+  doc.content!.pop();
+  doc.content![0] = {
+    type: "resourceEmbed",
+    attrs: { block_id: "m", target: "tab", view: "places", title: "地图" },
+  };
+  await p.evaluate(
+    async (data) =>
+      new Promise<void>((resolve) => {
+        const req = indexedDB.open("luma");
+        req.onsuccess = () => {
+          const db = req.result,
+            tx = db.transaction("resources", "readwrite");
+          for (const r of data) tx.objectStore("resources").put(r);
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+        };
+      }),
+    [source, { ...note, doc }],
+  );
+  await p.goto("/#note");
+  await p.reload();
+  const pin = p.getByRole("button", { name: "店23", exact: true });
+  await expect(p.getByText("POI", { exact: true })).toBeVisible();
+  await pin.click();
+  const poi = p.getByRole("button", { name: "定位 POI 2", exact: true });
+  await expect(poi).toBeVisible();
+  await p.locator(".poi-detail").getByRole("button", { name: "关闭" }).click();
+  await poi.click();
+  await expect(p.locator(".poi-detail")).toContainText("店23");
+  await p.getByLabel("页面设置", { exact: true }).click();
+  await p.getByText("组件联动", { exact: true }).click();
+  await p.getByRole("tab", { name: "自定义" }).click();
+  await p.getByText(/新增规则/).click();
+  await expect(p.getByText("双向联动")).toBeVisible();
+  await p.screenshot({ path: test.info().outputPath("settings.png") });
+  await p.getByRole("tab", { name: "不联动" }).click();
+  await p
+    .getByRole("dialog", { name: "组件联动设置" })
+    .getByRole("button", { name: "保存", exact: true })
+    .click();
+  await p.keyboard.press("Escape");
+  await expect(p.getByText("POI", { exact: true })).toHaveCount(0);
+});
+
+test("跨表字段匹配支持一对多，拒绝从隐藏列推断关系", () => {
+  const other = { ...table, id: "second" };
+  const doc = structuredClone(note.doc);
+  doc.content![0] = {
+    type: "resourceEmbed",
+    attrs: { block_id: "first", target: "second", view: "default" },
+  };
+  const link = (field: string) =>
+    noteEmbeds(
+      doc,
+      {},
+      (id) => (id === "tab" ? table : other),
+      () => [table, other],
+      {
+        mode: "custom",
+        rules: [
+          {
+            source: "first",
+            target: "grid",
+            action: "filter",
+            sourceField: field,
+            targetField: field,
+            scroll: false,
+            both: false,
+          },
+        ],
+      },
+    ).grids;
+  expect(link("phone")[0][1].link).toBeUndefined();
+  const [from, to] = link("city");
+  const edge = from[1].link!.edges[0];
+  expect(edge.targets.filter((k) => k === edge.keys[0])).toHaveLength(231);
+  expect(to[1].link?.edges).toEqual([]);
+});

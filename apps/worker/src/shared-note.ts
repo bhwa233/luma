@@ -1,4 +1,7 @@
 import {
+  compileLinks,
+  type Linkage,
+  type LinkSource,
   initialFields,
   mapData,
   mapPoints,
@@ -18,6 +21,7 @@ import { calculate } from "@luma/formula";
 import { canPublish, publicField } from "./public-page";
 
 export type PublicGrid = {
+  link?: import("@luma/contracts").LinkPort;
   title: string;
   columns: {
     title: string;
@@ -105,7 +109,9 @@ export function noteEmbeds(
   policy: NotePolicy,
   lookup: (id: string) => Resource | undefined,
   resources: () => Resource[],
+  linkage?: Linkage,
 ): NoteEmbeds {
+  const sources: LinkSource[] = [];
   const result: NoteEmbeds = { maps: [], grids: [] };
   const overrides = new Map(policy.grants?.map((g) => [g.key, g.options]));
   function visit(b: Block) {
@@ -122,15 +128,32 @@ export function noteEmbeds(
       if (b.type === "placeMap") {
         if (options.show === false) return;
         const m = mapData.parse(a);
-        result.maps.push([
-          key,
-          publishPoints(
-            m.title,
-            m.places,
-            { cluster: m.cluster ?? true },
-            options,
-          ),
-        ]);
+        const published = publishPoints(
+          m.title,
+          m.places,
+          { cluster: m.cluster ?? true },
+          options,
+        );
+        result.maps.push([key, published]);
+        sources.push({
+          id: key,
+          title: m.title,
+          table: "place:" + key,
+          kind: "map",
+          fields: [
+            ...(options.name === false
+              ? []
+              : [{ id: "name", title: "地点名称" }]),
+            ...(options.address === false
+              ? []
+              : [{ id: "address", title: "地址" }]),
+          ],
+          rows: published.places.map((p) => ({
+            id: p.id,
+            cells: { name: p.name, address: p.address },
+          })),
+          numbers: published.places.map((_, i) => i + 1),
+        });
         return;
       }
       if (a.asset || a.record || a.sourceBlock || typeof a.target !== "string")
@@ -142,17 +165,32 @@ export function noteEmbeds(
       if (!data) return;
       const { view, table, rows, columns } = data;
       if (view.layout === "map") {
-        if (options.show !== false)
-          result.maps.push([
-            key,
-            publishPoints(
-              view.title,
-              mapPoints(table, view, rows),
-              view.map ?? {},
-              options,
-            ),
-          ]);
+        if (options.show === false) return;
+        const points = mapPoints(table, view, rows);
+        const data = publishPoints(view.title, points, view.map ?? {}, options);
+        const byId = new Map(rows.map((r) => [r.id, r]));
+        const selected = points
+          .slice(0, data.places.length)
+          .map((p) => byId.get(p.id)!);
+        sources.push({
+          id: key,
+          table: table.id,
+          kind: "map",
+          title: view.title,
+          fields: columns.filter((f) => view.map?.details?.includes(f.id)),
+          rows: selected,
+          numbers: selected.map((_, i) => i + 1),
+        });
+        result.maps.push([key, data]);
       } else if (columns.length) {
+        sources.push({
+          id: key,
+          table: table.id,
+          title: table.title,
+          kind: "grid",
+          fields: columns,
+          rows,
+        });
         result.grids.push([
           key,
           {
@@ -184,5 +222,10 @@ export function noteEmbeds(
     }
   }
   visit(doc);
+  const links = compileLinks(sources, linkage);
+  for (const [key, data] of [...result.maps, ...result.grids]) {
+    const port = links.get(key);
+    if (port) data.link = port;
+  }
   return result;
 }

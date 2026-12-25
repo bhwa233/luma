@@ -99,6 +99,7 @@ import {
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useState, useRef, useLayoutEffect, useMemo } from "react";
+import { useLink, revealLinked } from "./link-runtime";
 import { useCanvasGrid, GridGutter } from "./CanvasGrid";
 import { TABLE_EVENT_TYPE, TYPES, type ListTable } from "@visactor/vtable";
 import { Plus, Search, ArrowDownUp, Filter, X } from "lucide-react";
@@ -145,6 +146,7 @@ type Props = {
   requiredKey?: string;
   onContext?: (value: Intent) => void;
   embedded?: {
+    linkId?: string;
     picker: React.ReactNode;
     view: TableView;
     save: (view: TableView) => void;
@@ -673,6 +675,16 @@ function SheetGrid(props: Props) {
       warn(tr("不能将记录移至自身或子记录下"));
     }
   }
+  const link = useLink(props.embedded?.linkId);
+  const byRecord = useMemo(
+    () => new Map(table.rows.map((r, i) => [r.id, i])),
+    [table.rows],
+  );
+  function pickLinked(id: string) {
+    return link.emit(byRecord.get(id));
+  }
+  const linked = link.selection;
+  const filterLink = linked?.action === "filter" ? linked : undefined;
   const rows = useMemo(
     () =>
       project(
@@ -686,8 +698,21 @@ function SheetGrid(props: Props) {
         props.notes,
         query,
         tree ? folded : undefined,
+      ).filter(
+        (r) => !filterLink || filterLink.indices.has(byRecord.get(r.id)!),
       ),
-    [temporary, projected, fields, view, props.notes, query, tree, folded],
+    [
+      filterLink,
+      byRecord,
+      temporary,
+      projected,
+      fields,
+      view,
+      props.notes,
+      query,
+      tree,
+      folded,
+    ],
   );
   function treeActions(id: string) {
     const parent = graph.byId.get(id)?.parentId;
@@ -2136,6 +2161,47 @@ function SheetGrid(props: Props) {
   }
   const gridView = !view.layout || view.layout === "grid";
   const panel = useRef<HTMLDivElement>(null);
+  const targetRow =
+    linked && rows.find((r) => linked.indices.has(byRecord.get(r.id)!));
+  useEffect(() => {
+    if (!linked || linked.local) return;
+    if (linked.scroll) revealLinked(panel.current);
+    if (!targetRow || !columns.length || !gridView) return;
+    const instance = grid.current;
+    if (!instance) return;
+    const cell = recordCell(instance, targetRow.id, columns[0].id);
+    if (cell) {
+      instance.scrollToCell(cell);
+      instance.selectCells([
+        { start: cell, end: { row: cell.row, col: columns.length - 1 } },
+      ]);
+    }
+  }, [linked, targetRow?.id]);
+  useEffect(() => {
+    const instance = grid.current;
+    if (!instance || !link.port) return;
+    let timer: number | undefined;
+    const handler = instance.on(
+      TABLE_EVENT_TYPE.CLICK_CELL,
+      ({ row, col, event }) => {
+        clearTimeout(timer);
+        if (
+          row < instance.columnHeaderLevelCount ||
+          !event ||
+          event.detail > 1 ||
+          !["text", "number"].includes(columns[col]?.type) ||
+          columns[col].multiline
+        )
+          return;
+        const id = instance.getCellOriginRecord(col, row)?.id;
+        if (id) timer = window.setTimeout(() => pickLinked(id), 300);
+      },
+    );
+    return () => {
+      clearTimeout(timer);
+      instance.off(handler);
+    };
+  }, [link.port, gridView, byRecord, columns]);
   useLayoutEffect(() => {
     const el = panel.current;
     const main = el?.closest("main");
@@ -2469,6 +2535,14 @@ function SheetGrid(props: Props) {
           >
             {tr(asList ? "切换到网格" : "切换到列表")}
           </Button>
+        )}
+        {filterLink && (
+          <Button size="sm" variant="ghost" onClick={link.clear}>
+            清除联动筛选
+          </Button>
+        )}
+        {linked && !linked.local && !targetRow && linked.indices.size > 0 && (
+          <small role="status">关联记录不在当前视图</small>
         )}
         {props.embedded ? (
           props.embedded.picker
@@ -2824,6 +2898,19 @@ function SheetGrid(props: Props) {
         {view.layout === "map" ? (
           <ViewLoader fallback={null}>
             <MapView
+              linkage={
+                link.port
+                  ? {
+                      focus:
+                        linked && !linked.local && !filterLink
+                          ? targetRow?.id
+                          : undefined,
+                      pick: pickLinked,
+                      clear: link.clear,
+                      change: linked,
+                    }
+                  : undefined
+              }
               key={view.id}
               table={table}
               view={view}
@@ -2854,6 +2941,7 @@ function SheetGrid(props: Props) {
         ) : view.layout === "chart" || view.layout === "dashboard" ? (
           <ViewLoader fallback={null}>
             <Charts
+              link={(ids) => link.emit(ids.map((id) => byRecord.get(id)!))}
               key={view.id}
               view={view}
               fields={fields}
@@ -2874,11 +2962,49 @@ function SheetGrid(props: Props) {
             {...{ rows, fields, columns, write, add }}
             view={asList ? { ...view, layout: "list" } : view}
             notes={props.notes}
-            open={showDetail}
+            selected={targetRow?.id}
+            open={(id) => {
+              if (!pickLinked(id) || targetRow?.id === id) showDetail(id);
+            }}
           />
         ) : (
           <div className="sheet canvas-sheet">
             <div className="flex">
+              {!view.group && link.port?.numbers && (
+                <GridGutter
+                  rows={rows}
+                  geometry={layout}
+                  height={rowHeight}
+                  offset={offset}
+                  header="POI"
+                  width={44}
+                  className="border-r border-border"
+                >
+                  {(r, _, style) => {
+                    const number = link.port!.numbers![byRecord.get(r.id)!];
+                    return (
+                      <Button
+                        key={r.id}
+                        variant="ghost"
+                        size="sm"
+                        disabled={!number}
+                        aria-label={number ? "定位 POI " + number : undefined}
+                        className="absolute w-full border-b border-border rounded-none px-0"
+                        style={style}
+                        onClick={() => pickLinked(r.id)}
+                      >
+                        {number ? (
+                          <span className="rounded-full px-1 min-w-5 text-xs text-white bg-[var(--blue)]">
+                            {number}
+                          </span>
+                        ) : (
+                          "—"
+                        )}
+                      </Button>
+                    );
+                  }}
+                </GridGutter>
+              )}
               {!view.group && (
                 <GridGutter
                   rows={rows}

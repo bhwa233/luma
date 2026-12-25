@@ -1,3 +1,4 @@
+import { LinkedPage, LinkSettings, sourcesFor } from "./LinkSettings";
 import { FolderViews, folderRoute, type Mode } from "./FolderViews";
 import {
   mapId,
@@ -2757,6 +2758,15 @@ function App({
                   <Dialog open={styling} onOpenChange={stylePage}>
                     <DialogContent>
                       <DialogTitle>{tr("页面设置")}</DialogTitle>
+                      {styling &&
+                        !page.pageStyle?.locked &&
+                        !page.pageStyle?.board && (
+                          <LinkSettings
+                            sources={sourcesFor(page.doc, sorted)}
+                            value={page.pageStyle?.linkage}
+                            save={(linkage) => applyStyle(page, { linkage })}
+                          />
+                        )}
                       <label>
                         {tr("页面图标")}
                         <Input
@@ -2821,12 +2831,14 @@ function App({
                       />
                     </Suspense>
                   ) : (
-                    <Note
-                      item={page}
-                      save={save}
-                      createChild={() => add("note", page.id)}
-                      convert={(id) => convert(page, id)}
-                    />
+                    <LinkedPage page={page} items={sorted}>
+                      <Note
+                        item={page}
+                        save={save}
+                        createChild={() => add("note", page.id)}
+                        convert={(id) => convert(page, id)}
+                      />
+                    </LinkedPage>
                   )}
                   {sorted
                     .filter((r) => r.parent === page.id)

@@ -144,6 +144,7 @@ export function Layouts({
   add,
   notes,
   open,
+  selected,
 }: {
   table: Sheet;
   primary: Field;
@@ -155,6 +156,7 @@ export function Layouts({
   add: (cells?: Record<string, string>, fields?: Map<string, Field>) => unknown;
   notes: Resource[];
   open: (id: string) => void;
+  selected?: string;
 }) {
   const [fold, collapse] = useState<string[]>([]);
   const calendar = view.layout === "calendar",
@@ -179,6 +181,9 @@ export function Layouts({
         draggable={!gallery && !view.readOnly}
         onDragStart={(e) =>
           e.dataTransfer.setData("application/x-luma-row", r.id)
+        }
+        style={
+          selected === r.id ? { outline: "2px solid var(--blue)" } : undefined
         }
         onClick={() => open(r.id)}
         className="min-w-0 w-full h-auto flex-col items-start p-2 overflow-hidden text-xs"
@@ -305,7 +310,8 @@ export function Layouts({
               )
             }
           >
-            {key ? <OptionValue value={key} field={field}/> : tr("未填写")} · {list.length}
+            {key ? <OptionValue value={key} field={field} /> : tr("未填写")} ·{" "}
+            {list.length}
           </Button>
           <Button
             variant="ghost"
