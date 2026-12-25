@@ -601,10 +601,17 @@ const journal = await both("create_table", {
       title: "Status",
       type: "choice",
       options: ["Open", "Done"],
+      statusGroups: ["todo", "done"],
     },
     { id: "log", title: "History", type: "text" },
   ],
 });
+assert.deepEqual(
+  (await both("read_resource", { id: journal.id })).fields.find(
+    (f) => f.id === "status",
+  ).statusGroups,
+  ["todo", "done"],
+);
 const auditRule = {
   ...rule,
   enabled: true,
@@ -668,4 +675,27 @@ assert.equal(
   "MCP Name final → next\n" + latest,
 );
 console.log("Journal rules, API and MCP attribution verified");
+const readStatus = () => both("read_resource", { id: journal.id });
+const beforeStatus = await readStatus();
+const phase = beforeStatus.fields.find((f) => f.id === "status");
+await both(
+  "update_field",
+  write(beforeStatus, { field: { ...phase, statusGroups: ["todo"] } }),
+  400,
+);
+for (const statusGroups of [false, ["todo", "done"]]) {
+  await both(
+    "update_field",
+    write(await readStatus(), { field: { ...phase, statusGroups } }),
+  );
+  const afterStatus = await readStatus();
+  assert.deepEqual(
+    afterStatus.fields.find((f) => f.id === "status"),
+    { ...phase, statusGroups },
+  );
+  assert.deepEqual(afterStatus.rows[0].cells, beforeStatus.rows[0].cells);
+}
+console.log(
+  "Status conversion, validation, label colors and history preserved",
+);
 await (await import("./board-sync.mjs")).boardSync(base, both);

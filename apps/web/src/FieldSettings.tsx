@@ -1,3 +1,4 @@
+import { OptionValue } from "./OptionValue";
 import { useState, type ReactNode, type CSSProperties } from "react";
 import {
   MapPin,
@@ -26,7 +27,7 @@ import { Input } from "./ui/input";
 import { Calendar } from "./ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 
-type Kind = Field["type"];
+type Kind = Field["type"] | "status";
 export const fieldIcons = {
   location: MapPin,
   button: MousePointerClick,
@@ -38,6 +39,7 @@ export const fieldIcons = {
   attachment: Paperclip,
   note: FileText,
   choice: CircleDot,
+  status: CircleDot,
   multi: ListChecks,
   relation: Link2,
   lookup: Search,
@@ -45,7 +47,7 @@ export const fieldIcons = {
 };
 const groups: [string, Kind[]][] = [
   [tr("基础"), ["text", "number", "date", "check", "url", "attachment"]],
-  [tr("选择"), ["choice", "multi"]],
+  [tr("选择"), ["choice", "multi", "status"]],
   [tr("高级"), ["note", "relation", "lookup", "formula", "location", "button"]],
 ];
 export function TypeMenu({
@@ -198,11 +200,13 @@ export const tint = (color: string) =>
   ({ "--option-color": color }) as CSSProperties;
 export type Choice = { id: string; color: string; value: string };
 export function ChoiceDefault({
+  status,
   items,
   selected,
   set,
   multiple,
 }: {
+  status?: boolean;
   items: Choice[];
   selected: string[];
   set: (v: string[]) => void;
@@ -212,9 +216,12 @@ export function ChoiceDefault({
   const valid = items.filter((item) => item.value.trim());
   const defaults = valid.filter((item) => selected.includes(item.id));
   const tag = (item: Choice) => (
-    <span className="field-tag" key={item.id} style={tint(item.color)}>
-      {item.value.trim()}
-    </span>
+    <OptionValue
+      key={item.id}
+      value={item.value.trim()}
+      colors={[item.color]}
+      status={status}
+    />
   );
   return (
     <Popover open={open} onOpenChange={show}>

@@ -1,5 +1,5 @@
 import type { gridMedia } from "./grid-media";
-import { valueColors, selectRows, type TableView } from "@luma/contracts";
+import { selectRows, type TableView } from "@luma/contracts";
 import { richValue } from "./RichFields";
 import { contributions } from "./contributions";
 import { tr } from "./i18n";
@@ -7,7 +7,8 @@ import { TYPES, type ColumnsDefine } from "@visactor/vtable";
 import { InputEditor, TextAreaEditor } from "@visactor/vtable-editors";
 import type { Resource, Field } from "@luma/contracts";
 
-import { dots } from "./grid-theme";
+import { gridTags } from "./grid-tags";
+
 export { headerHeight, rowHeight, gridTheme } from "./grid-theme";
 export { initialFields } from "@luma/contracts";
 // VTable owns focus, IME preparation and placement. React owns the shadcn input.
@@ -257,6 +258,9 @@ export function gridColumns(
     field: f.id,
     title: f.title,
     ...cell(f),
+    ...(f.type === "choice" || f.type === "multi"
+      ? { customLayout: gridTags(f, view?.autoRowHeight) }
+      : {}),
     width: widths[f.id] ?? (percent?.[i] ?? 100 / fields.length) + "%",
     minWidth: widths[f.id] ? 64 : fields.length > 5 ? 140 : 85,
     editor: view?.readOnly ? undefined : editor(f, mount),
@@ -296,13 +300,7 @@ export function gridColumns(
       const record = view?.group
         ? table.getCellOriginRecord(col, row)
         : undefined;
-      if (record?.vtableMerge) {
-        const group = record.children?.[0]?.vtableMerge
-          ? view?.group
-          : view?.subgroup || view?.group;
-        const source = all.find((field) => field.id === group);
-        return dots(valueColors(source, record.vtableMergeName).slice(0, 3));
-      }
+      if (record?.vtableMerge) return;
       if (f.display === "ring" && dataValue !== "" && dataValue != null) {
         const n = Math.max(0, Math.min(100, Number(dataValue) || 0));
         const width = 20;
@@ -316,16 +314,6 @@ export function gridColumns(
           svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20"><circle cx="10" cy="10" r="8" fill="none" stroke="#999999" opacity=".25" stroke-width="3"/><circle cx="10" cy="10" r="8" fill="none" stroke="${document.documentElement.dataset.accent}" stroke-width="3" stroke-dasharray="${n * 0.50265} 51" transform="rotate(-90 10 10)"/></svg>`,
         };
       }
-      if (
-        (f.type !== "choice" && f.type !== "multi") ||
-        !dataValue ||
-        !f.options
-      )
-        return;
-      const colors = valueColors(f, String(dataValue))
-        .filter(Boolean)
-        .slice(0, 3);
-      return dots(colors);
     },
   }));
 }

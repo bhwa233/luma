@@ -15,7 +15,16 @@ import {
   Settings2,
   MapPinned,
 } from "lucide-react";
-import { completeOptionColors, defaultSchedule } from "@luma/contracts";
+import { OptionValue } from "./OptionValue";
+import {
+  groupAt,
+  isStatus,
+  statusKind,
+  statusKinds,
+  type StatusKind,
+  completeOptionColors,
+  defaultSchedule,
+} from "@luma/contracts";
 import { ChartGantt, CalendarRange } from "lucide-react";
 import { ChartColumn, LayoutDashboard } from "lucide-react";
 import "./field-editor.css";
@@ -73,7 +82,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 
-type Option = { value: string; label: string; color?: string };
+type Option = {
+  value: string;
+  label: string;
+  status?: boolean;
+  color?: string;
+};
 export function Picker({
   label,
   value,
@@ -108,14 +122,15 @@ export function Picker({
         style={anchor}
         className={anchor ? "absolute opacity-0" : "w-full"}
       >
-        {!anchor && selected?.color && (
-          <span
-            aria-hidden
-            className="size-2 shrink-0 rounded-full"
-            style={{ backgroundColor: selected.color }}
+        {!anchor && selected?.color ? (
+          <OptionValue
+            value={selected.label}
+            status={selected.status}
+            colors={[selected.color]}
           />
+        ) : (
+          <SelectValue />
         )}
-        <SelectValue />
       </SelectTrigger>
       <SelectContent
         align="start"
@@ -124,14 +139,15 @@ export function Picker({
       >
         {options.map((o) => (
           <SelectItem key={o.value} value={o.value}>
-            {o.color && (
-              <span
-                aria-hidden
-                className="size-2 shrink-0 self-center rounded-full"
-                style={{ background: o.color }}
+            {o.color ? (
+              <OptionValue
+                value={o.label}
+                colors={[o.color]}
+                status={o.status}
               />
+            ) : (
+              <span className="truncate">{o.label}</span>
             )}
-            <span className="truncate">{o.label}</span>
           </SelectItem>
         ))}
       </SelectContent>
@@ -151,6 +167,7 @@ export const fieldTypeLabels = {
   multi: tr("多选"),
   text: tr("文本"),
   choice: tr("单选"),
+  status: tr("状态"),
   date: tr("日期"),
   note: tr("关联笔记"),
 };
@@ -189,6 +206,7 @@ export function FieldEditor({
   const [open, setOpen] = useState(!!field || !!anchor);
   const [problem, report] = useState("");
   const [name, setName] = useState(field?.title ?? "");
+  const [status, setStatus] = useState(isStatus(field));
   const [type, setType] = useState<Field["type"]>(field?.type ?? "text");
   const tables = useContext(Workspace).items.filter(
     (i): i is Sheet => i.kind === "table",
@@ -252,6 +270,7 @@ export function FieldEditor({
       field?.options?.map((v, i) => ({
         id: field.optionIds?.[i] ?? crypto.randomUUID(),
         color: optionColor(field, i),
+        group: groupAt(field!, i),
         fixed: true,
         original: v,
         value: v,
@@ -275,9 +294,10 @@ export function FieldEditor({
         .filter(Boolean)
         .join("，")
     : config.defaultValue;
-  const Icon = fieldIcons[type];
+  const kind = status ? "status" : type;
+  const Icon = fieldIcons[kind];
   const options = items.map((o) => o.value.trim()).filter(Boolean);
-  const fallback = availableTitle(fieldTypeLabels[type], fields);
+  const fallback = availableTitle(fieldTypeLabels[kind], fields);
   const title = name.trim() || (!field ? fallback : "");
   const duplicate = fields.some((f) => f.id !== field?.id && f.title === title);
   const repeated =
@@ -324,7 +344,10 @@ export function FieldEditor({
     ...(type === "check" ? { checkDisplay: config.checkDisplay } : {}),
     ...(type === "date" ? { dateFormat: config.dateFormat } : {}),
     ...(type === "text"
-      ? { multiline: config.multiline, sparkline: config.sparkline || undefined }
+      ? {
+          multiline: config.multiline,
+          sparkline: config.sparkline || undefined,
+        }
       : {}),
     ...(type === "number"
       ? {
@@ -367,6 +390,15 @@ export function FieldEditor({
       ? {
           options,
           colors: items.filter((o) => o.value.trim()).map((o) => o.color),
+          ...(status
+            ? {
+                statusGroups: items
+                  .filter((o) => o.value.trim())
+                  .map((o) => o.group),
+              }
+            : type === "choice" && field?.id === "status"
+              ? { statusGroups: false as const }
+              : {}),
           optionIds: items.filter((o) => o.value.trim()).map((o) => o.id),
         }
       : {}),
@@ -386,6 +418,7 @@ export function FieldEditor({
     );
     return values.map((value, i) => ({
       id: crypto.randomUUID(),
+      group: statusKind(value),
       color: colors[i],
       original: "",
       fixed: false,
@@ -401,13 +434,20 @@ export function FieldEditor({
     const color = item.fixed ? item.color : extra.shift()!.color;
     setItems([
       ...items.slice(0, index),
-      { ...item, value, color },
+      {
+        ...item,
+        value,
+        color,
+        group: item.original || item.value ? item.group : statusKind(value),
+      },
       ...extra,
       ...items.slice(index + 1),
     ]);
   }
-  function changeType(next: Field["type"]) {
-    configure({ description: config.description });
+  function changeType(kind: Field["type"] | "status") {
+    const next = kind === "status" ? "choice" : kind;
+    setStatus(kind === "status");
+    if (next !== type) configure({ description: config.description });
     if (!isChoice || !["choice", "multi"].includes(next)) setDefaults([]);
     else if (next === "choice") setDefaults(defaults.slice(0, 1));
     setType(next);
@@ -421,13 +461,25 @@ export function FieldEditor({
             ),
           ]
         : [];
-      setItems(newOptions(unique.length ? unique : [""]));
+      if (kind === "status" && !unique.length) {
+        setItems(
+          newOptions([tr("未开始"), tr("进行中"), tr("已完成")]).map(
+            (item, i) => ({
+              ...item,
+              group: statusKinds[i],
+              color: ["#909399", "#3b82f6", "#22a65a"][i],
+              fixed: true,
+            }),
+          ),
+        );
+      } else setItems(newOptions(unique.length ? unique : [""]));
     }
   }
   function dismiss() {
     setOpen(false);
     setName("");
     report("");
+    setStatus(false);
     setType("text");
     setItems([]);
     resetSeed(crypto.randomUUID());
@@ -516,9 +568,9 @@ export function FieldEditor({
             </label>
             {duplicate && <small role="alert">{tr("字段名称已存在")}</small>}
             <TypeMenu
-              allowed={workspace.guest?(field?[field.type]:["text","multi","choice","date","number","check","url"]):undefined}
+              allowed={workspace.guest?(field?[kind]:["text","multi","choice","date","number","check","url"]):undefined}
               labels={fieldTypeLabels}
-              value={type}
+              value={kind}
               change={changeType}
             />
             {!workspace.guest&&<><div className="field-config">
@@ -957,7 +1009,7 @@ export function FieldEditor({
                               }
                             }}
                             aria-label={
-                              fieldTypeLabels[type] +
+                              fieldTypeLabels[kind] +
                               tr("选项") +
                               (i ? " " + (i + 1) : "")
                             }
@@ -969,6 +1021,23 @@ export function FieldEditor({
                               changeOption(i, value, rest);
                             }}
                           />
+                          {status && (
+                            <div className="ml-auto shrink-0 w-24">
+                              <Picker
+                                label={tr("状态分组") + " " + (i + 1)}
+                                options={statusKinds.map((value, j) => ({
+                                  value,
+                                  label: [tr("未开始"), tr("进行中"), tr("已完成")][j],
+                                }))}
+                                value={item.group}
+                                change={(v) =>
+                                  setItems(items.map((o) =>
+                                    o === item ? { ...o, group: v as StatusKind } : o,
+                                  ))
+                                }
+                              />
+                            </div>
+                          )}
                           <OptionColor
                             index={i}
                             name={item.value}
@@ -1028,7 +1097,7 @@ export function FieldEditor({
                 </small>
               )}
               {isChoice ? (
-                <ChoiceDefault
+                <ChoiceDefault status={status}
                   items={items}
                   selected={defaults}
                   set={setDefaults}

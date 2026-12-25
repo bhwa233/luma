@@ -583,3 +583,9 @@ MCP 和 HTTP v1 的 create_table、create_field、update_field 共用选项配�
 点击目录箭头展开，点击文件夹名称在列表、卡片和白板之间切换。悬浮或右键可直达白板。全局笔记地图入口为 `#/note-map`。拖动卡片只改布局，移动资源需单独操作。
 
 MCP 与 HTTP v1 共用 `ensure_note_map`，提供 UUID `mutationId` 和可选 `folderId`，省略文件夹即全局。用返回的 ID 调用 `list_blocks` 读取 `pageStyle.noteMap` 和版本，再以 `set_page_style` 提交 `id`、`expectedRevision`、新 `mutationId` 和 `style.noteMap`。真实移动使用 `update_resource`。详见[白板架构与设计](docs/note-map.md)。
+
+## 多维表格状态与选项
+
+新建字段或编辑单选字段时选择「状态」，可给每个选项指定未开始、进行中或已完成分组。状态选择器按分组展示，组内遵循选项顺序。新状态字段预设灰、蓝、绿三项。改回单选保留记录、选项 ID、颜色及默认值，移除分组配置。已有字段不会批量迁移。历史内置字段 ID 为 status 的单选默认按状态展示。
+
+MCP 与 HTTP v1 的 create_table、create_field、update_field 复用单选存储。字段 type 为 choice，statusGroups 数组与 options 一一对应，取值为 todo、doing、done。传 false 明确切回普通单选。更新字段需提供完整定义，重排时让 optionIds、options、colors、statusGroups 保持同序。筛选、看板、自动化仍按具体选项值工作。公开快照只投影可见选项的分组及颜色。

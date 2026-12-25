@@ -91,3 +91,7 @@ VTableSheet 内部使用 TableSeriesNumber、ContextMenuPlugin、FilterPlugin �
 | ContextMenuPlugin | 创建独立 DOM 菜单和全局点击处理，与现有 shadcn 菜单重叠。优先保留已验证的键盘操作与权限控制 | VTable CONTEXTMENU_CELL 提供命中，GridMenu 复用列宽、填充及行操作，验证窄屏和撤销 |
 | MasterDetailPlugin | 插件会扩展表格私有行高方法，需要另外处理可见行、详情正文权限和拖动 | 在隔离的对照阅读实例中接入 MasterDetailPlugin，仅向子表传可见字段的展示值，转置和合并时不注册。记录正文编辑仍由 RecordDetail 管理 |
 | AddRowColumnPlugin | 支持回调，采用独立的 document.body 悬停控件 | grid-insert.ts 按权限启用边缘控件，复用 FieldEditor 和新增记录。滚动时隐藏，切换实例释放。嵌入网格禁用插列，排序、分组和树形禁用行插入 |
+
+## 2026-12-25 选项与状态标签
+
+共享 Grid 使用 VTable 1.26.9 的 customLayout、groupTitleCustomLayout、CustomLayout.Group 和 Tag。普通 icon 只在整段文字旁留出图标位，无法给每个多选值独立铺底。布局回调只按主题、分组和选项值设置 Tag，并给测量阶段返回内容尺寸。编辑、剪贴板、命中、行高和列宽计算仍由表格管理。升级时检查 Tag 的文字测量、默认内边距、Group.add 类型和 forComputation 提供的矩形。回归覆盖 status-tags、grid、column-widths、live-table 和 table-interactions。

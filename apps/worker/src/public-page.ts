@@ -3,6 +3,8 @@ import { recordCount, shareLanguage } from "@luma/contracts/share-language";
 import {
   initialFields,
   optionColor,
+  isStatus,
+  groupAt,
   type Field,
   type Resource,
 } from "@luma/contracts";
@@ -41,9 +43,11 @@ export function publicField(f: Field, values: string[]): Field {
     const used = new Set(values.flatMap((v) => labels(f, v)));
     field.options = [];
     field.colors = [];
+    if (f.type === "choice") field.statusGroups = isStatus(f) ? [] : false;
     f.options?.forEach((name, i) => {
       if (used.has(name)) {
         field.options!.push(name);
+        if (field.statusGroups) field.statusGroups.push(groupAt(f, i));
         field.colors!.push(optionColor(f, i));
       }
     });
@@ -75,7 +79,7 @@ function column(f: Field, en: boolean) {
       return labels(f, v).map((label) => {
         if (!colors.has(label)) colors.set(label, optionColor(f, colors.size));
         return html`<span
-          class="${f.id === "status" ? "pill status" : "pill"}"
+          class="${isStatus(f) ? "pill status" : "pill"}"
           style="--tint:${colors.get(label)}"
           >${label}</span
         >`;

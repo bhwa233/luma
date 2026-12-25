@@ -218,6 +218,7 @@ export function livePage(t: SheetResource, c: LiveConfig) {
         options,
         colors,
         optionIds,
+        statusGroups,
         sparkline,
         checkDisplay,
         display,
@@ -236,6 +237,7 @@ export function livePage(t: SheetResource, c: LiveConfig) {
         options,
         colors,
         optionIds,
+        statusGroups,
       }),
     ),
     views: t.views

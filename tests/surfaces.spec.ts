@@ -10,19 +10,19 @@ test("表格紧凑页头、独立浮层色、优先级改色和重排持久化",
   expect(rect.y).toBeLessThanOrEqual(145);
   const cell = (y: number) =>
     canvas.click({ position: { x: rect.width * 0.56, y } });
-  const dot = (name: string) =>
+  const tag = (name: string) =>
     p
       .getByRole("option", { name, exact: true })
-      .locator("span[aria-hidden=true]")
+      .locator(".option-value:not([data-status])")
       .first();
   await cell(56);
   await expect(p.locator('[data-slot="select-content"]')).toHaveCSS(
     "background-color",
     "rgb(38, 38, 38)",
   );
-  await expect(dot("P0")).toHaveCSS("background-color", "rgb(239, 83, 80)");
-  await expect(dot("P1")).toHaveCSS("background-color", "rgb(245, 158, 11)");
-  await expect(dot("P2")).toHaveCSS("background-color", "rgb(59, 130, 246)");
+  await expect(tag("P0")).toHaveCSS("--option-color", "#ef5350");
+  await expect(tag("P1")).toHaveCSS("--option-color", "#f59e0b");
+  await expect(tag("P2")).toHaveCSS("--option-color", "#3b82f6");
   await p.keyboard.press("Escape");
   await cell(16);
   await p.getByLabel("选项颜色 1").click();
@@ -35,7 +35,7 @@ test("表格紧凑页头、独立浮层色、优先级改色和重排持久化",
   await expect(p.getByRole("status")).toHaveAttribute("aria-busy", "false");
   await p.reload();
   await cell(56);
-  await expect(dot("P0")).toHaveCSS("background-color", "rgb(165, 78, 204)");
+  await expect(tag("P0")).toHaveCSS("--option-color", "#a54ecc");
   await expect(p.getByRole("option", { name: "P0" })).toHaveAttribute(
     "aria-selected",
     "true",

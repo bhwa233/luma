@@ -1682,6 +1682,8 @@ const messages: Record<string, string> = {
   确认恢复: "Confirm restore",
   预览恢复: "Preview restore",
   待处理: "To do",
+  未开始: "Not started",
+  状态分组: "Status group",
   进行中: "In progress",
   已完成: "Done",
   产品设计原则: "Product design principles",

@@ -227,6 +227,9 @@ export const fieldSchema = z.looseObject({
   sparkline: z.boolean().optional(),
   multiline: z.boolean().optional(),
   colors: z.array(z.string()).optional(),
+  statusGroups: z
+    .union([z.literal(false), z.array(z.enum(["todo", "doing", "done"]))])
+    .optional(),
   single: z.boolean().optional(),
   inverse: id.optional(),
   candidateView: id.optional(),
@@ -467,6 +470,11 @@ export function validateResources(items: Resource[]) {
     if (item.kind === "note") mapsIn(item.doc);
     if (item.kind === "table") {
       for (const f of item.fields ?? []) {
+        if (
+          f.statusGroups &&
+          (f.type !== "choice" || f.statusGroups.length !== f.options?.length)
+        )
+          throw Error("状态分组与选项不匹配");
         if (
           f.optionIds &&
           (f.options?.length !== f.optionIds.length ||

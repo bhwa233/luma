@@ -196,7 +196,16 @@ export default function Workbench({
     )
       return warn(tr("该视图或状态字段不可编辑"));
     const value =
-      f.type === "check" ? (r.done ? "" : "1") : r.done ? s.pending : s.done;
+      f.type === "check"
+        ? r.done
+          ? ""
+          : "1"
+        : ((r.done ? s.pending : s.done) ??
+          f.options?.find(
+            (_, i) =>
+              f.statusGroups &&
+              f.statusGroups[i] === (r.done ? "todo" : "done"),
+          ));
     if (
       value === undefined ||
       (f.type === "choice" && !f.options?.includes(value))

@@ -78,6 +78,8 @@ import { project, Rules, ColumnTools } from "./GridTools";
 import Papa from "papaparse";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Surface } from "./ui/surface";
+import { groupTags } from "./grid-tags";
+import { isStatus } from "@luma/contracts";
 import { optionColor } from "./optionColors";
 import { GridMenu } from "./GridMenu";
 import {
@@ -497,6 +499,7 @@ function SheetGrid(props: Props) {
   }
   const status = fields.find((f) => f.id === "status") ?? {
     id: "status",
+    type: "choice" as const,
     title: tr("状态"),
     options: [],
   };
@@ -917,6 +920,7 @@ function SheetGrid(props: Props) {
       overscrollBehavior: "auto",
       disableDblclickAutoResizeColWidth: true,
       select: { outsideClickDeselect: false, disableHeaderSelect: canReorder },
+      ...groupTags(fields, view),
       groupBy: view.group
         ? view.subgroup
           ? ["__group", "__subgroup"]
@@ -2640,6 +2644,7 @@ function SheetGrid(props: Props) {
                   value,
                   label: value,
                   color: optionColor(status, i),
+                  status: isStatus(status),
                 })),
               ]}
               change={(filter) => saveView({ ...view, filter })}
@@ -3282,6 +3287,7 @@ function SheetGrid(props: Props) {
                               value,
                               label: value,
                               color: optionColor(target.field, i),
+                              status: isStatus(target.field),
                             }))),
                       ]}
                       change={(value) =>

@@ -261,8 +261,10 @@ function enhanceTable(table: HTMLTableElement) {
     rows = Array.from(body.rows);
   const details = recordDetails();
   const colors = heads.map(() => new Map<string, string>());
+  const statuses = new Set<number>();
   for (const row of rows) {
     Array.from(row.cells).forEach((cell, i) => {
+      if (cell.querySelector(".pill.status")) statuses.add(i);
       cell
         .querySelectorAll<HTMLElement>(".pill")
         .forEach((pill) =>
@@ -416,7 +418,7 @@ function enhanceTable(table: HTMLTableElement) {
                     ? "☑"
                     : "☐"
                   : v
-                    ? tag(v, colors[field]?.get(v))
+                    ? tag(v, colors[field]?.get(v), statuses.has(field))
                     : t("空值")}
                 {filter === v && <Check />}
               </Button>
@@ -493,9 +495,12 @@ const table = main.querySelector<HTMLTableElement>(".scroll table");
 if (table) enhanceTable(table);
 else enhanceArticle();
 
-function tag(label: string, tint?: string) {
+function tag(label: string, tint?: string, status = false) {
   return tint && /^#[0-9a-f]{6}$/i.test(tint) ? (
-    <span className="pill" style={{ "--tint": tint } as CSSProperties}>
+    <span
+      className={status ? "pill status" : "pill"}
+      style={{ "--tint": tint } as CSSProperties}
+    >
       {label}
     </span>
   ) : (
@@ -515,7 +520,9 @@ function EmbeddedTable({
     if (!v || !tints[i]?.size) return display(v, i);
     return (columns[i].type === "multi" ? v.split("，") : [v]).map(
       (label, j) => (
-        <Fragment key={j}>{tag(label, tints[i].get(label))}</Fragment>
+        <Fragment key={j}>
+          {tag(label, tints[i].get(label), columns[i].status)}
+        </Fragment>
       ),
     );
   }
@@ -570,7 +577,7 @@ function EmbeddedTable({
             tint = tints[i].get(label);
           chip.textContent = label;
           if (tint && /^#[0-9a-f]{6}$/i.test(tint)) {
-            chip.className = "pill";
+            chip.className = c.status ? "pill status" : "pill";
             chip.style.setProperty("--tint", tint);
           }
           value.appendChild(chip);

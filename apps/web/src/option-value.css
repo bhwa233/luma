@@ -1,0 +1,34 @@
+.option-value {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  max-width: 100%;
+  min-width: 0;
+  height: 20px;
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--option-color) 19%, white);
+  color: color-mix(in srgb, var(--option-color) 36%, #121212);
+}
+[data-theme="dark"] .option-value {
+  background: var(--option-dark);
+  color: color-mix(in srgb, var(--option-color) 12%, white);
+}
+.option-value + .option-value {
+  margin-left: 4px;
+}
+.option-value[data-status] {
+  padding: 0 8px;
+  gap: 6px;
+  border-radius: 999px;
+}
+.option-value .option-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--option-color);
+}

@@ -359,6 +359,7 @@ export default function BoardCanvas({
                         {i > 0 && " · "}
                         <OptionValue
                           value={r[k]}
+                          status={r.statusKeys?.includes(k)}
                           colors={
                             k === "status" || k === "group" || k === "category"
                               ? r.tints?.[k]

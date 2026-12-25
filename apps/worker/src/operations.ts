@@ -312,7 +312,7 @@ export const extraTools = {
   }),
   create_folder: op("edit", "创建目录", create),
   create_shortcut: op("edit", "创建快捷方式", { ...create, target: id }),
-  create_table: op("edit", "创建多维表，字段 ID 自定义", {
+  create_table: op("edit", "创建多维表，字段 ID 自定义。状态字段使用 type=choice，statusGroups 与 options 逐项对应（todo/doing/done）", {
     ...create,
     fields: z.array(field).min(1).max(200).optional(),
   }),
@@ -600,7 +600,7 @@ export const extraTools = {
   ),
   create_field: op(
     "manage",
-    "新增字段，可用 position 指定视图及右邻字段，defaultValue 用选项名称，多选以逗号分隔",
+    "新增字段，状态字段使用 type=choice，statusGroups 与 options 逐项对应（todo/doing/done）。可用 position 指定视图及右邻字段，defaultValue 用选项名称，多选以逗号分隔",
     {
       position: z.object({ viewId: id, beforeFieldId: id }).optional(),
       ...write,
@@ -609,7 +609,7 @@ export const extraTools = {
   ),
   update_field: op(
     "manage",
-    "按 ID 更新字段和选项，提供完整定义，保留 optionIds 可重命名，defaultValue 使用新名称，多选以逗号分隔",
+    "按 ID 更新字段和选项，状态字段使用 type=choice，statusGroups 与 options 逐项对应（todo/doing/done），传 false 转回单选。提供完整定义，保留 optionIds 可重命名，defaultValue 使用新名称，多选以逗号分隔",
     { ...write, field },
   ),
   duplicate_fields: op("manage", "按视图顺序一次复制多列及数据", {
