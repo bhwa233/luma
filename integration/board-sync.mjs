@@ -138,6 +138,175 @@ export async function boardSync(base, both) {
     const createdId = (await panel.innerText()).match(/mcp-[0-9a-f-]{36}/)?.[0];
     expect((await both("read_resource", { id: createdId })).title).toBe(title);
     console.log("Agent schema discovery, approval and MCP readback verified");
+    await b.unroute("**/api/ai/chat");
+    const grouped = title + " grouped";
+    let attempts = 0;
+    await b.route("**/api/ai/tools/update_resource", (route) => {
+      if (
+        route.request().method() === "POST" &&
+        !route.request().postDataJSON().preview &&
+        ++attempts === 1
+      )
+        return route.fulfill({ status: 503, json: { error: "temporary" } });
+      return route.continue();
+    });
+    await b.route("**/api/ai/chat", (route) => {
+      const prompt = JSON.parse(route.request().postDataJSON().prompt);
+      const steps = ["create_note", "update_resource"].map((target, i) => ({
+        op: "operation",
+        target,
+        text: prompt.definitions
+          ? JSON.stringify(
+              i
+                ? {
+                    id: "$1.id",
+                    expectedRevision: "$1.revision",
+                    title: grouped,
+                  }
+                : { title: grouped + " draft", text: "demo" },
+            )
+          : undefined,
+      }));
+      return route.fulfill({
+        contentType: "text/event-stream",
+        body:
+          "data: " +
+          JSON.stringify({ text: JSON.stringify({ steps }) }) +
+          '\n\ndata: {"done":true}\n\n',
+      });
+    });
+    await panel.locator("textarea").fill("创建笔记并重命名");
+    await panel.getByLabel("发送给 AI").click();
+    const groupedConfirm = panel.getByRole("button", {
+      name: "确认执行",
+      exact: true,
+    });
+    await expect(groupedConfirm).toBeVisible({ timeout: 15000 });
+    expect(writes).toBe(1);
+    await groupedConfirm.click();
+    await panel
+      .getByRole("button", { name: "继续执行" })
+      .click({ timeout: 15000 });
+    await expect(panel.getByText("执行回执 · 已完成")).toBeVisible({
+      timeout: 15000,
+    });
+    expect(writes).toBe(2);
+    expect(attempts).toBe(2);
+    await panel.getByText("查看变更").last().click();
+    const ids = (await panel.innerText()).match(/mcp-[0-9a-f-]{36}/g);
+    expect((await both("read_resource", { id: ids.at(-1) })).title).toBe(
+      grouped,
+    );
+    console.log(
+      "Agent dependent writes resume without repeating successful steps",
+    );
+    await panel
+      .getByRole("button", { name: "撤销", exact: true })
+      .last()
+      .click();
+    await panel.getByRole("button", { name: "确认移入回收站" }).click();
+    await expect(
+      panel.getByText("已撤销", { exact: false }).last(),
+    ).toBeVisible({ timeout: 15000 });
+    console.log("Version-checked group undo verified");
+    await b.unroute("**/api/ai/chat");
+    const originalChain = [
+      [
+        "create_table",
+        {
+          title: "AI demo",
+          fields: [{ id: "name", title: "事项", type: "text" }],
+        },
+      ],
+      [
+        "create_field",
+        {
+          id: "$1.id",
+          expectedRevision: "$1.revision",
+          field: { id: "done", title: "完成", type: "check" },
+        },
+      ],
+      ...["设计", "开发", "验收"].map((name, j) => [
+        "create_record",
+        {
+          id: "$1.id",
+          expectedRevision: "$" + (j + 2) + ".revision",
+          cells: { name },
+        },
+      ]),
+    ];
+    let corrected = false;
+    await b.route("**/api/ai/chat", (route) => {
+      const prompt = JSON.parse(route.request().postDataJSON().prompt);
+      if (prompt.correction?.includes("Sensitive")) corrected = true;
+      const chain = corrected
+        ? [
+            [
+              "create_table",
+              {
+                title: "AI demo",
+                fields: [
+                  { id: "name", title: "事项", type: "text" },
+                  { id: "done", title: "完成", type: "check" },
+                ],
+              },
+            ],
+            ...["设计", "开发", "验收"].map((name, j) => [
+              "create_record",
+              {
+                id: "$1.id",
+                expectedRevision: "$" + (j + 1) + ".revision",
+                cells: { name },
+              },
+            ]),
+            ["read_resource", { id: "$1.id" }],
+          ]
+        : originalChain;
+      const steps = chain.map(([target, args]) => ({
+        op: "operation",
+        target,
+        text: prompt.definitions ? JSON.stringify(args) : undefined,
+      }));
+      return route.fulfill({
+        contentType: "text/event-stream",
+        body:
+          "data: " +
+          JSON.stringify({ text: JSON.stringify({ steps }) }) +
+          '\n\ndata: {"done":true}\n\n',
+      });
+    });
+    await panel
+      .locator("textarea")
+      .fill("新建表格，添加完成列并写入设计、开发、验收三行");
+    await panel.getByLabel("发送给 AI").click();
+    await expect(groupedConfirm).toBeVisible({ timeout: 15000 });
+    const tableResponse = b.waitForResponse(
+      (res) =>
+        res.url().endsWith("/api/ai/tools/create_table") &&
+        res.request().method() === "POST" &&
+        !res.request().postDataJSON().preview,
+      { timeout: 15000 },
+    );
+    await groupedConfirm.click();
+    const createdTable = await (await tableResponse).json();
+    expect(createdTable.id).toBeTruthy();
+
+    await expect(panel.getByText("执行回执 · 已完成").last()).toBeVisible({
+      timeout: 15000,
+    });
+    await panel.getByText("查看变更").last().click();
+    expect(corrected).toBe(true);
+    await expect(panel).toContainText(createdTable.id);
+    const sheet = await both("read_resource", { id: createdTable.id });
+    expect(sheet.rows.map((row) => row.cells.name)).toEqual([
+      "设计",
+      "开发",
+      "验收",
+    ]);
+    expect(sheet.fields.map((f) => f.id)).toEqual(["name", "done"]);
+    console.log(
+      "Five-step create table, field, three rows verified via MCP and HTTP",
+    );
     await both("ensure_note_map", { mutationId: randomUUID() });
     const mapRead = () => both("list_blocks", { id: "luma-global-map" });
     const state = await mapRead();

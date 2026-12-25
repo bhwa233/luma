@@ -1,3 +1,4 @@
+import { calls } from "./agent-executor";
 import { sensitive } from "./cloud-tools";
 import { duplicates, inspection, promotion } from "./agent-tasks";
 import { useState, useMemo } from "react";
@@ -9,7 +10,7 @@ import {
   ConfirmationAccepted,
   ConfirmationRejected,
 } from "./ai-elements/confirmation";
-import { type Resource, initialFields } from "@luma/contracts";
+import { type Resource, initialFields, operationNames } from "@luma/contracts";
 import { prepare, type Plan } from "./ai-workspace";
 import { policy, type Round } from "./ai-client";
 import { Picker } from "./TableControls";
@@ -43,6 +44,12 @@ export function Approval({
   locate: (id: string, row?: string) => void;
 }) {
   const saved = r.plan!;
+  const batch = calls(saved);
+  const multi = batch.length > 1;
+  const completed = saved.receipts?.length ?? 0;
+  const titleFor = (j: number) =>
+    operationNames[batch[j].name as keyof typeof operationNames] ??
+    batch[j].name;
   const [draft, set] = useState(saved);
   const [edit, toggle] = useState(false);
   const { state } = saved;
@@ -95,6 +102,7 @@ export function Approval({
     }
   }, [draft, items, r.id, state, excluded, all]);
   const [armed, arm] = useState(false);
+  const [confirmUndo, setConfirmUndo] = useState(false);
   const extraCheck = !!saved.cloud && sensitive(saved.cloud);
   const risky = chosen.steps.some((s) => s.op === "remove" || s.op === "trash");
   const first = draft.steps[0];
@@ -118,8 +126,18 @@ export function Approval({
       <ConfirmationRequest>
         <div className="text-xs text-muted-foreground flex gap-2 items-center">
           <Check size={14} className="text-emerald-500" />
-          已读取 {r.sources.length} 个来源 ·{" "}
-          {r.mode === "Plan" ? "计划预览" : "等待确认"}
+          {multi ? (
+            completed ? (
+              "已完成 " + completed + "/" + batch.length
+            ) : (
+              "待确认 · " + batch.length + " 项操作"
+            )
+          ) : (
+            <>
+              已读取 {r.sources.length} 个来源 ·{" "}
+              {r.mode === "Plan" ? "计划预览" : "等待确认"}
+            </>
+          )}
         </div>
         {conversion && note && table && (
           <>
@@ -185,7 +203,7 @@ export function Approval({
               hits[0];
             return (
               <div className="border-t border-border pt-2 grid gap-1" key={j}>
-                {!conversion && draft.steps.length > 1 && (
+                {!saved.cloud && !conversion && draft.steps.length > 1 && (
                   <Button
                     variant="ghost"
                     size="xs"
@@ -252,7 +270,23 @@ export function Approval({
                     </div>
                   </div>
                 )}
-                {saved.cloud ? (
+                {multi ? (
+                  <details>
+                    <summary className="flex cursor-pointer items-center gap-2 py-1">
+                      <span className="rounded-full bg-muted px-2">
+                        {j + 1}
+                      </span>
+                      {titleFor(j)}
+                      <span className="ml-auto text-xs text-muted-foreground">
+                        {j < completed ? "已完成" : "参数 ⌄"}
+                      </span>
+                    </summary>
+                    <code>{batch[j].name}</code>
+                    <pre className="whitespace-pre-wrap break-all">
+                      {JSON.stringify(batch[j].args, null, 2)}
+                    </pre>
+                  </details>
+                ) : saved.cloud ? (
                   <>
                     <strong>{saved.cloud.description}</strong>
                     <code>
@@ -390,14 +424,18 @@ export function Approval({
               disabled={busy || disabled}
               variant={extraCheck ? "destructive" : "default"}
               onClick={() =>
-                extraCheck && !armed ? arm(true) : execute(chosen)
+                extraCheck && !armed ? arm(true) : execute(saved)
               }
             >
               {extraCheck && !armed
                 ? "检查高风险操作"
-                : saved.cloud.scope === "read"
-                  ? "确认读取"
-                  : "确认执行 " + saved.cloud.name}
+                : multi
+                  ? completed
+                    ? "继续执行"
+                    : "确认执行"
+                  : saved.cloud.scope === "read"
+                    ? "确认读取"
+                    : "确认执行 " + saved.cloud.name}
             </ConfirmationAction>
           ) : mode !== "Agent" ? (
             <ConfirmationAction onClick={switchAgent}>
@@ -434,14 +472,18 @@ export function Approval({
           )}
         </ConfirmationActions>
       </ConfirmationRequest>
-      <ConfirmationRejected>已取消</ConfirmationRejected>
+      <ConfirmationRejected>
+        {completed ? "已停止，已完成 " + completed + " 项" : "已取消"}
+      </ConfirmationRejected>
       <ConfirmationAccepted>
         <div className="flex gap-1 items-center">
           <Check size={15} className="text-emerald-500" />
           {state === "undone"
             ? "已撤销"
             : saved.cloud
-              ? "已执行 · " + saved.cloud.name
+              ? multi
+                ? "执行回执 · 已完成"
+                : "已执行 · " + saved.cloud.name
               : saved.transform
                 ? saved.labels?.[0]?.split("\n")[0]
                 : saved.conversion
@@ -474,15 +516,25 @@ export function Approval({
                   size="xs"
                   variant="outline"
                   disabled={disabled}
-                  onClick={undo}
+                  onClick={() =>
+                    saved.cloud && !confirmUndo ? setConfirmUndo(true) : undo()
+                  }
                 >
-                  撤销
+                  {confirmUndo ? "确认移入回收站" : "撤销"}
                 </Button>
               )}
             </>
           )}
         </div>
-        <details open={!!saved.cloud}>
+        {multi &&
+          state === "applied" &&
+          batch.map((call, j) => (
+            <div className="flex items-center gap-2" key={j}>
+              {j + 1}　{titleFor(j)}
+              <span className="ml-auto text-emerald-500">✓ 已完成</span>
+            </div>
+          ))}
+        <details open={!!saved.cloud && !multi}>
           <summary>查看变更</summary>
           <div className="whitespace-pre-wrap">{saved.labels?.join("\n")}</div>
         </details>

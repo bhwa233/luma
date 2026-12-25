@@ -1,3 +1,4 @@
+import { requiresReview, mayExecute } from "@luma/contracts";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -103,11 +104,8 @@ export function registry(c: Context<AppEnv>) {
           .safeParse(args);
         if (
           !request.success ||
-          request.data.mode === "Plan" ||
-          (request.data.mode === "Ask" && op.scope !== "read") ||
-          (op.scope !== "read" &&
-            op.scope !== "edit" &&
-            request.data.confirmName !== name)
+          !mayExecute(request.data.mode, request.data.mode, op.scope, false) ||
+          (requiresReview(name!, op.scope) && request.data.confirmName !== name)
         )
           return c.json({ error: "请确认操作及权限" }, 403);
         args = request.data.args;

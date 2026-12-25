@@ -290,3 +290,4 @@ export * from "./hierarchy";
 export * from "./constraints";
 export * from "./mergeRecords";
 export * from "./assistant";
+export * from "./agentCatalog";

@@ -283,7 +283,7 @@ export class Assistant {
         ? service
           ? input.agent
             ? input.agent.cloud
-              ? " Call one tool at a time. Never invent an ID."
+              ? " Group related operations in a single plan. Never invent an ID."
               : " Call only the supplied named tools. Never invent an ID. Group changes into parallel calls for one review."
             : " Use workspace for reads or changes. Otherwise answer normally."
           : ' For reads or changes output only JSON {"steps":[...]} without fences. Otherwise answer normally.'

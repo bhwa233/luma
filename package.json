@@ -10,7 +10,7 @@
     "build": "pnpm typecheck && pnpm --filter @luma/web build",
     "deploy:check": "pnpm --filter @luma/worker exec wrangler deploy --env production --dry-run",
     "deploy:production": "pnpm deploy:check && pnpm --filter @luma/worker exec wrangler d1 migrations apply DB --remote --env production && pnpm --filter @luma/worker exec wrangler deploy --env production --keep-vars",
-    "typecheck": "tsc --noEmit && node scripts/check-operations.mjs",
+    "typecheck": "tsc --noEmit && node scripts/check-operations.mjs && node scripts/check-agent.mjs",
     "test": "playwright test",
     "preview:worker": "pnpm --filter @luma/worker dev",
     "test:cloud": "pnpm build && node integration/run.mjs && pnpm test:coverage && pnpm test:operations && pnpm test:accounts",
