@@ -2,6 +2,11 @@ import { CustomLayout, type TYPES } from "@visactor/vtable";
 import { isStatus, valueColors, type Field } from "@luma/contracts";
 import { tagStyle } from "./tagStyle";
 
+// VRender measures Tag panels from font size and padding. A middle anchor
+// keeps the glyphs and optional status dot on the panel's center line.
+const tagHeight = 20;
+const fontSize = 13;
+
 export function gridTags(
   field: Field,
   wrap = false,
@@ -34,11 +39,11 @@ export function gridTags(
       const tag = new CustomLayout.Tag({
         text,
         space: 6,
-        padding: [3.5, pad],
+        padding: [(tagHeight - fontSize) / 2, pad],
         textStyle: {
-          fontSize: 13,
+          fontSize,
           fontWeight: 500,
-          lineHeight: 20,
+          textBaseline: "middle",
           fill: style.foreground,
           fontFamily: "Geist, sans-serif",
           ellipsis: "…",
@@ -52,7 +57,7 @@ export function gridTags(
         panel: {
           visible: true,
           fill: style.background,
-          cornerRadius: status ? 10 : 4,
+          cornerRadius: status ? tagHeight / 2 : 4,
         },
         ...(fit ? {} : { maxWidth: Math.max(35, width - 20) }),
         pickable: false,
@@ -65,25 +70,25 @@ export function gridTags(
         (wrap || height >= 54)
       ) {
         x = 10;
-        y += 24;
+        y += tagHeight + 4;
       }
-      if (!forComputation && (x >= width - 6 || y + 20 > height)) break;
+      if (!forComputation && (x >= width - 6 || y + tagHeight > height)) break;
       tags.push({ tag, x, y });
       x += size + 4;
     }
     const top = Math.max(
       0,
-      Math.floor((height - (tags.at(-1)?.y ?? 0) - 20) / 2),
+      Math.floor((height - (tags.at(-1)?.y ?? 0) - tagHeight) / 2),
     );
     for (const item of tags) {
-      item.tag.setAttributes({ x: item.x, y: item.y + top });
+      item.tag.setAttributes({ x: item.x, y: item.y + top + tagHeight / 2 });
       // VRender's Tag narrows removeChild versus the public INode declaration.
       rootContainer.add(
         item.tag as unknown as Parameters<typeof rootContainer.add>[0],
       );
     }
     if (forComputation)
-      rootContainer.setAttributes({ height: y + 30, width: x + 6 });
+      rootContainer.setAttributes({ height: y + tagHeight + 10, width: x + 6 });
     return { rootContainer, renderDefault: !!offset };
   };
 }
