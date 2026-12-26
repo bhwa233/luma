@@ -1,3 +1,4 @@
+import { markdownBlocks } from "@luma/contracts/migration";
 import { replaceNoteText } from "./note-replace";
 import {
   validJournal,
@@ -417,7 +418,10 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
       check(item.kind === "note");
       item.doc = {
         type: "doc",
-        content: c.text.split("\n").map((line) => block(line)),
+        content:
+          c.format === "markdown"
+            ? markdownBlocks(c.text)
+            : c.text.split("\n").map((line) => block(line)),
       };
       return;
     case "move_block": {

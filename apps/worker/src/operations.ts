@@ -373,7 +373,11 @@ export const extraTools = {
   list_trash: op("read", "列出回收站", page),
   trash_resource: op("manage", "移入回收站", write),
   restore_resource: op("manage", "从回收站恢复", write),
-  replace_note: op("edit", "替换笔记全文为纯文本段落", { ...write, text }),
+  replace_note: op(
+    "edit",
+    "替换笔记全文，默认纯文本，format=markdown 解析富文本",
+    { ...write, text, format: z.enum(["text", "markdown"]).optional() },
+  ),
   embed_table: op(
     "edit",
     "在笔记中嵌入已有多维表格，默认追加并显示首个视图，可用 replaceBlockId 原位替换表格引用",

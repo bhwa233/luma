@@ -139,6 +139,7 @@ Cloudflare Workers Builds 的 Luma Production 监听 bhwa233/luma 的 main 分�
 - MCP 和 HTTP v1 通过 create_view 或 update_view 设置 layout 为 calendar，layoutField 指向日期字段。通过 update_record 设置该字段为 YYYY-MM-DD 或空字符串。月周切换只影响当前浏览器的展示。
 - 公式支持四则运算、比较、SUM、IF、CONCAT、TODAY 和 DATE_DIFF。例如 `DATE_DIFF({截止日期}, TODAY())`。引用以字段 ID 保存。查找列通过关联记录读取对应目标列的值。笔记与表格附件单个最大 200 MiB。
 - Markdown 交换保留单独成行的 Luma 资源链接。目标和附件需要已存在于工作区。跨实例完整迁移使用 .luma 或 ZIP。
+- MCP 与 HTTP v1 的 `import_resource`（`format: "markdown"`，正文传 `data`）和 `replace_note`（`format: "markdown"`，正文传 `text`）共用 Markdown 解析，支持标题、行内样式、HTTP(S) 链接、嵌套列表、引用、代码块和 GFM 表格。替换全文需传 `id`、`expectedRevision` 和 `mutationId`，省略格式或指定 `text` 仍按纯文本处理。已有笔记不会自动重排。
 - 内置扩展经 apps/web/src/contributions.ts 注册，支持命令、菜单位置、编辑器扩展、字段格式化和主题。只在构建时装入可信模块。注册表不提供第三方代码沙箱。
 - 桌面回归使用 Google Chrome for Testing。将 CHROMIUM_PATH 指向本机 Chrome 可执行文件，依次运行 `pnpm test` 和 `pnpm test:cloud`。输入法用例通过 Chrome DevTools Protocol 发送组合输入。
 

@@ -7,7 +7,7 @@ import {
   plainText,
   type Resource,
 } from "@luma/contracts";
-import { block } from "./commands";
+import { markdownBlocks } from "@luma/contracts/migration";
 import type { Command } from "./operations";
 
 export async function decodeFile(
@@ -16,18 +16,7 @@ export async function decodeFile(
   if (c.format === "markdown")
     return {
       kind: "note",
-      doc: {
-        type: "doc",
-        content: c.data.split(/\r?\n/).map((s, i) => {
-          const m = /^(#{1,6}) (.*)$/.exec(s);
-          return block(
-            m ? m[2] : s,
-            m ? "heading" : "paragraph",
-            m?.[1].length,
-            "line-" + i,
-          );
-        }),
-      },
+      doc: { type: "doc", content: markdownBlocks(c.data) },
     };
   let matrix: string[][] = [];
   if (c.format === "csv") {

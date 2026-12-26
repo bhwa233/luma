@@ -1,7 +1,7 @@
 import { widgetText } from "./widgets";
 import { unzipSync } from "fflate";
 import Papa from "papaparse";
-import { marked, type Token } from "marked";
+import { marked, type Token, type Tokens } from "marked";
 import {
   detailId,
   cellWire,
@@ -467,80 +467,7 @@ export async function parseSources(
         attrs: { asset: id, title: title || base(key) },
       });
     }
-    function inline(tokens: Token[], marks: Block["marks"] = []): Block[] {
-      return tokens.flatMap((t): Block[] => {
-        if (t.type === "br") return [{ type: "hardBreak" }];
-        if (t.type === "link" || t.type === "image") {
-          const size = embeds.length;
-          reference(t.href, t.text);
-          if (size !== embeds.length) return [];
-        }
-        const mark =
-          t.type === "strong"
-            ? "bold"
-            : t.type === "em"
-              ? "italic"
-              : t.type === "del"
-                ? "strike"
-                : t.type === "codespan"
-                  ? "code"
-                  : t.type === "link" && /^https?:\/\//i.test(t.href)
-                    ? "link"
-                    : "";
-        const next = mark
-          ? [
-              ...marks,
-              {
-                type: mark,
-                ...(mark === "link"
-                  ? { attrs: { href: (t as { href: string }).href } }
-                  : {}),
-              },
-            ]
-          : marks;
-        if ("tokens" in t && t.tokens) return inline(t.tokens, next);
-        const value = "text" in t ? t.text : t.raw;
-        return value ? [{ type: "text", text: value, marks: next }] : [];
-      });
-    }
-    const para = (s: string): Block => ({
-      type: "paragraph",
-      content: s ? [{ type: "text", text: s }] : [],
-    });
-    for (const t of marked.lexer(text(files.get(path)!))) {
-      if (t.type === "space") continue;
-      let b: Block;
-      if (t.type === "heading" || t.type === "paragraph")
-        b = {
-          type: t.type,
-          attrs: t.type === "heading" ? { level: t.depth } : undefined,
-          content: inline(t.tokens ?? []),
-        };
-      else if (t.type === "code")
-        b = { ...para(t.text), type: "codeBlock", attrs: { language: t.lang } };
-      else if (t.type === "list")
-        b = {
-          type: t.ordered ? "orderedList" : "bulletList",
-          content: t.items.map((it: { text: string }) => ({
-            type: "listItem",
-            content: [
-              {
-                type: "paragraph",
-                content: inline(marked.Lexer.lexInline(it.text)),
-              },
-            ],
-          })),
-        };
-      else if (t.type === "blockquote")
-        b = { type: "blockquote", content: [para(t.text)] };
-      else if (t.type === "hr") b = { type: "horizontalRule" };
-      else b = para(t.raw);
-      doc.content!.push(b, ...embeds.splice(0));
-    }
-    if (!doc.content!.length) doc.content!.push(para(""));
-    doc.content!.forEach(
-      (b, i) => (b.attrs = { ...b.attrs, block_id: "line-" + i }),
-    );
+    doc.content = markdownBlocks(text(files.get(path)!), reference, embeds);
   }
   if (items.length > 2000) throw Error("size");
   linkSources(items, warnings, paths);
@@ -572,6 +499,116 @@ export async function parseSources(
     paths,
     batch,
   });
+}
+
+export function markdownBlocks(
+  source: string,
+  reference?: (href: string, title: string) => void,
+  embeds: Block[] = [],
+): Block[] {
+  function inline(tokens: Token[], marks: Block["marks"] = []): Block[] {
+    return tokens.flatMap((t): Block[] => {
+      if (t.type === "br") return [{ type: "hardBreak" }];
+      if (t.type === "link" || t.type === "image") {
+        const size = embeds.length;
+        reference?.(t.href, t.text);
+        if (size !== embeds.length) return [];
+      }
+      const mark =
+        t.type === "strong"
+          ? "bold"
+          : t.type === "em"
+            ? "italic"
+            : t.type === "del"
+              ? "strike"
+              : t.type === "codespan"
+                ? "code"
+                : t.type === "link" && /^https?:\/\//i.test(t.href)
+                  ? "link"
+                  : "";
+      const next = mark
+        ? [
+            ...marks,
+            {
+              type: mark,
+              ...(mark === "link"
+                ? { attrs: { href: (t as { href: string }).href } }
+                : {}),
+            },
+          ]
+        : marks;
+      if ("tokens" in t && t.tokens) return inline(t.tokens, next);
+      const value = "text" in t ? t.text : t.raw;
+      return value ? [{ type: "text", text: value, marks: next }] : [];
+    });
+  }
+  const para = (s: string): Block => ({
+    type: "paragraph",
+    content: s ? [{ type: "text", text: s }] : [],
+  });
+
+  function blocks(tokens: Token[]): Block[] {
+    return tokens.flatMap((t): Block[] => {
+      switch (t.type) {
+        case "space":
+          return [];
+        case "heading":
+          return [
+            {
+              type: "heading",
+              attrs: { level: t.depth },
+              content: inline((t as Tokens.Heading).tokens),
+            },
+          ];
+        case "paragraph":
+        case "text":
+          return [{ type: "paragraph", content: inline(t.tokens ?? [t]) }];
+        case "code":
+          return [
+            { ...para(t.text), type: "codeBlock", attrs: { language: t.lang } },
+          ];
+        case "list":
+          return [
+            {
+              type: t.ordered ? "orderedList" : "bulletList",
+              ...(t.ordered ? { attrs: { start: t.start } } : {}),
+              content: t.items.map((it: Tokens.ListItem) => {
+                const content = blocks(it.tokens);
+                if (content[0]?.type !== "paragraph") content.unshift(para(""));
+                return { type: "listItem", content };
+              }),
+            },
+          ];
+        case "blockquote":
+          return [{ type: "blockquote", content: blocks((t as Tokens.Blockquote).tokens) }];
+        case "hr":
+          return [{ type: "horizontalRule" }];
+        case "table":
+          return [
+            {
+              type: "table",
+              content: [t.header, ...t.rows].map((row) => ({
+                type: "tableRow",
+                content: row.map((cell: Tokens.TableCell) => ({
+                  type: cell.header ? "tableHeader" : "tableCell",
+                  content: [
+                    { type: "paragraph", content: inline(cell.tokens) },
+                  ],
+                })),
+              })),
+            },
+          ];
+        default:
+          return [para(t.raw)];
+      }
+    });
+  }
+  const content = marked
+    .lexer(source)
+    .flatMap((t) => [...blocks([t]), ...embeds.splice(0)]);
+  if (!content.length) content.push(para(""));
+  content.forEach((b, i) => (b.attrs = { ...b.attrs, block_id: "line-" + i }));
+  return content;
 }
 
 export function scopeResources(all: Resource[], root: string | null) {

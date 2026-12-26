@@ -217,7 +217,35 @@ const write = (r, props = {}) => ({
 });
 await both("ensure_default_board", { mutationId: uuid() }, 403);
 await both("ensure_note_map", { mutationId: uuid() }, 403);
+const md = {
+  title: "Markdown",
+  format: "markdown",
+  data: "## Plan\n\n**Cost**\n\n| App | Price |\n|---|---|\n| [Luma](https://luma.bhwa233.com) | $3 |\n\n1. A\n   - B\n\n> *Quote*",
+  mutationId: uuid(),
+};
+await both("import_resource", md, 403);
 await access("edit");
+{
+  const page = await both("import_resource", md);
+  const { doc } = await both("read_resource", { id: page.id });
+  assert.deepEqual(doc.content.map(b => b.type), [
+    "heading", "paragraph", "table", "orderedList", "blockquote",
+  ]);
+  const [, cost, table, list, quote] = doc.content;
+  assert.equal(cost.content[0].marks[0].type, "bold");
+  assert.equal(table.content[0].content[0].type, "tableHeader");
+  const cell = table.content[1].content[0];
+  assert.equal(cell.type, "tableCell");
+  assert.equal(cell.content[0].content[0].marks[0].attrs.href, "https://luma.bhwa233.com");
+  assert.equal(list.content[0].content[1].type, "bulletList");
+  assert.equal(quote.content[0].content[0].marks[0].type, "italic");
+  const plain = await both("replace_note", write(page, { text: "**literal**" }));
+  assert.equal((await both("read_resource", { id: page.id })).doc.content[0].content[0].text, "**literal**");
+  const rich = { format: "markdown", text: md.data };
+  await both("replace_note", write(page, rich), 409);
+  await both("replace_note", write(plain, rich));
+  assert.deepEqual((await both("read_resource", { id: page.id })).doc, doc);
+}
 {
  const page=await both("create_note",{title:"Linked",text:"Test",mutationId:uuid()})
  const table=await both("create_table",{title:"Source",mutationId:uuid()})
