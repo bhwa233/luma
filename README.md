@@ -139,7 +139,7 @@ Cloudflare Workers Builds 的 Luma Production 监听 bhwa233/luma 的 main 分�
 - MCP 和 HTTP v1 通过 create_view 或 update_view 设置 layout 为 calendar，layoutField 指向日期字段。通过 update_record 设置该字段为 YYYY-MM-DD 或空字符串。月周切换只影响当前浏览器的展示。
 - 公式支持四则运算、比较、SUM、IF、CONCAT、TODAY 和 DATE_DIFF。例如 `DATE_DIFF({截止日期}, TODAY())`。引用以字段 ID 保存。查找列通过关联记录读取对应目标列的值。笔记与表格附件单个最大 200 MiB。
 - Markdown 交换保留单独成行的 Luma 资源链接。目标和附件需要已存在于工作区。跨实例完整迁移使用 .luma 或 ZIP。
-- MCP 与 HTTP v1 的 `import_resource`（`format: "markdown"`，正文传 `data`）和 `replace_note`（`format: "markdown"`，正文传 `text`）共用 Markdown 解析，支持标题、行内样式、HTTP(S) 链接、嵌套列表、引用、代码块和 GFM 表格。替换全文需传 `id`、`expectedRevision` 和 `mutationId`，省略格式或指定 `text` 仍按纯文本处理。已有笔记不会自动重排。
+- MCP 与 HTTP v1 的 `import_resource`（`format: "markdown"`，正文传 `data`）和 `replace_note`（`format: "markdown"`，正文传 `text`）共用 Markdown 解析，支持标题、行内样式、HTTP(S) 链接、嵌套列表、引用、代码块和 GFM 表格。替换全文需传 `id`、`expectedRevision` 和 `mutationId`，省略格式或指定 `text` 仍按纯文本处理。已有笔记不会自动重排。全文替换会生成新的块 ID，原块引用不再定位到新内容。需要保留块引用时请使用 `replace_note_text` 局部替换。
 - 内置扩展经 apps/web/src/contributions.ts 注册，支持命令、菜单位置、编辑器扩展、字段格式化和主题。只在构建时装入可信模块。注册表不提供第三方代码沙箱。
 - 桌面回归使用 Google Chrome for Testing。将 CHROMIUM_PATH 指向本机 Chrome 可执行文件，依次运行 `pnpm test` 和 `pnpm test:cloud`。输入法用例通过 Chrome DevTools Protocol 发送组合输入。
 
@@ -633,3 +633,41 @@ MCP、HTTP v1 和已连接工作区的 AI 共用操作目录。
 - `analyze_map` 接受带 id 的 places 和可选 featureId，返回 GeoJSON collection 及所选对象的 metrics（km 或 squareMeters 和 inside）。无需访问外部服务。
 - `plan_route` 仅在用户同意后传 consent=true、2 至 20 个有序 stops 和 mode（auto、pedestrian、bicycle）。返回 geometry 和 route，包含 stops、km 和 seconds。需另行保存才写入。访客仅收到已发布的路径几何，不下发原始途经点清单。
 - 点击「规划」会把所选坐标和方式发送给 Valhalla。默认使用[公共演示服务](https://github.com/valhalla/valhalla#demo-server)，有频率和路线长度限制，禁止批处理。生产规模使用请在 Cloudflare 配置浏览器构建变量 `VITE_VALHALLA_URL` 和 Worker 变量 `LUMA_VALHALLA_URL` 为自建服务的完整 /route 地址，允许浏览器跨域 POST 及 X-Client-Id。浏览器变量不能包含密钥。服务失败或路径超出单图形限制时不会以直线代替道路。
+## 全部笔记：Note Base、属性、标签和保存视图
+
+笔记始终是一个独立 Resource。普通笔记标题下有可折叠的「笔记属性」面板；侧栏标签支持层级、创建、改名、合并及按标签查询（包含子标签）。一篇笔记可绑定多个稳定标签 ID，合并通过保留旧 ID 的重定向完成，不重写正文或批量修改历史笔记。别名和属性值进入检索；笔记引用保存目标资源 ID，在标题变更后仍能定位。锁定、回收、内部白板和记录详情笔记不可编辑属性。
+
+在「全部笔记 → 属性管理」定义文本、数字、日期、单选、多选、复选框、列表与笔记引用属性；支持可选默认值（普通新笔记初始化，既有笔记不回填，清空后不自动恢复）。属性 ID 独立于显示名称，已有值和类型不静默转换。单选/多选可追加选项；移除属性定义保留原笔记中的历史值。桌面点击属性单元格编辑，手机由行操作或正文标题下打开底部属性表单。
+
+命名视图保存目录及标签范围、资源类型、筛选、排序、搜索词、显示列及列宽、表格/列表/画册布局和列表/画册分组。切换不复制原笔记，所有编辑都回写原 Resource；工作区标签入口打开同一查询视图。表格沿用 CanvasGrid/VTable，列表和画册只渲染可见页，避免一次构建大量卡片。
+
+业务契约：普通笔记 Resource 的可选 `noteMetadata` 存放类型化 properties、tagIds、aliases；工作区默认工作台 Resource 的 `noteLibraryConfig` 存放字段、标签和视图定义，不存入 PageStyle。历史旧格式只读兼容，后续修改迁出旧键，历史哈希链不改写。属性和视图使用现有版本、IndexedDB、云同步、历史、完整 JSON 备份；本地目录投影升级 v6 并增量更新元数据，服务端在 Workspace Durable Object 的 SQLite 建立可重建目录投影，一次回填并随资源修改更新；不新增 D1 数据库或周期轮询。普通 Markdown 文件交换不承诺保留 Luma 私有属性与视图，完整迁移使用 Luma 备份。私有属性不自动进入公开分享正文。老客户端应刷新到新版本。
+
+MCP 与 HTTP API v1 共用以下操作（写入使用唯一 UUID 和当前 expectedRevision）：
+
+| 操作 | 权限 | 参数 |
+| --- | --- | --- |
+| `query_note_library` | read | 可选 `viewId`、`tagId`、`within`、`query`、`offset`、`limit`；返回配置、工作台 revision、列及真实资源 ID、revision、kind、cells、metadata |
+| `set_note_library` | edit | `id=luma-default-board`（未创建时先 `ensure_default_board`），`config` 包含 `fields`、`views`、可选 `tags`；标签 `nt-`、属性 `np-`、视图 `nv-` ID 稳定。标签 `parentId` 表示层级、`mergedInto` 表示旧 ID 重定向，不移除已存在标签 ID |
+| `set_note_properties` | edit | 原笔记 ID，`properties` 部分映射，支持文本兼容输入或原生数值、布尔、字符串数组；null/空字符串清空，日期 YYYY-MM-DD，笔记引用为有效 Resource ID |
+| `set_note_metadata` | edit | 原笔记 ID，`metadata` 包含可选 `properties` 部分映射、`tagIds`、`aliases`；未给出的部分保持不变，填空数组清除标签或别名 |
+
+### 笔记链接与语义关系（V2）
+
+原笔记输入 `[[` 可按标题、别名、目录路径选择笔记及目标内容块，正文内链接使用稳定的资源/块 ID；笔记底部出链/反链/未链接提及可查看来源上下文并跳转。笔记地图提供独立一至两跳语义图及手工关系，按来源和标签筛选，绝不改变目录。MCP/HTTP/AI 共享 `query_note_links`、`query_note_relationships`、`insert_note_link`、`set_note_relation`；详见 [领域契约、权限与操作参数](docs/note-links.md)。
+
+#### 日记与统一任务
+
+新增 `日记与任务`（`#/daily`）：工作区时区内每个日期固定一份日记，可配置来源模板、存放目录和速记标题；快速记录支持今日/新建笔记/原多维表记录，有限变量及待办行；周/月回顾链接原笔记。统一任务显示原任务块与表记录，不生成独立记录，支持按优先级、日期、重复、完成状态、来源筛选，并回写原内容。笔记任务完成后可幂等生成下一次每日/每周/每月复发，表格复发沿用记录模板计划。详见 [日记与任务](docs/daily-tasks.md)。
+
+MCP / HTTP v1 / AI 操作：
+- `query_daily_notes {from?,to?,offset?,limit?}`：日期范围内日记及配置版本。
+- `set_daily_config {id:"luma-default-board",expectedRevision,config,mutationId}`：配置时区、目录、模板来源、速记模板及任务表字段映射。
+- `ensure_daily_note {date?,mutationId}`：打开固定日期日记，不覆盖原内容。
+- `quick_capture {target,variables,mutationId}`：目标 `{mode:"daily",date?,expectedRevision?}`、`{mode:"note",title,parent?}` 或 `{mode:"record",id,fieldId,expectedRevision,cells?}`；变量 `input/selection/clipboard` 为可选字符串。
+- `query_tasks {filter?,offset?,limit?}`：过滤原笔记/表格任务，返回原资源及块/行 ID、版本和属性。
+- `update_task {id,expectedRevision,taskId,patch,mutationId}`：原任务属性（`priority,due,start,repeat,completed`），可用 null 清除可选属性。
+
+## Chrome 网页剪藏
+
+[安装与 API 说明](docs/web-clipper.md)。将 `extensions/web-clipper` 作为 Chrome 已解压的 MV3 扩展加载；Luma 个人设置创建期限不超过 7 天的「网页剪藏」专用密钥，扩展仅请求当前用户指定服务来源的可选访问权限。选区或正文在当前网页客户端抽取纯文本，原网址、时间、站点和标签保留在真实笔记中；默认收件箱，可选文件夹或已有笔记，未确认请求排入本地草稿并以同 UUID 重试。同网址相同内容只复用笔记，不同内容保留草稿，明确选择原笔记后才能追加。MCP/HTTP 共用 `list_clip_targets`、`clip_web_page`；没有远端网页抓取、D1 新迁移或后台自动发送。

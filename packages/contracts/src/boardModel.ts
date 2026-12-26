@@ -187,6 +187,12 @@ export function validHome(item: Resource) {
     return (
       item.kind === "note" &&
       !item.detailOf &&
+      !item.noteMetadata &&
+      !item.webClips &&
+      !item.noteRelations?.length &&
+      !item.dailyDate &&
+      !item.dailyConfig &&
+      !item.noteLibraryConfig &&
       item.id === mapId(item.parent) &&
       (item.purged ||
         (!!item.pageStyle?.noteMap &&
@@ -194,11 +200,30 @@ export function validHome(item: Resource) {
           !item.doc.content?.length))
     );
   if (item.kind === "note" && item.pageStyle?.noteMap) return false;
+  if (item.id.startsWith("luma-daily-") && item.kind !== "note") return false;
+  if (item.kind === "note") {
+    if (item.dailyConfig && item.id !== HOME_BOARD_ID) return false;
+    if (!item.purged && (item.dailyDate || item.id.startsWith("luma-daily-")) &&
+        (!item.dailyDate || item.id !== "luma-daily-" + item.dailyDate))
+      return false;
+    if (item.noteRelations?.length && (item.detailOf || item.noteRelations.includes(item.id)))
+      return false;
+  }
+  if (
+    item.kind === "note" &&
+    item.webClips?.length &&
+    (item.detailOf || item.pageStyle?.board)
+  )
+    return false;
   return (
     item.id !== HOME_BOARD_ID ||
     (item.id === HOME_BOARD_ID &&
       item.kind === "note" &&
       !!item.pageStyle?.board &&
+      !item.noteMetadata &&
+      !item.webClips &&
+      !item.noteRelations?.length &&
+      !item.dailyDate &&
       !item.deleted &&
       !item.purged &&
       !item.detailOf &&

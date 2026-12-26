@@ -40,6 +40,7 @@ export { plain };
 export function references(b: Block, id: string): boolean {
   return (
     (b.type === "resourceEmbed" && b.attrs?.target === id) ||
+    !!b.marks?.some((m) => m.type === "noteLink" && m.attrs?.target === id) ||
     !!b.content?.some((x) => references(x, id))
   );
 }

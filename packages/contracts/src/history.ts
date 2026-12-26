@@ -1,3 +1,9 @@
+import { dailyConfigSchema, dailyDateSchema, validateNoteTasks } from "./daily";
+import { noteMetadataSchema, noteLibrarySchema } from "./noteLibrary";
+import { noteRelationsSchema } from "./noteLinks";
+import { HOME_BOARD_ID } from "./homeId";
+import { isMapId } from "./noteMap";
+import { webClipSourceSchema } from "./webClipper";
 import { journalSchema } from "./journal";
 import { validHome } from "./boardModel";
 import { mapStyle } from "./mapViews";
@@ -361,6 +367,12 @@ export const resourceSchema = z.discriminatedUnion("kind", [
     ...base,
     kind: z.literal("note"),
     pageStyle: pageStyle.optional(),
+    noteMetadata: noteMetadataSchema.optional(),
+    webClips: z.array(webClipSourceSchema).max(200).optional(),
+    noteLibraryConfig: noteLibrarySchema.optional(),
+    dailyConfig: dailyConfigSchema.optional(),
+    dailyDate: dailyDateSchema.optional(),
+    noteRelations: noteRelationsSchema.optional(),
     doc: z.looseObject({
       type: z.literal("doc"),
       content: z.array(z.unknown()).optional(),
@@ -466,8 +478,15 @@ export function validateResources(items: Resource[]) {
   for (const item of items) {
     if (!validHome(item) || !resourceSchema.safeParse(item).success)
       throw Error("资源格式不正确");
+    if (item.id.startsWith("luma-daily-") && item.kind !== "note")
+      throw Error("reserved daily note id");
     if (item.purged && !item.deleted) throw Error("Invalid tombstone");
-    if (item.kind === "note") mapsIn(item.doc);
+    if (item.kind === "note") {
+      mapsIn(item.doc);
+      validateNoteTasks(item);
+      if (item.noteRelations?.length && (item.id === HOME_BOARD_ID || isMapId(item.id) || item.detailOf || item.noteRelations.includes(item.id)))
+        throw Error("Invalid note relation owner");
+    }
     if (item.kind === "table") {
       for (const f of item.fields ?? []) {
         if (

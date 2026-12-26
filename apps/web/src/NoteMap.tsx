@@ -1,3 +1,4 @@
+import { NoteRelationshipGraph } from "./NoteRelationshipGraph";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Excalidraw,
@@ -196,7 +197,7 @@ function scene(nodes: MapNode[], state: Layout) {
   );
 }
 
-export default function NoteMap({
+function DirectoryMap({
   owner,
   resources,
   initial,
@@ -246,11 +247,17 @@ export default function NoteMap({
       recovering: recovery?.base === base,
       state: recovery?.base === base ? recovery.state : state,
       base,
+      pristine: initialState.success ? "" : serialize(state),
       conflict: recovery && recovery.base !== base ? recovery : undefined,
     };
   });
   const map = useRef<Layout>(boot.state);
   const saved = useRef(boot.base);
+  // No scene resource exists before the first real edit. Native text editing
+  // can emit an empty draft before the user types, even while the canvas is
+  // otherwise identical to its projected starting layout. Keep the empty
+  // expected revision for the first write but do not persist that no-op.
+  const pristine = useRef(boot.pristine);
   const [draftConflict, setDraftConflict] = useState<Draft | undefined>(
     boot.conflict,
   );
@@ -327,7 +334,10 @@ export default function NoteMap({
     if (writing.current || !dirty.current || conflictRef.current) return;
     const state = map.current,
       signature = serialize(state);
-    if (signature === saved.current) {
+    if (
+      signature === saved.current ||
+      (!saved.current && signature === pristine.current)
+    ) {
       dirty.current = false;
       clearDraft(draftKey);
       lastDraft.current = "";
@@ -363,7 +373,9 @@ export default function NoteMap({
       pause(signature);
       return;
     }
-    dirty.current = signature !== saved.current;
+    dirty.current =
+      signature !== saved.current &&
+      (writing.current || !!saved.current || signature !== pristine.current);
     if (!dirty.current) {
       clearTimeout(timer.current);
       if (!writing.current) {
@@ -682,7 +694,7 @@ export default function NoteMap({
   };
   const chosen = selected ? byId.get(selected) : undefined;
   return (
-    <section className="note-map" aria-label={tr("笔记地图")}>
+    <div className="note-map-directory" aria-label={tr("目录地图")}>
       <div className="note-map-toolbar">
         <Combobox.Root
           items={resources}
@@ -1005,6 +1017,27 @@ export default function NoteMap({
           </Button>
         </div>
       )}
-    </section>
+    </div>
   );
+}
+
+export default function NoteMap(props: Parameters<typeof DirectoryMap>[0]) {
+  const routeCenter = () => location.hash.match(/^#\/note-map\/relationships\/([\w-]+)$/)?.[1];
+  const [center, setCenter] = useState(routeCenter);
+  const [semantic, setSemantic] = useState(!!center);
+  useEffect(() => {
+    const sync = () => {
+      const current = routeCenter();
+      if (current) { setCenter(current); setSemantic(true); }
+    };
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
+  return <section className="note-map" aria-label={tr("笔记地图")}>
+    <div className="note-map-modes">
+      <Button variant={semantic ? "ghost" : "secondary"} size="sm" aria-pressed={!semantic} onClick={() => { if (routeCenter()) location.hash = "/note-map"; setSemantic(false); }}>{tr("目录地图")}</Button>
+      <Button variant={semantic ? "secondary" : "ghost"} size="sm" aria-pressed={semantic} onClick={() => setSemantic(true)}>{tr("语义关系")}</Button>
+    </div>
+    {semantic ? <NoteRelationshipGraph resources={props.resources} initialCenter={center}/> : <DirectoryMap {...props}/>}
+  </section>;
 }

@@ -7,6 +7,8 @@ import { unfence, type Intent } from "./ai-client";
 
 import {
   appendOptions,
+  applyNoteDefaults,
+  noteLibrary,
   assignRecord,
   assertConstraints,
   cellWire,
@@ -128,7 +130,11 @@ export function prepare(plan: Plan, items: Resource[], id: string) {
     let info = s.text ?? "";
     if (s.op === "createNote" && r.kind === "note" && title && !r.detailOf) {
       if (items.some((x) => x.id === uid)) throw Error();
-      const n = create("note", r.id, title, uid);
+      const n = applyNoteDefaults(
+        create("note", r.id, title, uid),
+        noteLibrary(items),
+        items,
+      );
       if (n.kind === "note" && s.match) n.doc = doc(markdownBlocks(s.match));
       changes.set(uid, n);
       info += ", " + (s.match ?? "");

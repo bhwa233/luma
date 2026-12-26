@@ -1,3 +1,4 @@
+import { archiveDailyIdentity } from "@luma/contracts";
 import { HOME_BOARD_ID } from "@luma/contracts";
 import { databaseName, profile, switchSpace, type Profile } from "./spaces";
 import { mergeHistory } from "./merge";
@@ -274,7 +275,7 @@ export async function sync(db: LocalRepository, allowTableCopy = false) {
           title: item.title + tr("（冲突副本）"),
           conflictOf: { id, revision: item.revision },
         };
-        const fork = entry(copy);
+        const fork = entry(archiveDailyIdentity(copy as Resource));
         const header = {
           ...fork,
           id: "conflict-" + key,

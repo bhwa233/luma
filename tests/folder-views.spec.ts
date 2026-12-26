@@ -100,6 +100,10 @@ test("超限文本暂停编辑，刷新仍可导出并回退", async ({ page: p 
   await p.keyboard.press("t");
   await p.mouse.click(1150, 600);
   await expect(p.locator(".excalidraw-wysiwyg")).toBeVisible();
+  // Wait longer than the 500 ms write debounce before typing: opening an
+  // empty text editor is not a scene change and must not create a resource.
+  await p.waitForTimeout(750);
+  expect(await stored(p, "ideas")).toBeNull();
   await p.keyboard.insertText("x".repeat(20001));
   await p.keyboard.press("Escape");
   await expect(p.getByText("笔记地图超过保存容量")).toBeVisible();

@@ -16,6 +16,9 @@ export * from "./widgets";
 export * from "./pages";
 export * from "./linkage";
 export * from "./noteMap";
+export * from "./daily";
+export * from "./noteLinks";
+export * from "./webClipper";
 export type Block = {
   type?: string;
   attrs?: Record<string, unknown>;
@@ -180,7 +183,17 @@ export type Resource = {
   deleted?: boolean;
   purged?: boolean;
 } & (
-  | { kind: "note"; pageStyle?: import("./pages").PageStyle; doc: Block }
+  | {
+      kind: "note";
+      pageStyle?: import("./pages").PageStyle;
+      doc: Block;
+      noteMetadata?: import("./noteLibrary").NoteMetadata;
+      webClips?: import("./webClipper").WebClipSource[];
+      noteLibraryConfig?: import("./noteLibrary").NoteLibrary;
+      dailyConfig?: import("./daily").DailyConfig;
+      dailyDate?: string;
+      noteRelations?: string[];
+    }
   | { kind: "folder" }
   | { kind: "shortcut"; target: string }
   | {
@@ -290,6 +303,9 @@ export * from "./recordTemplates";
 export * from "./hierarchy";
 export * from "./constraints";
 export * from "./mergeRecords";
+
+export * from "./noteLibrary";
+
 export * from "./assistant";
 export * from "./agentCatalog";
 export * from "./geography";

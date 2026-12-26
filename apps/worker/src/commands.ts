@@ -1,6 +1,7 @@
 import { markdownBlocks } from "@luma/contracts/migration";
 import { replaceNoteText } from "./note-replace";
 import {
+  cloneBlock,
   validJournal,
   validHistoryRule,
   boardSchema,
@@ -420,7 +421,7 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
         type: "doc",
         content:
           c.format === "markdown"
-            ? markdownBlocks(c.text)
+            ? markdownBlocks(c.text).map(cloneBlock)
             : c.text.split("\n").map((line) => block(line)),
       };
       return;

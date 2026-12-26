@@ -4,7 +4,7 @@ main:has(> .note-map) {
   overflow: hidden;
   min-width: 0;
 }
-.note-map {
+.note-map, .note-map-directory {
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -112,7 +112,7 @@ main:has(> .note-map) {
   .note-map-locate {
     flex: 1 1 110px;
   }
-  .note-map-toolbar button span {
+  .note-map-directory .note-map-toolbar button span {
     display: none;
   }
   .note-map-toolbar button {

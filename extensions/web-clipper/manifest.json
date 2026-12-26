@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Luma 网页剪藏",
+  "version": "1.0.0",
+  "description": "将当前网页选区或正文纯文本保存到自己的 Luma 工作区。",
+  "action": {
+    "default_title": "网页剪藏",
+    "default_popup": "popup.html"
+  },
+  "permissions": ["activeTab", "scripting", "storage"],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'"
+  }
+}

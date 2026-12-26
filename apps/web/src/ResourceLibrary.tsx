@@ -1,3 +1,36 @@
+import {
+  HOME_BOARD_ID,
+  isMapId,
+  noteLibrary,
+  libraryPropertyFields,
+  notePropertyCells,
+  noteMeta,
+  matchesNoteTag,
+  withinNoteLibrary,
+  relatedNoteIds,
+  noteTargets,
+  visibleNoteIds,
+  withNoteMetadata,
+  tagPath,
+  type NoteMetadataPatch,
+  projectNoteLibrary,
+  withNoteLibrary,
+  withNoteProperties,
+  removeNoteProperty,
+  noteLibraryViewSchema,
+  libraryPath,
+  type NoteLibrary,
+  type NoteLibraryView,
+  type NotePropertyField,
+  type NotePropertyValues,
+} from "@luma/contracts";
+import { BoardSelect as Picker } from "./BoardSelect";
+import {
+  PropertyManager,
+  NotePropertyEditor,
+  ViewNameDialog,
+} from "./NoteLibraryControls";
+import type { CSSProperties } from "react";
 import { container } from "@luma/contracts";
 import {
   useContext,
@@ -32,6 +65,10 @@ import {
   Star,
   Trash2,
   X,
+  LayoutGrid,
+  List,
+  Table2,
+  Hash,
 } from "lucide-react";
 import { Workspace } from "./References";
 import { locale, tr } from "./i18n";
@@ -59,6 +96,8 @@ import { download } from "./download";
 type Route = "/all" | "/favorites" | "/trash";
 type Props = {
   route: Route;
+  tagScope?: string;
+  tagEpoch?: number;
   title: string;
   active: Resource[];
   disabled: boolean;
@@ -123,6 +162,8 @@ function preferences(key: string, defaults: TableView) {
 }
 export default function ResourceLibrary({
   route,
+  tagScope,
+  tagEpoch,
   title,
   active,
   batch,
@@ -131,7 +172,17 @@ export default function ResourceLibrary({
   rename,
   copy,
 }: Props) {
-  const { all, items, open, db } = useContext(Workspace);
+  const {
+    all,
+    items,
+    open,
+    db,
+    save: saveResource,
+    ready,
+  } = useContext(Workspace);
+  const isCatalog = route === "/all";
+  const config = useMemo(() => noteLibrary(all), [all]);
+  const home = all.find((r) => r.id === HOME_BOARD_ID);
   const trash = route === "/trash",
     fav = route === "/favorites";
   const key = prefix + "library:" + route;
@@ -140,16 +191,62 @@ export default function ResourceLibrary({
     state.set(route, v);
     return v;
   });
-  const [view, setView] = useState<TableView>(() =>
-    preferences(key, {
-      id: route,
-      title,
-      filter: "",
-      sort: false,
-      sorts: [{ field: trash || fav ? "marked" : "edited", desc: true }],
-      hidden: trash || fav ? ["created", ...(trash ? ["edited"] : [])] : [],
-    }),
-  );
+  const defaults: TableView = {
+    id: route,
+    title,
+    filter: "",
+    sort: false,
+    sorts: [{ field: trash || fav ? "marked" : "edited", desc: true }],
+    hidden: trash || fav ? ["created", ...(trash ? ["edited"] : [])] : [],
+  };
+  const [view, setView] = useState<TableView>(() => preferences(key, defaults));
+  const [selectedView, setSelectedView] = useState("");
+  const [tagId, setTagId] = useState<string | undefined>(tagScope);
+  const [within, setWithin] = useState<string>();
+  const [linkedTo, setLinkedTo] = useState<string>();
+  const related = useMemo(() => isCatalog && linkedTo ? relatedNoteIds(all, linkedTo) : undefined, [isCatalog, all, linkedTo]);
+  const linkChoices = useMemo(() => isCatalog ? noteTargets(all, "", undefined, 20000) : [], [isCatalog, all]);
+  const linkVisible = useMemo(() => visibleNoteIds(all), [all]);
+  useEffect(() => {
+    if (isCatalog && tagEpoch) {
+      setTagId(tagScope);
+      setSelectedView("");
+      setBaseNamedView(undefined);
+      setWithin(undefined);
+      setLinkedTo(undefined);
+      const prefs = preferences(key, defaults);
+      if (tagScope) {
+        setView({
+          ...prefs,
+          conditions: undefined,
+          extraConditions: undefined,
+          matchAny: undefined,
+          extraAny: undefined,
+          eitherGroup: undefined,
+          group: undefined,
+        });
+        tab("note");
+        search("");
+        toggle(false);
+      } else {
+        setView(prefs);
+        tab(memory.type);
+        search(memory.query);
+        toggle(!!memory.query);
+      }
+    }
+  }, [tagEpoch]);
+  const [viewDialog, setViewDialog] = useState<{
+    mode: "new" | "rename";
+    view?: NoteLibraryView;
+  }>();
+  const [propertyEditor, setPropertyEditor] = useState<{
+    note: Resource;
+    field?: string;
+    anchor?: CSSProperties;
+  }>();
+  const [deleteView, setDeleteView] = useState<NoteLibraryView>();
+  const [baseNamedView, setBaseNamedView] = useState<NoteLibraryView>();
   const [type, tab] = useState(memory.type),
     [query, search] = useState(memory.query),
     [offset, scroll] = useState(memory.offset);
@@ -184,24 +281,16 @@ export default function ResourceLibrary({
   const entries = useMemo(
     () =>
       trash
-        ? all.filter((r) => r.deleted && !r.purged && !r.detailOf)
+        ? all.filter(
+            (r) => r.deleted && !r.purged && !r.detailOf && !isMapId(r.id),
+          )
         : fav
-          ? items.filter((r) => r.favorite)
-          : items,
+          ? items.filter((r) => r.favorite && !isMapId(r.id))
+          : items.filter((r) => !isMapId(r.id)),
     [all, items, trash, fav],
   );
   const byId = useMemo(() => new Map(all.map((r) => [r.id, r])), [all]);
-  const path = (r: Resource) => {
-    const names = [];
-    let p = r.parent;
-    while (p) {
-      const folder = byId.get(p);
-      if (!folder) break;
-      names.unshift(folder.title || tr("未命名"));
-      p = folder.parent;
-    }
-    return names.join(" / ") || tr("根目录");
-  };
+  const path = (r: Resource) => libraryPath(r, byId) || tr("根目录");
   useEffect(() => {
     const media = matchMedia("(max-width:760px)");
     const change = () => compact(media.matches);
@@ -233,40 +322,93 @@ export default function ResourceLibrary({
         ? [{ id: "marked", title: tr("收藏时间"), type: "date" as const }]
         : []),
       { id: "created", title: tr("创建时间"), type: "date" },
+      ...(isCatalog
+        ? libraryPropertyFields(config).map((f) =>
+            f.id === "tags" || f.id === "aliases"
+              ? { ...f, title: tr(f.title) }
+              : f,
+          )
+        : []),
     ],
-    [trash, fav],
+    [trash, fav, isCatalog, config],
+  );
+  const activeIds = useMemo(() => new Set(fields.map((f) => f.id)), [fields]);
+  const [cardLimit, setCardLimit] = useState(200);
+  const alternate =
+    isCatalog && (view.layout === "list" || view.layout === "gallery");
+  const visibleView = useMemo(
+    () => ({
+      ...view,
+      group: view.group && activeIds.has(view.group) ? view.group : undefined,
+      conditions: view.conditions?.filter((c) => activeIds.has(c.field)),
+      extraConditions: view.extraConditions?.filter((c) =>
+        activeIds.has(c.field),
+      ),
+      sorts: view.sorts?.filter((c) => activeIds.has(c.field)),
+      hidden: view.hidden?.filter((id) => activeIds.has(id)),
+      widths:
+        view.widths &&
+        Object.fromEntries(
+          Object.entries(view.widths).filter(([id]) => activeIds.has(id)),
+        ),
+    }),
+    [view, activeIds],
   );
   const manual = fav && !view.sorts?.length;
   const canDrag =
     manual && type === "all" && !query && !view.conditions?.length && !disabled;
   const rows = useMemo(() => {
-    const list = entries.filter((r) => type === "all" || type === r.kind);
+    const list = entries.filter(
+      (r) =>
+        (type === "all" || type === r.kind) &&
+        (!isCatalog || !tagId || matchesNoteTag(r, config, tagId)) &&
+        (!isCatalog || !within || withinNoteLibrary(r, within, byId)) &&
+        (!related || related.has(r.id)),
+    );
     if (manual)
       list.sort(
         (a, b) => (a.favoriteOrder ?? Infinity) - (b.favoriteOrder ?? Infinity),
       );
-    return project(
-      list.map((r) => {
-        const t = times?.get(r.id);
-        return {
-          id: r.id,
-          cells: {
-            name: r.title || tr("未命名"),
-            path: path(r),
-            edited: iso(t?.edited),
-            created: iso(t?.created),
-            marked: iso(t?.marked),
-            symbol: symbols[r.kind],
-            star: r.favorite && !fav && !trash ? "  ☆" : "",
-          },
-        };
-      }),
-      fields,
-      view,
-      [],
-      query.trim(),
-    );
-  }, [entries, type, times, view, query, fields, manual, byId]);
+    const records = list.map((r) => {
+      const t = times?.get(r.id);
+      return {
+        id: r.id,
+        cells: {
+          name: r.title || tr("未命名"),
+          path: path(r),
+          edited: iso(t?.edited),
+          created: iso(t?.created),
+          marked: iso(t?.marked),
+          symbol: symbols[r.kind],
+          star: r.favorite && !fav && !trash ? "  ☆" : "",
+          ...(isCatalog ? notePropertyCells(r, config, byId) : {}),
+        },
+      };
+    });
+    if (isCatalog)
+      return projectNoteLibrary(
+        records,
+        fields,
+        visibleView,
+        query.trim(),
+        locale,
+      ).map((r) => ({ ...r.cells, id: r.id }));
+    return project(records, fields, visibleView, [], query.trim());
+  }, [
+    entries,
+    type,
+    times,
+    visibleView,
+    query,
+    fields,
+    manual,
+    byId,
+    isCatalog,
+    config,
+    tagId,
+    within,
+    related,
+  ]);
   const selectedIds = useMemo(() => new Set(selected), [selected]);
   const picked = rows
     .filter((r) => selectedIds.has(r.id))
@@ -274,9 +416,151 @@ export default function ResourceLibrary({
   const selecting = mode || !!picked.length;
   const height = mobile ? 64 : (view.height ?? 42);
   function save(v: TableView) {
-    localStorage.setItem(key, JSON.stringify(v));
+    if (!selectedView || !isCatalog)
+      localStorage.setItem(key, JSON.stringify(v));
     setView(v);
   }
+  async function saveConfig(next: NoteLibrary) {
+    if (disabled || !ready || !home) return false;
+    try {
+      const updated = withNoteLibrary(home, next);
+      if (JSON.stringify(config) === JSON.stringify(updated.noteLibraryConfig))
+        return true;
+      return (
+        (await saveResource(updated, {
+          op: "command",
+          label: tr("设置笔记属性与视图"),
+        })) === true
+      );
+    } catch {
+      fail(tr("保存失败，请重试"));
+      return false;
+    }
+  }
+  function snapshot(title: string, id: string) {
+    return noteLibraryViewSchema.parse({
+      id,
+      title,
+      filter: "",
+      sort: false,
+      query,
+      kind: type,
+      tagId,
+      within,
+      linkedTo,
+      layout: ["list", "gallery"].includes(visibleView.layout ?? "")
+        ? visibleView.layout
+        : "grid",
+      group: visibleView.group,
+      conditions: visibleView.conditions,
+      extraConditions: visibleView.extraConditions,
+      matchAny: visibleView.matchAny,
+      extraAny: visibleView.extraAny,
+      eitherGroup: visibleView.eitherGroup,
+      sorts: visibleView.sorts,
+      hidden: visibleView.hidden,
+      widths:
+        visibleView.widths &&
+        Object.fromEntries(
+          Object.entries(visibleView.widths).map(([id, w]) => [
+            id,
+            Math.max(40, Math.min(2000, w)),
+          ]),
+        ),
+      height: visibleView.height,
+    });
+  }
+  function chooseView(next?: NoteLibraryView) {
+    setSelectedView(next?.id ?? "");
+    setBaseNamedView(next);
+    if (next) {
+      setView(next);
+      setTagId(next.tagId);
+      setWithin(next.within);
+      setLinkedTo(next.linkedTo);
+      tab(next.kind);
+      search(next.query);
+      toggle(!!next.query);
+    } else {
+      setView(preferences(key, defaults));
+      setTagId(undefined);
+      setWithin(undefined);
+      setLinkedTo(undefined);
+      tab(memory.type);
+      search(memory.query);
+      toggle(!!memory.query);
+    }
+    reset();
+  }
+  async function saveNamedView(name: string, existing?: NoteLibraryView) {
+    if (
+      config.views.some(
+        (v) =>
+          v.id !== existing?.id &&
+          v.title.toLocaleLowerCase() === name.toLocaleLowerCase(),
+      )
+    )
+      return false;
+    // A concurrently edited view must not be overwritten by a stale draft.
+    if (
+      existing &&
+      JSON.stringify(config.views.find((v) => v.id === existing.id)) !==
+        JSON.stringify(existing)
+    ) {
+      fail(tr("视图已更新，请重新打开"));
+      return false;
+    }
+    const next = snapshot(name, existing?.id ?? "nv-" + crypto.randomUUID());
+    const views = existing
+      ? config.views.map((v) => (v.id === next.id ? next : v))
+      : [...config.views, next];
+    if (!(await saveConfig({ ...config, views }))) return false;
+    chooseView(next);
+    return true;
+  }
+  function openProperties(r: Resource, field?: string, anchor?: CSSProperties) {
+    if (
+      disabled ||
+      r.kind !== "note" ||
+      isMapId(r.id) ||
+      r.detailOf ||
+      r.pageStyle?.locked
+    )
+      return;
+    setPropertyEditor({ note: r, field, anchor });
+  }
+  async function saveProperties(patch: NotePropertyValues) {
+    return saveMetadata({ properties: patch });
+  }
+  async function saveMetadata(patch: NoteMetadataPatch) {
+    const current = propertyEditor && byId.get(propertyEditor.note.id);
+    if (
+      !current ||
+      current.revision !== propertyEditor!.note.revision ||
+      disabled
+    )
+      return false;
+    const next = withNoteMetadata(current, config, patch, items);
+    if (
+      current.kind === "note" &&
+      JSON.stringify(noteMeta(current)) === JSON.stringify(noteMeta(next))
+    )
+      return true;
+    return (
+      (await saveResource(next, {
+        op: "command",
+        label: tr("编辑笔记元数据"),
+      })) === true
+    );
+  }
+  useEffect(() => {
+    if (
+      selectedView &&
+      ready &&
+      !config.views.some((v) => v.id === selectedView)
+    )
+      chooseView();
+  }, [selectedView, ready, config.views]);
   function clear() {
     pick([]);
     select(false);
@@ -291,33 +575,60 @@ export default function ResourceLibrary({
     else if (trash) show({ action: "preview", items: [r] });
     else open(r);
   }
-  const latest = useRef({ activate, byId, view, selectedIds });
+  const latest = useRef({
+    activate,
+    byId,
+    view: visibleView,
+    selectedIds,
+    save,
+    openProperties,
+    selecting,
+    config,
+  });
   useLayoutEffect(() => {
-    latest.current = { activate, byId, view, selectedIds };
-    memory.query = query;
-    memory.type = type;
-  }, [activate]);
+    latest.current = {
+      activate,
+      byId,
+      view: visibleView,
+      selectedIds,
+      save,
+      openProperties,
+      selecting,
+      config,
+    };
+    if (!selectedView || !isCatalog) {
+      memory.query = query;
+      memory.type = type;
+    }
+  });
   const columns = useMemo<ColumnsDefine>(() => {
     const visible = fields.filter(
-      (f) => f.id === "name" || (!mobile && !view.hidden?.includes(f.id)),
+      (f) =>
+        f.id === "name" || (!mobile && !visibleView.hidden?.includes(f.id)),
     );
     return visible.map((f, i) => ({
       field: f.id,
       title:
         f.title +
-        (view.sorts?.[0]?.field === f.id
-          ? view.sorts[0].desc
+        (visibleView.sorts?.[0]?.field === f.id
+          ? visibleView.sorts[0].desc
             ? " ↓"
             : " ↑"
           : ""),
       width: mobile
         ? "100%"
-        : (view.widths?.[f.id] ??
-          (visible.length === 1
-            ? "100%"
-            : i === 0
-              ? "43%"
-              : 57 / (visible.length - 1) + "%")),
+        : (visibleView.widths?.[f.id] ??
+          (isCatalog && config.fields.length
+            ? i === 0
+              ? 260
+              : f.id.startsWith("np-")
+                ? 160
+                : 140
+            : visible.length === 1
+              ? "100%"
+              : i === 0
+                ? "43%"
+                : 57 / (visible.length - 1) + "%")),
       fieldFormat: (r: Record<string, string>) =>
         f.id === "name"
           ? r.symbol +
@@ -330,9 +641,17 @@ export default function ResourceLibrary({
                 " · " +
                 when(r[trash || fav ? "marked" : "edited"])
               : "")
-          : f.type === "date"
-            ? when(r[f.id])
-            : r[f.id],
+          : f.id.startsWith("np-")
+            ? f.type === "check"
+              ? r[f.id] === "true"
+                ? "☑"
+                : r[f.id] === "false"
+                  ? "☐"
+                  : ""
+              : (r[f.id] ?? "")
+            : f.type === "date"
+              ? when(r[f.id])
+              : r[f.id],
       style: {
         cursor: "pointer",
         bgColor: ({ row, table, col }) =>
@@ -346,7 +665,7 @@ export default function ResourceLibrary({
         ...(i ? { fontSize: 13 } : {}),
       },
     }));
-  }, [fields, mobile, view]);
+  }, [fields, mobile, visibleView, isCatalog, config.fields.length]);
   const emptyText = tr(times ? "暂无内容" : "加载中…");
   const { host, grid } = useCanvasGrid(
     () => ({
@@ -368,7 +687,7 @@ export default function ResourceLibrary({
           const field = instance.getHeaderField(col, row);
           if (typeof field === "string") {
             const v = latest.current.view;
-            save({
+            latest.current.save({
               ...v,
               sorts: [
                 {
@@ -384,18 +703,36 @@ export default function ResourceLibrary({
         const r = latest.current.byId.get(
           instance.getCellOriginRecord(col, row)?.id,
         );
-        if (r) latest.current.activate(r);
+        if (!r) return;
+        const field = instance.getHeaderField(col, 0);
+        if (
+          !latest.current.selecting &&
+          typeof field === "string" &&
+          latest.current.config.fields.some((f) => f.id === field) &&
+          isCatalog
+        ) {
+          const { left, top, width, height } = instance.getCellRelativeRect(
+            col,
+            row,
+          );
+          latest.current.openProperties(r, field, { left, top, width, height });
+          return;
+        }
+        latest.current.activate(r);
       });
       instance.on(TABLE_EVENT_TYPE.RESIZE_COLUMN_END, ({ col, colWidths }) => {
         const field = instance.getHeaderField(col, 0),
           v = latest.current.view;
         if (typeof field === "string" && colWidths[col] > 0)
-          save({ ...v, widths: { ...v.widths, [field]: colWidths[col] } });
+          latest.current.save({
+            ...v,
+            widths: { ...v.widths, [field]: colWidths[col] },
+          });
       });
     },
-    [columns, height],
+    [columns, height, alternate],
     rows,
-    !view.widths || mobile,
+    (!view.widths && !(isCatalog && config.fields.length)) || mobile,
     emptyText,
     true,
   );
@@ -410,6 +747,7 @@ export default function ResourceLibrary({
   }, [selectedIds]);
   function reset() {
     memory.offset = 0;
+    setCardLimit(200);
     scroll(0);
     clear();
   }
@@ -482,6 +820,14 @@ export default function ResourceLibrary({
       <>
         {menu && action("重命名", null, () => rename(first))}
         {menu && action("复制", null, () => copy(first))}
+        {menu && isCatalog && first.kind === "note" && (
+          <DropdownMenuItem
+            disabled={disabled || first.pageStyle?.locked}
+            onClick={() => openProperties(first)}
+          >
+            {tr("编辑笔记属性")}
+          </DropdownMenuItem>
+        )}
         {action("移动到", <FolderInput />, () =>
           show({ action: "move", items: targets }),
         )}
@@ -541,6 +887,91 @@ export default function ResourceLibrary({
             )
           )}
         </div>
+        {isCatalog && !selecting && (
+          <div className="flex min-w-0 gap-1 items-center border-b border-border">
+            <div
+              className="flex overflow-x-auto min-w-0 items-center gap-1 mr-auto"
+              aria-label={tr("命名视图")}
+            >
+              <Button
+                variant="plain"
+                size="sm"
+                aria-pressed={!selectedView}
+                className="shrink-0 rounded-none border-b-2 border-transparent aria-pressed:border-current"
+                onClick={() => {
+                  if (selectedView) chooseView();
+                }}
+              >
+                {tr("默认视图")}
+              </Button>
+              {config.views.map((v) => (
+                <div className="flex shrink-0 items-center" key={v.id}>
+                  <Button
+                    variant="plain"
+                    size="sm"
+                    className="rounded-none border-b-2 border-transparent aria-pressed:border-current"
+                    aria-pressed={selectedView === v.id}
+                    onClick={() => chooseView(v)}
+                  >
+                    {v.title}
+                  </Button>
+                  {selectedView === v.id && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label={v.title + " " + tr("视图操作")}
+                          />
+                        }
+                      >
+                        <Ellipsis />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start">
+                        <DropdownMenuItem
+                          onClick={() =>
+                            setViewDialog({ mode: "rename", view: v })
+                          }
+                        >
+                          {tr("重命名")}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => setDeleteView(v)}
+                          variant="destructive"
+                        >
+                          {tr("删除视图")}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </div>
+              ))}
+            </div>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              disabled={disabled || !home || config.views.length >= 30}
+              aria-label={tr("新建视图")}
+              onClick={() => setViewDialog({ mode: "new" })}
+            >
+              <Plus />
+            </Button>
+            {selectedView && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={disabled || !baseNamedView}
+                onClick={() => {
+                  if (baseNamedView)
+                    void saveNamedView(baseNamedView.title, baseNamedView);
+                }}
+              >
+                {tr("保存视图")}
+              </Button>
+            )}
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-1 border-b border-border min-h-11">
           {selecting ? (
             <>
@@ -570,9 +1001,20 @@ export default function ResourceLibrary({
                     </Button>
                   ))}
               </div>
-              <div className="flex items-center text-muted-foreground">
-                <Rules {...{ fields, view, save }} label={tr("筛选")} />
-                <Rules {...{ fields, view, save }} sort label={tr("排序")} />
+              <div className="flex items-center flex-wrap text-muted-foreground">
+                <Rules
+                  fields={fields}
+                  view={visibleView}
+                  save={save}
+                  label={tr("筛选")}
+                />
+                <Rules
+                  fields={fields}
+                  view={visibleView}
+                  save={save}
+                  sort
+                  label={tr("排序")}
+                />
                 {fav && (
                   <Button
                     size="sm"
@@ -631,6 +1073,41 @@ export default function ResourceLibrary({
                     </PopoverContent>
                   </Popover>
                 )}
+                {isCatalog && (
+                  <PropertyManager
+                    config={config}
+                    disabled={disabled || !home}
+                    hidden={visibleView.hidden ?? []}
+                    toggle={(id) => {
+                      const hidden = visibleView.hidden ?? [];
+                      save({
+                        ...visibleView,
+                        hidden: hidden.includes(id)
+                          ? hidden.filter((x) => x !== id)
+                          : [...hidden, id],
+                      });
+                    }}
+                    change={async (field) =>
+                      saveConfig({
+                        ...config,
+                        fields: config.fields.some((f) => f.id === field.id)
+                          ? config.fields.map((f) =>
+                              f.id === field.id ? field : f,
+                            )
+                          : [...config.fields, field],
+                      })
+                    }
+                    remove={async (id) => {
+                      const next = removeNoteProperty(config, id);
+                      if (!(await saveConfig(next))) return false;
+                      if (selectedView)
+                        setBaseNamedView(
+                          next.views.find((v) => v.id === selectedView),
+                        );
+                      return true;
+                    }}
+                  />
+                )}
                 <Button
                   variant="ghost"
                   size="icon-sm"
@@ -651,6 +1128,7 @@ export default function ResourceLibrary({
           <Input
             autoFocus
             placeholder={tr("搜索")}
+            maxLength={isCatalog ? 500 : undefined}
             value={query}
             onChange={(e) => {
               search(e.target.value);
@@ -658,134 +1136,503 @@ export default function ResourceLibrary({
             }}
           />
         )}
-        {error && <p role="alert">{error}</p>}
-        <div className="flex flex-1 min-h-0 relative">
-          <GridGutter
-            rows={rows}
-            offset={offset}
-            height={height}
-            header={
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={tr("全选")}
-                disabled={!rows.length}
-                onClick={() =>
-                  picked.length === rows.length
-                    ? clear()
-                    : pick(rows.map((r) => r.id))
-                }
+        {isCatalog && !selecting && (
+          <div className="flex flex-wrap items-center gap-2 py-2 border-b border-border">
+            <div className="inline-flex rounded-md border border-border p-0.5">
+              {(
+                [
+                  ["grid", Table2, "表格"],
+                  ["list", List, "列表"],
+                  ["gallery", LayoutGrid, "画册"],
+                ] as const
+              ).map(([layout, Icon, label]) => (
+                <Button
+                  key={layout}
+                  variant={
+                    (view.layout ?? "grid") === layout ? "secondary" : "ghost"
+                  }
+                  size="sm"
+                  aria-pressed={(view.layout ?? "grid") === layout}
+                  onClick={() => {
+                    save({ ...visibleView, layout });
+                    reset();
+                  }}
+                >
+                  <Icon />
+                  {tr(label)}
+                </Button>
+              ))}
+            </div>
+            <Popover>
+              <PopoverTrigger render={<Button variant="outline" size="sm" />}>
+                <Hash />
+                {tagId ? tagPath(config.tags ?? [], tagId) : tr("标签范围")}
+                {within
+                  ? " · " + (byId.get(within)?.title ?? tr("已删除"))
+                  : ""}
+                {linkedTo ? " · " + (linkVisible.has(linkedTo) ? byId.get(linkedTo)?.title : tr("引用不可用")) : ""}
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                className="w-72 max-w-[calc(100vw-24px)]"
               >
-                {picked.length && picked.length === rows.length ? (
-                  <SquareCheck />
-                ) : (
-                  <Square />
-                )}
-              </Button>
-            }
-          >
-            {(r, i, style) => (
-              <Button
-                key={r.id}
-                className="absolute w-full border-b rounded-none border-border text-muted-foreground aria-pressed:text-[var(--blue)]"
-                variant="ghost"
-                style={style}
-                draggable={canDrag}
-                onDragStart={(e) =>
-                  e.dataTransfer.setData("application/x-favorite", r.id)
-                }
-                onDragOver={(e) => {
-                  if (canDrag) e.preventDefault();
-                }}
-                onDrop={(e) =>
-                  drop(e.dataTransfer.getData("application/x-favorite"), r.id)
-                }
-                aria-label={tr("选择") + " " + byId.get(r.id)?.title}
-                aria-pressed={selectedIds.has(r.id)}
-                onClick={() => check(r.id)}
-              >
-                {selectedIds.has(r.id) ? (
-                  <SquareCheck />
-                ) : canDrag ? (
-                  <GripVertical />
-                ) : (
-                  <Square />
-                )}
-              </Button>
+                <strong>{tr("查询范围")}</strong>
+                <Picker
+                  label={tr("标签范围")}
+                  value={tagId ?? ""}
+                  options={[
+                    { value: "", label: tr("全部标签") },
+                    ...(config.tags ?? [])
+                      .filter((t) => !t.mergedInto)
+                      .map((t) => ({
+                        value: t.id,
+                        label: tagPath(config.tags ?? [], t.id),
+                      })),
+                  ]}
+                  change={(v) => {
+                    setTagId(v || undefined);
+                    reset();
+                  }}
+                />
+                <Picker
+                  label={tr("目录范围")}
+                  value={within ?? ""}
+                  options={[
+                    { value: "", label: tr("全部目录") },
+                    ...active
+                      .filter((r) => r.kind === "folder" || r.kind === "note")
+                      .map((r) => ({
+                        value: r.id,
+                        label:
+                          (libraryPath(r, byId)
+                            ? libraryPath(r, byId) + " / "
+                            : "") + r.title,
+                      })),
+                  ]}
+                  change={(v) => {
+                    setWithin(v || undefined);
+                    reset();
+                  }}
+                />
+                <Picker
+                  label={tr("关联笔记")}
+                  value={linkedTo ?? ""}
+                  options={[
+                    { value: "", label: tr("全部关联") },
+                    ...(linkedTo && !linkVisible.has(linkedTo) ? [{ value: linkedTo, label: tr("引用不可用"), disabled: true }] : []),
+                    ...linkChoices.map(({ note, path }) => ({ value: note.id, label: (path ? path + " / " : "") + note.title + " · " + note.id.slice(-8) })),
+                  ]}
+                  change={(v) => {
+                    setLinkedTo(v || undefined);
+                    reset();
+                  }}
+                />
+                <span className="text-xs text-muted-foreground">{tr("筛选双向直接正文及手工关联。")}</span>
+              </PopoverContent>
+            </Popover>
+            {alternate && (
+              <Picker
+                label={tr("分组")}
+                value={visibleView.group ?? ""}
+                options={[
+                  { value: "", label: tr("不分组") },
+                  ...fields.map((f) => ({ value: f.id, label: f.title })),
+                ]}
+                change={(v) => save({ ...visibleView, group: v || undefined })}
+              />
             )}
-          </GridGutter>
-          <div className="min-w-0 flex-1 relative">
-            <div ref={host} className="h-full w-full" aria-label={title} />
+          </div>
+        )}
+        {error && <p role="alert">{error}</p>}
+        {alternate ? (
+          <div
+            className="flex-1 min-h-0 overflow-auto py-3"
+            aria-label={tr(view.layout === "gallery" ? "笔记画册" : "笔记列表")}
+          >
             {!rows.length && (
-              <p className="sr-only" aria-live="polite">
+              <p className="text-center py-6 text-muted-foreground">
                 {emptyText}
               </p>
             )}
-          </div>
-          <GridGutter
-            rows={rows}
-            offset={offset}
-            height={height}
-            header={null}
-            className={
-              trash && !mobile ? "!w-24" : fav && !mobile ? "!w-16" : ""
-            }
-          >
-            {(row, i, style) => {
-              const r = byId.get(row.id)!;
-              return (
-                <div
-                  key={r.id}
-                  style={style}
-                  className="absolute flex items-center justify-center w-full border-b border-border"
-                >
-                  <Button
-                    className="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:bg-background"
-                    variant="plain"
-                    onClick={() => activate(r)}
-                  >
-                    {r.title || tr("未命名")}
-                  </Button>
-                  {selecting ? null : trash && !mobile ? (
-                    actions([r], false, true)
-                  ) : (
-                    <>
-                      {fav && !mobile && (
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          disabled={disabled}
-                          aria-label={tr("取消收藏") + " " + r.title}
-                          onClick={() =>
-                            run([r], { favorite: false }, "取消收藏")
-                          }
-                        >
-                          <Star className="text-[var(--blue)]" />
-                        </Button>
-                      )}
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={r.title + tr("操作")}
-                            />
-                          }
-                        >
-                          <Ellipsis />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          {actions([r], true)}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </>
+            {(() => {
+              const groups = new Map<string, typeof rows>();
+              for (const row of rows.slice(0, cardLimit)) {
+                const key = visibleView.group
+                  ? (row as Record<string, string>)[visibleView.group] ||
+                    tr("未填写")
+                  : "";
+                const group = groups.get(key);
+                if (group) group.push(row);
+                else groups.set(key, [row]);
+              }
+              return [...groups].map(([group, records]) => (
+                <section key={group} className="mb-3">
+                  {group && (
+                    <h3 className="py-2 text-sm text-muted-foreground">
+                      {group} · {records.length}
+                    </h3>
                   )}
-                </div>
-              );
+                  <div
+                    className={
+                      view.layout === "gallery"
+                        ? "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"
+                        : "flex flex-col gap-1"
+                    }
+                  >
+                    {records.map((row) => {
+                      const r = byId.get(row.id)!;
+                      const data = row as Record<string, string>,
+                        meta = noteMeta(r);
+                      return (
+                        <article
+                          key={r.id}
+                          className="border border-border rounded-lg p-3 min-w-0 flex gap-2 items-start bg-background"
+                        >
+                          {selecting && (
+                            <Button
+                              size="icon-sm"
+                              variant="ghost"
+                              aria-label={tr("选择") + " " + r.title}
+                              aria-pressed={selectedIds.has(r.id)}
+                              onClick={() => check(r.id)}
+                            >
+                              {selectedIds.has(r.id) ? (
+                                <SquareCheck />
+                              ) : (
+                                <Square />
+                              )}
+                            </Button>
+                          )}
+                          <button
+                            className="flex-1 text-left min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                            onClick={() => activate(r)}
+                          >
+                            <div className="flex justify-between gap-2">
+                              <strong className="truncate">
+                                {r.title || tr("未命名")}
+                              </strong>
+                              <span className="text-xs text-muted-foreground whitespace-nowrap">
+                                {when(data.edited)}
+                              </span>
+                            </div>
+                            {view.layout === "gallery" && (
+                              <p className="text-sm text-muted-foreground line-clamp-2 my-2">
+                                {r.kind === "note"
+                                  ? plainText(r.doc).slice(0, 240)
+                                  : tr("多维表格")}
+                              </p>
+                            )}
+                            {data.tags && (
+                              <div className="flex flex-wrap gap-1 my-1">
+                                {data.tags.split("，").map((t) => (
+                                  <span
+                                    key={t}
+                                    className="bg-muted rounded px-2 py-0.5 text-xs"
+                                  >
+                                    #{t}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            {meta.aliases?.length && (
+                              <div className="text-xs text-muted-foreground truncate">
+                                {tr("别名")}: {meta.aliases.join("，")}
+                              </div>
+                            )}
+                            <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs mt-1 text-muted-foreground">
+                              {config.fields
+                                .filter(
+                                  (f) =>
+                                    !visibleView.hidden?.includes(f.id) &&
+                                    data[f.id],
+                                )
+                                .slice(0, 5)
+                                .map((f) => (
+                                  <span
+                                    key={f.id}
+                                    className="truncate max-w-full"
+                                  >
+                                    {f.title}: {data[f.id]}
+                                  </span>
+                                ))}
+                            </div>
+                          </button>
+                          {!selecting && (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger
+                                render={
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={r.title + tr("操作")}
+                                  />
+                                }
+                              >
+                                <Ellipsis />
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                {actions([r], true)}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+              ));
+            })()}
+            {rows.length > cardLimit && (
+              <Button
+                variant="ghost"
+                className="w-full"
+                onClick={() => setCardLimit(cardLimit + 200)}
+              >
+                {tr("加载更多")}
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-1 min-h-0 relative">
+            <GridGutter
+              rows={rows}
+              offset={offset}
+              height={height}
+              header={
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={tr("全选")}
+                  disabled={!rows.length}
+                  onClick={() =>
+                    picked.length === rows.length
+                      ? clear()
+                      : pick(rows.map((r) => r.id))
+                  }
+                >
+                  {picked.length && picked.length === rows.length ? (
+                    <SquareCheck />
+                  ) : (
+                    <Square />
+                  )}
+                </Button>
+              }
+            >
+              {(r, i, style) => (
+                <Button
+                  key={r.id}
+                  className="absolute w-full border-b rounded-none border-border text-muted-foreground aria-pressed:text-[var(--blue)]"
+                  variant="ghost"
+                  style={style}
+                  draggable={canDrag}
+                  onDragStart={(e) =>
+                    e.dataTransfer.setData("application/x-favorite", r.id)
+                  }
+                  onDragOver={(e) => {
+                    if (canDrag) e.preventDefault();
+                  }}
+                  onDrop={(e) =>
+                    drop(e.dataTransfer.getData("application/x-favorite"), r.id)
+                  }
+                  aria-label={tr("选择") + " " + byId.get(r.id)?.title}
+                  aria-pressed={selectedIds.has(r.id)}
+                  onClick={() => check(r.id)}
+                >
+                  {selectedIds.has(r.id) ? (
+                    <SquareCheck />
+                  ) : canDrag ? (
+                    <GripVertical />
+                  ) : (
+                    <Square />
+                  )}
+                </Button>
+              )}
+            </GridGutter>
+            <div className="min-w-0 flex-1 relative">
+              <div ref={host} className="h-full w-full" aria-label={title} />
+              {propertyEditor && (
+                <NotePropertyEditor
+                  key={propertyEditor.note.id + (propertyEditor.field ?? "")}
+                  note={propertyEditor.note}
+                  fields={config.fields.filter(
+                    (f) =>
+                      !propertyEditor.field || f.id === propertyEditor.field,
+                  )}
+                  anchor={propertyEditor.anchor}
+                  mobile={mobile}
+                  close={() => setPropertyEditor(undefined)}
+                  resources={items}
+                  config={!propertyEditor.field ? config : undefined}
+                  saveMetadata={
+                    !propertyEditor.field ? saveMetadata : undefined
+                  }
+                  save={saveProperties}
+                />
+              )}
+
+              {!rows.length && (
+                <p className="sr-only" aria-live="polite">
+                  {emptyText}
+                </p>
+              )}
+            </div>
+            <GridGutter
+              rows={rows}
+              offset={offset}
+              height={height}
+              header={null}
+              className={
+                trash && !mobile ? "!w-24" : fav && !mobile ? "!w-16" : ""
+              }
+            >
+              {(row, i, style) => {
+                const r = byId.get(row.id)!;
+                return (
+                  <div
+                    key={r.id}
+                    style={style}
+                    className="absolute flex items-center justify-center w-full border-b border-border"
+                  >
+                    <Button
+                      className="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:bg-background"
+                      variant="plain"
+                      onClick={() => activate(r)}
+                    >
+                      {r.title || tr("未命名")}
+                    </Button>
+                    {selecting ? null : trash && !mobile ? (
+                      actions([r], false, true)
+                    ) : (
+                      <>
+                        {fav && !mobile && (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            disabled={disabled}
+                            aria-label={tr("取消收藏") + " " + r.title}
+                            onClick={() =>
+                              run([r], { favorite: false }, "取消收藏")
+                            }
+                          >
+                            <Star className="text-[var(--blue)]" />
+                          </Button>
+                        )}
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            render={
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={r.title + tr("操作")}
+                              />
+                            }
+                          >
+                            <Ellipsis />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {actions([r], true)}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </>
+                    )}
+                  </div>
+                );
+              }}
+            </GridGutter>
+          </div>
+        )}
+        {alternate && propertyEditor && (
+          <NotePropertyEditor
+            key={propertyEditor.note.id + (propertyEditor.field ?? "")}
+            note={propertyEditor.note}
+            fields={config.fields.filter(
+              (f) => !propertyEditor.field || f.id === propertyEditor.field,
+            )}
+            anchor={propertyEditor.anchor}
+            mobile={mobile}
+            close={() => setPropertyEditor(undefined)}
+            resources={items}
+            config={!propertyEditor.field ? config : undefined}
+            saveMetadata={!propertyEditor.field ? saveMetadata : undefined}
+            save={saveProperties}
+          />
+        )}
+        {viewDialog && (
+          <ViewNameDialog
+            initial={viewDialog.view?.title ?? ""}
+            title={tr(viewDialog.mode === "rename" ? "重命名视图" : "新建视图")}
+            close={() => setViewDialog(undefined)}
+            save={(name) =>
+              viewDialog.mode === "rename" && viewDialog.view
+                ? (async () => {
+                    const target = viewDialog.view!;
+                    if (
+                      config.views.some(
+                        (v) =>
+                          v.id !== target.id &&
+                          v.title.toLocaleLowerCase() ===
+                            name.toLocaleLowerCase(),
+                      )
+                    )
+                      return false;
+                    if (
+                      !(await saveConfig({
+                        ...config,
+                        views: config.views.map((v) =>
+                          v.id === target.id ? { ...v, title: name } : v,
+                        ),
+                      }))
+                    )
+                      return false;
+                    if (selectedView === target.id)
+                      setBaseNamedView({ ...target, title: name });
+                    return true;
+                  })()
+                : saveNamedView(name)
+            }
+          />
+        )}
+        {deleteView && (
+          <Dialog
+            open
+            onOpenChange={(v) => {
+              if (!v) setDeleteView(undefined);
             }}
-          </GridGutter>
-        </div>
+          >
+            <DialogContent>
+              <DialogTitle>{tr("删除视图")}</DialogTitle>
+              <DialogDescription>
+                {deleteView.title} · {tr("仅删除视图，笔记及其属性不受影响。")}
+              </DialogDescription>
+              <div className="flex justify-end gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => setDeleteView(undefined)}
+                >
+                  {tr("取消")}
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={async () => {
+                    if (
+                      await saveConfig({
+                        ...config,
+                        views: config.views.filter(
+                          (v) => v.id !== deleteView.id,
+                        ),
+                      })
+                    ) {
+                      setDeleteView(undefined);
+                      if (selectedView === deleteView.id) chooseView();
+                    }
+                  }}
+                >
+                  {tr("确认删除")}
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+        )}
         <Dialog
           open={!!modal}
           onOpenChange={(v) => {

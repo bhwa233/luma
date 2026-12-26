@@ -9,6 +9,20 @@ import {
   createdTargets,
 } from "./agent-lib.mjs";
 const requests = {
+  query_note_links: "查询笔记反链|查询笔记出链|note backlinks",
+  query_note_relationships: "局部语义关系图|note relationships",
+  insert_note_link: "插入笔记链接|引用笔记内容块|link to note",
+  set_note_relation: "添加手工语义关联|移除手工语义关联",
+  query_note_library: "查询关联笔记范围|查询全部笔记属性|query note base",
+  set_note_metadata: "设置笔记别名|设置笔记标签|set note metadata",
+  ensure_daily_note: "打开今天的日记|创建指定日期日记|open daily note",
+  query_daily_notes: "查询每日笔记|查看每日笔记回顾",
+  set_daily_config: "设置日记时区|配置速记模板",
+  quick_capture: "在每日笔记记下|添加到今日笔记|quick capture",
+  query_tasks: "查询统一任务|查找逾期笔记任务",
+  update_task: "把笔记任务设为完成|修改笔记任务到期日|update note task",
+  list_clip_targets: "查找网页剪藏目标|list clip targets",
+  clip_web_page: "保存网页剪藏|剪藏提供的网页文本|clip web text",
   create_note:
     "新建笔记记录产品目标|写一篇复盘|创建笔记「项目计划」|给团队新建页面|new note for work",
   search_resources:

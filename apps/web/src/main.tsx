@@ -1,4 +1,6 @@
 import { LinkedPage, LinkSettings, sourcesFor } from "./LinkSettings";
+import { applyNoteDefaults, noteLibrary } from "@luma/contracts";
+import { TagSidebar } from "./NoteLibraryControls";
 import { FolderViews, folderRoute, type Mode } from "./FolderViews";
 import {
   mapId,
@@ -29,7 +31,7 @@ import { validationMessage } from "./validation";
 import { AccentPicker, useAppearance } from "./Appearance";
 import { UpdateProvider, VersionEntry } from "./UpdateNotice";
 import { askAI, type Intent } from "./ai-client";
-import { Bell, Sparkles } from "lucide-react";
+import { Bell, Sparkles, CalendarDays } from "lucide-react";
 import { space, profile, switchSpace, online } from "./spaces";
 import { prefix } from "./spaces";
 import { BrandMark } from "./Brand";
@@ -126,6 +128,7 @@ const Workbench = lazy(() =>
   })),
 );
 const Inbox = lazy(() => import("./Inbox"));
+const DailyHub = lazy(() => import("./DailyHub"));
 import { Settings as Preferences } from "./Storage";
 import { patches, clean } from "@luma/contracts";
 const Versions = lazy(() => import("./Versions"));
@@ -247,8 +250,11 @@ function App({
   const [items, setItems] = useState(initial);
   const current = useRef(new Map(initial.map((r) => [r.id, r])));
   const [id, setId] = useState(() => pageRoute(location.hash));
+  const [catalogTag, setCatalogTag] = useState<string>();
+  const [catalogEpoch, setCatalogEpoch] = useState(0);
   const authRequested = useRef(false);
   const [panel, show] = useState("");
+  const [dailyCapture, requestDailyCapture] = useState<{selection:string;key:number}>();
   const [tableContext, setTableContext] = useState<Intent>();
   const [ai, ask] = useState<Intent>(),
     [aiVisible, reveal] = useState(false);
@@ -578,7 +584,8 @@ function App({
   const desk = id === "/desk",
     home = id === "/home",
     noteMap = id === "/note-map",
-    inbox = id === "/inbox";
+    inbox = id === "/inbox",
+    daily = id === "/daily";
   const auditLog = id === "/audit";
   const auditing = id === "/activity" || auditLog;
   const [keyFilter, filterKey] = useState("");
@@ -631,7 +638,7 @@ function App({
   }
   const homePage = items.find((r) => r.id === HOME_BOARD_ID);
   useEffect(() => {
-    if (!ready || !desk || homePage) return;
+    if (!ready || (!desk && !daily && library !== "/all") || homePage) return;
     let cancelled = false;
     db.ensureHome(homeBoard(active, tr))
       .then((item) => {
@@ -646,26 +653,33 @@ function App({
     return () => {
       cancelled = true;
     };
-  }, [db, ready, desk, homePage, active]);
-  const browsing = !!library || home || inbox || desk || noteMap || !!folder;
-  const libraryTitle = noteMap
-    ? tr("笔记地图")
-    : desk
-      ? tr("工作台")
-      : home
-        ? tr("首页")
-        : inbox
-          ? tr("收件箱")
-          : library === "/trash"
-            ? tr("回收站")
-            : library === "/favorites"
-              ? tr("收藏")
-              : tr("全部笔记");
+  }, [db, ready, desk, daily, library, homePage, active]);
+  const browsing =
+    !!library || home || inbox || desk || noteMap || daily || !!folder;
+  const libraryTitle = daily
+    ? tr("日记与任务")
+    : noteMap
+      ? tr("笔记地图")
+      : desk
+        ? tr("工作台")
+        : home
+          ? tr("首页")
+          : inbox
+            ? tr("收件箱")
+            : library === "/trash"
+              ? tr("回收站")
+              : library === "/favorites"
+                ? tr("收藏")
+                : tr("全部笔记");
   function libraryLink(route: string) {
     return {
       className: "nav",
       "aria-pressed": id === route,
       onClick: () => {
+        if (route === "/all") {
+          setCatalogTag(undefined);
+          setCatalogEpoch((x) => x + 1);
+        }
         location.hash = route;
         setId(route);
         if (innerWidth <= 760) hide(true);
@@ -1002,6 +1016,14 @@ function App({
           '[role="menu"]:not([data-closed]),[role="dialog"]:not([data-closed])',
         )
       ) {
+        if (e.code === "Enter") {
+          e.preventDefault();
+          requestDailyCapture({selection:window.getSelection()?.toString()??"",key:Date.now()});
+          location.hash="/daily";
+          setId("/daily");
+          if (innerWidth<=760) hide(true);
+          return;
+        }
         if (e.code === "KeyL" && page) {
           e.preventDefault();
           locatePage();
@@ -1104,6 +1126,30 @@ function App({
     mergeTargets?: Resource[],
   ) {
     const previous = current.current.get(item.id);
+    if (
+      change.op === "create" &&
+      item.kind === "note" &&
+      item.dailyDate &&
+      previous
+    ) {
+      rejectRecord(tr("视图已更新，请重新打开"));
+      return Promise.resolve(false);
+    }
+    if (
+      change.op === "command" &&
+      [
+        tr("设置笔记属性与视图"),
+        tr("编辑笔记属性"),
+        tr("编辑笔记元数据"),
+        tr("设置日记与任务"),
+        tr("编辑任务来源"),
+        tr("快速记录"),
+      ].includes(change.label) &&
+      previous?.revision !== item.revision
+    ) {
+      rejectRecord(tr("视图已更新，请重新打开"));
+      return;
+    }
     if (
       previous?.kind === "note" &&
       previous.pageStyle?.locked &&
@@ -1463,7 +1509,11 @@ function App({
     folder = (route ? route[1] : page?.parent) ?? null,
     label = "",
   ) {
-    const resource = create(kind, folder, label);
+    const resource = applyNoteDefaults(
+      create(kind, folder, label),
+      noteLibrary(items),
+      items,
+    );
     insert(resource);
     return resource.id;
   }
@@ -2209,6 +2259,16 @@ function App({
                       {route === "/inbox" && <Unread pages={pages} />}
                     </Button>
                   ))}
+                  <Button
+                    variant="plain"
+                    {...libraryLink("/daily")}
+                    className="nav daily-shortcut"
+                    aria-label={tr("日记与任务")}
+                    title={tr("日记与任务")}
+                  >
+                    <CalendarDays />
+                    <span>{tr("日记与任务")}</span>
+                  </Button>
                 </div>
                 <div className="sidebar-directory">
                   {ready && showRecent && (
@@ -2291,6 +2351,28 @@ function App({
                         />
                       )}
                     </nav>
+                  )}
+                  {!mini && ready && (
+                    <TagSidebar
+                      ensureHome={async () => {
+                        if (!current.current.has(HOME_BOARD_ID)) {
+                          const item = await db.ensureHome(
+                            homeBoard(active, tr),
+                          );
+                          current.current.set(item.id, item);
+                          setItems([...current.current.values()]);
+                          requestSync();
+                        }
+                      }}
+                      active={library === "/all" ? catalogTag : undefined}
+                      onSelect={(tag) => {
+                        setCatalogTag(tag);
+                        setCatalogEpoch((x) => x + 1);
+                        location.hash = "/all";
+                        setId("/all");
+                        if (innerWidth <= 760) hide(true);
+                      }}
+                    />
                   )}
                 </div>
               </ScrollArea>
@@ -2642,6 +2724,10 @@ function App({
             </section>
           ) : home ? (
             <MobileHome active={active} cloud={cloud} />
+          ) : daily ? (
+            <Suspense fallback={null}>
+              <DailyHub captureRequest={dailyCapture} onCaptureOpened={()=>requestDailyCapture(undefined)} />
+            </Suspense>
           ) : inbox ? (
             <Suspense fallback={null}>
               <Inbox batch={batchResources} />
@@ -2651,6 +2737,8 @@ function App({
               <ResourceLibrary
                 key={library}
                 route={library}
+                tagScope={catalogTag}
+                tagEpoch={catalogEpoch}
                 title={libraryTitle}
                 active={active}
                 batch={batchResources}
@@ -3418,6 +3506,7 @@ function App({
             ) : panel === tr("搜索") ? (
               <SearchDialog
                 details={items.filter((r) => !!r.detailOf && !r.deleted)}
+                catalog={homePage}
                 activeId={page?.id}
                 items={active}
                 db={db}

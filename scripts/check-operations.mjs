@@ -24,7 +24,7 @@ assert.deepEqual(
   "HTTP/MCP registration and operation labels differ",
 );
 const calls = new Set(
-  ["coverage", "operations", "directory"].flatMap((file) =>
+  ["coverage", "operations", "directory", "web-clipper"].flatMap((file) =>
     Array.from(
       read("integration/" + file + ".mjs").matchAll(
         /\b(?:rest|tool|both)\(\s*["'](\w+)["']/g,
@@ -110,7 +110,9 @@ const mappings = {
   编辑同步块: "update_block",
   提取历史块: "read_version insert_block",
   恢复版本: "restore_version",
-  快速记录: "create_note append_note create_record",
+  快速记录: "create_note append_note create_record quick_capture",
+  设置日记与任务: "set_daily_config",
+  编辑任务来源: "update_task",
   更新工作台:
     "ensure_note_map ensure_default_board create_board duplicate_board query_board edit_board_tiles reset_board_layout set_page_style",
   工作台更新任务: "update_record",
@@ -124,6 +126,10 @@ const mappings = {
   转为正文块: "page_to_blocks",
   页面设置: "set_page_style",
   笔记地图: "list_blocks set_page_style",
+  设置笔记属性与视图: "set_note_library query_note_library",
+  编辑笔记属性: "set_note_properties",
+  编辑笔记元数据: "set_note_metadata",
+  设置笔记语义关联: "set_note_relation",
   转为多维表格: "convert_map",
   "Luma AI": "ai_suggest",
   增量导入: "preview_import commit_import",

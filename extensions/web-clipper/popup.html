@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Luma 网页剪藏</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <button id="back" class="icon" aria-label="返回" hidden>←</button>
+      <span id="brand" class="brand" aria-hidden="true">L<b></b></span>
+      <h1 id="heading">网页剪藏</h1>
+      <button id="settings" class="icon" aria-label="剪藏设置"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="m10 3-1 3-2 1-3-.5-2 3.5 2 2v2l-2 2 2 3.5 3-.5 2 1 1 3h4l1-3 2-1 3 .5 2-3.5-2-2v-2l2-2-2-3.5-3 .5-2-1-1-3z"/></svg></button>
+    </header>
+    <main id="clipView">
+      <div class="source">
+        <div class="source-line">
+          <span id="site">当前网页</span><time id="date"></time>
+        </div>
+        <strong id="pageTitle">正在读取网页…</strong>
+        <details class="muted source-url">
+          <summary id="sourceUrl" class="url"></summary>
+          <p id="sourceUrlFull"></p>
+        </details>
+      </div>
+      <div class="segments" role="group" aria-label="剪藏范围">
+        <button id="selection" aria-pressed="false">选区</button
+        ><button id="article" aria-pressed="true">正文</button>
+      </div>
+      <label>标题<input id="title" maxlength="500" /></label>
+      <label><span class="preview-heading">剪藏片段 <small id="length" class="muted"></small></span><textarea id="preview" readonly rows="3"></textarea></label>
+      <div class="tag-field">
+        <label for="addTag">标签</label>
+        <div class="tag-picker"><div id="tags" class="chips" aria-label="已选标签"></div><select id="addTag"><option value="">添加标签…</option></select></div>
+      </div>
+      <label
+        >保存目标<select id="targetKind">
+          <option value="inbox">收件箱（默认）</option>
+          <option value="folder">新建笔记到文件夹</option>
+          <option value="note">追加到已有笔记</option>
+        </select></label
+      >
+      <div id="chooseTarget" hidden>
+        <label
+          >查找目标
+          <div class="row">
+            <input id="targetSearch" placeholder="搜索标题或目录" /><button
+              id="searchTargets"
+              type="button"
+            >
+              查找
+            </button>
+          </div></label
+        >
+        <label
+          >选择目标<select id="target">
+            <option value="">请选择</option>
+          </select></label
+        >
+        <button id="moreTargets" class="text-button" hidden>加载更多</button>
+      </div>
+      <small class="muted"
+        >同一规范化网址只保存一次。仅查询目标标题和标签，不读取笔记正文。</small
+      >
+      <div id="status" role="status" class="notice" hidden></div>
+      <section id="draftSection" hidden>
+        <h2>本地草稿 <span id="draftCount"></span></h2>
+        <div id="draftList"></div>
+      </section>
+    </main>
+    <main id="settingsView" hidden>
+      <label
+        >Luma 服务地址<input
+          id="origin"
+          type="url"
+          placeholder="https://luma.example.org"
+          autocomplete="off"
+      /></label>
+      <p class="muted">
+        只在你明确授权地址后发送剪藏内容；HTTPS 或本地测试地址。
+      </p>
+      <label
+        >专用剪藏密钥<input
+          id="token"
+          type="password"
+          placeholder="luma_…"
+          autocomplete="off"
+          spellcheck="false"
+      /></label>
+      <p class="muted">
+        在 Luma「设置 → 密钥」创建网页剪藏密钥，有效期 7
+        天，仅限标题、标签和网页保存。密钥只保存在此浏览器，不同步。
+      </p>
+      <button id="check">检查连接</button>
+      <p id="connectionResult" role="status" class="muted"></p>
+      <p id="permissionNote" class="muted">
+        变更服务地址会移除旧地址授权；原草稿不会自动发送到新连接。
+      </p>
+    </main>
+    <footer id="clipFooter">
+      <p id="connection" class="muted"><span class="dot"></span>尚未连接</p>
+      <div class="row">
+        <button id="draft" class="secondary">
+          本地草稿<small>断网自动排队</small>
+        </button>
+        <button id="send" class="primary">保存到 Luma</button>
+      </div>
+    </footer>
+    <footer id="settingsFooter" hidden>
+      <button id="saveSettings" class="primary">保存设置</button>
+    </footer>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

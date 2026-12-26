@@ -1,3 +1,4 @@
+import { archiveDailyIdentity } from "@luma/contracts";
 import {
   HOME_BOARD_ID,
   detailId,
@@ -36,6 +37,9 @@ export function mergeHistory(local: Backup, remote: Entry[]) {
   function block(b: Block) {
     if (b.type === "resourceEmbed" && typeof b.attrs?.target === "string")
       b.attrs.target = ref(b.attrs.target);
+    for (const mark of b.marks ?? [])
+      if (mark.type === "noteLink" && typeof mark.attrs?.target === "string")
+        mark.attrs.target = ref(mark.attrs.target);
     b.content?.forEach(block);
   }
   function remap(r: Resource) {
@@ -55,6 +59,7 @@ export function mergeHistory(local: Backup, remote: Entry[]) {
     if (r.kind === "shortcut") r.target = ref(r.target);
     if (r.kind === "note") {
       block(r.doc);
+      if (r.noteRelations) r.noteRelations = r.noteRelations.map(ref);
       for (const s of r.pageStyle?.board?.sources ?? []) s.table = ref(s.table);
       for (const t of r.pageStyle?.board?.tiles ?? [])
         if (t.target) t.target = ref(t.target);
@@ -79,7 +84,7 @@ export function mergeHistory(local: Backup, remote: Entry[]) {
         }
       }
     }
-    return r;
+    return archiveDailyIdentity(r);
   }
   const prior = new Map<
     string,

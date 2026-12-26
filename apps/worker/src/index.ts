@@ -28,7 +28,7 @@ import { assetHash } from "@luma/contracts";
 import { readPart, putPart, complete, hash } from "./asset-parts";
 import { attachments } from "./commands";
 import { decodeFile } from "./exchange";
-import { mapId, HOME_BOARD_ID } from "@luma/contracts";
+import { mapId, HOME_BOARD_ID, clipperOperation } from "@luma/contracts";
 import { extraTools, id as resourceId, type Command } from "./operations";
 
 import { z } from "zod";
@@ -44,12 +44,48 @@ function workspace(env: Env, path: string, body?: unknown) {
     body === undefined ? {} : { method: "POST", body: JSON.stringify(body) },
   );
 }
+const extensionOrigin = (origin: string) =>
+  /^chrome-extension:\/\/[a-p]{32}$/.test(origin);
+const clipperPath = (path: string) =>
+  path.startsWith("/api/v1/") &&
+  clipperOperation(path.slice("/api/v1/".length));
+app.options("/api/v1/:operation", (c) => {
+  const origin = c.req.header("origin") ?? "";
+  if (
+    !extensionOrigin(origin) ||
+    !clipperPath(c.req.path) ||
+    c.req.header("Access-Control-Request-Method") !== "POST"
+  )
+    return c.json({ error: "来源不匹配" }, 403);
+  c.header("Access-Control-Allow-Origin", origin);
+  c.header("Access-Control-Allow-Methods", "POST");
+  c.header("Access-Control-Allow-Headers", "Authorization, Content-Type");
+  c.header("Vary", "Origin");
+  c.header("Cache-Control", "no-store");
+  return c.body(null, 204);
+});
 app.use("/mcp", audit);
+app.use("/api/v1/*", async (c, next) => {
+  const origin = c.req.header("origin") ?? "";
+  if (extensionOrigin(origin) && clipperPath(c.req.path)) {
+    c.header("Access-Control-Allow-Origin", origin);
+    c.header("Vary", "Origin");
+  }
+  await next();
+});
 app.use("/api/v1/*", audit);
 app.use("*", async (c, next) => {
   const origin = c.req.header("origin");
-  if (origin && origin !== new URL(c.req.url).origin)
-    return c.json({ error: "来源不匹配" }, 403);
+  if (origin && origin !== new URL(c.req.url).origin) {
+    if (
+      !extensionOrigin(origin) ||
+      !clipperPath(c.req.path) ||
+      !c.get("trace")?.clipper
+    )
+      return c.json({ error: "来源不匹配" }, 403);
+    c.header("Access-Control-Allow-Origin", origin);
+    c.header("Vary", "Origin");
+  }
   if (
     c.req.method !== "GET" &&
     c.req.path !== "/mcp" &&
@@ -176,6 +212,14 @@ async function gateway(c: Context<AppEnv>) {
     if (res.ok) {
       const data = JSON.parse(result);
       if (typeof data.revision === "number") trace.revision = data.revision;
+      if (
+        body &&
+        typeof body === "object" &&
+        "action" in body &&
+        body.action === "clip_web_page" &&
+        typeof data.id === "string"
+      )
+        trace.resource = data.id;
       if (data.recordId) trace.record = data.recordId;
       if (
         data.items?.[0]?.id &&
@@ -565,19 +609,32 @@ async function gateway(c: Context<AppEnv>) {
     )
       return fail(403, "缺少管理权限");
     if ("mutationId" in cmd) trace.mutation = cmd.mutationId;
+    if (cmd.action === "list_clip_targets") {
+      const result = await call("/query", cmd);
+      return result.isError
+        ? result
+        : ok({
+            ...JSON.parse(result.content[0].text),
+            clipper: !!trace.clipper,
+            expiresAt: trace.clipper ? trace.expires : null,
+          });
+    }
     if ("recordId" in cmd) trace.record = cmd.recordId;
     if ("fieldId" in cmd) trace.field = cmd.fieldId;
     if ("field" in cmd) trace.field = cmd.field.id;
     if (
-      ((cmd.action === "batch_records" && cmd.changes.some((v) => v.op === "delete")) ||
-        (cmd.action === "edit_range" && cmd.operation.kind === "paste" && cmd.operation.expandColumns)) &&
+      ((cmd.action === "batch_records" &&
+        cmd.changes.some((v) => v.op === "delete")) ||
+        (cmd.action === "edit_range" &&
+          cmd.operation.kind === "paste" &&
+          cmd.operation.expandColumns)) &&
       !trace.scopes.includes("manage")
     )
       return fail(403, "缺少管理权限");
     switch (cmd.action) {
       case "flatten_directory":
-        if (!trace.scopes.includes("manage")) return fail(403,"缺少管理权限")
-        return call("/mcp-directory",cmd)
+        if (!trace.scopes.includes("manage")) return fail(403, "缺少管理权限");
+        return call("/mcp-directory", cmd);
       case "live_table_status":
       case "set_live_table":
       case "import_directory":
@@ -811,6 +868,9 @@ async function gateway(c: Context<AppEnv>) {
           return fail(409, "幂等键冲突");
         return ok({ partId: cmd.partId });
       }
+      case "ensure_daily_note":
+      case "quick_capture":
+        return call("/mcp-edit", cmd);
       case "ensure_note_map":
         trace.resource = mapId(cmd.folderId ?? null);
         return call("/mcp-create", cmd);
@@ -902,8 +962,12 @@ app.on(["GET", "POST"], "/api/public/links/:slug", async (c) => {
     "/directory",
     post ? { ...data, body: await c.req.json() } : data,
   );
-  const content=await result.json()
-  if(typeof content==="string"&&result.ok)return c.body(content,200,{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":"attachment; filename=records.csv"})
+  const content = await result.json();
+  if (typeof content === "string" && result.ok)
+    return c.body(content, 200, {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": "attachment; filename=records.csv",
+    });
   return c.json(content, result.status as 200);
 });
 app.route("/api", accounts);

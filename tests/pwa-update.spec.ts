@@ -118,6 +118,13 @@ test("PWA 下载进度、安装失败、重试和跨标签页激活", async ({
     });
     expect(attempts).toBeGreaterThanOrEqual(2);
     fail = false;
+    await other.goto(host + "/#intro");
+    const pendingNote = other.locator(".tiptap").first();
+    await expect(pendingNote).toBeVisible();
+    await pendingNote.click();
+    await other.keyboard.press("End");
+    await other.keyboard.insertText("PWA synthetic local edit before refresh");
+    await expect(pendingNote).toContainText("PWA synthetic local edit before refresh");
     version = 3;
     stale = true;
     await check.click();
@@ -132,6 +139,9 @@ test("PWA 下载进度、安装失败、重试和跨标签页激活", async ({
     await expect(other.locator(release)).toHaveAttribute("content", "1");
     await other.getByLabel("发现新版本，点击刷新").click();
     await expect(other.locator(release)).toHaveAttribute("content", "3");
+    await expect(other.locator(".tiptap").first()).toContainText(
+      "PWA synthetic local edit before refresh",
+    );
   } finally {
     await ctx.close();
     server.closeAllConnections();

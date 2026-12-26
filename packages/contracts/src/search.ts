@@ -1,4 +1,5 @@
 import type { Resource, Block } from "./index";
+import { noteLibrary, noteMeta, notePropertyCells } from "./noteLibrary";
 import { plainText } from "./document";
 import { readSheet, initialFields } from "./cells";
 export const searchAreas = [
@@ -30,6 +31,8 @@ export function searchParts(
     ),
   );
   const result = new Map<string, SearchPart[]>();
+  const config = noteLibrary(items),
+    byId = new Map(items.map((r) => [r.id, r]));
   for (const r of items) {
     if (r.deleted || r.detailOf) continue;
     const parts: SearchPart[] = [{ area: "title", text: r.title }];
@@ -58,7 +61,15 @@ export function searchParts(
         assets(b, blockId);
       }
     }
-    if (r.kind === "note") body(r.doc);
+    if (r.kind === "note") {
+      (noteMeta(r).aliases ?? []).forEach((text) =>
+        parts.push({ area: "title", text }),
+      );
+      Object.values(notePropertyCells(r, config, byId))
+        .filter(Boolean)
+        .forEach((text) => parts.push({ area: "title", text }));
+      body(r.doc);
+    }
     if (r.kind !== "table") continue;
     const table = readSheet(r),
       fields = table.fields ?? initialFields,

@@ -57,7 +57,11 @@ function tokens(s: string) {
     new Set([...chars, ...chars.slice(1).map((v, i) => chars[i] + v)]),
   );
 }
-export function fullText(items: Resource[], details: Resource[] = []) {
+export function fullText(
+  items: Resource[],
+  details: Resource[] = [],
+  catalog?: Resource,
+) {
   const tables = new Map<string, string[][]>();
   const idx = new MiniSearch({
     fields: ["title", "content"],
@@ -66,7 +70,10 @@ export function fullText(items: Resource[], details: Resource[] = []) {
   });
   for (const item of items)
     if (item.kind === "table") tables.set(item.id, tableText(item, items));
-  const parts = searchParts([...items, ...details], tables);
+  const parts = searchParts(
+    [...items, ...details, ...(catalog ? [catalog] : [])],
+    tables,
+  );
   const matches = (item: Resource, q: string, area: SearchArea = "all") =>
     matchingParts(parts.get(item.id) ?? [], q, area);
   idx.addAll(

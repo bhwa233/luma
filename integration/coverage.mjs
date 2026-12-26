@@ -244,7 +244,13 @@ await access("edit");
   const rich = { format: "markdown", text: md.data };
   await both("replace_note", write(page, rich), 409);
   await both("replace_note", write(plain, rich));
-  assert.deepEqual((await both("read_resource", { id: page.id })).doc, doc);
+  const replaced = (await both("read_resource", { id: page.id })).doc;
+  const oldIds = new Set(doc.content.map(b => b.attrs.block_id));
+  for (const [i, b] of replaced.content.entries()) {
+    assert.ok(b.attrs.block_id && !oldIds.has(b.attrs.block_id));
+    assert.deepEqual(b, { ...doc.content[i], attrs: { ...doc.content[i].attrs, block_id: b.attrs.block_id } });
+  }
+  assert.equal(replaced.content.length, doc.content.length);
 }
 {
  const page=await both("create_note",{title:"Linked",text:"Test",mutationId:uuid()})
@@ -926,4 +932,454 @@ for (const statusGroups of [false, ["todo", "done"]]) {
 console.log(
   "Status conversion, validation, label colors and history preserved",
 );
-await (await import("./board-sync.mjs")).boardSync(base, both);
+
+// A catalog view is a query over real notes, not a second table.
+const catalogHome = await both("ensure_default_board", { mutationId: uuid() });
+const propertyNote = await both("create_note", {
+  title: "Property sample",
+  text: "Original content",
+  mutationId: uuid(),
+});
+const otherPropertyNote = await both("create_note", {
+  title: "Other property sample",
+  text: "Other content",
+  mutationId: uuid(),
+});
+const catalogConfig = {
+  fields: [
+    {
+      id: "np-status",
+      title: "Status",
+      type: "choice",
+      options: ["Open", "Done"],
+    },
+    { id: "np-score", title: "Score", type: "number", defaultValue: 2 },
+    {
+      id: "np-tags",
+      title: "Tags",
+      type: "multi",
+      options: ["Research", "Book"],
+    },
+    { id: "np-date", title: "Date", type: "date" },
+    { id: "np-check", title: "Archived", type: "check" },
+    { id: "np-list", title: "List", type: "list" },
+    { id: "np-ref", title: "Reference", type: "reference" },
+  ],
+  tags: [
+    { id: "nt-reading", name: "Reading" },
+    { id: "nt-product", name: "Product", parentId: "nt-reading" },
+    { id: "nt-research", name: "Research" },
+  ],
+  views: [
+    {
+      id: "nv-open",
+      title: "Open notes",
+      kind: "note",
+      query: "",
+      filter: "",
+      sort: false,
+      conditions: [{ field: "np-status", op: "is", value: "Open" }],
+      sorts: [{ field: "np-score", desc: true }],
+    },
+  ],
+};
+await access("read");
+await both(
+  "set_note_library",
+  write(catalogHome, { config: catalogConfig }),
+  403,
+);
+await both(
+  "set_note_properties",
+  write(propertyNote, { properties: { "np-status": "Open" } }),
+  403,
+);
+await both(
+  "set_note_metadata",
+  write(propertyNote, { metadata: { tagIds: ["nt-reading"] } }),
+  403,
+);
+await access("edit");
+const catalogSaved = await both(
+  "set_note_library",
+  write(catalogHome, { config: catalogConfig }),
+);
+const beforeSceneCatalog = await both("query_note_library", { limit: 200 });
+const anotherFolder = await both("create_folder", {
+  title: "Catalog hidden scene",
+  mutationId: uuid(),
+});
+const anotherScene = await both("ensure_note_map", {
+  folderId: anotherFolder.id,
+  mutationId: uuid(),
+});
+const afterSceneCatalog = await both("query_note_library", { limit: 200 });
+assert.equal(afterSceneCatalog.total, beforeSceneCatalog.total);
+assert.equal(
+  afterSceneCatalog.rows.some((r) =>
+    [sceneOwner.id, scopedScene.id, anotherScene.id].includes(r.id),
+  ),
+  false,
+);
+for (const scene of [sceneOwner, scopedScene, anotherScene]) {
+  const snapshot = await both("list_blocks", { id: scene.id });
+  const ref = { id: scene.id, revision: snapshot.revision };
+  await both(
+    "set_note_properties",
+    write(ref, { properties: { "np-status": "Open" } }),
+    400,
+  );
+  await both("set_note_library", write(ref, { config: catalogConfig }), 400);
+  assert.deepEqual(await both("list_blocks", { id: scene.id }), snapshot);
+}
+
+await both(
+  "set_note_properties",
+  write(propertyNote, { properties: { "np-status": "Unknown" } }),
+  400,
+);
+await both(
+  "set_note_properties",
+  write(propertyNote, { properties: { "np-date": "2026-02-30" } }),
+  400,
+);
+await both(
+  "set_note_properties",
+  write(propertyNote, { properties: { "np-score": "Infinity" } }),
+  400,
+);
+const propertyEdited = await both(
+  "set_note_properties",
+  write(propertyNote, {
+    properties: {
+      "np-status": "Open",
+      "np-score": "4.5",
+      "np-tags": "Research,Book",
+      "np-date": "2026-12-25",
+      "np-check": "false",
+    },
+  }),
+);
+await both(
+  "set_note_properties",
+  write(propertyNote, { properties: { "np-score": "2" } }),
+  409,
+);
+await both(
+  "set_note_properties",
+  write(otherPropertyNote, {
+    properties: { "np-status": "Open", "np-score": "7" },
+  }),
+);
+const propertyQuery = await both("query_note_library", { viewId: "nv-open" });
+assert.deepEqual(
+  propertyQuery.rows.map((r) => r.id),
+  [otherPropertyNote.id, propertyNote.id],
+);
+assert.equal(propertyQuery.rows[1].cells["np-tags"], "Research，Book");
+const originalNote = await both("read_resource", { id: propertyNote.id });
+assert.equal(originalNote.doc.content[0].content[0].text, "Original content");
+assert.equal(originalNote.noteMetadata.properties["np-score"], 4.5);
+assert.equal(originalNote.noteMetadata.properties["np-check"], false);
+assert.equal(originalNote.pageStyle?.noteProperties, undefined);
+await both(
+  "set_note_metadata",
+  write(propertyEdited, { metadata: { tagIds: ["nt-does-not-exist"] } }),
+  400,
+);
+await both(
+  "set_note_metadata",
+  write(propertyEdited, {
+    metadata: { properties: { "np-ref": sceneOwner.id } },
+  }),
+  400,
+);
+const propertyMeta = await both(
+  "set_note_metadata",
+  write(propertyEdited, {
+    metadata: {
+      tagIds: ["nt-product", "nt-research"],
+      aliases: ["Unique Alias"],
+      properties: { "np-list": ["one", "two"], "np-ref": otherPropertyNote.id },
+    },
+  }),
+);
+const byTag = await both("query_note_library", { tagId: "nt-reading" });
+assert.equal(byTag.total, 1);
+assert.equal(byTag.rows[0].id, propertyNote.id);
+assert.deepEqual(byTag.rows[0].metadata.tagIds, ["nt-product", "nt-research"]);
+assert.deepEqual(byTag.rows[0].metadata.properties["np-list"], ["one", "two"]);
+assert.equal(byTag.rows[0].metadata.properties["np-ref"], otherPropertyNote.id);
+assert.equal(
+  (await both("query_note_library", { query: "Unique Alias" })).rows[0].id,
+  propertyNote.id,
+);
+const renamed = {
+  ...catalogConfig,
+  tags: catalogConfig.tags.map((t) =>
+    t.id === "nt-product" ? { ...t, name: "Product Design" } : t,
+  ),
+};
+const renamedSaved = await both(
+  "set_note_library",
+  write(catalogSaved, { config: renamed }),
+);
+assert.equal(
+  (await both("query_note_library", { tagId: "nt-product" })).rows[0].id,
+  propertyNote.id,
+);
+assert.equal(
+  (await both("read_resource", { id: propertyNote.id })).revision,
+  propertyMeta.revision,
+);
+const merged = {
+  ...renamed,
+  tags: renamed.tags.map((t) =>
+    t.id === "nt-research" ? { ...t, mergedInto: "nt-product" } : t,
+  ),
+};
+const mergedSaved = await both(
+  "set_note_library",
+  write(renamedSaved, { config: merged }),
+);
+assert.equal(
+  (await both("query_note_library", { tagId: "nt-research" })).total,
+  1,
+);
+assert.equal(
+  (await both("read_resource", { id: propertyNote.id })).revision,
+  propertyMeta.revision,
+);
+await both(
+  "set_note_properties",
+  write(propertyMeta, { properties: { "np-status": "Done" } }),
+);
+assert.deepEqual(
+  (await both("query_note_library", { viewId: "nv-open" })).rows.map(
+    (r) => r.id,
+  ),
+  [otherPropertyNote.id],
+);
+const trimmed = { ...merged, views: [] };
+await both("set_note_library", write(mergedSaved, { config: trimmed }));
+assert.equal((await both("query_note_library", {})).config.views.length, 0);
+const withDefault = await both("create_note", {
+  title: "Default value sample",
+  text: "Default",
+  mutationId: uuid(),
+});
+assert.equal(
+  (await both("read_resource", { id: withDefault.id })).noteMetadata.properties[
+    "np-score"
+  ],
+  2,
+);
+
+console.log(
+  "Note catalog attributes, saved filters, permissions, stale revisions and original content verified",
+);
+
+// Stable inline note references, per-paragraph backlinks and private relationship projection.
+await access("edit");
+const linkFolder = await both("create_folder", { title: "Links folder", mutationId: uuid() });
+const linkTarget = await both("create_note", { title: "Unique Link Target", text: "Target paragraph", parent: linkFolder.id, mutationId: uuid() });
+const linkTargetBlocks = await both("list_blocks", { id: linkTarget.id });
+const targetBlock = linkTargetBlocks.blocks[0].blockId;
+const linkSource = await both("create_note", { title: "Link source", text: "First context\nSecond context\nUnique Link Target is an unlinked mention", mutationId: uuid() });
+const sourceBlocks = (await both("list_blocks", { id: linkSource.id })).blocks;
+const thirdNote = await both("create_note", { title: "Second-hop private note", text: "Unpublished private backlink context 9263", mutationId: uuid() });
+await access("read");
+await both("insert_note_link", write(linkSource, { target: linkTarget.id }), 403);
+await both("set_note_relation", write(linkTarget, { target: thirdNote.id, linked: true }), 403);
+assert.equal((await both("query_note_links", { id: linkTarget.id, direction: "mentions" })).total, 1);
+await access("edit");
+await both("insert_note_link", write(linkSource, { target: linkTarget.id, targetBlock: "missing-block" }), 400);
+await both("insert_note_link", write(linkSource, { target: sceneOwner.id }), 400);
+const sceneRevision = (await both("list_blocks", { id: sceneOwner.id })).revision;
+await both("set_note_relation", write({ id: sceneOwner.id, revision: sceneRevision }, { target: linkTarget.id, linked: true }), 400);
+const firstLink = await both("insert_note_link", write(linkSource, { target: linkTarget.id, sourceBlock: sourceBlocks[0].blockId, targetBlock, label: "Reference one" }));
+const secondLink = await both("insert_note_link", write(firstLink, { target: linkTarget.id, sourceBlock: sourceBlocks[1].blockId, label: "Reference two" }));
+await both("insert_note_link", write(linkSource, { target: linkTarget.id }), 409);
+const incomingLinks = await both("query_note_links", { id: linkTarget.id, direction: "incoming" });
+assert.equal(incomingLinks.total, 2);
+assert.deepEqual(incomingLinks.rows.map((r) => r.sourceBlock), sourceBlocks.slice(0, 2).map((b) => b.blockId));
+assert.equal(incomingLinks.rows[0].targetBlock, targetBlock);
+assert.equal(incomingLinks.rows[0].context.includes("First context"), true);
+assert.equal((await both("query_note_links", { id: linkSource.id, direction: "outgoing", limit: 1, offset: 1 })).rows[0].text, "Reference two");
+const relation = await both("set_note_relation", write(linkTarget, { target: thirdNote.id, linked: true }));
+assert.deepEqual((await both("read_resource", { id: linkTarget.id })).noteRelations, [thirdNote.id]);
+assert.equal((await both("read_resource", { id: linkTarget.id })).parent, linkFolder.id);
+const graphOne = await both("query_note_relationships", { id: linkSource.id, hops: 1 });
+assert.equal(graphOne.nodes.some((n) => n.id === thirdNote.id), false);
+const graphTwo = await both("query_note_relationships", { id: linkSource.id, hops: 2 });
+assert.equal(graphTwo.nodes.some((n) => n.id === thirdNote.id && n.depth === 2), true);
+assert.equal((await both("query_note_relationships", { id: linkTarget.id, source: "manual" })).nodes.length, 2);
+assert.deepEqual((await both("query_note_library", { linkedTo: linkTarget.id })).rows.map((r) => r.id).sort(), [linkSource.id, thirdNote.id].sort());
+const oldLinkedConfig = await both("query_note_library", {});
+const linkedView = {id: "nv-linked", title:"Linked notes", kind:"note", query:"", filter:"", sort:false, linkedTo:linkTarget.id};
+const linkedViewSaved = await both("set_note_library", write({ id: catalogHome.id, revision: oldLinkedConfig.revision }, {config:{...oldLinkedConfig.config, views:[...oldLinkedConfig.config.views, linkedView]}}));
+assert.deepEqual((await both("query_note_library", { viewId: linkedView.id })).rows.map((r) => r.id).sort(), [linkSource.id, thirdNote.id].sort());
+
+assert.equal((await both("query_note_relationships", { id: linkTarget.id, source: "body" })).nodes.some((n) => n.id === thirdNote.id), false);
+const taggedTarget = await both("set_note_metadata", write(relation, { metadata: { tagIds: ["nt-reading"], aliases: ["Unique Link Target"] } }));
+assert.equal((await both("query_note_relationships", { id: linkSource.id, hops: 1, tagId: "nt-reading" })).nodes.length, 2);
+const renamedTarget = await both("update_resource", write(taggedTarget, { title: "Renamed note target", parent: null }));
+assert.equal((await both("query_note_links", { id: linkTarget.id, direction: "incoming" })).total, 2);
+assert.equal((await both("query_note_links", { id: linkTarget.id, direction: "mentions" })).total, 1);
+assert.equal((await both("query_note_links", { id: linkSource.id, direction: "outgoing" })).rows[0].targetNote.title, "Renamed note target");
+const removedRelation = await both("set_note_relation", write(renamedTarget, { target: thirdNote.id, linked: false }));
+assert.equal((await both("query_note_relationships", { id: linkTarget.id, source: "manual" })).nodes.length, 1);
+await access("manage");
+const movedToTrash = await both("trash_resource", write(removedRelation));
+assert.equal((await both("query_note_links", { id: linkSource.id, direction: "outgoing" })).rows[0].targetNote, undefined);
+await both("query_note_relationships", { id: linkTarget.id }, 404);
+assert.equal((await both("query_note_library", { viewId: linkedView.id })).total, 0);
+const restoredTarget = await both("restore_resource", write(movedToTrash));
+assert.deepEqual((await both("query_note_library", { viewId: linkedView.id })).rows.map((r) => r.id), [linkSource.id]);
+await access("edit");
+await both("set_note_library", write(linkedViewSaved, { config: oldLinkedConfig.config }));
+assert.equal((await both("query_note_links", { id: linkTarget.id, direction: "incoming" })).total, 2);
+const savedToken = token;
+token = "";
+const sharedNote = await request("/api/shares/" + linkSource.id, { revision: secondLink.revision, download: false });
+assert.equal(sharedNote.status, 200);
+const publicResponse = await fetch(base + "/s/" + sharedNote.result.slug);
+assert.equal(publicResponse.status, 200);
+const publicBody = await publicResponse.text();
+assert.ok(publicBody.includes("Reference one"));
+assert.ok(!publicBody.includes(linkTarget.id));
+assert.ok(!publicBody.includes(targetBlock));
+assert.ok(!publicBody.includes("Unpublished private backlink context 9263"));
+assert.ok(!publicBody.includes("data-luma-note-link"));
+token = savedToken;
+console.log("Stable note links, distinct backlinks, mention suggestions, local graph, linked Note Base scope, trash/restore and private shares verified");
+
+
+// Daily notes, quick capture and unified tasks use the same revisioned originals.
+const dailyHome = await both("read_resource", { id: "luma-default-board" });
+const dailyPrefs = {
+  timezone: "Asia/Shanghai",
+  parent: null,
+  captureHeading: "Capture",
+  capturePattern: "{{date}} {{input}}",
+  tableTasks: [],
+};
+await access("read");
+await both("set_daily_config", write(dailyHome, { config: dailyPrefs }), 403);
+await both(
+  "ensure_daily_note",
+  { date: "2099-03-14", mutationId: uuid() },
+  403,
+);
+await access("edit");
+await both("set_daily_config", write(dailyHome, { config: dailyPrefs }));
+const dailyDate = "2099-03-14";
+const dailyFirst = await both("ensure_daily_note", {
+  date: dailyDate,
+  mutationId: uuid(),
+});
+assert.equal(dailyFirst.id, "luma-daily-2099-03-14");
+assert.deepEqual(
+  await both("ensure_daily_note", { date: dailyDate, mutationId: uuid() }),
+  dailyFirst,
+);
+const dailyNotes = await both("query_daily_notes", {
+  from: dailyDate,
+  to: dailyDate,
+});
+assert.equal(dailyNotes.total, 1);
+assert.equal(dailyNotes.config.timezone, "Asia/Shanghai");
+const captureArgs = {
+  target: {
+    mode: "daily",
+    date: dailyDate,
+    expectedRevision: dailyFirst.revision,
+  },
+  variables: { input: "sample captured observation" },
+  mutationId: uuid(),
+};
+const capture = await both("quick_capture", captureArgs);
+assert.equal(capture.id, dailyFirst.id);
+assert.deepEqual(await both("quick_capture", captureArgs), capture);
+await both("quick_capture", { ...captureArgs, mutationId: uuid() }, 409);
+const capturedBlocks = await both("list_blocks", { id: capture.id });
+assert.equal(
+  capturedBlocks.blocks.filter((b) =>
+    JSON.stringify(b.node).includes("sample captured observation"),
+  ).length,
+  1,
+);
+const sourceNote = await both("create_note", {
+  title: "Task source",
+  text: "Prepare weekly review",
+  mutationId: uuid(),
+});
+const taskNote = await both(
+  "transform_page",
+  write(sourceNote, { format: "tasks" }),
+);
+const taskPage = await both("query_tasks", {
+  filter: { sourceId: taskNote.id },
+});
+assert.equal(taskPage.total, 1);
+const taskBlock = taskPage.items[0].taskId;
+const editTask = await both(
+  "update_task",
+  write(taskNote, {
+    taskId: taskBlock,
+    patch: { priority: "P0", due: "2026-12-31", repeat: "monthly" },
+  }),
+);
+const completeTask = await both(
+  "update_task",
+  write(editTask, { taskId: taskBlock, patch: { completed: true } }),
+);
+const repeated = await both("query_tasks", {
+  filter: { sourceId: taskNote.id },
+});
+assert.equal(repeated.total, 2);
+assert.equal(repeated.items.find((x) => !x.completed).due, "2027-01-31");
+assert.equal(repeated.items.find((x) => x.completed).taskId, taskBlock);
+const again = await both(
+  "update_task",
+  write(completeTask, { taskId: taskBlock, patch: { completed: true } }),
+);
+assert.equal(
+  (await both("query_tasks", { filter: { sourceId: again.id } })).total,
+  2,
+);
+const linkedTaskTable = await both("create_table", {
+  title: "Task source table",
+  mutationId: uuid(),
+});
+const newTaskRow = await both(
+  "create_record",
+  write(linkedTaskTable, {
+    cells: { task: "Original record", status: "待处理" },
+  }),
+);
+const linked = await both("query_tasks", {
+  filter: { sourceId: linkedTaskTable.id, sourceKind: "table" },
+});
+assert.equal(linked.total, 1);
+assert.equal(linked.items[0].taskId, newTaskRow.recordId);
+await both(
+  "update_task",
+  write(newTaskRow, {
+    taskId: newTaskRow.recordId,
+    patch: { completed: true },
+  }),
+);
+const completedRows = await both("query_tasks", {
+  filter: { sourceId: linkedTaskTable.id, completed: true },
+});
+assert.equal(completedRows.total, 1);
+assert.equal(completedRows.items[0].taskId, newTaskRow.recordId);
+console.log(
+  "Daily note uniqueness, quick capture retry, typed task recurrence and table writeback verified",
+);
+await (await import("./web-clipper.mjs")).clipperCases(base, cookie);
+
+await access("edit");
+const knowledge = await (await import("./knowledge-loop.mjs")).knowledgeLoop(both);
+await (await import("./board-sync.mjs")).boardSync(base, both, knowledge);

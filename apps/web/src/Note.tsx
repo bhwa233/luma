@@ -1,6 +1,10 @@
+import { NoteRelationships, WikiPicker, wikiRange, jumpToNote, type WikiChoice, type WikiPosition } from "./NoteLinks";
+import { isOrdinaryNote, noteTargets, noteBlockTargets, visibleNoteIds, findNoteBlock } from "@luma/contracts";
+import { Network } from "lucide-react";
+import { NoteMetadataPanel } from "./NoteLibraryControls";
 import { activeDialog, findShortcut } from "./PageFind";
 import { BlockBatch } from "./BlockBatch";
-import { columns } from "@luma/contracts";
+import { columns, noteMeta } from "@luma/contracts";
 import { widgetNames } from "./NoteWidget";
 import { referencesTo, sourceNode } from "@luma/contracts";
 import { askAI } from "./ai-client";
@@ -30,7 +34,7 @@ import {
 } from "lucide-react";
 import type { Resource, Change } from "@luma/contracts";
 import { create, extensions } from "./data";
-import { Workspace, references } from "./References";
+import { Workspace } from "./References";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
@@ -71,9 +75,13 @@ export function Note({
   createChild,
   convert,
 }: Props) {
-  const { db, items, open, save: saveResource } = useContext(Workspace);
+  const { db, items, all, open, guest, save: saveResource } = useContext(Workspace);
+  const guestRef = useRef(guest);
+  guestRef.current = guest;
   const resources = useRef(items);
   resources.current = items;
+  const linkResources = useRef(all);
+  linkResources.current = all;
   const latest = useRef(item);
   latest.current = item;
   const [isNarrowScreen, setNarrow] = useState(
@@ -86,6 +94,17 @@ export function Note({
     return () => screen.removeEventListener("change", resize);
   }, []);
   const [finding, find] = useState(false);
+  const [relationsExpanded, expandRelations] = useState(false);
+  const [wiki, setWiki] = useState<WikiPosition>();
+  const [wikiIndex, setWikiIndex] = useState(0);
+  const [wikiTarget, setWikiTarget] = useState<string>();
+  const [metadataExpanded, setMetadataExpanded] = useState(false);
+  const metadata = noteMeta(item);
+  const hasMetadata = !!(
+    metadata.aliases?.length ||
+    metadata.tagIds?.length ||
+    Object.keys(metadata.properties ?? {}).length
+  );
   const [panel, show] = useState(""),
     [outline, toggle] = useState(false),
     [link, url] = useState(""),
@@ -99,6 +118,23 @@ export function Note({
     handler = useRef<(e: KeyboardEvent) => boolean>(() => false);
   const attach = useRef<(f: File[]) => void>(() => {});
   function update(editor: Editor) {
+    const link = !guestRef.current && isOrdinaryNote(latest.current) && wikiRange(editor);
+    if (link && editor.isFocused && editor.isEditable) {
+      const r = editor.view.coordsAtPos(link.from);
+      const maxWidth = Math.min(420, innerWidth - 16);
+      const above = r.bottom + 280 > innerHeight && r.top > innerHeight - r.bottom;
+      setWiki({
+        ...link,
+        x: Math.max(8, Math.min(innerWidth - maxWidth - 8, r.left)),
+        y: above ? r.top - 5 : r.bottom + 5,
+        above,
+      });
+      setWikiTarget(undefined);
+      setWikiIndex(0);
+      set(undefined);
+      return;
+    }
+    setWiki(undefined);
     const range = slashRange(editor);
     if (!range || !editor.isFocused) {
       set(undefined);
@@ -120,10 +156,28 @@ export function Note({
       editorProps: {
         attributes: {
           "data-note": item.id,
+          "data-task-meta":
+            !item.detailOf && !item.pageStyle?.board && !item.pageStyle?.noteMap
+              ? "true"
+              : "false",
           "aria-label": tr("笔记正文"),
           role: "textbox",
         },
         handleKeyDown: (_, e) => handler.current(e),
+        handleClick: (_, __, event) => {
+          const element = event.target instanceof Element ? event.target.closest<HTMLElement>("a[data-luma-note-link]") : null;
+          if (!element) return false;
+          event.preventDefault();
+          if (guestRef.current) return true;
+          const id = element.dataset.lumaNoteLink;
+          const block = element.dataset.lumaNoteBlock;
+          const target = linkResources.current.find((r) => r.id === id);
+          if (isOrdinaryNote(target) && visibleNoteIds(linkResources.current).has(target.id)) {
+            if (!block || findNoteBlock(target, block)) jumpToNote(target.id, block);
+            else { jumpToNote(target.id); warn(tr("引用块不可用")); }
+          } else warn(tr("引用不可用"));
+          return true;
+        },
         handlePaste: (view, e) => {
           const text = e.clipboardData?.getData("text/plain").trim();
           if (text?.startsWith(location.href.split("#")[0] + "#")) {
@@ -231,6 +285,7 @@ export function Note({
           );
       },
       onBlur() {
+        setWiki(undefined);
         set(undefined);
       },
       onSelectionUpdate({ editor }) {
@@ -303,7 +358,7 @@ export function Note({
     return () => window.removeEventListener("luma-note-commit", refresh);
   }, [editor]);
   useEffect(() => {
-    const hide = () => set(undefined);
+    const hide = () => { set(undefined); setWiki(undefined); };
     window.addEventListener("resize", hide);
     return () => window.removeEventListener("resize", hide);
   }, []);
@@ -590,6 +645,7 @@ export function Note({
       run: () => show(tr("嵌入资源")),
     },
     { title: tr("嵌入笔记或表格"), run: () => show(tr("嵌入资源")) },
+    ...(!guest && isOrdinaryNote(item) ? [{ title: tr("插入笔记链接"), aliases: "wiki link", run: () => editor.chain().focus().insertContent("[[").run() }] : []),
   ];
   const results = commands.filter((c) =>
     (c.title + " " + (c.aliases ?? ""))
@@ -602,9 +658,50 @@ export function Note({
     set(undefined);
     c.run();
   }
+  function insertWiki(choice: WikiChoice) {
+    const range = wikiRange(editor!);
+    const target = linkResources.current.find((r) => r.id === choice.target);
+    if (!range || !wiki || range.from !== wiki.from || range.to !== wiki.to || !editor!.isEditable ||
+        !isOrdinaryNote(target) || !visibleNoteIds(linkResources.current).has(target.id) ||
+        (choice.targetBlock && !findNoteBlock(target, choice.targetBlock))) {
+      setWiki(undefined);
+      return;
+    }
+    const attrs = { target: target.id, ...(choice.targetBlock ? { targetBlock: choice.targetBlock } : {}) };
+    editor!.chain().focus().insertContentAt({ from: range.from, to: range.to },
+      { type: "text", text: choice.label, marks: [{ type: "noteLink", attrs }] }).setMeta("luma-batch", true).run();
+    setWiki(undefined);
+    setWikiTarget(undefined);
+  }
+  const wikiNotes = wiki ? noteTargets(all, wiki.query, item.id) : [];
+  const blockNote = wikiNotes.find((c) => c.note.id === wikiTarget)?.note;
+  const wikiBlocks = blockNote ? noteBlockTargets(blockNote) : [];
   handler.current = (e) => {
     if (locked) return false;
     if (e.isComposing || e.keyCode === 229) return false;
+    if (wiki) {
+      const count = blockNote ? wikiBlocks.length : wikiNotes.length;
+      if (e.key === "Escape") { setWiki(undefined); return true; }
+      if (e.key === "ArrowRight" && !blockNote && wikiNotes[wikiIndex]) {
+        setWikiTarget(wikiNotes[wikiIndex].note.id); setWikiIndex(0); return true;
+      }
+      if (e.key === "ArrowLeft" && blockNote) { setWikiTarget(undefined); setWikiIndex(0); return true; }
+      if (count && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+        setWikiIndex((wikiIndex + (e.key === "ArrowUp" ? -1 : 1) + count) % count);
+        requestAnimationFrame(() => document.querySelector('#wiki-picker [aria-selected="true"], .wiki-picker [aria-selected="true"]')?.scrollIntoView({ block: "nearest" }));
+        return true;
+      }
+      if (e.key === "Enter" && count) {
+        if (blockNote && wikiBlocks[wikiIndex]) {
+          const b = wikiBlocks[wikiIndex];
+          insertWiki({ target: blockNote.id, targetBlock: b.id, label: blockNote.title + " · " + b.title.slice(0,48) });
+        } else if (wikiNotes[wikiIndex]) {
+          const note = wikiNotes[wikiIndex].note;
+          insertWiki({ target: note.id, label: note.title || tr("未命名") });
+        }
+        return true;
+      }
+    }
     if (
       (e.ctrlKey || e.metaKey) &&
       e.key.toLowerCase() === "k" &&
@@ -667,14 +764,6 @@ export function Note({
       if (n.type.name === "heading")
         headings.push({ pos, level: n.attrs.level, title: n.textContent });
     });
-  const backlinks = items.filter(
-    (r) =>
-      r.id !== item.id &&
-      (r.kind === "note"
-        ? references(r.doc, item.id)
-        : r.kind === "table" &&
-          r.rows.some((row) => Object.values(row.cells).includes(item.id))),
-  );
   return (
     <div className="note-host relative">
       <div className="flex gap-1 items-center mb-3 text-muted-foreground">
@@ -729,6 +818,12 @@ export function Note({
           <Search />
           <span className="hidden sm:inline">{tr("查找替换")}</span>
         </Button>
+        {!compact && !guest && isOrdinaryNote(item) && (
+          <Button size="icon-sm" variant="ghost" aria-label={tr("笔记关系")} onClick={() => {
+            expandRelations(true);
+            requestAnimationFrame(() => document.getElementById("note-relationships")?.scrollIntoView({ block: "nearest" }));
+          }}><Network /></Button>
+        )}
         {!locked && <BlockBatch editor={editor} />}
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -776,6 +871,16 @@ export function Note({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        {!compact && !hasMetadata && (
+          <NoteMetadataPanel
+            key={item.id + ":trigger"}
+            note={item}
+            mobile={isNarrowScreen}
+            inlineTrigger
+            expanded={metadataExpanded}
+            setExpanded={setMetadataExpanded}
+          />
+        )}
         <small className="ml-auto tabular-nums">
           {count} {tr("字")}
         </small>
@@ -1077,6 +1182,15 @@ export function Note({
           </DragHandle>
         </>
       )}
+      {!compact && hasMetadata && (
+        <NoteMetadataPanel
+          key={item.id}
+          note={item}
+          mobile={isNarrowScreen}
+          expanded={metadataExpanded}
+          setExpanded={setMetadataExpanded}
+        />
+      )}
       <EditorContent editor={editor} />
       {!locked && !compact && isNarrowScreen && (
         <div className="mobile-format" role="toolbar" aria-label={tr("格式")}>
@@ -1132,19 +1246,8 @@ export function Note({
           ))}
         </div>
       )}
-      {!compact && backlinks.length > 0 && (
-        <div className="border-t border-border pt-3">
-          <small>
-            {tr("引用此笔记 ·")}
-            {backlinks.length}
-          </small>
-          {backlinks.map((r) => (
-            <Button key={r.id} variant="ghost" onClick={() => open(r)}>
-              ↗ {r.title || tr("未命名")}
-            </Button>
-          ))}
-        </div>
-      )}
+      {wiki && !guest && <WikiPicker resources={all} exclude={item.id} position={wiki} selected={insertWiki} blockTarget={wikiTarget} setBlockTarget={setWikiTarget} index={wikiIndex} setIndex={setWikiIndex} select={setWikiIndex} />}
+      {!compact && <NoteRelationships note={item} expanded={relationsExpanded} setExpanded={expandRelations} />}
       <Dialog
         open={!!panel && panel !== "block" && panel !== "convert"}
         onOpenChange={(v) => {

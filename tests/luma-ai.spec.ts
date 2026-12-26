@@ -512,6 +512,37 @@ test("定时行情配置模拟、确认发布及重载", async ({ page: p }) => 
   await expect(p.getByRole("status", { includeHidden: true })).toHaveText(
     "已保存到本地",
   );
+  // Wait for the actual committed work-flow before reloading rather than a stale status label.
+  await expect
+    .poll(() =>
+      p.evaluate(
+        () =>
+          new Promise<boolean>((resolve, reject) => {
+            const r = indexedDB.open("luma");
+            r.onerror = () => reject(r.error);
+            r.onsuccess = () => {
+              const db = r.result;
+              const q = db
+                .transaction("resources")
+                .objectStore("resources")
+                .get("plan");
+              q.onerror = () => {
+                db.close();
+                reject(q.error);
+              };
+              q.onsuccess = () => {
+                db.close();
+                resolve(
+                  !!q.result?.workflows?.some(
+                    (w: any) => w.live?.name === "定时行情" && w.enabled,
+                  ),
+                );
+              };
+            };
+          }),
+      ),
+    )
+    .toBe(true);
   await p.reload();
   await p.getByRole("button", { name: "工作区自动化" }).click();
   await p.getByRole("button", { name: "编辑工作流" }).click();
@@ -1127,6 +1158,51 @@ test("Ask 禁止修改，Plan 转 Agent 需要单独审批", async ({ page: p })
   );
   await ai.getByText("确认修改").click();
   await expect(p.getByLabel("标题", { exact: true })).toHaveValue("计划标题");
+});
+
+test("Agent 转独立表格不会回收有业务元数据的原笔记", async ({ page: p }) => {
+  await mock(p);
+  await p.getByRole("button", { name: "新建", exact: true }).click();
+  await p.getByLabel("标题", { exact: true }).fill("属性保护测试");
+  const hash = new URL(p.url()).hash;
+  await p.locator(".tiptap").first().click();
+  await p.getByLabel("笔记操作").click();
+  await p.getByRole("menuitem", { name: "嵌入资源" }).click();
+  await p.getByRole("dialog").getByText("迭代计划", { exact: true }).click();
+  await expect(p.locator(".inline-grid-host canvas")).toBeVisible();
+  await p.getByRole("button", { name: "编辑属性", exact: true }).click();
+  await p
+    .getByRole("dialog")
+    .getByLabel("别名", { exact: true })
+    .fill("Protected alias");
+  await p
+    .getByRole("dialog")
+    .getByRole("button", { name: "保存", exact: true })
+    .click();
+  await expect(p.getByRole("dialog")).toHaveCount(0);
+  await p.getByLabel("打开 AI", { exact: true }).click();
+  const ai = p.locator(".ai-panel");
+  await ai.locator("textarea").fill("把笔记改为纯多维表格");
+  await ai.getByLabel("发送给 AI").click();
+  await expect(
+    ai.getByText(/原笔记含其他内容、引用或受保护的设置/),
+  ).toBeVisible();
+  await ai.getByText("确认转换", { exact: true }).click();
+  await expect(p).toHaveURL(/#plan$/);
+  await p.goto("/" + hash);
+  await expect(p.getByLabel("标题", { exact: true })).toHaveValue(
+    "属性保护测试",
+  );
+  const props = p.getByRole("region", { name: "笔记属性" });
+  if (
+    (await props
+      .getByRole("button", { name: "笔记属性", exact: true })
+      .getAttribute("aria-expanded")) === "false"
+  )
+    await props.getByRole("button", { name: "笔记属性", exact: true }).click();
+  await expect(p.getByRole("region", { name: "笔记属性" })).toContainText(
+    "Protected alias",
+  );
 });
 
 test("普通笔记转独立表格，纠正指令和整理格式不沿用目标表格", async ({

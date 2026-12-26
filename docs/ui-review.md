@@ -318,9 +318,54 @@ Chrome 已核对 1440px 桌面与 390px 手机，浅色/暗色、目录卡片、
 
 Chrome 对照迭代计划、状态选择器、字段编辑器及分组标题。状态采用带色点的 20px 胶囊，普通标签用 4px 圆角，多选间距 4px。根据评审提亮暗色背景，保留现有表头、行高、拖动柄和选项颜色菜单。菜单内继续提供清空及创建，不改变已保存配色。
 
+## 全部笔记属性和命名视图
+
+- [桌面原稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=7325ea987f9d484997f2c9dadc7ea17a) · [存档](design/Luma-note-library-desktop.png)
+- [390px 手机原稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=663c94fdaf9f472bb0c1a124c39f636d) · [存档](design/Luma-note-library-mobile.png)
+
+ResourceLibrary 保留现有系统入口、资源类型切换、行选择和批量操作。命名视图单独一行；列名与筛选复用原组件。属性定义管理浮层和单元格浮层按稿实现；窄屏沿用单列 Canvas 和行操作入口，底部编辑弹窗与稿件一致。省略未经确认的拖拽属性排序、彩色标签样式、嵌入其他笔记。
+
+Chrome for Testing 161 headless-shell 实测 1440×900 与 390×780：标题、系统类型标签、命名视图、原有列和紫色焦点保持原设计，桌面属性单元格点击后定位浮层，移动端编辑弹窗贴底、滚动与保存按钮可用；样本使用仓库内置演示笔记。两端未要求像素级照搬参考稿，现有侧栏和资源行菜单不改动。
+
+
+## Note Base V1 扩展稿
+
+- [属性桌面原图](design/Luma-note-metadata-desktop.png) · [Stitch](https://stitch.withgoogle.com/projects/240401153725006838?node-id=bdb54879d10d4807983e8c3f323e94ff)；[手机底部弹层](design/Luma-note-metadata-mobile.png) · [Stitch](https://stitch.withgoogle.com/projects/240401153725006838?node-id=b426547f9b3b42d4aadcd79faf1d6cfc)。笔记正文顶部可折叠卡片、字段编辑复用现有表单；默认不替换原目录和移动导航。
+- [画册与管理原图](design/Luma-note-metadata-base.png) · [Stitch](https://stitch.withgoogle.com/projects/240401153725006838?node-id=dbe2bdb70b8745c396671abf4f06e136)；[手机列表原图](design/Luma-note-metadata-base-mobile.png) · [Stitch](https://stitch.withgoogle.com/projects/240401153725006838?node-id=09825f05b463434bbb5070ad89c06ecd)。侧栏标签可收起/展开；目录和标签范围使用现有选择器；列表/画册使用同一查询结果、行操作入口和属性表单，标签管理使用 shadcn dialog（窄屏贴底）。
+
+
 ### AI 工具确认与页面转换（2026-12-25）
 
 沿用已采用的 [Stitch 审批卡](https://stitch.withgoogle.com/projects/240401153725006838?node-id=7155393d992f48f1a264d760901778b0) 和 [原图](design/Luma-ai-approval.png)。在 Luma AI → Agent 中输入「整理一下笔记格式」或「改为纯多维表格」，检查预览、取消、确认和回执。在线通用工具沿用相同卡片，差异区展示操作名、权限和实际 JSON 参数，敏感操作需再次确认。Chrome 回归覆盖本地转换和登录态新建笔记，模型响应使用测试数据。
+
+Chrome 1440×900 与 390×780 实测（目录内置演示笔记与虚构标签）：桌面画册卡片、标签计数和现有工具栏正常，手机列表不横滚且底栏保留。手机属性编辑弹层贴底，显示别名、筛选标签及保存入口。与 Stitch 的差异：现有 Luma 的命名视图、资源类型、布局/范围分别成行，密度更适合窄屏；标签管理复用现有居中 Dialog（手机贴底）而不是独立悬浮窗口；属性卡沿用可共享的统一编辑表单，未复刻评分星形和额外配色。无权限或数据范围扩展。
+
+空属性笔记将入口放在已有正文工具栏，不新增空白占位；有属性的笔记默认折叠，启动快照仅在已有元数据时从 IndexedDB 显示相同高度的属性摘要占位，不向 Web Storage 复制数据。
+
+## 笔记链接与局部语义关系（V2）
+
+采用 Google Stitch 240401153725006838：
+[桌面笔记关系/选择器](https://stitch.withgoogle.com/projects/240401153725006838?node-id=35a950795264483292b5ffcad144ee93)、
+[桌面局部语义图](https://stitch.withgoogle.com/projects/240401153725006838?node-id=16e301da03a942fbbd8547942c78427b)、
+[390px手机笔记](https://stitch.withgoogle.com/projects/240401153725006838?node-id=9dbf43329c8f4a13a9a304258205614a)、
+[手机关系图](https://stitch.withgoogle.com/projects/240401153725006838?node-id=8eb1ffbb7f0548ce941007e927492324)。
+原图：`docs/design/Luma-note-links-desktop0.png`、`Luma-note-links-map0.png`、`Luma-note-links-mobile0.png`、`Luma-note-links-mobile1.png`。
+保留已有工作区、笔记属性与地图工具；浮层改用单列两级选择以适应手机，关系三标签与原文来源卡片照稿实现。局部图只读布局采用可访问卡片与 SVG 连线；不复制 Excalidraw 的可写目录画布。语义与目录关系及写入状态隔离，未添加未确认范围。
+
+Note Base 关联范围采用现有 V1「查询范围」Popovers 与 BoardSelect（按条目数量切换为可搜索 Combobox），沿用原 Stitch 画册/标签范围稿，不新增复杂界面；区分正文/手工关联与目录父子。
+
+### 日记与统一任务 V3（采用稿）
+
+| 入口 | Stitch 原稿 | 实现核对 |
+| --- | --- | --- |
+| `#/daily` 日记与任务 | [桌面](https://stitch.withgoogle.com/projects/240401153725006838?node-id=563b023af119474781afb576dce122ba) · [原图](design/Luma-daily-desktop.png) | 现有侧栏与紫色设计体系；今日速记、日记日期导航、轻量回顾、原任务双栏。 |
+| 快速记录 | [移动端](https://stitch.withgoogle.com/projects/240401153725006838?node-id=7d216ebaa09848fda3f1c6b1465a0546) · [原图](design/Luma-daily-mobile.png) | 手机使用底部弹层、今日/普通笔记/原表记录三页签，显式选择字段、剪贴板按需读取。 |
+| 日记设置、任务筛选 | [设置](https://stitch.withgoogle.com/projects/240401153725006838?node-id=ebe7c21cb19f4a8e805e9dd1f6c138b1) · [原图](design/Luma-daily-settings.png) | 现有对话框/选择器；保留日期字段、表格映射与任务属性，不复制任务、无用户脚本。 |
+
+## Chrome 网页剪藏（V4）
+
+- 采用 [Google Stitch 390×600 主剪藏与设置态](https://stitch.withgoogle.com/projects/240401153725006838?node-id=2e5af21eae624e53a107d457aa5ecfdd) · [存档原稿](design/Luma-web-clipper.png)。入口为 Chrome 工具栏图标；现有「个人设置 → MCP 与 API 密钥」新增专用剪藏权限，沿用已有密钥 Dialog 和列表。
+- Chrome for Testing 161 以实际弹出窗源码运行 390×600，核对标题/网址、范围分段、文本预览、标签、目标选择、设置字段与固定底部保存按钮。区别：原网址可以展开供安全检查，目标与已选标签是原生可访问选择器，追加和离线重试显示在可滚动草稿区域。为确保扩展按钮打开即可运行且无外部依赖，保留轻量 HTML/CSS/JS；无新业务视图组件或读取权限扩展。已验证真实网页抽取与受控 Chrome API；原生扩展加载受当前运行环境 POSIX socket 限制，未验证真实工具栏/权限弹框。
 
 ### 多步任务审批与执行回执（2026-12-25）
 

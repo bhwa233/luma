@@ -288,6 +288,23 @@
         font-size: 12px;
         line-height: 16px;
       }
+      .rail-shortcuts > .daily-shortcut,
+      .rail-shortcuts > button.nav.daily-shortcut {
+        grid-column: 1 / -1;
+        flex-direction: row;
+        justify-content: flex-start;
+        gap: 8px;
+        padding: 0 8px;
+        height: 28px;
+        font-size: 14px;
+        line-height: 20px;
+      }
+      .mini-rail .rail-shortcuts > button.nav.daily-shortcut {
+        justify-content: center;
+        padding: 0;
+        width: 36px;
+        height: 36px;
+      }
       .boot-menu .boot-tree {
         padding-top: 12px;
       }
@@ -373,8 +390,8 @@
         stroke-width: 1.65;
         flex: none;
       }
-      .boot-tree svg:first-child:not(:last-of-type) {
-        width: 12px;
+      .boot-tree > div > svg:first-child:not(:last-of-type) {
+        width: 11px;
       }
       @media (max-width: 760px) {
         .recent-notes :is(.recent-heading, .recent-more, .recent-link, small) {
@@ -388,6 +405,18 @@
         grid-area: 1/2;
         overflow: hidden;
         min-width: 0;
+      }
+      .boot-properties {
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        height: 42px;
+        margin-bottom: 20px;
+        padding: 4px 12px;
+        border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+        border-radius: 8px;
+        background: color-mix(in srgb, currentColor 3%, transparent);
+        font-size: 13px;
       }
       .boot-body {
         white-space: pre-wrap;

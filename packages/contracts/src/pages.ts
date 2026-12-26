@@ -1,4 +1,5 @@
 import { linkageSchema } from "./linkage";
+import { noteLibrarySchema, notePropertyValuesSchema } from "./noteLibrary";
 import { boardSchema } from "./boards";
 import { isMapId, noteMapSchema } from "./noteMap";
 import { z } from "zod";
@@ -9,6 +10,8 @@ export const pageStyle = z.strictObject({
   linkage: linkageSchema.optional(),
   board: boardSchema.optional(),
   noteMap: noteMapSchema.optional(),
+  noteLibrary: noteLibrarySchema.optional(),
+  noteProperties: notePropertyValuesSchema.optional(),
   icon: z.string().max(16).optional(),
   cover: z.enum(["", "dawn", "ocean", "forest", "violet"]).optional(),
   fullWidth: z.boolean().optional(),

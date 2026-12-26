@@ -1,0 +1,203 @@
+.tiptap a.luma-note-link {
+  color: var(--blue);
+  text-decoration: none;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--blue) 8%, transparent);
+  border-radius: 3px;
+  box-decoration-break: clone;
+  padding: 0 2px;
+}
+.tiptap a.luma-note-link:hover {
+  text-decoration: underline;
+}
+.wiki-picker {
+  position: fixed;
+  z-index: 90;
+  width: min(420px, calc(100vw - 16px));
+  max-height: min(320px, 50dvh);
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 25px #0002;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.wiki-picker-head,
+.wiki-picker-foot {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--muted);
+  padding: 6px 9px;
+  background: var(--hover);
+}
+.wiki-picker-head kbd {
+  margin-left: auto;
+}
+.wiki-picker-results {
+  overflow: auto;
+  min-height: 0;
+  padding: 4px;
+}
+.wiki-row {
+  display: flex;
+  align-items: center;
+  border-radius: 5px;
+  min-width: 0;
+}
+.wiki-row.active,
+.wiki-option[aria-selected="true"] {
+  background: var(--hover);
+}
+.wiki-option {
+  min-width: 0;
+  flex: 1;
+  justify-content: flex-start;
+  height: auto;
+  min-height: 34px;
+  padding: 5px 8px;
+  white-space: normal;
+}
+.wiki-row .wiki-option {
+  align-items: flex-start;
+}
+.luma-note-relationships {
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+  padding-top: 10px;
+}
+.note-relation-row {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 8px;
+  padding: 9px 11px;
+  font-size: 13px;
+}
+.note-relation-row:hover:not(:disabled) {
+  background: var(--hover);
+}
+.note-relation-row:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+@media (max-width: 760px) {
+  .wiki-picker {
+    max-height: min(280px, 40dvh);
+  }
+  .wiki-picker-foot {
+    display: none;
+  }
+  .luma-note-relationships [data-slot="tabs-list"] {
+    width: 100%;
+  }
+  .note-relation-row {
+    padding: 10px;
+  }
+}
+.note-semantic-map {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+.note-semantic-selection {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.note-semantic-viewport {
+  flex: 1;
+  min-height: 220px;
+  min-width: 0;
+  overflow: auto;
+  background-color: var(--paper);
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+.note-semantic-world {
+  position: relative;
+  min-width: 100%;
+  min-height: 100%;
+  margin: auto;
+}
+.note-semantic-inner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+}
+.note-semantic-edges {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.note-semantic-edges path[pointer-events="stroke"] {
+  pointer-events: stroke;
+}
+.note-semantic-card {
+  position: absolute;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 8px;
+  box-shadow: 0 2px 6px #0001;
+  padding: 10px;
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  box-sizing: border-box;
+}
+.note-semantic-card.center {
+  border: 2px solid #9b67e8;
+  background: color-mix(in srgb, #9b67e8 8%, var(--paper));
+}
+.note-semantic-legend {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.note-semantic-legend::before {
+  content: "";
+  width: 18px;
+  border-top: 2px solid #3974ed;
+}
+.note-semantic-legend.manual::before {
+  border-top: 2px dashed #9b67e8;
+}
+.note-map-modes {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 4px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.luma-note-relationships [data-slot="tabs"] {
+  flex-direction: column;
+}
+.luma-note-relationships [data-slot="tabs-list"] {
+  height: 32px;
+  align-self: flex-end;
+  max-width: 100%;
+}
+.luma-note-relationships [data-slot="tabs-content"] {
+  width: 100%;
+}

@@ -2,6 +2,7 @@ import {
   cellText,
   initialFields,
   primaryField,
+  noteMeta,
   type Resource,
   type Block,
   type AssistantStep,
@@ -42,7 +43,7 @@ export function conversation(messages: Round[]) {
 function hasReference(n: Block, id: string): boolean {
   return (
     n.attrs?.target === id ||
-    !!n.marks?.some((m) => String(m.attrs?.href).includes(id)) ||
+    !!n.marks?.some((m) => m.attrs?.target === id || String(m.attrs?.href).includes(id)) ||
     !!n.content?.some((b) => hasReference(b, id))
   );
 }
@@ -63,7 +64,7 @@ export function inspection(note: Resource, items: Resource[]) {
       !x.deleted &&
       x.id !== note.id &&
       (x.parent === note.id ||
-        (x.kind === "note" && hasReference(x.doc, note.id)) ||
+        (x.kind === "note" && (hasReference(x.doc,note.id)||x.noteRelations?.includes(note.id)||Object.values(noteMeta(x).properties??{}).some(v=>v===note.id))) ||
         (x.kind === "shortcut" && x.target === note.id) ||
         (x.kind === "table" &&
           x.rows.some((row) => Object.values(row.cells).includes(note.id)))),
@@ -73,7 +74,15 @@ export function inspection(note: Resource, items: Resource[]) {
     linked ||
     !!note.workflows?.length ||
     !!note.reminders?.length ||
-    !!note.pageStyle?.board
+    !!note.pageStyle?.board ||
+    !!note.noteLibraryConfig ||
+    !!note.dailyDate ||
+    !!note.dailyConfig ||
+    !!note.noteRelations?.length ||
+    !!note.webClips?.length ||
+    !!noteMeta(note).tagIds?.length ||
+    !!noteMeta(note).aliases?.length ||
+    !!Object.keys(noteMeta(note).properties ?? {}).length
   );
 }
 export function promotion(

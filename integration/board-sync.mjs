@@ -5,26 +5,33 @@ import { randomUUID } from "node:crypto";
 
 // Exercise the current sources against the isolated Worker, even when the
 // local public assets predate the change. Never point at a user's workspace.
-export async function boardSync(base, both) {
+export async function boardSync(base, both, knowledge) {
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base) || !process.env.LUMA_TEST_STATE)
     throw Error("test origin required");
   const root = fileURLToPath(new URL("../apps/web/", import.meta.url));
-  const { createServer } = await import(
+  const { createServer, preview } = await import(
     createRequire(root + "package.json").resolve("vite")
   );
-  const server = await createServer({
+  const usePreview = process.env.LUMA_TEST_PREVIEW === "1";
+  const network = {
+    host: "127.0.0.1",
+    port: 0,
+    proxy: { "/api": { target: base, ws: true } },
+  };
+  const options = {
     root,
     cacheDir: process.env.LUMA_TEST_STATE + "/vite",
     logLevel: "error",
-    server: {
-      host: "127.0.0.1",
-      port: 0,
-      proxy: { "/api": { target: base, ws: true } },
-    },
-  });
+    server: network,
+    preview: network,
+  };
+  // Test environments with slow cold Vite compilation can explicitly run a fresh build.
+  const server = usePreview
+    ? await preview(options)
+    : await createServer(options);
   let browser;
   try {
-    await server.listen();
+    if (!usePreview) await server.listen();
     const url = server.resolvedUrls.local[0];
     browser = await chromium.launch({
       executablePath: process.env.CHROMIUM_PATH,
@@ -138,6 +145,57 @@ export async function boardSync(base, both) {
     const createdId = (await panel.innerText()).match(/mcp-[0-9a-f-]{36}/)?.[0];
     expect((await both("read_resource", { id: createdId })).title).toBe(title);
     console.log("Agent schema discovery, approval and MCP readback verified");
+    const created = await both("read_resource", { id: createdId });
+    let metadataWrites = 0;
+    await b.route("**/api/ai/tools/set_note_metadata", (r) => {
+      if (
+        r.request().method() === "POST" &&
+        !r.request().postDataJSON().preview
+      )
+        metadataWrites++;
+      return r.continue();
+    });
+    await b.unroute("**/api/ai/chat");
+    await b.route("**/api/ai/chat", (r) => {
+      const prompt = JSON.parse(r.request().postDataJSON().prompt);
+      const step = { op: "operation", target: "set_note_metadata" };
+      if (prompt.operation)
+        step.text = JSON.stringify({
+          id: createdId,
+          expectedRevision: created.revision,
+          metadata: { aliases: ["Agent verified alias"] },
+        });
+      return r.fulfill({
+        contentType: "text/event-stream",
+        body:
+          "data: " +
+          JSON.stringify({ text: JSON.stringify({ steps: [step] }) }) +
+          '\n\ndata: {"done":true}\n\n',
+      });
+    });
+    await panel
+      .locator("textarea")
+      .fill("设置刚创建笔记的别名 Agent verified alias");
+    await panel.getByLabel("发送给 AI").click();
+    const approveMetadata = panel.getByRole("button", {
+      name: "确认执行 set_note_metadata",
+    });
+    await expect(approveMetadata).toBeVisible({ timeout: 15000 });
+    expect(metadataWrites).toBe(0);
+    expect(
+      (await both("read_resource", { id: createdId })).noteMetadata?.aliases,
+    ).toBeUndefined();
+    await approveMetadata.click();
+    await expect(
+      panel.getByText("已执行 · set_note_metadata", { exact: false }).first(),
+    ).toBeVisible({ timeout: 15000 });
+    expect(metadataWrites).toBe(1);
+    expect(
+      (await both("read_resource", { id: createdId })).noteMetadata.aliases,
+    ).toEqual(["Agent verified alias"]);
+    console.log(
+      "Agent note metadata schema, approval, one write and shared readback verified",
+    );
     await b.unroute("**/api/ai/chat");
     const grouped = title + " grouped";
     let attempts = 0;
@@ -414,8 +472,98 @@ export async function boardSync(base, both) {
     console.log(
       "Note map API and browser edits sync across two independent workspaces",
     );
+    const mapBeforeCatalog = await mapRead();
+    const catalog = await both("query_note_library");
+    const syncView = {
+      id: "nv-sync",
+      title: "Synced properties",
+      kind: "note",
+      query: "Property sample",
+      filter: "",
+      sort: false,
+      conditions: [{ field: "np-status", op: "is", value: "Open" }],
+    };
+    await both("set_note_library", {
+      id: "luma-default-board",
+      expectedRevision: catalog.revision,
+      mutationId: randomUUID(),
+      config: { ...catalog.config, views: [syncView] },
+    });
+    for (const p of [a, b]) {
+      await p.goto(url + "#/all");
+      const library = p.locator(".library");
+      await expect(library.locator("canvas")).toBeVisible({ timeout: 30000 });
+      await expect(
+        library.getByLabel("选择 笔记地图", { exact: true }),
+      ).toHaveCount(0);
+      await library
+        .getByRole("button", { name: "Synced properties", exact: true })
+        .click({ timeout: 16000 });
+      await expect(
+        library.getByLabel("选择 Other property sample"),
+      ).toBeVisible({ timeout: 16000 });
+      await expect(library.getByLabel(/^选择 /)).toHaveCount(1);
+    }
+    await a.locator(".library").getByLabel("Other property sample操作").click();
+    await a.getByRole("menuitem", { name: "编辑笔记属性" }).click();
+    await a.getByLabel("Status", { exact: true }).click();
+    await a.getByRole("option", { name: "Done", exact: true }).click();
+    await a.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(b.locator(".library").getByText("暂无内容")).toBeVisible({
+      timeout: 16000,
+    });
+    const refreshed = await both("query_note_library", { viewId: "nv-sync" });
+    expect(refreshed.total).toBe(0);
+    console.log(
+      "Two browsers and MCP/HTTP synchronized saved note views and original note properties",
+    );
+    expect(await mapRead()).toEqual(mapBeforeCatalog);
+    // Both signed-in contexts go offline before any canonical daily note exists.
+    // Their independent edits must converge to one date + a recoverable conflict
+    // copy, or a single canonical note containing both entries.
+    for (const page of [a,b]) {
+      await page.goto(url + "#/daily");
+      await expect(page.locator(".daily-hub")).toBeVisible({timeout:60000});
+      await expect(page.getByRole("status")).toHaveText("已同步",{timeout:60000});
+    }
+    const civilDate=(await a.locator(".daily-header").innerText()).match(/\d{4}-\d{2}-\d{2}/)?.[0];
+    expect(civilDate).toBeTruthy();
+    expect((await both("query_daily_notes",{from:civilDate,to:civilDate})).total).toBe(0);
+    const markerA="Offline daily A "+randomUUID(), markerB="Offline daily B "+randomUUID();
+    for (const [page,marker] of [[a,markerA],[b,markerB]]) {
+      await page.context().setOffline(true);
+      await page.getByRole("textbox",{name:"今日速记",exact:true}).fill(marker);
+      await page.getByRole("button",{name:"添加到今日笔记",exact:true}).click();
+      await expect(page.locator(".daily-left")).toContainText("已记录");
+      await page.getByRole("button",{name:"打开今日笔记",exact:true}).click();
+      await expect(page.locator(".tiptap")).toContainText(marker);
+      await expect(page.getByRole("status")).toHaveText(/待同步|离线 · 等待重试/, {timeout:60000});
+    }
+    await b.context().setOffline(false);
+    await expect(b.getByRole("status")).toHaveText("已同步", {timeout:60000});
+    await expect.poll(async()=>{
+      const r=await both("query_daily_notes",{from:civilDate,to:civilDate});
+      return r.total;
+    },{timeout:60000}).toBe(1);
+    await a.context().setOffline(false);
+    // HTTP and MCP are separate reads, not an atomic snapshot. Wait for the
+    // pending offline edit to finish syncing before asserting endpoint parity.
+    await expect(a.getByRole("status")).toHaveText("已同步", {timeout:60000});
+    await expect.poll(async()=>{
+      const resources=await both("list_resources");
+      const ids=resources.filter(r=>r.kind==="note" && (r.id==="luma-daily-"+civilDate||r.title?.includes("冲突副本"))).map(r=>r.id);
+      const notes=await Promise.all(ids.map(id=>both("read_resource",{id})));
+      const docs=JSON.stringify(notes.map(r=>r.doc));
+      return docs.includes(markerA)&&docs.includes(markerB);
+    },{timeout:60000}).toBe(true);
+    expect((await both("query_daily_notes",{from:civilDate,to:civilDate})).total).toBe(1);
+    console.log("Two offline civil-date daily captures preserve both entries and exactly one daily identity");
+    if (knowledge) await (await import("./knowledge-loop.mjs")).knowledgeBrowser(url, [a,b], knowledge, expect);
+
   } finally {
     await browser?.close();
-    await server.close();
+    if (usePreview)
+      await new Promise((resolve) => server.httpServer.close(resolve));
+    else await server.close();
   }
 }
