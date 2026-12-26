@@ -1,3 +1,4 @@
+import { isAPIError } from "better-auth/api";
 import { betterAuth } from "better-auth";
 import { hashPassword } from "better-auth/crypto";
 import { digest } from "@luma/contracts";
@@ -183,9 +184,14 @@ accounts.use("*", async (c, next) => {
 });
 accounts.get("/account", async (c) => {
   const { name, email, userId, id } = c.get("session");
-  const sessions = await auth(c).api.listSessions({
-    headers: c.req.raw.headers,
-  });
+  let sessions;
+  try {
+    sessions = await auth(c).api.listSessions({ headers: c.req.raw.headers });
+  } catch (error) {
+    if (isAPIError(error) && error.body?.code === "SESSION_NOT_FRESH")
+      return c.json({ error: "请重新登录" }, 403);
+    throw error;
+  }
   return c.json({
     name,
     email,

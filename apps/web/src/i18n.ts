@@ -1175,6 +1175,7 @@ const messages: Record<string, string> = {
   确认修改: "Save changes",
   创建账号并同步: "Create account and sync",
   继续使用本地工作区: "Continue locally",
+  "查看登录设备需要重新验证身份。": "Sign in again to view your devices.",
   登录设备: "Signed-in devices",
   "登录后可管理设备。": "Sign in to manage devices.",
   当前设备: "This device",

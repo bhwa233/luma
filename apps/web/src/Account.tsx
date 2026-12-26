@@ -477,6 +477,13 @@ export function Devices({ connected }: { connected: boolean }) {
       <h2>{tr("登录设备")}</h2>
       {!connected ? (
         <p className="settings-copy">{tr("登录后可管理设备。")}</p>
+      ) : error === tr("请重新登录") ? (
+        <>
+          <p className="settings-copy">{tr("查看登录设备需要重新验证身份。")}</p>
+          <Button size="sm" onClick={() => window.dispatchEvent(new Event("luma-auth"))}>
+            {tr("重新登录")}
+          </Button>
+        </>
       ) : (
         <>
           {devices.map((d, i) => (
