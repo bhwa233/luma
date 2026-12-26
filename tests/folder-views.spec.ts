@@ -122,3 +122,20 @@ test("超限文本暂停编辑，刷新仍可导出并回退", async ({ page: p 
   await expect(p.getByText("导出草稿")).toHaveCount(0);
   expect(await stored(p, "ideas")).toBeNull();
 });
+
+test("侧栏双击文件夹名称展开，重复双击保持展开，箭头仍可收起", async ({ page }) => {
+  await page.goto("/");
+  const tree = page.getByRole("navigation", { name: "目录" });
+  const work = tree.getByTitle("工作项目", { exact: true });
+  const child = tree.getByTitle("Luma", { exact: true });
+  const collapse = tree.getByRole("button", { name: "收起工作项目", exact: true });
+  await collapse.click();
+  await work.click();
+  await expect(child).toHaveCount(0);
+  await work.dblclick();
+  await expect(child).toBeVisible();
+  await work.dblclick();
+  await expect(work).toHaveAttribute("aria-expanded", "true");
+  await collapse.click();
+  await expect(child).toHaveCount(0);
+});

@@ -1768,6 +1768,14 @@ function App({
               }
               aria-pressed={r.kind === "note" ? chosenIds.has(r.id) : undefined}
               onClick={(e) => (r.kind === "note" ? selectNote(e, r) : open(r))}
+              onDoubleClick={
+                isFolder && !opened
+                  ? () =>
+                      expand((ids) =>
+                        ids.includes(r.id) ? ids : [...ids, r.id],
+                      )
+                  : undefined
+              }
             >
               {r.kind === "note" && r.pageStyle?.icon ? (
                 <span>{r.pageStyle.icon}</span>
