@@ -3457,7 +3457,11 @@ async function mount() {
     note?.id === id &&
     note.kind === "note" &&
     !note.workflows?.some((f) => f.enabled && f.live?.trigger === "document");
-  const db = new LocalRepository(space, partial ? cached.epoch : "");
+  const db = new LocalRepository(space, partial ? cached.epoch : "", () =>
+    root.render(
+      <p role="alert">{tr("请关闭其他 Luma 标签页或窗口，工作区升级后将自动打开。")}</p>,
+    ),
+  );
   const initial = partial
     ? cached.path
     : await db.load(() => seed().map((item, order) => ({ ...item, order })));

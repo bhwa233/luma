@@ -59,8 +59,10 @@ export class LocalRepository implements Repository {
   constructor(
     readonly name = "luma",
     private epoch = "",
+    blocked?: () => void,
   ) {
     this.db = openDB<Schema>(name, databaseVersion, {
+      blocked,
       blocking: () => {
         void this.close();
       },

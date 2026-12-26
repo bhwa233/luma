@@ -1825,6 +1825,8 @@ const messages: Record<string, string> = {
   复制本地地址: "Copy local URL",
   "搜索标题和正文…": "Search titles and content…",
   暂无内容: "Nothing here yet",
+  "请关闭其他 Luma 标签页或窗口，工作区升级后将自动打开。":
+    "Close other Luma tabs or windows. Your workspace will open automatically after the upgrade.",
   "无法打开本地工作区：": "Cannot open local workspace. ",
   "修改冲突，已保留本地内容": "Edit conflict. Local changes kept.",
   云端连接失败: "Cloud connection failed",

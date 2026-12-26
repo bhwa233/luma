@@ -7,6 +7,15 @@
     <!-- Paint the workspace before the module graph and IndexedDB are ready. -->
     <script>
       {
+        window.addEventListener("error", (event) => {
+          if (!(event.target instanceof HTMLScriptElement) || event.target.type !== "module") return;
+          const boot = document.querySelector("#root > .boot");
+          if (!boot) return;
+          const retry = document.createElement("button");
+          retry.textContent = "Luma 启动脚本加载失败，点击重新加载";
+          retry.onclick = () => location.reload();
+          boot.replaceWith(retry);
+        }, true);
         const root = document.documentElement;
         let theme = "system";
         try {
