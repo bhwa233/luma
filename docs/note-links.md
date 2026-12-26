@@ -5,7 +5,7 @@
 - 正文内联 Tiptap `noteLink` mark 保存稳定的 Resource ID `target`，可选 `targetBlock`（已有 block_id）。可见文本由作者编辑，不随改名而改写正文；点击链接及查询面板使用当前目标标题和路径。
 - `Resource.noteRelations?: string[]` 记录用户主动创建的有向语义关联，源资源持有稳定目标 ID；不使用 PageStyle、笔记地图坐标或目录 parent。添加、移除保留版本历史；删除源笔记保留归档，恢复即可重建索引。
 - 现有 resourceEmbed / 同步块继续沿用原机制，普通笔记嵌入也作为正文关系来源。表格引用仍允许从反链面板跳往原表，不参与局部笔记关系图。私有内部地图、工作台首页、记录详情不是笔记关系目标。
-- 资源 JSON、工作区备份和版本历史保留链接与手工关系。Markdown 为便携导出，Web 内联链接序列化为 `luma://resource/<id>[/block/<id>]`；跨工作区恢复应使用完整备份，Markdown 导入并不保证原 ID 重绑定。
+- 资源 JSON、工作区备份和版本历史保留链接与手工关系。Markdown 为便携导出，Web 内联链接序列化为 `luma://resource/<id>[/block/<id>]`；跨工作区恢复应使用完整备份，Markdown 导入并不保证原 ID 重绑定。合并两份不相关的工作区历史时，如果本地资源必须复制并重分配 ID，正文链接、手工关系与嵌入统一使用副本 ID 映射；块 ID 和不在映射中的目标保持不变。普通备份恢复仍保存原 ID。
 
 ## 交互
 
