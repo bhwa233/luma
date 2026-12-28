@@ -308,24 +308,12 @@
       .boot-menu .boot-tree {
         padding-top: 12px;
       }
-      .recent-header {
-        display: flex;
-        align-items: center;
-      }
-      .recent-header .recent-heading {
-        flex: 1;
-        min-width: 0;
-      }
-      .recent-notes .recent-header .recent-more {
-        width: auto;
-        flex: none;
-      }
       .recent-notes {
         padding-bottom: 6px;
         margin-bottom: 6px;
         border-bottom: 1px solid var(--line, #80808030);
       }
-      .recent-notes :is(.recent-heading, .recent-more, .recent-link, small) {
+      .recent-notes :is(.recent-heading, .recent-link, small) {
         display: flex;
         align-items: center;
         justify-content: flex-start;
@@ -394,7 +382,7 @@
         width: 11px;
       }
       @media (max-width: 760px) {
-        .recent-notes :is(.recent-heading, .recent-more, .recent-link, small) {
+        .recent-notes :is(.recent-heading, .recent-link, small) {
           height: 34px;
         }
         .rail-shortcuts > button.nav {

@@ -238,8 +238,6 @@ const messages: Record<string, string> = {
   重新登录: "Sign in again",
   隐藏最近编辑: "Hide recent edits",
   显示最近编辑: "Show recent edits",
-  收起最近编辑: "Show less",
-  查看更多: "Show more",
   工作台: "Workbench",
   个人工作台: "Personal dashboard",
   跨表数据源与字段映射: "Data sources and field mapping",

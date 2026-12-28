@@ -151,10 +151,7 @@ export function paintDirectory(
     "beforeend",
     BOOT_ICONS[collapsed ? "ChevronRight" : "ChevronDown"],
   );
-  const header = document.createElement("div");
-  header.className = "recent-header";
-  header.appendChild(heading);
-  recent.appendChild(header);
+  recent.appendChild(heading);
   if (!collapsed) {
     const byId = new Map(items.map((i) => [i.id, i]));
     for (const key of recentIds(prefix)) {
@@ -179,21 +176,6 @@ export function paintDirectory(
       empty.textContent = en ? "No recent edits" : "暂无编辑记录";
       recent.appendChild(empty);
     }
-  }
-  if (!collapsed && recent.childElementCount > 4) {
-    const more = localStorage.getItem(prefix + "recent-more") === "1";
-    if (!more)
-      while (recent.childElementCount > 4) recent.lastElementChild?.remove();
-    const toggle = document.createElement("div");
-    toggle.className = "recent-more";
-    toggle.textContent = more
-      ? en
-        ? "Less"
-        : "收起"
-      : en
-        ? "Show more"
-        : "查看更多";
-    header.appendChild(toggle);
   }
   if (localStorage.getItem(prefix + "hide-recent") !== "1")
     tree.appendChild(recent);

@@ -40,13 +40,7 @@ test("最近编辑只保留五篇，启动预览与加载后的目录一致", as
     await expect(p.getByRole("status")).toHaveAttribute("aria-busy", "false");
   }
   const expected = ["会议 6", "会议 5", "会议 4", "会议 3", "会议 2"];
-  await expect(titles).toHaveText(expected.slice(0, 3));
-  const more = p.getByRole("button", { name: "查看更多", exact: true });
-  await expect(more).toBeVisible();
-  expect((await more.boundingBox())!.y).toBe(
-    (await p.locator(".recent-heading").boundingBox())!.y,
-  );
-  await more.click();
+  await expect(p.locator(".recent-notes button:not(.recent-link)")).toHaveCount(1);
   await expect(titles).toHaveText(expected);
   let resume!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -66,4 +60,8 @@ test("最近编辑只保留五篇，启动预览与加载后的目录一致", as
   await titles.last().click();
   await p.getByLabel("标题", { exact: true }).fill("会议纪要");
   await expect(titles).toHaveText(["会议纪要", ...expected.slice(0, 4)]);
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.getByLabel("展开目录").click();
+  await expect(titles).toHaveText(["会议纪要", ...expected.slice(0, 4)]);
+  await expect(p.locator(".recent-notes button:not(.recent-link)")).toHaveCount(1);
 });
