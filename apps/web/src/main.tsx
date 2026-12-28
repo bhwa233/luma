@@ -29,7 +29,7 @@ import { container, toPage, toBlocks, type PageStyle } from "@luma/contracts";
 import { renderPreview } from "./preview";
 import { validationMessage } from "./validation";
 import { AccentPicker, useAppearance } from "./Appearance";
-import { UpdateProvider, VersionEntry } from "./UpdateNotice";
+import { activateOnOpen, UpdateProvider, VersionEntry } from "./UpdateNotice";
 import { askAI, type Intent } from "./ai-client";
 import { Bell, Sparkles, CalendarDays } from "lucide-react";
 import { space, profile, switchSpace, online } from "./spaces";
@@ -861,11 +861,12 @@ function App({
     };
   }, []);
   useEffect(() => {
-    if (!pending && !error && !conflicts.length) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    const warn = (e: BeforeUnloadEvent) => {
+      if (pending || error || conflicts.length || db.writingAssets) e.preventDefault();
+    };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [pending, error, conflicts]);
+  }, [pending, error, conflicts, db]);
   type Action = { id: string; delta: ReturnType<typeof patches.diff> };
   type BatchAction = { batch: Action[] };
   const [{ undo, redo }] = useState(() => ({
@@ -3531,7 +3532,12 @@ function App({
   );
   return (
     <UpdateProvider
-      blocked={!ready || !!pending || !!error || conflicts.length > 0}
+      writing={() => db.writingAssets}
+      blocked={
+        !ready || !!pending || !!error || conflicts.length > 0 ||
+        cloud === tr("同步中…") || cloud === tr("等待同步") ||
+        cloud === tr("同步冲突，请检查本地修改")
+      }
     >
       {workspace}
     </UpdateProvider>
@@ -3539,6 +3545,10 @@ function App({
 }
 const root = createRoot(document.getElementById("root")!);
 async function mount() {
+  if (await activateOnOpen()) {
+    location.reload();
+    return;
+  }
   if (location.hash.startsWith("#/respond/")) {
     const { Respond } = await import("./FormStudio");
     root.render(<Respond token={location.hash.slice(10)} />);

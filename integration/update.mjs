@@ -53,23 +53,28 @@ try {
   const url = "http://127.0.0.1:" + server.address().port + "/#interview";
   const page = await ctx.newPage(),
     other = await ctx.newPage();
-  const prompt = (p) => p.getByRole("button", { name: "发现新版本，点击刷新" });
+  const apply = page.getByRole("button", { name: "刷新更新" });
   const version = (p) => p.locator("meta[name=release]");
   for (const p of [page, other]) {
     p.setDefaultTimeout(10000);
     await p.goto(url);
     await p.waitForFunction(() => !!navigator.serviceWorker.controller);
     await expect(p.locator(".tiptap")).toBeVisible();
-    await expect(prompt(p)).toHaveCount(0);
   }
   release = 2;
   await page.evaluate(async () => {
     await (await navigator.serviceWorker.ready).update();
   });
-  await expect(prompt(page)).toBeVisible();
-  await expect(prompt(other)).toBeVisible();
-  await page.getByLabel("收起更新提示").click();
-  await page.getByLabel("发现新版本", { exact: true }).click();
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          async () =>
+            (await navigator.serviceWorker.getRegistration())?.waiting?.state,
+        ),
+      { timeout: 15000 },
+    )
+    .toBe("installed");
   await page.evaluate(
     () =>
       new Promise((resolve, reject) => {
@@ -98,17 +103,16 @@ try {
   );
   const title = page.getByLabel("标题", { exact: true });
   await title.fill("更新前的修改");
-  await expect(page.getByLabel("发现新版本，保存后可刷新")).toBeDisabled();
+  await page.getByLabel("切换工作区").click();
+  await page.getByRole("menuitem", { name: /Luma v/ }).click();
+  await expect(apply).toBeDisabled();
   await page.evaluate(() => (document.body.dataset.release = "1"));
-  await expect(prompt(page)).toBeEnabled();
-  await prompt(page).click();
+  await apply.click();
   await expect(version(page)).toHaveAttribute("content", "2");
   await expect(title).toHaveValue("更新前的修改");
-  await expect(prompt(page)).toHaveCount(0);
   await expect(version(other)).toHaveAttribute("content", "1");
-  await prompt(other).click();
+  await other.reload({ waitUntil: "commit" });
   await expect(version(other)).toHaveAttribute("content", "2");
-  await expect(prompt(other)).toHaveCount(0);
   console.log("Update notice, save guard, reload and tab isolation confirmed");
 } finally {
   await browser.close();

@@ -446,7 +446,19 @@ export class LocalRepository implements Repository {
   async assetIds() {
     return (await this.db).getAllKeys("assets");
   }
+  private assetWrites = 0;
+  get writingAssets() {
+    return this.assetWrites > 0;
+  }
   async putAsset(file: File, expectedId?: string) {
+    this.assetWrites++;
+    try {
+      return await this.storeAsset(file, expectedId);
+    } finally {
+      this.assetWrites--;
+    }
+  }
+  private async storeAsset(file: File, expectedId?: string) {
     if (file.size > assetLimit) throw Error("单个附件不能超过 200 MB");
     const chunks: string[] = [];
     const step = (partLength * 3) / 4;

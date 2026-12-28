@@ -14,6 +14,7 @@ type Snapshot = {
 };
 declare global {
   interface Window {
+    lumaInitialController?: ServiceWorker | null;
     lumaStartup?: Promise<Snapshot | undefined>;
   }
 }
@@ -162,4 +163,6 @@ window.addEventListener("storage", (event) => {
   if (!event.key || event.key === "luma-profile") clearPreview();
 });
 window.addEventListener("hashchange", clearPreview);
+// Another tab may activate a new worker while the main bundle loads.
+window.lumaInitialController = navigator.serviceWorker?.controller;
 window.lumaStartup = start().catch(() => undefined);

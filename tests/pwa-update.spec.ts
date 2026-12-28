@@ -11,7 +11,7 @@ test("PWA 下载进度、安装失败、重试和跨标签页激活", async ({
   baseURL,
 }) => {
   test.skip(!baseURL?.startsWith("http://localhost:"), "local Vite only");
-  test.setTimeout(60000);
+  test.setTimeout(100000);
   const { build } = createRequire(resolve("apps/web/package.json"))("esbuild");
   const worker = (
     await build({
@@ -112,7 +112,9 @@ test("PWA 下载进度、安装失败、重试和跨标签页激活", async ({
     fail = true;
     const check = page.getByRole("button", { name: "检查更新" });
     await check.click();
-    await expect(page.getByText(/正在准备更新.*%/)).toBeVisible();
+    await expect(page.getByText(/正在准备更新.*%/)).toBeVisible({
+      timeout: 12000,
+    });
     await expect(page.getByText(/更新安装失败/)).toBeVisible({
       timeout: 12000,
     });
@@ -124,7 +126,9 @@ test("PWA 下载进度、安装失败、重试和跨标签页激活", async ({
     await pendingNote.click();
     await other.keyboard.press("End");
     await other.keyboard.insertText("PWA synthetic local edit before refresh");
-    await expect(pendingNote).toContainText("PWA synthetic local edit before refresh");
+    await expect(pendingNote).toContainText(
+      "PWA synthetic local edit before refresh",
+    );
     version = 3;
     stale = true;
     await check.click();
@@ -137,11 +141,87 @@ test("PWA 下载进度、安装失败、重试和跨标签页激活", async ({
       timeout: 12000,
     });
     await expect(other.locator(release)).toHaveAttribute("content", "1");
-    await other.getByLabel("发现新版本，点击刷新").click();
+    // Simulate a long pause with the caret still in the original editor.
+    const idle = () =>
+      other.evaluate(() => {
+        const now = Date.now;
+        Date.now = () => now() + 31000;
+      });
+    await idle();
+    await other.waitForTimeout(1300);
+    await expect(other.locator(release)).toHaveAttribute("content", "1");
+    await pendingNote.blur();
     await expect(other.locator(release)).toHaveAttribute("content", "3");
     await expect(other.locator(".tiptap").first()).toContainText(
       "PWA synthetic local edit before refresh",
     );
+
+    await expect(other.getByLabel("切换工作区")).toBeVisible();
+    await expect(page.getByLabel("切换工作区")).toBeVisible();
+    const install = async () => {
+      version++;
+      await page.evaluate(async () => {
+        await (await navigator.serviceWorker.ready).update();
+      });
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              async () =>
+                (await navigator.serviceWorker.getRegistration())?.waiting
+                  ?.state,
+            ),
+          { timeout: 15000 },
+        )
+        .toBe("installed");
+    };
+    await install();
+    await expect(page.getByText("发现新版本，点击刷新")).toHaveCount(0);
+    await page.reload({ waitUntil: "commit" });
+    await expect(page.locator(release)).toHaveAttribute("content", "4", {
+      timeout: 10000,
+    });
+    await expect(page.getByLabel("切换工作区")).toBeVisible();
+    await install();
+    const fresh = await ctx.newPage();
+    await fresh.goto(host + "/#intro", { waitUntil: "commit" });
+    await expect(fresh.locator(release)).toHaveAttribute("content", "5", {
+      timeout: 10000,
+    });
+    await expect(fresh.getByLabel("切换工作区")).toBeVisible();
+
+    await fresh.evaluate(() => {
+      const read = FileReader.prototype.readAsDataURL;
+      FileReader.prototype.readAsDataURL = function (blob) {
+        window.addEventListener("test-release", () => read.call(this, blob), {
+          once: true,
+        });
+        document.body.dataset.holding = "yes";
+      };
+    });
+    await fresh.getByLabel("选择附件").setInputFiles({
+      name: "hold.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("test"),
+    });
+    await fresh.waitForFunction(() => document.body.dataset.holding);
+    await install();
+    const simulateIdle = () =>
+      fresh.evaluate(() => {
+        (document.activeElement as HTMLElement)?.blur();
+        const now = Date.now;
+        Date.now = () => now() + 31000;
+      });
+    await simulateIdle();
+    await fresh.waitForTimeout(1500);
+    await expect(fresh.locator(release)).toHaveAttribute("content", "5");
+    await fresh.evaluate(() => window.dispatchEvent(new Event("test-release")));
+    await expect(fresh.getByText("hold.txt")).toBeVisible();
+    await simulateIdle();
+    await expect(fresh.locator(release)).toHaveAttribute("content", "6", {
+      timeout: 10000,
+    });
+    await expect(fresh.getByText("hold.txt")).toBeVisible();
   } finally {
     await ctx.close();
     server.closeAllConnections();

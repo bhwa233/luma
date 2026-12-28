@@ -850,7 +850,7 @@ const messages: Record<string, string> = {
   "地图菜单支持导出地点，MCP 可将原表嵌入笔记。": "Export places from the map menu and embed existing tables in notes via MCP.",
   "检查更新": "Check for updates",
   "正在检查…": "Checking…",
-  "更新时显示下载进度，安装失败后可以重试。": "See progress and retry failed updates.",
+  "已下载的更新会在重新打开或空闲时自动应用。": "Downloaded updates apply when you reopen Luma or leave it idle.",
   "独立表格铺满页面，滚动时固定视图栏、列头和底部统计。": "Full-page tables keep view controls, headers and totals visible as you scroll.",
   "更新安装失败，请检查网络和可用空间后重试": "Update failed. Check your connection and free space, then retry.",
   "更新耗时较长，仍在下载": "Update is taking longer than expected.",

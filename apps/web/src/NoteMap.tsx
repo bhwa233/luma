@@ -557,9 +557,15 @@ function DirectoryMap({
         event.preventDefault();
       }
     };
+    const guardUpdate = (event: Event) => {
+      if (dirty.current || writing.current || conflictRef.current)
+        event.preventDefault();
+    };
+    window.addEventListener("luma-before-update", guardUpdate);
     window.addEventListener("beforeunload", leave);
     return () => {
       live.current = false;
+      window.removeEventListener("luma-before-update", guardUpdate);
       window.removeEventListener("beforeunload", leave);
       clearTimeout(timer.current);
       void flush();

@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { RefreshCw, X } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { Button } from "./ui/button";
 import {
   Dialog,
@@ -26,10 +26,74 @@ declare const __LUMA_BUILD__: {
 };
 const { version, commit, builtAt } = __LUMA_BUILD__;
 
-function useUpdates(blocked: boolean) {
+// Only use a worker which has already finished installing. Don't wait for
+// the network or a new download before opening an offline workspace.
+export async function activateOnOpen() {
+  const sw = navigator.serviceWorker;
+  if (!sw?.controller) return false;
+  if (
+    window.lumaInitialController &&
+    window.lumaInitialController !== sw.controller
+  )
+    return true;
+  const prior = sw.controller;
+  return new Promise<boolean>((resolve) => {
+    let done = false;
+    function finish(changed: boolean) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      sw.removeEventListener("controllerchange", check);
+      resolve(changed);
+    }
+    function check() {
+      if (sw.controller && sw.controller !== prior) finish(true);
+    }
+    const timer = setTimeout(() => finish(false), 3000);
+    sw.addEventListener("controllerchange", check);
+    sw.getRegistration()
+      .then((registration) => {
+        if (done) return;
+        const worker = registration?.waiting;
+        if (worker?.state === "installed")
+          worker.postMessage({ type: "SKIP_WAITING" });
+        else if (registration?.active?.state !== "activating") finish(false);
+      })
+      .catch(() => finish(false));
+  });
+}
+
+const idleMs = 30_000;
+function useUpdates(blocked: boolean, writing: () => boolean) {
   const [about, openAbout] = useState(false);
   const [available, show] = useState(false);
-  const [compact, minimize] = useState(false);
+  const idleSince = useRef(Date.now());
+  const composing = useRef(false);
+  const manualRefresh = useRef(false);
+  const isWriting = useRef(writing);
+  isWriting.current = writing;
+  function safe() {
+    return (
+      !blockedNow.current &&
+      !isWriting.current() &&
+      window.dispatchEvent(
+        new Event("luma-before-update", { cancelable: true }),
+      )
+    );
+  }
+  function idle() {
+    return (
+      !document.hidden &&
+      !composing.current &&
+      Date.now() - idleSince.current >= idleMs &&
+      !document.activeElement?.matches(
+        'input, textarea, select, [contenteditable="true"], [role="textbox"]',
+      ) &&
+      !document.querySelector(
+        '[role="dialog"], [role="alertdialog"], [aria-modal="true"]',
+      )
+    );
+  }
   const [updating, setUpdating] = useState(false);
   const waiting = useRef<ServiceWorker | null>(null);
   const requested = useRef(false);
@@ -71,8 +135,13 @@ function useUpdates(blocked: boolean) {
       }
       clearTimeout(stalled);
       waiting.current = null;
+      // Another tab can activate the worker. Each tab independently waits
+      // until its own edits are safe, including edits begun during activation.
+      if (requested.current && (manualRefresh.current || idle()) && safe()) {
+        location.reload();
+        return;
+      }
       show(true);
-      if (requested.current && !blockedNow.current) location.reload();
       requested.current = false;
       setUpdating(false);
     }
@@ -81,7 +150,6 @@ function useUpdates(blocked: boolean) {
       const worker = registration.waiting;
       if (worker && sw.controller && worker.state === "installed") {
         clearTimeout(stalled);
-        if (waiting.current !== worker) minimize(false);
         waiting.current = worker;
         show(true);
         return;
@@ -165,6 +233,28 @@ function useUpdates(blocked: boolean) {
       }
     }
     const automatic = () => void check();
+    function activity(event: Event) {
+      idleSince.current = Date.now();
+      if (event.type === "compositionstart") composing.current = true;
+      if (event.type === "compositionend") composing.current = false;
+    }
+    const events = [
+      "pointerdown",
+      "pointermove",
+      "keydown",
+      "input",
+      "compositionstart",
+      "compositionend",
+      "paste",
+      "drop",
+      "scroll",
+      "wheel",
+    ];
+    for (const event of events)
+      window.addEventListener(event, activity, {
+        capture: true,
+        passive: true,
+      });
     manual.current = () => void check(true);
     sw.addEventListener("controllerchange", changed);
     sw.addEventListener("message", track);
@@ -179,6 +269,8 @@ function useUpdates(blocked: boolean) {
     document.addEventListener("visibilitychange", automatic);
     return () => {
       closed = true;
+      for (const event of events)
+        window.removeEventListener(event, activity, true);
       clearTimeout(stalled);
       clearInterval(timer);
       sw.removeEventListener("controllerchange", changed);
@@ -199,8 +291,22 @@ function useUpdates(blocked: boolean) {
     return () => clearTimeout(timer);
   }, [updating]);
 
-  function refresh() {
-    if (blocked || requested.current) return;
+  useEffect(() => {
+    if (!available || blocked || updating) return;
+    const attempt = () => {
+      if (idle()) refresh(false);
+    };
+    const timer = window.setInterval(attempt, 1000);
+    document.addEventListener("visibilitychange", attempt);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", attempt);
+    };
+  }, [available, blocked, updating]);
+
+  function refresh(manual = true) {
+    if (requested.current || !safe()) return;
+    manualRefresh.current = manual;
     if (!waiting.current || waiting.current.state === "activated") {
       location.reload();
       return;
@@ -217,9 +323,7 @@ function useUpdates(blocked: boolean) {
     available,
     blocked,
     updating,
-    refresh,
-    compact,
-    minimize,
+    refresh: () => refresh(),
     about,
     openAbout,
   };
@@ -230,16 +334,17 @@ const UpdateContext = createContext<Updates | null>(null);
 
 export function UpdateProvider({
   blocked,
+  writing,
   children,
 }: {
   blocked: boolean;
+  writing: () => boolean;
   children: ReactNode;
 }) {
-  const updates = useUpdates(blocked);
+  const updates = useUpdates(blocked, writing);
   return (
     <UpdateContext.Provider value={updates}>
       {children}
-      {updates.available && <UpdateNotice {...updates} />}
       <Dialog open={updates.about} onOpenChange={updates.openAbout}>
         <AboutContent />
       </Dialog>
@@ -312,7 +417,7 @@ function AboutContent() {
       <section className="grid gap-2 border-y border-border py-3">
         <strong>{tr("本次更新")}</strong>
         <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
-          <li>{tr("更新时显示下载进度，安装失败后可以重试。")}</li>
+          <li>{tr("已下载的更新会在重新打开或空闲时自动应用。")}</li>
           <li>{tr("独立表格铺满页面，滚动时固定视图栏、列头和底部统计。")}</li>
         </ul>
       </section>
@@ -341,53 +446,5 @@ function AboutContent() {
         )}
       </div>
     </DialogContent>
-  );
-}
-
-function UpdateNotice({
-  compact,
-  updating,
-  blocked,
-  refresh,
-  minimize,
-}: Updates) {
-  const label = tr(
-    compact
-      ? "发现新版本"
-      : updating
-        ? "正在刷新…"
-        : blocked
-          ? "发现新版本，保存后可刷新"
-          : "发现新版本，点击刷新",
-  );
-  return (
-    <div
-      aria-live="polite"
-      className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-40 flex items-center rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg md:bottom-5 md:right-5"
-    >
-      <Button
-        size={compact ? "icon-sm" : "sm"}
-        variant="ghost"
-        title={label}
-        aria-label={label}
-        disabled={!compact && (blocked || updating)}
-        onClick={compact ? () => minimize(false) : refresh}
-      >
-        <RefreshCw
-          className={updating ? "animate-spin" : "text-[var(--blue)]"}
-        />
-        {!compact && label}
-      </Button>
-      {!compact && !updating && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={tr("收起更新提示")}
-          onClick={() => minimize(true)}
-        >
-          <X />
-        </Button>
-      )}
-    </div>
   );
 }
