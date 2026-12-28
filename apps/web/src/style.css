@@ -1973,6 +1973,13 @@ aside .row:is([data-drop="before"], [data-drop="after"])::before {
   padding-left: 6px;
   white-space: nowrap;
 }
+.sidebar-favorites .recent-heading svg {
+  margin-left: 0;
+}
+.sidebar-favorites .recent-link[aria-current] {
+  background: var(--hover);
+  color: var(--ink);
+}
 .recent-link time {
   flex: none;
   margin-left: auto;

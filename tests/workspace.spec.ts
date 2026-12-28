@@ -95,8 +95,8 @@ test("目录、新建、搜索、收藏和回收站", async ({ page: p }) => {
   await expect(preview).toContainText("测试表");
   await preview.getByRole("button", { name: "恢复", exact: true }).click();
   await expect(trash).not.toContainText("测试表");
-  await p.getByText("收藏", { exact: true }).click();
-  await expect(p.getByRole("region", { name: "收藏" })).toContainText("测试表");
+  await p.locator("aside").getByRole("button", { name: "收藏", exact: true }).click();
+  await expect(p.getByRole("region", { name: "收藏", exact: true })).toContainText("测试表");
 });
 test("双窗口写入冲突不会静默覆盖", async ({ page: p, context }) => {
   const other = await context.newPage();

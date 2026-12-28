@@ -15,7 +15,7 @@ test("全部笔记共用 Canvas，筛选后打开和返回，收藏批量操作�
   await list.getByText("全部", { exact: true }).click();
   await list.getByLabel("全选").click();
   await list.getByRole("button", { name: "收藏", exact: true }).click();
-  await p.locator("aside").getByText("收藏", { exact: true }).click();
+  await p.locator("aside").getByRole("button", { name: "收藏", exact: true }).click();
   await expect(list.getByLabel(/^选择 /)).toHaveCount(3);
   await list.getByLabel("自定义排序").click();
   await list
@@ -23,6 +23,10 @@ test("全部笔记共用 Canvas，筛选后打开和返回，收藏批量操作�
     .dragTo(list.getByLabel("选择 产品设计原则"));
   await expect(list.getByLabel(/^选择 /).first()).toHaveAccessibleName(
     "选择 用户访谈",
+  );
+  const favorites = p.getByRole("region", { name: "收藏列表" });
+  await expect(favorites.locator(".recent-link").first()).toHaveAccessibleName(
+    "用户访谈",
   );
   await p.reload();
   await expect(list.getByLabel(/^选择 /).first()).toHaveAccessibleName(
@@ -397,4 +401,26 @@ test("层级标签、原笔记属性、别名检索及画册列表保持同源",
     });
   await p.keyboard.press("Escape");
   await expect(p.locator(".tiptap").first()).toHaveText(original);
+});
+
+test("侧栏收藏同步开关、记住折叠状态并打开原页和全部收藏", async ({ page }) => {
+  await page.goto("/#intro");
+  const favorites = page.getByRole("region", { name: "收藏列表" });
+  const star = page.getByLabel("收藏当前页面");
+  await expect(star).toBeVisible();
+  await expect(favorites).toHaveCount(0);
+  await star.click();
+  const note = favorites.getByRole("button", { name: "产品设计原则" });
+  await expect(note).toHaveAttribute("aria-current", "page");
+  await favorites.getByLabel("收起收藏").click();
+  await expect(note).toBeHidden();
+  await expect(page.getByRole("status")).toHaveAttribute("aria-busy", "false");
+  await page.reload();
+  await favorites.getByLabel("展开收藏").click();
+  await favorites.getByLabel("查看全部收藏").click();
+  await expect(page).toHaveURL(/#\/favorites$/);
+  await note.click();
+  await expect(page).toHaveURL(/#intro$/);
+  await star.click();
+  await expect(favorites).toHaveCount(0);
 });

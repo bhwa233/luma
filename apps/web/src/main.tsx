@@ -206,6 +206,77 @@ function insertion(children: Resource[], pos: number) {
 }
 const resourceDragType = "application/x-luma-resource";
 const nameOf = (r: Resource) => r.title || tr("未命名") + kinds[r.kind];
+
+function SidebarFavorites({
+  items,
+  current,
+  open,
+  showAll,
+}: {
+  items: Resource[];
+  current?: string;
+  open: (item: Resource) => void;
+  showAll: () => void;
+}) {
+  const [collapsed, setCollapsed] = useState(
+    () => localStorage.getItem(prefix + "favorites-collapsed") === "1",
+  );
+  const favorites = useMemo(
+    () =>
+      items
+        .filter((item) => item.favorite)
+        .sort((a, b) => (a.favoriteOrder ?? Infinity) - (b.favoriteOrder ?? Infinity)),
+    [items],
+  );
+  if (!favorites.length) return null;
+  const Chevron = collapsed ? ChevronRight : ChevronDown;
+  return (
+    <section className="recent-notes sidebar-favorites" aria-label={tr("收藏列表")}>
+      <div className="flex items-center">
+        <Button
+          variant="plain"
+          className="recent-heading flex-1"
+          aria-label={tr(collapsed ? "展开收藏" : "收起收藏")}
+          aria-expanded={!collapsed}
+          onClick={() => {
+            localStorage.setItem(prefix + "favorites-collapsed", collapsed ? "0" : "1");
+            setCollapsed(!collapsed);
+          }}
+        >
+          <Chevron />
+          {tr("收藏")}
+        </Button>
+        <Button
+          variant="plain"
+          size="icon-sm"
+          aria-label={tr("查看全部收藏")}
+          title={tr("查看全部收藏")}
+          onClick={showAll}
+        >
+          <ArrowUpRight />
+        </Button>
+      </div>
+      {!collapsed && favorites.map((item) => {
+        const Icon = icons[item.kind];
+        return (
+          <Button
+            key={item.id}
+            variant="plain"
+            className="recent-link"
+            title={nameOf(item)}
+            aria-label={nameOf(item)}
+            aria-current={item.id === current ? "page" : undefined}
+            onClick={() => open(item)}
+          >
+            <PageIcon item={item} fallback={<Icon />} />
+            <span className="truncate">{nameOf(item)}</span>
+          </Button>
+        );
+      })}
+    </section>
+  );
+}
+
 type Save = (
   next: Resource,
   change: Change,
@@ -2318,6 +2389,14 @@ function App({
                       active={page?.id}
                       open={open}
                       nameOf={nameOf}
+                    />
+                  )}
+                  {ready && !mini && (
+                    <SidebarFavorites
+                      items={active}
+                      current={folder?.id ?? page?.id}
+                      open={open}
+                      showAll={libraryLink("/favorites").onClick}
                     />
                   )}
                   {(ready || !previewTree) && (
