@@ -457,7 +457,7 @@ export const extraTools = {
   }),
   set_page_style: op(
     "edit",
-    "设置组件联动（style.linkage 或 style.board.linkage）、工作台布局及数据源（style.board）、私人笔记地图（style.noteMap，仅 ensure_note_map 返回的资源）、笔记图标、封面、全宽与锁定",
+    "设置组件联动（style.linkage 或 style.board.linkage）、工作台布局及数据源（style.board）、私人笔记地图（style.noteMap，仅 ensure_note_map 返回的资源）、封面、全宽与锁定。笔记、工作台、文件夹、表格的 style.icon 支持 Emoji、lucide:blue:Rocket 格式或空字符串移除。文件夹和表格只支持 icon",
     {
       ...write,
       style: pageStyle.omit({ noteLibrary: true, noteProperties: true }),

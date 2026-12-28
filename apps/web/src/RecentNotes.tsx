@@ -1,3 +1,4 @@
+import {PageIcon} from "./PageIcon";
 import {
   type HTMLAttributes,
   type MouseEvent,
@@ -128,7 +129,7 @@ export function RecentNotes({
           {rows.length ? (
             rows.map((note) => (
               <DropdownMenuItem key={note.id} onClick={() => open(note)}>
-                <FileText />
+                <PageIcon item={note} fallback={<FileText />}/>
                 <span className="truncate">{nameOf(note)}</span>
               </DropdownMenuItem>
             ))
@@ -189,7 +190,7 @@ export function RecentNotes({
                 onContextMenu={(e) => contextMenu(e, note)}
                 onClick={(e) => selectNote(e, note)}
               >
-                <FileText />
+                <PageIcon item={note} fallback={<FileText />}/>
                 <span className="truncate">{nameOf(note)}</span>
                 {!!time && (
                   <time

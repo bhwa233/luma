@@ -26,7 +26,7 @@ import type { Resource, Repository, Mutation, Change } from "@luma/contracts";
 export type DirectoryItem = Pick<
   Resource,
   "id" | "kind" | "title" | "parent" | "order" | "favorite"
-> & { noteMetadata?: NoteMetadata };
+> & { noteMetadata?: NoteMetadata; icon?: string };
 
 // A rebuildable projection. Keep document bodies, rows and record details out.
 function project(
@@ -51,6 +51,7 @@ function project(
     parent,
     order,
     favorite,
+    ...(resource.kind !== "shortcut" && resource.pageStyle?.icon ? {icon:resource.pageStyle.icon} : {}),
     ...(kind === "note" && Object.keys(noteMeta(resource)).length
       ? { noteMetadata: noteMeta(resource) }
       : {}),

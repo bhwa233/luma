@@ -1,3 +1,4 @@
+import {PageIcon} from "./PageIcon";
 import { useContext, useMemo, useState } from "react";
 import {
   ChevronDown,
@@ -171,10 +172,7 @@ export function WikiPicker({
                   })
                 }
               >
-                <FileText
-                  size={14}
-                  className="shrink-0 text-muted-foreground"
-                />
+                <PageIcon item={note} size={14} fallback={<FileText size={14} className="shrink-0 text-muted-foreground"/>}/>
                 <span className="min-w-0 flex-1 text-left">
                   <span className="block truncate font-medium">
                     {note.title || tr("未命名")}
@@ -320,7 +318,7 @@ export function NoteRelationships({
                       }
                     >
                       <span className="flex gap-2 items-center min-w-0">
-                        <FileText size={14} className="shrink-0" />
+                        <PageIcon item={available?source:undefined} size={14} fallback={<FileText size={14} className="shrink-0" />}/>
                         <strong className="truncate">
                           {available
                             ? source.title || tr("未命名")
@@ -352,7 +350,7 @@ export function NoteRelationships({
                       className="justify-start"
                       onClick={() => open(r)}
                     >
-                      <Link2 /> {r.title}
+                      <PageIcon item={r} fallback={<Link2 />}/> {r.title}
                     </Button>
                   ))}
                 {!relevant[direction].length &&

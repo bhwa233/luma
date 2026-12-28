@@ -188,12 +188,12 @@ app.get("/s/:slug", async (c) => {
       const p = await projection(r.pageStyle.board, load);
       if (p.signature !== policy.liveBoard) return c.notFound();
       c.header("Cache-Control", "no-store");
-      return c.html(renderBoard(r.title, p));
+      return c.html(renderBoard(r.title, p, r.pageStyle.icon));
     } catch {
       return c.notFound();
     }
   }
-  return c.html(publicPage(r, english, maps, new Map(embeds?.grids)));
+  return c.html(publicPage(r, english, maps, new Map(embeds?.grids), item.kind === "table" ? item.pageStyle?.icon : undefined));
 });
 async function gateway(c: Context<AppEnv>) {
   const trace = c.get("trace");

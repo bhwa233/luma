@@ -343,6 +343,7 @@ export const viewSchema = z.looseObject({
   widths: z.record(id, z.number().positive()).optional(),
   filter: z.string(),
 });
+const iconStyle = pageStyle.pick({ icon: true }).optional();
 const base = {
   importPath: z.string().optional(),
   importBatch: id.optional(),
@@ -361,7 +362,7 @@ const base = {
   purged: z.boolean().optional(),
 };
 export const resourceSchema = z.discriminatedUnion("kind", [
-  z.looseObject({ ...base, kind: z.literal("folder") }),
+  z.looseObject({ ...base, kind: z.literal("folder"), pageStyle: iconStyle }),
   z.looseObject({ ...base, kind: z.literal("shortcut"), target: id }),
   z.looseObject({
     ...base,
@@ -381,6 +382,7 @@ export const resourceSchema = z.discriminatedUnion("kind", [
   z.looseObject({
     ...base,
     kind: z.literal("table"),
+    pageStyle: iconStyle,
     formulaDrafts: z
       .array(
         z.object({

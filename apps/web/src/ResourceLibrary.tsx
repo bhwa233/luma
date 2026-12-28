@@ -1,4 +1,6 @@
+import {iconOf, PageIcon} from "./PageIcon";
 import {
+  iconImage,
   HOME_BOARD_ID,
   isMapId,
   noteLibrary,
@@ -49,7 +51,7 @@ import {
   type ResourcePatch,
   type TableView,
 } from "@luma/contracts";
-import { TABLE_EVENT_TYPE, type ColumnsDefine } from "@visactor/vtable";
+import { TYPES, TABLE_EVENT_TYPE, type ColumnsDefine } from "@visactor/vtable";
 import {
   Check,
   Download,
@@ -379,7 +381,7 @@ export default function ResourceLibrary({
           edited: iso(t?.edited),
           created: iso(t?.created),
           marked: iso(t?.marked),
-          symbol: symbols[r.kind],
+          symbol: iconImage(iconOf(r)) ? "" : iconOf(r) || symbols[r.kind],
           star: r.favorite && !fav && !trash ? "  ☆" : "",
           ...(isCatalog ? notePropertyCells(r, config, byId) : {}),
         },
@@ -629,10 +631,16 @@ export default function ResourceLibrary({
               : i === 0
                 ? "43%"
                 : 57 / (visible.length - 1) + "%")),
+      icon: f.id === "name" ? ({table, col, row}) => {
+        const item=latest.current.byId.get(table.getCellOriginRecord(col,row)?.id);
+        const src=iconImage(iconOf(item));
+        if (!src || !item) return;
+        return {type:"image", name:"page-"+item.id+"-"+item.revision,src,
+          positionType:TYPES.IconPosition.contentLeft,width:16,height:16,marginRight:7};
+      } : undefined,
       fieldFormat: (r: Record<string, string>) =>
         f.id === "name"
-          ? r.symbol +
-            "   " +
+          ? (r.symbol ? r.symbol + "   " : "") +
             r.name +
             r.star +
             (mobile
@@ -1308,7 +1316,7 @@ export default function ResourceLibrary({
                             onClick={() => activate(r)}
                           >
                             <div className="flex justify-between gap-2">
-                              <strong className="truncate">
+                              <PageIcon item={r}/><strong className="truncate flex-1">
                                 {r.title || tr("未命名")}
                               </strong>
                               <span className="text-xs text-muted-foreground whitespace-nowrap">

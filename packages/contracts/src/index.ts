@@ -14,6 +14,7 @@ export * from "./detailLayout";
 export * from "./blockBatch";
 export * from "./widgets";
 export * from "./pages";
+export * from "./pageIcon";
 export * from "./linkage";
 export * from "./noteMap";
 export * from "./daily";
@@ -194,10 +195,11 @@ export type Resource = {
       dailyDate?: string;
       noteRelations?: string[];
     }
-  | { kind: "folder" }
+  | { kind: "folder"; pageStyle?: { icon?: string } }
   | { kind: "shortcut"; target: string }
   | {
       kind: "table";
+      pageStyle?: { icon?: string };
       mapOrigin?: { note: string; block: string };
       formulaDrafts?: { id: string; title: string; formula: string }[];
       rules?: import("./records").Rule[];

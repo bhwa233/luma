@@ -269,6 +269,20 @@ await access("edit");
  const locked=await both("set_page_style",write(saved,{style:{locked:true}}))
  await both("set_page_style",write(locked,{style:{linkage:{mode:"auto",rules:[]}}}),400)
 }
+{
+  for (const kind of ["folder","table","note"]) {
+    const page = await both("create_"+kind,{title:"Icon "+kind,mutationId:uuid(),...(kind==="note"?{text:"Icon"}:{})});
+    const icon="lucide:green:Rocket";
+    const args=write(page,{style:{icon}});
+    const saved=await both("set_page_style",args);
+    assert.equal(saved.pageStyle.icon,icon);
+    assert.deepEqual(await both("set_page_style",args),saved);
+    assert.equal((await both("read_resource",{id:page.id})).pageStyle.icon,icon);
+    if (kind!=="note") await both("set_page_style",write(saved,{style:{fullWidth:true}}),400);
+    const reset=await both("set_page_style",write(saved,{style:{icon:""}}));
+    assert.equal(reset.pageStyle.icon,"");
+  }
+}
 const home = await both("ensure_default_board", { mutationId: uuid() });
 assert.equal(home.id, "luma-default-board");
 assert.deepEqual(

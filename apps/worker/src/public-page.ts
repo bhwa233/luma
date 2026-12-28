@@ -1,6 +1,7 @@
 import type { PublicGrid } from "./shared-note";
 import { recordCount, shareLanguage } from "@luma/contracts/share-language";
 import {
+  iconImage,
   initialFields,
   optionColor,
   isStatus,
@@ -140,7 +141,9 @@ export function publicPage(
   en: boolean,
   maps?: Map<string, import("@luma/contracts").PublicMap>,
   grids?: Map<string, PublicGrid>,
+  icon = r.pageStyle?.icon,
 ) {
+  const image = iconImage(icon);
   const points = Array.from(maps?.values() ?? []).reduce(
     (sum, m) => sum + m.places.length,
     0,
@@ -180,7 +183,7 @@ export function publicPage(
           <div id="actions"></div>
         </header>
         <main class="${r.kind}${grids?.size ? " with-grids" : ""}">
-          <h1>${title}</h1>
+          <h1>${image ? html`<img alt="" width="32" height="32" style="vertical-align:middle;margin-right:8px" src="${image}"/>` : icon ? icon + " " : ""}${title}</h1>
           ${grids?.size ? html`<div class="share-summary">${en ? "Public · Read-only" : "公开只读"}${maps?.size ? " · " + points + (en ? " places" : " 个地点") : ""} · ${recordCount(en, records)}</div>` : ""}
           ${r.kind === "note" ? html`<article>${publicNote(r.doc, en, maps, grids)}</article>` : grid(r, en)}
         </main>

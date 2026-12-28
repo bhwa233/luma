@@ -1,3 +1,4 @@
+import {PageIcon} from "./PageIcon";
 import {
   List,
   LayoutGrid,
@@ -111,7 +112,7 @@ export function FolderViews({
                       : tr("快捷方式");
               return (
                 <Button variant="plain" key={r.id} onClick={() => open(r)}>
-                  <Icon />
+                  <PageIcon item={r} fallback={<Icon />}/>
                   <strong>{r.title || tr("未命名")}</strong>
                   <small>
                     {tr(

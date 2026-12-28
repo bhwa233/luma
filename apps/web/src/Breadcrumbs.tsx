@@ -1,3 +1,4 @@
+import {PageIcon} from "./PageIcon";
 import { Fragment, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -99,7 +100,7 @@ export function Breadcrumbs(props: Props) {
                 title={label}
                 onClick={() => props.enterFolder?.(ancestor)}
               >
-                <span>{label}</span>
+                {(!props.enterFolder || i!==levels.length-1) && <PageIcon item={ancestor}/>}<span>{label}</span>
               </Button>
             </Fragment>
           );
@@ -122,7 +123,7 @@ export function Breadcrumbs(props: Props) {
               >
                 {!collapsed ? (
                   <>
-                    <span>{label}</span>
+                    {(!props.enterFolder || i!==levels.length-1) && <PageIcon item={ancestor}/>}<span>{label}</span>
                     <ChevronDown />
                   </>
                 ) : (
@@ -341,7 +342,7 @@ function DirectoryPicker({
                   }}
                   onClick={() => select(row)}
                 >
-                  <Icon className="text-muted-foreground" />
+                  <PageIcon item={row} fallback={<Icon className="text-muted-foreground" />}/>
                   <span className="truncate">{nameOf(row)}</span>
                   {row.id === current ? (
                     <Check className="ml-auto" />

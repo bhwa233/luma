@@ -1,3 +1,4 @@
+import {PageIcon} from "./PageIcon";
 import { useContext, useEffect, useState, useRef } from "react";
 import { type Resource } from "@luma/contracts";
 import {
@@ -72,7 +73,7 @@ export function MobileHome({
                   else open(r);
                 }}
               >
-                <Icon />
+                <PageIcon item={r} fallback={<Icon />}/>
                 <span className="truncate flex-1">
                   {r.title || tr("未命名")}
                 </span>

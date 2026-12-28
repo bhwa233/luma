@@ -115,6 +115,9 @@ import { LocalRepository } from "@luma/repository";
 import type { Resource, Change } from "@luma/contracts";
 import { seed, create, extensions } from "./data";
 import { lazy, Suspense } from "react";
+import {PageIcon,iconOf} from "./PageIcon";
+import { SmilePlus } from "lucide-react";
+const IconPicker = lazy(()=>import("./IconPicker"));
 const AIPanel = lazy(() => import("./AIPanel"));
 // A failed split chunk must not unmount the offline directory.
 const NoteMap = lazy(() => import("./NoteMap"));
@@ -344,6 +347,8 @@ function App({
   );
   const [peek, previewPage] = useState<string>();
   const preview = notes.find((n) => n.id === peek);
+  const [picking, pickIcon] = useState<{id:string; anchor:HTMLElement}>();
+  const iconTarget = picking && items.find(r=>r.id===picking.id && !r.deleted);
   const [styling, stylePage] = useState(false);
   const [context, menu] = useState<string>();
   const [moving, move] = useState<Resource>();
@@ -1624,6 +1629,18 @@ function App({
       </>
     );
   }
+  function iconButton(r:Resource, sidebar=false) {
+    const locked=r.kind==="note" && r.pageStyle?.locked;
+    if (r.kind==="shortcut" || r.detailOf || locked)
+      return sidebar ? null : <PageIcon item={r} size={32}/>;
+    const Icon=icons[r.kind];
+    const label=sidebar ? tr("更换图标")+" · "+nameOf(r) : tr(iconOf(r)?"更换图标":"添加图标");
+    return <Button variant="plain" disabled={!ready} aria-label={label} title={label}
+      className={sidebar ? "tree-icon" : iconOf(r) ? "title-symbol" : "add-symbol"}
+      onClick={e=>{e.stopPropagation();pickIcon({id:r.id,anchor:e.currentTarget})}}>
+      <PageIcon item={r} size={sidebar?16:32} fallback={sidebar?<Icon/>:<><SmilePlus size={14}/><span>{tr("添加图标")}</span></>}/>
+    </Button>
+  }
   function applyStyle(note: NoteResource, style: PageStyle) {
     save(
       { ...note, pageStyle: { ...note.pageStyle, ...style } },
@@ -1778,16 +1795,15 @@ function App({
                   : undefined
               }
             >
-              {r.kind === "note" && r.pageStyle?.icon ? (
-                <span>{r.pageStyle.icon}</span>
-              ) : (
-                <Icon />
-              )}
+              {r.kind==="shortcut" || r.detailOf || (r.kind==="note" && r.pageStyle?.locked) ?
+                <PageIcon item={r} fallback={<Icon/>}/> :
+                <i className="size-4 shrink-0" aria-hidden="true"/>}
               <span>{nameOf(r)}</span>
               {isFolder && settings.counts && (
                 <small>{pageCounts.get(r.id) ?? 0}</small>
               )}
             </Button>
+            {iconButton(r,true)}
             {isFolder && (
               <Button
                 className="folder-toggle"
@@ -2263,7 +2279,7 @@ function App({
                       title={label}
                       aria-label={label}
                     >
-                      <Icon />
+                      <Icon style={{color:({"/desk":"#548fe5","/note-map":"#9b76e6","/inbox":"#e28a40","/favorites":"#ce9c29"})[route]}}/>
                       <span>{caption}</span>
                       {route === "/inbox" && <Unread pages={pages} />}
                     </Button>
@@ -2275,7 +2291,7 @@ function App({
                     aria-label={tr("日记与任务")}
                     title={tr("日记与任务")}
                   >
-                    <CalendarDays />
+                    <CalendarDays style={{color:"#39a679"}} />
                     <span>{tr("日记与任务")}</span>
                   </Button>
                 </div>
@@ -2323,7 +2339,7 @@ function App({
                           title={tr("全部笔记")}
                           aria-label={tr("全部笔记")}
                         >
-                          <FileText />
+                          <FileText style={{color:"#7785dc"}} />
                           <span>{tr("全部笔记")}</span>
                         </Button>
                       )}
@@ -2447,6 +2463,9 @@ function App({
                 <BrandMark />
               </Button>
             )}
+            {folder && <div className="folder-symbol">{iconButton(folder)}</div>}
+            {page && !folder && !iconOf(page) && (page.kind==="table"||boardPage||mobile) && iconButton(page)}
+            {desk && homePage && !iconOf(homePage) && iconButton(homePage)}
             <Breadcrumbs
               enterFolder={folder ? (r) => goFolder(r, mode) : undefined}
               key={page?.id ?? id}
@@ -2469,6 +2488,7 @@ function App({
               nameOf={nameOf}
               open={open}
               add={add}
+
             />
             {!mobile && (
               <Button
@@ -2727,7 +2747,10 @@ function App({
             <section className="page-note wide-note">
               <Suspense fallback={null}>
                 {homePage?.kind === "note" && (
-                  <Workbench page={homePage} insert={insert} />
+                  <>
+                    {iconOf(homePage)&&<div className="page-symbol-slot has-symbol">{iconButton(homePage)}</div>}
+                    <Workbench page={homePage} insert={insert} />
+                  </>
                 )}
               </Suspense>
             </section>
@@ -2835,15 +2858,6 @@ function App({
                       data-cover={page.pageStyle.cover}
                     />
                   )}
-                  {page.pageStyle?.icon && (
-                    <Button
-                      variant="plain"
-                      className="mb-3 text-3xl"
-                      onClick={() => stylePage(true)}
-                    >
-                      {page.pageStyle.icon}
-                    </Button>
-                  )}
                   {page.pageStyle?.locked && (
                     <Button
                       variant="ghost"
@@ -2864,17 +2878,23 @@ function App({
                             save={(linkage) => applyStyle(page, { linkage })}
                           />
                         )}
-                      <label>
-                        {tr("页面图标")}
-                        <Input
+                      <div>
+                        <label htmlFor="page-icon-input">{tr("页面图标")}</label>
+                        <span className="flex gap-2 items-center"><PageIcon item={page} size={24}/>
+                        <Input id="page-icon-input"
                           maxLength={16}
                           placeholder="📖"
-                          value={page.pageStyle?.icon ?? ""}
+                          value={page.pageStyle?.icon && page.pageStyle.icon.length<=16 && !page.pageStyle.icon.startsWith("lucide:") ? page.pageStyle.icon : ""}
                           onChange={(e) =>
                             applyStyle(page, { icon: e.target.value })
                           }
                         />
-                      </label>
+                        <Button variant="outline" size="sm" onClick={()=>{
+                          const anchor=title.current;
+                          if(anchor){stylePage(false);pickIcon({id:page.id,anchor});}
+                        }}>{tr("选择图标")}</Button>
+                        </span>
+                      </div>
                       <div>
                         {tr("封面")}
                         <div className="flex gap-2 mt-2">
@@ -2916,6 +2936,7 @@ function App({
                   </Dialog>
                 </>
               )}
+              {(iconOf(page)||(!mobile && page.kind==="note"&&!boardPage))&&<div className={"page-symbol-slot"+(iconOf(page)?" has-symbol":"")}>{iconButton(page)}</div>}
               {!boardPage && pageTitle}
               {page.kind === "note" && (
                 <>
@@ -3528,6 +3549,17 @@ function App({
           </DialogContent>
         </Dialog>
       </div>
+      {picking && iconTarget && <Suspense fallback={null}>
+        <IconPicker key={picking.id} item={iconTarget} anchor={picking.anchor}
+          close={()=>pickIcon(undefined)}
+          apply={icon=>{
+            const live=current.current.get(picking.id);
+            pickIcon(undefined);
+            if(!live || live.deleted || live.kind==="shortcut" || live.detailOf ||
+              (live.kind==="note" && live.pageStyle?.locked) || (iconOf(live)??"")===icon) return;
+            save({...live,pageStyle:{...live.pageStyle,icon}}, {op:"command",label:tr("页面图标")});
+          }}/>
+      </Suspense>}
     </Workspace.Provider>
   );
   return (

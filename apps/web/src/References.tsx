@@ -1,3 +1,4 @@
+import {PageIcon} from "./PageIcon";
 import { useLink, revealLinked } from "./link-runtime";
 import { useEffect, useRef } from "react";
 import { sourceNode, independentBlock, replaceSource } from "@luma/contracts";
@@ -246,7 +247,7 @@ function Embed({ editor, node, updateAttributes, getPos }: NodeViewProps) {
               className="min-w-0 font-semibold px-1"
               onClick={() => open(r)}
             >
-              {r.kind === "note" ? <FileText /> : <Table2 />}
+              <PageIcon item={r} fallback={r.kind === "note" ? <FileText /> : <Table2 />}/>
               <span className="truncate">
                 {r.title || tr("未命名")}
                 {compact ? " · " + current.title : ""}

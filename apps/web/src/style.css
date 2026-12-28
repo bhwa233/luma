@@ -2223,3 +2223,44 @@ main:has(> .page-table > .page-grid) > header { z-index: 4; }
     color: white;
   }
 }
+
+.row > .tree-icon {
+  position: absolute;
+  left: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 5px;
+}
+.row.folder-row > .tree-icon { left: 25px; }
+.tree-icon:hover, .tree-icon:focus-visible, .title-symbol:hover, .add-symbol:hover {
+  background: var(--hover);
+}
+.tree-icon > svg { width: 16px; height: 16px; }
+.row.selected .tree-icon > svg { color: var(--blue); }
+.page-symbol-slot.has-symbol { margin-bottom: 8px; }
+.title-symbol, .add-symbol {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  border-radius: 6px;
+  padding: 4px;
+}
+.add-symbol { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.folder-symbol .page-symbol { zoom: .6; }
+.page-symbol-slot:not(.has-symbol) { height: 0; position: relative; }
+.page-symbol-slot:not(.has-symbol) .add-symbol { position: absolute; bottom: 3px; }
+@media (hover:hover) and (min-width:761px) {
+  .page-note:not(:hover,:focus-within) .add-symbol {opacity:0}
+}
+.icon-picker small { font-size: 11px; }
+.icon-picker button { cursor: pointer; }
+.icon-picker [aria-pressed="true"] { outline: 2px solid #9373ea; outline-offset: -1px; }
+
+main > header .add-symbol span { display: none; }
+main > header .add-symbol { color: var(--ink); padding: 5px; }
+.page-symbol { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", emoji, sans-serif; }

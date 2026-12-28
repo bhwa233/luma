@@ -26,12 +26,14 @@ export async function projection(b: Board, load: Load) {
 export function renderBoard(
   title: string,
   p: Awaited<ReturnType<typeof projection>>,
+  icon?: string,
 ) {
   const rows = p.board.tiles.some((t) => t.type !== "text")
     ? boardRows(p.board, p.tables, true)
     : [];
   const data = JSON.stringify({
     title,
+    icon,
     board: { ...p.board, sources: [] },
     rows,
   }).replaceAll("<", "\\u003c");

@@ -229,7 +229,7 @@ export function WorkspaceTools({
           aria-label={tr("AI 变更记录")}
           onClick={activity}
         >
-          <History />
+          <History style={{color:"#9b76e6"}} />
           {tr("AI 记录")}
         </Button>
         <Button
@@ -239,7 +239,7 @@ export function WorkspaceTools({
           title={tr("工作区自动化")}
           onClick={automation}
         >
-          <Zap />
+          <Zap style={{color:"#ce9c29"}} />
           {badge}
         </Button>
       </>
@@ -270,11 +270,11 @@ export function WorkspaceTools({
           aria-current={active ? "page" : undefined}
           onClick={activity}
         >
-          <History />
+          <History style={{color:"#9b76e6"}} />
           {tr("AI 变更记录")}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={automation}>
-          <Zap />
+          <Zap style={{color:"#ce9c29"}} />
           {tr("工作区自动化")}
           {badge}
         </DropdownMenuItem>

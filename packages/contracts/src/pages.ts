@@ -1,3 +1,4 @@
+import { pageIcon } from "./pageIcon";
 import { linkageSchema } from "./linkage";
 import { noteLibrarySchema, notePropertyValuesSchema } from "./noteLibrary";
 import { boardSchema } from "./boards";
@@ -12,7 +13,7 @@ export const pageStyle = z.strictObject({
   noteMap: noteMapSchema.optional(),
   noteLibrary: noteLibrarySchema.optional(),
   noteProperties: notePropertyValuesSchema.optional(),
-  icon: z.string().max(16).optional(),
+  icon: pageIcon.optional(),
   cover: z.enum(["", "dawn", "ocean", "forest", "violet"]).optional(),
   fullWidth: z.boolean().optional(),
   locked: z.boolean().optional(),

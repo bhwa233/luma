@@ -3132,12 +3132,19 @@ export class WorkspaceDO extends DurableObject<Env> {
             };
           } else if (
             input.action === "set_page_style" &&
+            (item.kind === "table" || item.kind === "folder")
+          ) {
+            const style = pageStyle.pick({ icon: true }).required().parse(input.style);
+            item.pageStyle = style;
+            mapResult = { pageStyle: style };
+          } else if (
+            input.action === "set_page_style" &&
             item.kind === "note" &&
             !item.detailOf
           ) {
             if (
               item.pageStyle?.locked &&
-              (input.style.board || input.style.noteMap || input.style.linkage)
+              (input.style.icon !== undefined || input.style.board || input.style.noteMap || input.style.linkage)
             )
               throw Error("locked");
             if (input.style.noteMap && !isMapId(item.id))

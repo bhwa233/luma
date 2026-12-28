@@ -414,3 +414,9 @@ Note Base 关联范围采用现有 V1「查询范围」Popovers 与 BoardSelect�
 | 候选，手机补稿返回桌面构图，沿用 D | [补稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=65a78b193a9849a4b9a5e862a4c750dc) | [PNG](design/review/geoMobile.png) |
 
 Chrome 对照 tests/maps.spec.ts 中的宽屏和手机截图。地图容器至少 900px 时列表停靠右边，较窄时在地图下方。实际界面沿用原有地图标题、搜索栏和主题。属性表单复用地点对话框，图层与路线使用侧栏。颜色和连续数值沿用原生颜色与范围输入，选择和菜单复用 BoardSelect、shadcn/ui。嵌入地图仍可调整整体尺寸，分享页仅展示允许的图形和列表。
+
+## 页面图标（2026-12-28）
+
+Stitch 项目 240401153725006838 的[桌面选择器](https://stitch.withgoogle.com/projects/240401153725006838?node-id=fd37b613781b4506bce24918d577a9da)（[存档](design/Luma-icon-picker.png)）及[确认与手机状态](https://stitch.withgoogle.com/projects/240401153725006838?node-id=c051f56efce54919acdb7a98a2ac2731)（[存档](design/Luma-icon-states.png)）。
+
+按现有侧栏密度保留单行快捷导航。桌面使用 336px 的 shadcn Popover，手机使用底部 Dialog。笔记、表格、文件夹和工作台共享 IconPicker 与 PageIcon，紧凑页面将添加入口放在顶部，避免挤压正文。tests/page-icons.spec.ts 覆盖 AI 推荐、取消和确认、刷新、移动端移除、图片预览及公开页。

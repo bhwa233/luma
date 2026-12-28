@@ -1,3 +1,4 @@
+import {PageIcon} from "./PageIcon";
 import { Ellipsis } from "lucide-react";
 import {
   DropdownMenu,
@@ -227,7 +228,7 @@ export default function Workbench({
     const url = t.body?.match(/^https:\/\//i) ? t.body : "";
     const link = (r: Resource) => (
       <button className="wb-line" key={r.id} onClick={() => open(r)}>
-        {r.title || tr("未命名")}
+        <span className="flex gap-2 items-center min-w-0"><PageIcon item={r}/>{r.title || tr("未命名")}</span>
         <span>↗</span>
       </button>
     );
@@ -443,10 +444,10 @@ export default function Workbench({
       {browsing && (
         <div className="wb-switch">
           <TabsList aria-label={tr("切换工作台")}>
-            <TabsTrigger value="/desk">{tr("默认首页")}</TabsTrigger>
+            <TabsTrigger value="/desk"><PageIcon item={items.find(x=>x.id===HOME_BOARD_ID)}/>{tr("默认首页")}</TabsTrigger>
             {boards.map((b) => (
               <TabsTrigger key={b.id} value={b.id}>
-                {b.title.trim() || tr("未命名笔记")}
+                <PageIcon item={b}/>{b.title.trim() || tr("未命名笔记")}
               </TabsTrigger>
             ))}
           </TabsList>

@@ -100,6 +100,15 @@ export function paintDirectory(
   const names = en
     ? { note: "Note", table: "Table", folder: "Folder", shortcut: "Shortcut" }
     : { note: "笔记", table: "表格", folder: "文件夹", shortcut: "快捷方式" };
+  function customIcon(row: HTMLElement, item: DirectoryItem) {
+    const value=item.icon;
+    if (!value || value.startsWith("lucide:")) return;
+    const element=document.createElement(value.startsWith("data:image/")?"img":"span");
+    if(element instanceof HTMLImageElement)element.src=value;
+    else element.textContent=value;
+    element.style.cssText="flex:none;width:16px;height:16px;line-height:16px";
+    row.lastElementChild?.replaceWith(element);
+  }
   function visit(parent: string | null, depth: number, visible: boolean) {
     let count = 0;
     for (const item of groups.get(parent) ?? []) {
@@ -113,6 +122,7 @@ export function paintDirectory(
         row.innerHTML =
           (folder ? BOOT_ICONS[open ? "ChevronDown" : "ChevronRight"] : "") +
           BOOT_ICONS[item.kind];
+        customIcon(row,item);
         const title = document.createElement("span");
         title.textContent =
           item.title || (en ? "Untitled" : "未命名") + names[item.kind];
@@ -158,6 +168,7 @@ export function paintDirectory(
       link.className = "recent-link";
       if (key === id) link.setAttribute("aria-current", "page");
       link.innerHTML = BOOT_ICONS.note;
+      customIcon(link,note);
       const label = document.createElement("span");
       label.textContent = note.title || (en ? "Untitled Note" : "未命名笔记");
       link.appendChild(label);

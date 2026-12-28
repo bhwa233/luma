@@ -1,3 +1,4 @@
+import {PageIcon} from "./PageIcon";
 import { createRoot } from "react-dom/client";
 import { tr } from "./i18n";
 import BoardCanvas from "./BoardCanvas";
@@ -10,7 +11,7 @@ createRoot(document.getElementById("board")!).render(
         {tr("复制链接")}
       </button>
     </div>
-    <h1>{data.title}</h1>
+    <h1><PageIcon value={data.icon} size={30}/>{data.title}</h1>
     <BoardCanvas {...data} />
   </div>,
 );

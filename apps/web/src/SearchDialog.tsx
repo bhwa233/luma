@@ -1,3 +1,4 @@
+import {PageIcon} from "./PageIcon";
 import { FieldSelect } from "./BoardSelect";
 import { ScrollArea } from "./ui/scroll-area";
 import { type SearchArea, type SearchPart } from "@luma/contracts";
@@ -671,7 +672,7 @@ export function SearchDialog({
                     else go(r);
                   }}
                 >
-                  <Icon />
+                  <PageIcon item={r} fallback={<Icon />}/>
                   <span className="hit-copy">
                     <b>{highlight(name(r), q)}</b>
                     <small>

@@ -111,3 +111,5 @@ VTable 1.26.9 以画布为滚动容器，原生滚动条无法贴到页面底部
 ### 组件联动
 
 嵌入视图通过公开的 CLICK_CELL、getCellOriginRecord、scrollToCell 与 selectCells 联动。地图编号由记录 ID 投影，在现有 GridGutter 复用可见行几何和滚动偏移，仅普通未分组网格显示。它依赖同页地图，不属于基础字段，不能参与编辑、复制或写回。升级时运行 tests/note-sharing.spec.ts 检查跨页定位、编号、双向选择、关闭联动和访客投影。
+
+资源列表通过 VTable 的 IconPosition.contentLeft 展示自定义矢量图标和图片，Emoji 使用 fieldFormat 格式化。保留原始标题用于搜索和排序。
