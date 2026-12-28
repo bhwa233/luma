@@ -332,3 +332,31 @@ test("忽略旧启动设置，直达链接和浏览器后退保持可用", async
     "产品设计原则",
   );
 });
+
+test("新建工作台在低高度窗口内可滚动到最后一个模板", async ({ page }) => {
+  await page.goto("/#/desk");
+  await page.getByRole("button", { name: "＋ 新建工作台" }).click();
+  const dialog = page.getByRole("dialog", { name: "新建工作台" });
+  await expect(dialog).toBeVisible();
+  for (const width of [568, 320]) {
+    await page.setViewportSize({ width, height: 320 });
+    await expect
+      .poll(() =>
+        dialog.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          return (
+            rect.top >= 0 &&
+            rect.bottom <= innerHeight &&
+            el.scrollWidth <= el.clientWidth &&
+            el.scrollHeight > el.clientHeight
+          );
+        }),
+      )
+      .toBe(true);
+    const last = dialog
+      .locator(":scope > button:not([data-slot=dialog-close])")
+      .last();
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 0.99 });
+  }
+});

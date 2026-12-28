@@ -76,7 +76,7 @@ header,
 .new > button,
 .tools,
 .tools button,
-form:not(:where(.grid)),
+form:not(:where(.grid, .flex-col)),
 .wordmark {
   display: flex;
   align-items: center;
@@ -436,6 +436,28 @@ section > input {
   border-radius: 0;
   box-shadow: 0 -1px var(--line);
 }
+/* Keep utility overrides for full-screen, split-pane and scrollable dialogs. */
+@layer base {
+  [data-slot="dialog-content"]:not(.h-dvh) {
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+  }
+  [data-slot="dialog-content"],
+  [data-slot="dialog-content"] form.grid {
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-slot="dialog-title"],
+  [data-slot="dialog-description"] {
+    overflow-wrap: anywhere;
+  }
+  [data-slot="dialog-content"] [data-slot="select-value"] {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
 [data-slot="dialog-content"] input,
 .tools input {
   padding: 7px 10px;
@@ -443,7 +465,7 @@ section > input {
   border-radius: 6px;
   min-width: 0;
 }
-form:not(:where(.grid)) input {
+form:not(:where(.grid, .flex-col)) input {
   flex: 1;
 }
 .results {

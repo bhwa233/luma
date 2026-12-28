@@ -228,11 +228,11 @@ export default function Inbox({
         );
       })}
       <Dialog open={adding} onOpenChange={show}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto grid-cols-1">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogTitle>{tr("新建提醒")}</DialogTitle>
           {source && (
             <form
-              className="grid min-w-0 grid-cols-1 gap-4 [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:truncate"
+              className="grid gap-4"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!message.trim() || !Number.isFinite(Date.parse(due)))

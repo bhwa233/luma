@@ -149,3 +149,26 @@ test("悬停末段后全选剪切，编辑器仍可撤销、粘贴和操作块",
   await expect(editor).toHaveText(first);
   expect(errors).toEqual([]);
 });
+
+test("属性弹窗长标题换行，别名输入框占满表单", async ({ page }) => {
+  await page.getByLabel("标题", { exact: true }).fill("A".repeat(100));
+  await page.getByRole("button", { name: "编辑属性", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("别名", { exact: true })).toBeVisible();
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 480 });
+    await expect
+      .poll(() =>
+        dialog.evaluate((el) => {
+          const form = el.querySelector("form")!;
+          const alias =
+            form.querySelector<HTMLInputElement>('[aria-label="别名"]')!;
+          return (
+            el.scrollWidth <= el.clientWidth &&
+            alias.offsetWidth === form.clientWidth
+          );
+        }),
+      )
+      .toBe(true);
+  }
+});

@@ -106,7 +106,7 @@ export function Templates({
                   )}
         </DialogDescription>
         <form
-          className="flex-col items-stretch gap-4"
+          className="flex flex-col items-stretch gap-4"
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
