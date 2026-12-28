@@ -30,6 +30,7 @@ import {
 } from "@luma/contracts";
 import { Workspace } from "./References";
 import { create } from "./data";
+import { recentIds } from "./recentCache";
 import { prefix } from "./spaces";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
@@ -135,9 +136,7 @@ export default function Workbench({
     () => boardRows(config, items, preview),
     [config, items, preview],
   );
-  const recent: string[] = JSON.parse(
-    localStorage.getItem(prefix + "board-recent") || "[]",
-  );
+  const recent = recentIds(prefix);
   function change(b: Board) {
     const result = boardSchema.safeParse(b);
     if (!result.success)

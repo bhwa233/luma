@@ -54,6 +54,7 @@ import { Templates } from "./Templates";
 import { fromTemplate } from "./pageTemplates";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { MobileHome, MobileNav, useKeyboardInset } from "./Mobile";
+import { recentKey, recentVisits, recordVisit } from "./recentCache";
 import { RecentNotes } from "./RecentNotes";
 import { SearchDialog } from "./SearchDialog";
 
@@ -839,19 +840,21 @@ function App({
       reveal(false);
     }
   }, [id, items, active, ready, pending, browsing, auditing, page?.id, ai?.id]);
+  const [visits, setVisits] = useState(() => recentVisits(prefix));
   useEffect(() => {
     if (ready && page) {
       sessionStorage.setItem(prefix + "last-page", page.id);
-      const key = prefix + "board-recent";
-      const ids: string[] = JSON.parse(localStorage.getItem(key) || "[]");
-      localStorage.setItem(
-        key,
-        JSON.stringify(
-          [page.id, ...ids.filter((x) => x !== page.id)].slice(0, 20),
-        ),
-      );
+      setVisits(recordVisit(prefix, page.id));
     }
   }, [ready, page?.id]);
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === recentKey(prefix) || event.key === prefix + "opened-at")
+        setVisits(recentVisits(prefix));
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
   const openAI = () => askAI({ id: page?.id, follow: true });
   const directoryView = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -2202,7 +2205,7 @@ function App({
                       }}
                     >
                       <History />
-                      {tr(showRecent ? "隐藏最近编辑" : "显示最近编辑")}
+                      {tr(showRecent ? "隐藏最近打开" : "显示最近打开")}
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => show(tr("个人设置"))}>
                       <Settings />
@@ -2383,9 +2386,8 @@ function App({
                       contextMenu={selectionMenu}
                       picked={chosenIds}
                       mini={mini}
-                      notes={notes}
-                      db={db}
-                      pending={pending > 0}
+                      pages={pages}
+                      visits={visits}
                       active={page?.id}
                       open={open}
                       nameOf={nameOf}

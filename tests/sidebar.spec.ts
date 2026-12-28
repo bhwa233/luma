@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-test("本地工作区联网与断网不改变身份，工具向右弹出且最近编辑偏好保留", async ({
+test("本地工作区联网与断网不改变身份，工具向右弹出且最近打开偏好保留", async ({
   page: p,
   context,
 }) => {
@@ -13,8 +13,8 @@ test("本地工作区联网与断网不改变身份，工具向右弹出且最�
   await context.setOffline(false);
   await account.click();
   await expect(p.getByRole("menuitem", { name: "立即同步" })).toHaveCount(0);
-  await p.getByText("隐藏最近编辑").click();
-  await expect(p.getByRole("region", { name: "最近编辑" })).toHaveCount(0);
+  await p.getByText("隐藏最近打开").click();
+  await expect(p.getByRole("region", { name: "最近打开" })).toHaveCount(0);
   const buttons = p.locator(".rail-shortcuts .nav");
   await expect(buttons).toHaveText(["工作台", "笔记地图", "收件箱", "收藏", "日记与任务"]);
   await expect(buttons.first()).toHaveCSS("font-size", "12px");
@@ -55,10 +55,10 @@ test("本地工作区联网与断网不改变身份，工具向右弹出且最�
   await expect(p.locator("aside")).toHaveCSS("width", "56px");
   await p.getByLabel("展开目录").click();
   await expect(p.locator("aside")).toHaveCSS("width", "240px");
-  await expect(p.getByRole("region", { name: "最近编辑" })).toHaveCount(0);
+  await expect(p.getByRole("region", { name: "最近打开" })).toHaveCount(0);
   await account.click();
-  await p.getByText("显示最近编辑").click();
-  await expect(p.getByRole("region", { name: "最近编辑" })).toBeVisible();
+  await p.getByText("显示最近打开").click();
+  await expect(p.getByRole("region", { name: "最近打开" })).toBeVisible();
 });
 test("深色窄侧栏滚动条可拖动，目录位置刷新恢复且顶部工作区固定", async ({
   page: p,
@@ -126,7 +126,7 @@ test("迷你栏不展开即可切换最近笔记", async ({ page: p }) => {
   await expect(p.locator(".recent-link time")).toHaveText("刚刚");
   await p.getByLabel("收起目录").click();
   await p.getByRole("button", { name: "工作台", exact: true }).click();
-  await p.getByRole("button", { name: "最近编辑" }).click();
+  await p.getByRole("button", { name: "最近打开" }).click();
   await p.getByRole("menuitem", { name: "最近一篇" }).click();
   await expect(p).toHaveURL(/#intro$/);
   await expect(p.getByLabel("展开目录")).toBeVisible();

@@ -28,13 +28,13 @@ test("目录右键重命名、移动、快捷方式与拖动", async ({ page: p 
   await nav.getByText("用户访谈", { exact: true }).click();
   await expect(p.locator(".crumb")).toContainText("生活手记");
 });
-for (const source of ["最近编辑", "目录"] as const) {
+for (const source of ["最近打开", "目录"] as const) {
   test(
     source + "的笔记拖到折叠文件夹后自动展开并持久化",
     async ({ page: p }) => {
       await p.goto("/#intro");
       const nav = p.getByRole("navigation", { name: "目录" });
-      const recent = p.getByRole("region", { name: "最近编辑" });
+      const recent = p.getByRole("region", { name: "最近打开" });
       const name = "待归档的笔记";
       await p.getByLabel("标题", { exact: true }).fill(name);
       await expect(recent.getByText(name)).toBeVisible();
@@ -42,7 +42,7 @@ for (const source of ["最近编辑", "目录"] as const) {
       if ((await folder.getAttribute("aria-expanded")) === "true")
         await folder.click();
       await expect(folder).toHaveAttribute("aria-expanded", "false");
-      await (source === "最近编辑" ? recent : nav)
+      await (source === "最近打开" ? recent : nav)
         .getByText(name, { exact: true })
         .dragTo(folder.getByText("生活手记", { exact: true }));
       await expect(p.locator(".crumb")).toContainText("生活手记");

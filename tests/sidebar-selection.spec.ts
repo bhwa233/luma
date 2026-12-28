@@ -87,10 +87,10 @@ test("选中项右键收藏、取消收藏、移动、回收和一次撤销", as
   await expect(first).toBeVisible();
   await expect(last).toBeVisible();
 });
-test("最近编辑和目录去重，父子一起拖动保留嵌套", async ({ page: p }) => {
+test("最近打开和目录去重，父子一起拖动保留嵌套", async ({ page: p }) => {
   await p.goto("/#intro");
   const nav = p.getByRole("navigation", { name: "目录" });
-  const recent = p.getByRole("region", { name: "最近编辑" });
+  const recent = p.getByRole("region", { name: "最近打开" });
   await p.getByLabel("标题", { exact: true }).fill("归档父页");
   const parent = nav.getByText("归档父页", { exact: true }),
     child = nav.getByText("用户访谈", { exact: true });

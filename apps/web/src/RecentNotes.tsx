@@ -1,14 +1,19 @@
-import {PageIcon} from "./PageIcon";
+import { PageIcon } from "./PageIcon";
 import {
   type HTMLAttributes,
   type MouseEvent,
   useEffect,
-  useRef,
   useState,
 } from "react";
-import { ChevronDown, ChevronRight, FileText, Clock3 } from "lucide-react";
-import type { NoteResource } from "@luma/contracts";
-import type { LocalRepository } from "@luma/repository";
+import {
+  ChevronDown,
+  ChevronRight,
+  FileText,
+  Table2,
+  Clock3,
+} from "lucide-react";
+import type { NoteResource, Resource } from "@luma/contracts";
+
 import { Button } from "./ui/button";
 import { prefix } from "./spaces";
 import {
@@ -18,7 +23,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { tr, locale } from "./i18n";
-import { recentIds, recentLimit } from "./recentCache";
+import { recentLimit } from "./recentCache";
 
 function elapsed(time: number, now: number) {
   const minutes = Math.floor((now - time) / 60000);
@@ -34,69 +39,37 @@ export function RecentNotes({
   contextMenu,
   picked,
   mini,
-  notes,
-  db,
-  pending,
+  pages,
+  visits,
   active,
   open,
   nameOf,
 }: {
   picked: Set<string>;
   selectNote: (e: MouseEvent<HTMLElement>, note: NoteResource) => void;
-  contextMenu: (e: MouseEvent<HTMLElement>, note: NoteResource) => void;
+  contextMenu: (e: MouseEvent<HTMLElement>, note: Resource) => void;
   dragProps: (
-    note: NoteResource,
+    note: Resource,
   ) => Pick<
     HTMLAttributes<HTMLButtonElement>,
     "draggable" | "onDragStart" | "onDragEnd"
   >;
   mini: boolean;
-  notes: NoteResource[];
-  db: LocalRepository;
-  pending: boolean;
+  pages: Resource[];
+  visits: Map<string, number>;
   active?: string;
-  open: (note: NoteResource) => void;
-  nameOf: (note: NoteResource) => string;
+  open: (note: Resource) => void;
+  nameOf: (note: Resource) => string;
 }) {
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem(prefix + "recent-collapsed") === "1",
   );
-  const [ids, setIds] = useState(() => recentIds(prefix));
-  const cache = useRef(new Map<string, { revision: number; time: number }>());
-  useEffect(() => {
-    if (pending) return;
-    let live = true;
-    const changed = notes.filter(
-      (n) => cache.current.get(n.id)?.revision !== n.revision,
-    );
-    async function refresh() {
-      const updates = changed.length
-        ? await db.noteEditTimes(changed)
-        : new Map<string, number>();
-      if (!live) return;
-      const next = new Map<string, { revision: number; time: number }>();
-      for (const { id, revision } of notes)
-        next.set(id, {
-          revision,
-          time: updates.get(id) ?? cache.current.get(id)?.time ?? 0,
-        });
-      cache.current = next;
-      const recent = [...next]
-        .filter(([, v]) => v.time > 0)
-        .sort(([a, x], [b, y]) => y.time - x.time || a.localeCompare(b))
-        .slice(0, recentLimit)
-        .map(([id]) => id);
-      setIds(recent);
-      sessionStorage.setItem(prefix + "recent-notes", JSON.stringify(recent));
-    }
-    void refresh().catch(() => {
-      /* Keep the last preview if local history is unavailable. */
-    });
-    return () => {
-      live = false;
-    };
-  }, [db, notes, pending]);
-  const rows = ids.flatMap((id) => notes.find((n) => n.id === id) ?? []);
+  const rows: Resource[] = [];
+  for (const id of visits.keys()) {
+    const page = pages.find((item) => item.id === id);
+    if (page) rows.push(page);
+    if (rows.length === recentLimit) break;
+  }
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60000);
@@ -110,8 +83,8 @@ export function RecentNotes({
             <Button
               variant="plain"
               className="nav"
-              title={tr("最近编辑")}
-              aria-label={tr("最近编辑")}
+              title={tr("最近打开")}
+              aria-label={tr("最近打开")}
             />
           }
         >
@@ -126,19 +99,22 @@ export function RecentNotes({
           {rows.length ? (
             rows.map((note) => (
               <DropdownMenuItem key={note.id} onClick={() => open(note)}>
-                <PageIcon item={note} fallback={<FileText />}/>
+                <PageIcon
+                  item={note}
+                  fallback={note.kind === "table" ? <Table2 /> : <FileText />}
+                />
                 <span className="truncate">{nameOf(note)}</span>
               </DropdownMenuItem>
             ))
           ) : (
-            <DropdownMenuItem disabled>{tr("暂无编辑记录")}</DropdownMenuItem>
+            <DropdownMenuItem disabled>{tr("暂无打开记录")}</DropdownMenuItem>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
     );
   const Chevron = collapsed ? ChevronRight : ChevronDown;
   return (
-    <section aria-label={tr("最近编辑")} className="recent-notes">
+    <section aria-label={tr("最近打开")} className="recent-notes">
       <Button
         variant="plain"
         className="recent-heading"
@@ -151,13 +127,13 @@ export function RecentNotes({
           setCollapsed(!collapsed);
         }}
       >
-        {tr("最近编辑")}
+        {tr("最近打开")}
         <Chevron />
       </Button>
       {!collapsed &&
         (rows.length ? (
           rows.map((note) => {
-            const time = cache.current.get(note.id)?.time;
+            const time = visits.get(note.id);
             return (
               <Button
                 key={note.id}
@@ -169,9 +145,14 @@ export function RecentNotes({
                 aria-current={active === note.id ? "page" : undefined}
                 aria-pressed={picked.has(note.id)}
                 onContextMenu={(e) => contextMenu(e, note)}
-                onClick={(e) => selectNote(e, note)}
+                onClick={(e) =>
+                  note.kind === "note" ? selectNote(e, note) : open(note)
+                }
               >
-                <PageIcon item={note} fallback={<FileText />}/>
+                <PageIcon
+                  item={note}
+                  fallback={note.kind === "table" ? <Table2 /> : <FileText />}
+                />
                 <span className="truncate">{nameOf(note)}</span>
                 {!!time && (
                   <time
@@ -185,7 +166,7 @@ export function RecentNotes({
             );
           })
         ) : (
-          <small>{tr("暂无编辑记录")}</small>
+          <small>{tr("暂无打开记录")}</small>
         ))}
     </section>
   );
