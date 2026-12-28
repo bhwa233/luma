@@ -420,3 +420,13 @@ Chrome 对照 tests/maps.spec.ts 中的宽屏和手机截图。地图容器至�
 Stitch 项目 240401153725006838 的[桌面选择器](https://stitch.withgoogle.com/projects/240401153725006838?node-id=fd37b613781b4506bce24918d577a9da)（[存档](design/Luma-icon-picker.png)）及[确认与手机状态](https://stitch.withgoogle.com/projects/240401153725006838?node-id=c051f56efce54919acdb7a98a2ac2731)（[存档](design/Luma-icon-states.png)）。
 
 按现有侧栏密度保留单行快捷导航。桌面使用 336px 的 shadcn Popover，手机使用底部 Dialog。笔记、表格、文件夹和工作台共享 IconPicker 与 PageIcon，紧凑页面将添加入口放在顶部，避免挤压正文。tests/page-icons.spec.ts 覆盖 AI 推荐、取消和确认、刷新、移动端移除、图片预览及公开页。
+
+## 图标中心 v2（2026-12-28）
+
+沿用 Stitch 项目 240401153725006838。下列三份原稿均已采用。
+
+- [桌面图标中心](https://stitch.withgoogle.com/projects/240401153725006838?node-id=05fdc1cf94f54933a015092ecc7b931a) 对应目录图标和标题入口，[原图](design/Luma-icon-center.png)。
+- [移动端品牌选择](https://stitch.withgoogle.com/projects/240401153725006838?node-id=eade1be956104a3088d33c367662a0e6) 对应手机底部 Dialog，[原图](design/Luma-icon-mobile.png)。
+- [批量确认和菜单](https://stitch.withgoogle.com/projects/240401153725006838?node-id=3a385141d0ec45a5b9847bf2f4159598) 对应目录、文件夹及多选入口，[原图](design/Luma-icon-batch.png)。
+
+Chrome 对照 390px 与桌面宽度，检查双色图标、候选状态、未勾选页面、品牌搜索、滚动和刷新。保留现有 shadcn 关闭按钮、AI 数据范围提示和九色顺序，品牌图标采用原色和对比背景。复用 shadcn Tabs、Select、Popover、Dialog 和 Button。项目没有 Checkbox 封装，勾选项使用 Base UI Checkbox。虚拟网格按固定行高限制挂载量，避免上万按钮同时渲染。

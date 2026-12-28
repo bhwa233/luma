@@ -117,6 +117,7 @@ import { seed, create, extensions } from "./data";
 import { lazy, Suspense } from "react";
 import {PageIcon,iconOf} from "./PageIcon";
 import { SmilePlus } from "lucide-react";
+const BatchIcons=lazy(()=>import("./BatchIcons"));
 const IconPicker = lazy(()=>import("./IconPicker"));
 const AIPanel = lazy(() => import("./AIPanel"));
 // A failed split chunk must not unmount the offline directory.
@@ -347,6 +348,11 @@ function App({
   );
   const [peek, previewPage] = useState<string>();
   const preview = notes.find((n) => n.id === peek);
+  const [iconBatch, setIconBatch] = useState<Resource[]>();
+  function suggestIcons(rows: Resource[]) {
+    setIconBatch(rows.filter(r=>!r.deleted && !r.detailOf && r.kind!=="shortcut" &&
+      !(r.kind==="note" && r.pageStyle?.locked)));
+  }
   const [picking, pickIcon] = useState<{id:string; anchor:HTMLElement}>();
   const iconTarget = picking && items.find(r=>r.id===picking.id && !r.deleted);
   const [styling, stylePage] = useState(false);
@@ -1635,7 +1641,7 @@ function App({
       return sidebar ? null : <PageIcon item={r} size={32}/>;
     const Icon=icons[r.kind];
     const label=sidebar ? tr("更换图标")+" · "+nameOf(r) : tr(iconOf(r)?"更换图标":"添加图标");
-    return <Button variant="plain" disabled={!ready} aria-label={label} title={label}
+    return <Button variant="plain" disabled={!ready} aria-label={label} title={sidebar ? tr("更换图标") : label}
       className={sidebar ? "tree-icon" : iconOf(r) ? "title-symbol" : "add-symbol"}
       onClick={e=>{e.stopPropagation();pickIcon({id:r.id,anchor:e.currentTarget})}}>
       <PageIcon item={r} size={sidebar?16:32} fallback={sidebar?<Icon/>:<><SmilePlus size={14}/><span>{tr("添加图标")}</span></>}/>
@@ -1880,6 +1886,9 @@ function App({
                       <DropdownMenuItem onClick={() => goFolder(r, "board")}>
                         <Workflow />
                         {tr("在白板中打开")}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={()=>suggestIcons(ordered.filter(node=>path(node).some(x=>x.id===r.id)))}>
+                        <Sparkles/>{tr("AI 推荐图标")}
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => add("note", r.id)}>
                         <FileText />
@@ -2320,6 +2329,7 @@ function App({
                       <span>{tr("目录")}</span>
                       {!mini && drop?.id !== null && (
                         <DirectoryTools
+                          suggest={()=>suggestIcons(ordered)}
                           settings={settings}
                           update={treeState.update}
                           fold={foldTree}
@@ -3167,6 +3177,9 @@ function App({
                 <div className="px-2 py-1 text-xs text-muted-foreground">
                   {tr("已选")} {countText}
                 </div>
+                <DropdownMenuItem onClick={()=>suggestIcons(chosen)}>
+                  <Sparkles/>{tr("AI 推荐图标")}
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   disabled={lockedSelection || !!pending}
                   onClick={() => {
@@ -3549,6 +3562,9 @@ function App({
           </DialogContent>
         </Dialog>
       </div>
+      {iconBatch && <Suspense fallback={null}>
+        <BatchIcons rows={iconBatch} apply={batchResources} close={()=>setIconBatch(undefined)}/>
+      </Suspense>}
       {picking && iconTarget && <Suspense fallback={null}>
         <IconPicker key={picking.id} item={iconTarget} anchor={picking.anchor}
           close={()=>pickIcon(undefined)}

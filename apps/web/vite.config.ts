@@ -1,3 +1,4 @@
+import {iconPacks} from "./icon-packs";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { shareAssets } from "./share-assets";
@@ -80,6 +81,7 @@ export default defineConfig({
     ],
   },
   plugins: [
+    iconPacks(),
     shareAssets(),
     {
       name: "shared-grid",

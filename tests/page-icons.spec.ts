@@ -43,8 +43,8 @@ test("AI 推荐等待确认并保留正文，目录图标可切换为彩色图�
   await p.getByRole("button", { name: "更换图标 · 秋日旅行" }).click();
   await picker.getByRole("tab", { name: "图标", exact: true }).click();
   await picker.getByLabel("绿色", { exact: true }).click();
-  await picker.locator("input").fill("火箭");
-  await picker.getByTitle("火箭项目").click();
+  await picker.getByRole("textbox").fill("火箭");
+  await picker.getByTitle("火箭项目", { exact: true }).click();
   await expect(icon.locator("img")).toHaveAttribute("src", /39a679/);
   await expect(p.locator(".tiptap")).toContainText("京都的咖啡馆");
   await p.setViewportSize({ width: 390, height: 844 });
@@ -66,8 +66,8 @@ test("文件夹、表格、默认工作台支持独立图标，上传与链接�
     exact: true,
   });
   await folder.click();
-  await picker.locator("input").fill("旅行");
-  await picker.getByTitle("地图旅行").click();
+  await picker.getByRole("textbox").fill("旅行");
+  await picker.getByTitle("地图旅行", { exact: true }).click();
   await expect(folder).toHaveText("🗺️");
   const title = p.getByRole("button", { name: "添加图标", exact: true });
   await title.click();
@@ -125,4 +125,114 @@ test("分享页渲染彩色图标，旧版文本图标按纯文本输出", async
   expect(String(await publicPage(note, false))).toContain(
     "&lt;b&gt;test&lt;/b&gt;",
   );
+});
+
+test("品牌与双色图标可收藏，离线重开仍能显示，网格按需渲染", async ({
+  page: p,
+}) => {
+  test.setTimeout(35000);
+  await p.emulateMedia({ colorScheme: "dark" });
+  await p.goto("/#intro");
+  const picker = p.locator(".icon-picker");
+  const open = p.getByRole("button", { name: "更换图标 · 产品设计原则" });
+  await open.click();
+  await picker.getByRole("tab", { name: "图标", exact: true }).click();
+  await picker.getByRole("tab", { name: "双色" }).click();
+  await picker.getByRole("textbox").fill("huojian");
+  const rocket = picker.getByTitle("火箭项目", { exact: true });
+  await expect(rocket).toBeVisible();
+  await expect(rocket.locator("img")).toHaveAttribute("src", /opacity/);
+  await picker.getByRole("button", { name: "收藏", exact: true }).click();
+  await rocket.click();
+  await expect(rocket.locator("svg")).toHaveCount(1);
+  await picker.getByRole("tab", { name: "我的" }).click();
+  await rocket.click();
+  await expect(open.locator("img")).toHaveAttribute("src", /^data:image\/webp/);
+  await open.click();
+  await picker.getByRole("tab", { name: "品牌" }).click();
+  await expect(picker.getByTitle(".ENV")).toBeVisible();
+  expect(await picker.locator("img").count()).toBeLessThan(90);
+  await picker.getByRole("textbox").fill("Cloudflare");
+  await picker.getByTitle("Cloudflare", { exact: true }).click();
+  await expect(p.getByRole("status")).toHaveText("已保存到本地");
+  const saved = await open.locator("img").getAttribute("src");
+  await p.reload();
+  await expect(open.locator("img")).toHaveAttribute("src", saved!);
+  await p.setViewportSize({ width: 390, height: 844 });
+  const symbol = p.locator(".page-symbol-slot .page-symbol");
+  await symbol.click();
+  await picker.getByRole("tab", { name: "品牌" }).click();
+  await expect(picker.getByTitle(".ENV")).toBeVisible();
+  await p.context().setOffline(true);
+  await picker.getByRole("textbox").fill("github");
+  await expect(picker.getByTitle("GitHub", { exact: true })).toBeVisible();
+  await p.screenshot({ path: test.info().outputPath("brands.png") });
+  expect(
+    await picker.evaluate((e) => e.scrollWidth - e.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await picker.getByTitle("GitHub", { exact: true }).click();
+  await expect(symbol.locator("img")).not.toHaveAttribute("src", saved!);
+});
+
+test("多选批量 AI 图标先预览再应用，默认排除已设置图标的页面", async ({
+  page: p,
+}) => {
+  let sent: string[] = [];
+  await p.emulateMedia({ colorScheme: "dark" });
+  await p.route("**/api/ai/settings", (r) =>
+    r.fulfill({
+      json: { provider: "cloudflare", model: "test", services: [] },
+    }),
+  );
+  await p.route("**/api/ai/chat", (r) => {
+    const input = JSON.parse(r.request().postDataJSON().prompt);
+    sent = (Array.isArray(input) ? input : [input]).map((i) => i.title);
+    const text = JSON.stringify(
+      sent.map(() => ({
+        emoji: ["🌻", "🍎"],
+        keywords: ["flower", "apple", "book", "coffee"],
+        color: "green",
+      })),
+    );
+    return r.fulfill({
+      contentType: "text/event-stream",
+      body: "data: " + JSON.stringify({ text }) + '\n\ndata: {"done":true}\n\n',
+    });
+  });
+  await p.goto("/#intro");
+  const nav = p.getByRole("navigation", { name: "目录" });
+  const first = nav.getByText("产品设计原则", { exact: true });
+  const last = nav.getByText("用户访谈", { exact: true });
+  await first.click({ modifiers: ["Control"] });
+  await last.click({ modifiers: ["Shift"] });
+  await first.click({ button: "right" });
+  await p.getByRole("menuitem", { name: "AI 推荐图标" }).click();
+  const dialog = p.getByRole("dialog");
+  await expect(dialog.getByRole("checkbox")).toHaveCount(3);
+  expect(sent).toEqual([]);
+  await dialog.getByText("开始推荐").click();
+  await expect(dialog.getByRole("button", { name: "🌻" })).toHaveCount(2);
+  expect(sent).toEqual(["产品设计原则", "用户访谈"]);
+  await dialog.getByRole("button", { name: "🌻" }).first().click();
+  await dialog.getByRole("checkbox", { name: "用户访谈" }).click();
+  await p.screenshot({ path: test.info().outputPath("batch.png") });
+  const a = nav.getByRole("button", { name: "更换图标 · 产品设计原则" });
+  await expect(
+    p.locator('button[aria-label="更换图标 · 产品设计原则"]'),
+  ).toHaveText("");
+  await dialog.getByText("确认应用 (1)").click();
+  await expect(a).toHaveText("🌻");
+  await p.reload();
+  await expect(a).toHaveText("🌻");
+  await p.getByLabel("目录操作").click();
+  await p.getByRole("menuitem", { name: "AI 推荐图标" }).click();
+  await expect(dialog).not.toContainText("产品设计原则");
+  await expect(dialog).toContainText("用户访谈");
+  await dialog.getByRole("checkbox", { name: "跳过已有图标" }).click();
+  await expect(dialog).toContainText("产品设计原则");
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.screenshot({ path: test.info().outputPath("batch-phone.png") });
+  await expect(dialog).toBeInViewport({ ratio: 0.98 });
+  await dialog.getByText("取消").click();
+  await expect(p.locator(".page-symbol-slot .page-symbol")).toHaveText("🌻");
 });

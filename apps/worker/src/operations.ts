@@ -1,4 +1,5 @@
 import {
+  pageIcon,
   dailyDateSchema,
   dailyConfigSchema,
   captureVariablesSchema,
@@ -328,11 +329,12 @@ export const extraTools = {
   }),
   batch_resources: op(
     "edit",
-    "按版本原子收藏、移动、排列收藏或移入和恢复回收站",
+    "按版本原子收藏、移动、排列收藏、移入和恢复回收站或确认后设置图标（icons 与 targets 的 ID 一一对应）",
     {
       mutationId,
       targets,
       patch: z.union([
+        z.strictObject({ icons: z.array(z.strictObject({ id, icon: pageIcon })).min(1).max(500) }),
         z.strictObject({ favorite: z.boolean() }),
         z.strictObject({ parent: id.nullable() }),
         z.strictObject({ reorder: z.literal(true) }),

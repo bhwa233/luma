@@ -1,8 +1,10 @@
+import { pageIcon } from "./pageIcon";
 import { container } from "./pages";
 import type { Resource } from "./index";
 
 export type ResourcePatch =
   | { favorite: boolean }
+  | { icons: { id: string; icon: string }[] }
   | { parent: string | null }
   | { deleted: boolean }
   | { reorder: true }
@@ -75,6 +77,28 @@ export function patchResources(
     items.some((p) => p.purged)
   )
     throw Error("资源不可用");
+  if ("icons" in patch) {
+    const updates = new Map(patch.icons.map(({ id, icon }) => [id, icon]));
+    if (updates.size !== items.length || updates.size !== patch.icons.length)
+      throw Error("资源不可用");
+    return items.map((item) => {
+      if (
+        item.kind === "shortcut" ||
+        item.detailOf ||
+        item.deleted ||
+        !available(item.parent) ||
+        !updates.has(item.id) ||
+        (item.kind === "note" && item.pageStyle?.locked)
+      )
+        throw Error("资源不可用");
+      const icon = pageIcon.parse(updates.get(item.id));
+      return {
+        ...item,
+        pageStyle: { ...item.pageStyle, icon },
+        revision: item.revision + 1,
+      };
+    });
+  }
   if ("undoImport" in patch) {
     const safe = undoableImport(all, patch.undoImport);
     if (safe.length !== items.length || safe.some((r) => !selected.has(r.id)))

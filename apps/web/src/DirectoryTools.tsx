@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Resource } from "@luma/contracts";
 import type { LocalRepository } from "@luma/repository";
 import {
+  Sparkles,
   ArrowUpDown,
   ChevronsDownUp,
   ChevronsUpDown,
@@ -135,12 +136,14 @@ export function DirectoryTools({
   update,
   locate,
   create,
+  suggest,
   fold,
 }: {
   settings: Settings;
   update: (v: Partial<Settings>) => void;
   locate?: () => void;
   create: () => void;
+  suggest: () => void;
   fold: (open: boolean) => void;
 }) {
   const mod = navigator.platform.includes("Mac") ? "⌘⇧" : "Ctrl+Shift+";
@@ -181,6 +184,9 @@ export function DirectoryTools({
           <Ellipsis />
         </DropdownMenuTrigger>
         <DropdownMenuContent className="w-48" align="start">
+          <DropdownMenuItem onClick={suggest}>
+            <Sparkles />{tr("AI 推荐图标")}
+          </DropdownMenuItem>
           <DropdownMenuItem onClick={create}>
             <FolderPlus />
             {tr("新建文件夹")}

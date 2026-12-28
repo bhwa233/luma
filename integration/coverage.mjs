@@ -270,6 +270,7 @@ await access("edit");
  await both("set_page_style",write(locked,{style:{linkage:{mode:"auto",rules:[]}}}),400)
 }
 {
+  const targets = [];
   for (const kind of ["folder","table","note"]) {
     const page = await both("create_"+kind,{title:"Icon "+kind,mutationId:uuid(),...(kind==="note"?{text:"Icon"}:{})});
     const icon="lucide:green:Rocket";
@@ -281,7 +282,14 @@ await access("edit");
     if (kind!=="note") await both("set_page_style",write(saved,{style:{fullWidth:true}}),400);
     const reset=await both("set_page_style",write(saved,{style:{icon:""}}));
     assert.equal(reset.pageStyle.icon,"");
+    targets.push({ id: page.id, expectedRevision: reset.revision });
   }
+  const icons = targets.map(({id},i)=>({id,icon:["🌲","📊","lucide:blue:Rocket"][i]}));
+  const batch = {targets,patch:{icons},mutationId:uuid()};
+  await both("batch_resources",{...batch,targets:targets.map((t,i)=>({...t,expectedRevision:t.expectedRevision+Number(i===2)})),mutationId:uuid()},409);
+  const saved=await both("batch_resources",batch);
+  assert.deepEqual(await both("batch_resources",batch),saved);
+  for(const {id,icon} of icons) assert.equal((await both("read_resource",{id})).pageStyle.icon,icon);
 }
 const home = await both("ensure_default_board", { mutationId: uuid() });
 assert.equal(home.id, "luma-default-board");

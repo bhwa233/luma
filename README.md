@@ -230,7 +230,7 @@ Luma 使用 [GNU Affero General Public License v3.0](./LICENSE)（AGPL-3.0-only�
 | 操作 | 权限与参数 |
 | --- | --- |
 | `list_resources`、`list_trash` | 读取资源、收藏标志和排序，或分页查看回收站 |
-| `batch_resources` | 用 `targets` 列出 1 到 500 个资源的 `id` 和 `expectedRevision`。编辑权限允许 `patch` 指定 favorite、parent 或 reorder，管理权限允许 deleted。reorder 为 true 时按输入顺序排列收藏。整批原子提交 |
+| `batch_resources` | 用 `targets` 列出 1 到 500 个资源的 `id` 和 `expectedRevision`。编辑权限允许 `patch` 指定 favorite、parent、reorder 或 icons（每项含 id 和 icon，须与目标一一对应，跳过锁定页请在提交前排除），管理权限允许 deleted。reorder 为 true 时按输入顺序排列收藏。整批原子提交 |
 | `preview_trash` | 管理权限，传 id 获取资源和含子项版本的 targets |
 | `purge_resources` | 单独授权 purge，传完整 targets 及 `confirm` 值 `PURGE`。单项 `purge_resource` 仍需确认标题 |
 | `list_removed`、`restore_removed` | 传资源 id 查询可恢复项。管理权限恢复时传 id、expectedRevision、key、event 和 itemId，对应查询结果中的删除类型、事件和条目 ID |
@@ -671,3 +671,7 @@ MCP / HTTP v1 / AI 操作：
 ## Chrome 网页剪藏
 
 [安装与 API 说明](docs/web-clipper.md)。将 `extensions/web-clipper` 作为 Chrome 已解压的 MV3 扩展加载；Luma 个人设置创建期限不超过 7 天的「网页剪藏」专用密钥，扩展仅请求当前用户指定服务来源的可选访问权限。选区或正文在当前网页客户端抽取纯文本，原网址、时间、站点和标签保留在真实笔记中；默认收件箱，可选文件夹或已有笔记，未确认请求排入本地草稿并以同 UUID 重试。同网址相同内容只复用笔记，不同内容保留草稿，明确选择原笔记后才能追加。MCP/HTTP 共用 `list_clip_targets`、`clip_web_page`；没有远端网页抓取、D1 新迁移或后台自动发送。
+
+### 页面图标
+
+MCP、HTTP v1 与 AI 工具共用 `set_page_style` 和 `batch_resources`。单个页面通过 `style.icon` 设置，批量使用 `patch.icons`，均需编辑权限、目标版本和幂等键。图标支持 Emoji、原有的 Lucide 短标识和 PNG/WebP 缩略图（data URL 最长 24576 字符），空字符串清除图标。新图标库在选中时将颜色和图形转成 96px 本地缩略图。批量请求中任一资源不可用、已锁定或版本冲突时整批拒绝。AI 可通过 `ai_suggest` 获取候选，需由用户确认后再提交修改。Simple Icons 品牌标志归对应所有者，使用时请遵循品牌指引，见 [图标许可](apps/web/public/icon-licenses.txt)。
