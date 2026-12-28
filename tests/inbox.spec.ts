@@ -47,3 +47,53 @@ test("表单设置与预览", async ({ page: p }) => {
   await dialog.locator('button[type="submit"]').click();
   await expect(dialog.getByText("已收到")).toBeVisible();
 });
+
+test("新建提醒在桌面和窄屏纵排，关联记录和保存按钮均在弹窗内", async ({
+  page: p,
+}) => {
+  await p.goto("/#intro");
+  const longTitle = "项目进度与本周待办事项".repeat(6);
+  await p.getByLabel("标题", { exact: true }).fill(longTitle);
+  await expect(p.getByRole("status")).toHaveAttribute("aria-busy", "false");
+  await p.locator("aside").getByText("收件箱", { exact: true }).click();
+  await p.getByText("新建提醒", { exact: true }).click();
+  const dialog = p.getByRole("dialog");
+  await dialog.getByLabel("来源", { exact: true }).click();
+  await p.getByRole("option", { name: longTitle }).click();
+  await expect(dialog.getByLabel("关联记录")).toHaveCount(0);
+  expect(
+    await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBeTruthy();
+  await dialog.getByLabel("来源", { exact: true }).click();
+  await p.getByRole("option", { name: "迭代计划" }).first().click();
+  await expect(dialog.getByLabel("关联记录")).toBeVisible();
+  for (const width of [1382, 375, 320]) {
+    await p.setViewportSize({ width, height: 620 });
+    const layout = await dialog.evaluate((el) => {
+      const fields = Array.from(
+        el.querySelectorAll<HTMLElement>(
+          "form input:not([type=hidden]), form button",
+        ),
+      );
+      return {
+        fits:
+          el.scrollWidth <= el.clientWidth &&
+          el.getBoundingClientRect().width <= innerWidth,
+        rows:
+          fields.length === 5 &&
+          fields.every(
+            (f, i) =>
+              !i ||
+              f.getBoundingClientRect().top >=
+                fields[i - 1].getBoundingClientRect().bottom,
+          ),
+        usable: fields.every((f) => f.offsetWidth >= 200),
+      };
+    });
+    expect(layout).toEqual({ fits: true, rows: true, usable: true });
+  }
+  await dialog.getByPlaceholder("提醒内容").fill("跟进迭代");
+  await dialog.getByLabel("提醒时间").fill("2021-01-01T10:30");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(p.locator("main").getByText("跟进迭代")).toBeVisible();
+});

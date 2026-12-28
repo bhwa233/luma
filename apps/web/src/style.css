@@ -76,7 +76,7 @@ header,
 .new > button,
 .tools,
 .tools button,
-form,
+form:not(:where(.grid)),
 .wordmark {
   display: flex;
   align-items: center;
@@ -443,7 +443,7 @@ section > input {
   border-radius: 6px;
   min-width: 0;
 }
-form input {
+form:not(:where(.grid)) input {
   flex: 1;
 }
 .results {
