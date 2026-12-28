@@ -17,8 +17,10 @@ export function urlOf(a: Asset) {
     parts.push(bytes);
   }
   const type = previewType(a.type);
+  const blob = new Blob(parts, { type });
   return {
-    url: URL.createObjectURL(new Blob(parts, { type })),
+    url: URL.createObjectURL(blob),
+    bytes: blob.size,
     type,
     name: a.name,
   };

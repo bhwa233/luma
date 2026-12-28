@@ -104,7 +104,9 @@ function Embed({ editor, node, updateAttributes, getPos }: NodeViewProps) {
       className={
         inline
           ? "my-4 min-w-0 text-sm"
-          : "my-2 rounded-lg border border-border p-3 text-sm has-[.note-image]:border-0 has-[.note-image]:p-0"
+          : asset
+            ? "my-2 min-w-0 text-sm"
+            : "my-2 rounded-lg border border-border p-3 text-sm"
       }
       contentEditable={false}
       onClick={() => linked.emit(0)}

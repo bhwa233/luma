@@ -4,6 +4,11 @@
 
 [Google Stitch 项目](https://stitch.withgoogle.com/projects/240401153725006838) · [本轮 37 张补稿的节点](#stitch-原稿)
 
+## 笔记正文文件（2026-12-28）
+
+- 采用 Stitch [桌面与手机附件块](https://stitch.withgoogle.com/projects/240401153725006838?node-id=920bb5bda10b4d46bc6f7fba8c89a5ba) · [原图](design/Luma-note-files.png)。从笔记粘贴、选择或拖入附件，References 通过 Attachment 使用 NoteFile。表格保留原来的附件入口。
+- Chrome 对照桌面和 390px 手机稿。采用整宽播放器、紧凑文件信息、窄屏双按钮和文件类型图标。播放进度、音量、全屏由浏览器原生控件负责，音频沿用系统进度条，视频按素材比例显示。操作常显，文件名过长时省略，下载仍保留原名。PDF 复用现有阅读器，普通文件整行可下载。无新增权限。
+
 ## 笔记正文图片（2026-12-28）
 
 - 采用 Stitch [桌面悬停态](https://stitch.withgoogle.com/projects/240401153725006838?node-id=1bd082460b0742d7bf0eb007aba46f1f) · [原图](design/Luma-note-image.png) 和 [手机触控态](https://stitch.withgoogle.com/projects/240401153725006838?node-id=29e286a0c88f4e57ae679c6b96e45202) · [原图](design/Luma-note-image-mobile.png)。入口为笔记中粘贴、拖入或选择图片，References 调用 Attachment 的 NoteImage，表格附件仍使用缩略图。

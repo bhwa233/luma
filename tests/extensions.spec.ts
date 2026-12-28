@@ -101,7 +101,10 @@ test("图片与 PDF 可切换、搜索和从附件面板打开", async ({
     },
     { name: "b.pdf", mimeType: "application/pdf", buffer: pdf },
   ]);
-  await p.getByRole("link", { name: "a.png" }).click();
+  await p.getByText("b.pdf", { exact: true }).click();
+  await expect(p.getByRole("dialog").locator("canvas")).toBeVisible();
+  await p.keyboard.press("Escape");
+  await p.getByRole("img", { name: "a.png" }).click();
   await expect(p.getByRole("dialog").getByRole("img")).toBeVisible();
   await p.keyboard.press("ArrowRight");
   const dialog = p.getByRole("dialog");
@@ -144,4 +147,89 @@ test("评分字段通过详情编辑并恢复", async ({ page: p }) => {
   await p.getByLabel("第 1 行操作").click();
   await p.getByText("打开详情").click();
   await expect(p.getByText("♥♥♥♥♡")).toBeVisible();
+});
+
+test("正文音视频可直接播放，长文件名不撑宽手机页面且原件可下载", async ({
+  page: p,
+}) => {
+  test.setTimeout(30000);
+  await p.goto("/");
+  await p.getByRole("button", { name: "新建", exact: true }).click();
+  await p.locator(".tiptap").click();
+  const video = await p.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    canvas.height = 360;
+    const ctx = canvas.getContext("2d")!;
+    const stream = canvas.captureStream(12);
+    const recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+    const done = new Promise<Blob>(
+      (resolve) => (recorder.ondataavailable = (e) => resolve(e.data)),
+    );
+    recorder.start();
+    const sky = ctx.createLinearGradient(0, 0, 640, 360);
+    sky.addColorStop(0, "#345784");
+    sky.addColorStop(1, "#d69a84");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 640, 360);
+    await new Promise((r) => setTimeout(r, 300));
+    ctx.fillRect(0, 0, 640, 360);
+    await new Promise((r) => setTimeout(r, 180));
+    recorder.stop();
+    const blob = await done;
+    stream.getTracks().forEach((track) => track.stop());
+    return Array.from(new Uint8Array(await blob.arrayBuffer()));
+  });
+  const audio = Buffer.alloc(16044);
+  audio.write("RIFF");
+  audio.writeUInt32LE(audio.length - 8, 4);
+  audio.write("WAVEfmt ", 8);
+  audio.writeUInt32LE(16, 16);
+  audio.writeUInt16LE(1, 20);
+  audio.writeUInt16LE(1, 22);
+  audio.writeUInt32LE(8000, 24);
+  audio.writeUInt32LE(16000, 28);
+  audio.writeUInt16LE(2, 32);
+  audio.writeUInt16LE(16, 34);
+  audio.write("data", 36);
+  audio.writeUInt32LE(16000, 40);
+  const name = "工作区导出清单".repeat(9) + ".txt";
+  await p.getByLabel("选择附件").setInputFiles([
+    { name: "演示.webm", mimeType: "video/webm", buffer: Buffer.from(video) },
+    { name: "会议录音.wav", mimeType: "audio/wav", buffer: audio },
+    { name, mimeType: "text/plain", buffer: Buffer.from("sample") },
+  ]);
+  const editor = p.locator(".tiptap");
+  await expect(editor.locator(".note-file")).toHaveCount(3);
+  for (const selector of ["video", "audio"]) {
+    const media = editor.locator(selector);
+    await expect(media).toBeVisible();
+    await expect(media).toHaveJSProperty("controls", true);
+    await media.evaluate(async (m: HTMLMediaElement) => {
+      await m.play();
+      m.pause();
+    });
+  }
+  await expect(p.getByRole("status")).toHaveText("已保存到本地");
+  await p.emulateMedia({ colorScheme: "dark" });
+  await editor.locator("video").scrollIntoViewIfNeeded();
+  await editor.screenshot({ path: test.info().outputPath("desktop.png") });
+  await p.setViewportSize({ width: 390, height: 844 });
+  await editor.locator("video").scrollIntoViewIfNeeded();
+  await p.screenshot({ path: test.info().outputPath("mobile.png") });
+  for (const block of await editor.locator(".note-file").all()) {
+    const box = (await block.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    expect(
+      await block.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBeTruthy();
+  }
+  const download = p.waitForEvent("download");
+  await editor.getByText(name, { exact: true }).click();
+  expect((await download).suggestedFilename()).toBe(name);
+  await editor.getByText("会议录音.wav", { exact: true }).click();
+  await expect(p.getByRole("dialog").locator("audio")).toBeVisible();
+  await p.keyboard.press("Escape");
+  await p.reload();
+  await expect(editor.locator("video")).toBeVisible();
 });

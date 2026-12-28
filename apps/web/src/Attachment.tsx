@@ -1,3 +1,4 @@
+import { NoteFile } from "./NoteFile";
 import { FieldSelect } from "./BoardSelect";
 import { imageStyleSchema, type ImageStyle } from "@luma/contracts";
 import { useRef, useEffect, useState, useContext, lazy, Suspense } from "react";
@@ -135,7 +136,11 @@ function Preview({
     <DialogContent
       className="sm:max-w-4xl"
       onKeyDown={(e) => {
-        if (e.target instanceof HTMLInputElement) return;
+        if (
+          e.target instanceof HTMLInputElement ||
+          e.target instanceof HTMLMediaElement
+        )
+          return;
         if (e.key === "ArrowLeft") move(-1);
         if (e.key === "ArrowRight") move(1);
       }}
@@ -388,7 +393,7 @@ export function AssetLink({
   return (
     <span
       className={
-        photo
+        inNote
           ? "block min-w-0"
           : "inline-flex flex-wrap items-center gap-1 min-w-0"
       }
@@ -404,6 +409,12 @@ export function AssetLink({
             fail("");
             configure(true);
           }}
+        />
+      ) : inNote ? (
+        <NoteFile
+          file={file}
+          title={title}
+          preview={preview ? launch : undefined}
         />
       ) : (
         <>
