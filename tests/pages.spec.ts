@@ -121,3 +121,31 @@ test("窄屏顶部栏可直接打开页面设置", async ({ page: p }) => {
   await header.getByRole("button", { name: "页面设置" }).click();
   await expect(p.getByRole("dialog", { name: "页面设置" })).toBeVisible();
 });
+
+test("悬停末段后全选剪切，编辑器仍可撤销、粘贴和操作块", async ({ page: p }) => {
+  const editor = p.locator(".tiptap");
+  const errors: string[] = [];
+  p.on("pageerror", (error) => errors.push(error.message));
+  const first = "剪切测试".repeat(77);
+  await p.keyboard.insertText(first);
+  await p.keyboard.press("Enter");
+  await p.keyboard.insertText("最后一段");
+  const last = editor.locator("p").last();
+  await last.hover({ position: { x: 6, y: 12 } });
+  await expect(p.getByLabel("块操作")).toBeVisible();
+  await p.keyboard.press("Control+a");
+  await p.keyboard.press("Control+x");
+  await expect(editor).toHaveText("");
+  await p.keyboard.press("Control+z");
+  await expect(editor).toHaveText(first + "最后一段");
+  await p.keyboard.press("Control+a");
+  await p.keyboard.press("Control+x");
+  await p.keyboard.press("Control+v");
+  await expect(editor).toHaveText(first + "最后一段");
+  await p.mouse.move(1, 1);
+  await last.hover({ position: { x: 6, y: 12 } });
+  await p.getByLabel("块操作").click();
+  await p.getByText("删除块", { exact: true }).click();
+  await expect(editor).toHaveText(first);
+  expect(errors).toEqual([]);
+});

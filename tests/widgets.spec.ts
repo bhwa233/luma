@@ -148,7 +148,7 @@ test("拖动分栏、取消分栏、批量复制与撤销", async ({ page: p }) 
   await expect(p.getByRole("status")).toHaveText("已保存到本地");
   await p.reload();
   await expect(p.locator("[data-column] p")).toHaveText(["左栏", "右栏"]);
-  const multi = p.getByLabel("多选块");
+  const multi = p.getByRole("button", { name: "多选块", exact: true });
   await multi.click();
   const checks = p.getByRole("dialog").getByRole("checkbox");
   await checks.first().check();

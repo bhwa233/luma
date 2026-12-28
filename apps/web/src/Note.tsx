@@ -18,6 +18,7 @@ import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { tr } from "./i18n";
 import { useContext, useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
+import { closeHistory } from "@tiptap/pm/history";
 import { BubbleMenu } from "@tiptap/react/menus";
 import { DragHandle } from "@tiptap/extension-drag-handle-react";
 import {
@@ -52,6 +53,15 @@ type Props = {
   createChild?: () => void;
   convert?: (id: string) => void;
 };
+type BlockTarget = { pos: number; node: Editor["state"]["doc"] };
+
+// The handle can outlive the block after a cut, undo or remote replacement.
+// A valid offset alone could now point at a different block.
+function currentBlock(doc: Editor["state"]["doc"], target?: BlockTarget) {
+  if (!target || target.pos < 0 || target.pos >= doc.content.size) return;
+  if (doc.nodeAt(target.pos) === target.node) return target;
+}
+
 type Command = { title: string; aliases?: string; run: () => void };
 const slashRange = (editor: Editor) => {
   const { empty, $from } = editor.state.selection;
@@ -113,9 +123,10 @@ export function Note({
     [index, highlight] = useState(0);
   const file = useRef<HTMLInputElement>(null),
     markdown = useRef<HTMLInputElement>(null);
-  const dragging = useRef<number>();
-  const block = useRef(0),
-    handler = useRef<(e: KeyboardEvent) => boolean>(() => false);
+  const dragging = useRef<BlockTarget>();
+  const hovered = useRef<BlockTarget>();
+  const [menuTarget, setMenuTarget] = useState<BlockTarget>();
+  const handler = useRef<(e: KeyboardEvent) => boolean>(() => false);
   const attach = useRef<(f: File[]) => void>(() => {});
   function update(editor: Editor) {
     const link = !guestRef.current && isOrdinaryNote(latest.current) && wikiRange(editor);
@@ -163,6 +174,14 @@ export function Note({
           "aria-label": tr("笔记正文"),
           role: "textbox",
         },
+        handleDOMEvents: {
+          cut(view) {
+            // Undo the cut separately even when it follows typing immediately.
+            if (view.editable && !view.state.selection.empty)
+              view.dispatch(closeHistory(view.state.tr));
+            return false;
+          },
+        },
         handleKeyDown: (_, e) => handler.current(e),
         handleClick: (_, __, event) => {
           const element = event.target instanceof Element ? event.target.closest<HTMLElement>("a[data-luma-note-link]") : null;
@@ -205,12 +224,12 @@ export function Note({
           return true;
         },
         handleDrop: (view, e) => {
-          const from = dragging.current;
-          if (from !== undefined) {
-            dragging.current = undefined;
+          if (dragging.current) {
             const { doc, tr } = view.state;
-            const src = doc.nodeAt(from);
-            if (!src) return false;
+            const target = currentBlock(doc, dragging.current);
+            dragging.current = undefined;
+            if (!target) return true;
+            const { pos: from, node: src } = target;
             let dest = doc.content.size;
             let side = -1,
               left = false;
@@ -415,6 +434,16 @@ export function Note({
       window.removeEventListener("hashchange", jump);
     };
   }, [editor, item.id, compact]);
+  const activeTarget =
+    editor && (panel === "block" || panel === "convert")
+      ? currentBlock(editor.state.doc, menuTarget)
+      : undefined;
+  useEffect(() => {
+    if (menuTarget && !activeTarget) {
+      setMenuTarget(undefined);
+      if (panel === "block" || panel === "convert") show("");
+    }
+  }, [activeTarget, menuTarget, panel]);
   if (!editor) return null;
   const locked = !!item.pageStyle?.locked;
   function embed(attrs: Record<string, string>) {
@@ -496,22 +525,23 @@ export function Note({
     const node = editor!.view.nodeDOM(pos);
     if (node instanceof HTMLElement) node.scrollIntoView({ block: "center" });
   }
+  const menuBlock = () => currentBlock(editor.state.doc, menuTarget);
   function duplicateBlock() {
-    const from = block.current,
-      node = editor!.state.doc.nodeAt(from);
-    if (node)
-      editor!
-        .chain()
-        .focus()
-        .insertContentAt(from + node.nodeSize, cloneBlock(node.toJSON()))
-        .setMeta("luma-batch", true)
-        .run();
+    const target = menuBlock();
+    if (!target) return;
+    const { pos, node } = target;
+    editor!
+      .chain()
+      .focus()
+      .insertContentAt(pos + node.nodeSize, cloneBlock(node.toJSON()))
+      .setMeta("luma-batch", true)
+      .run();
   }
   function action(dir: number) {
-    const doc = editor!.state.doc,
-      from = block.current;
-    const node = doc.nodeAt(from);
-    if (!node) return;
+    const doc = editor!.state.doc;
+    const target = menuBlock();
+    if (!target) return;
+    const { pos: from, node } = target;
     const end = from + node.nodeSize;
     if (!dir) {
       editor!.chain().focus().deleteRange({ from, to: end }).run();
@@ -732,10 +762,11 @@ export function Note({
     }
     return false;
   };
-  const activeBlock =
-    panel === "block" ? editor.state.doc.nodeAt(block.current) : null;
+  const activeBlock = activeTarget?.node;
   function unwrapBlock() {
-    const pos = block.current;
+    const target = menuBlock();
+    if (!target) return;
+    const { pos, node: activeBlock } = target;
     if (activeBlock?.type.name === "details") {
       editor!
         .chain()
@@ -1002,18 +1033,24 @@ export function Note({
           <DragHandle
             editor={editor}
             onElementDragStart={() => {
-              dragging.current = block.current;
+              dragging.current = currentBlock(editor.state.doc, hovered.current);
             }}
             onElementDragEnd={() => {
               dragging.current = undefined;
             }}
-            onNodeChange={({ pos }) => {
-              if (pos >= 0) block.current = pos;
+            onNodeChange={({ pos, node }) => {
+              hovered.current = node && pos >= 0 ? { pos, node } : undefined;
             }}
           >
             <Popover
-              open={panel === "block" || panel === "convert"}
-              onOpenChange={(o) => show(o ? "block" : "")}
+              open={!!activeTarget}
+              onOpenChange={(open) => {
+                const target = open
+                  ? currentBlock(editor.state.doc, hovered.current)
+                  : undefined;
+                setMenuTarget(target);
+                show(target ? "block" : "");
+              }}
             >
               <PopoverTrigger
                 aria-label={tr("块操作")}
@@ -1046,9 +1083,9 @@ export function Note({
                         size="sm"
                         key={c.title}
                         onClick={() => {
-                          const pos = block.current;
-                          if (editor.state.doc.nodeAt(pos)?.isTextblock) {
-                            const node = editor.state.doc.nodeAt(pos)!;
+                          const target = menuBlock();
+                          if (target?.node.isTextblock) {
+                            const { pos, node } = target;
                             const offset = editor.state.selection.from;
                             editor.commands.setTextSelection(
                               offset > pos && offset < pos + node.nodeSize
@@ -1109,7 +1146,7 @@ export function Note({
                         variant="ghost"
                         size="sm"
                         onClick={() => {
-                          const n = editor.state.doc.nodeAt(block.current);
+                          const n = menuBlock()?.node;
                           if (n) navigator.clipboard.writeText(n.textContent);
                         }}
                       >
@@ -1154,13 +1191,13 @@ export function Note({
                         </>
                       )}
                       {convert &&
-                        editor.state.doc.resolve(block.current).depth === 0 && (
+                        activeTarget &&
+                        editor.state.doc.resolve(activeTarget.pos).depth === 0 && (
                           <Button
                             variant="ghost"
                             size="sm"
                             onClick={() => {
-                              const id = editor.state.doc.nodeAt(block.current)
-                                ?.attrs.block_id;
+                              const id = menuBlock()?.node.attrs.block_id;
                               if (id) convert(id);
                             }}
                           >
