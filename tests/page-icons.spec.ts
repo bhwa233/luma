@@ -190,7 +190,7 @@ test("多选批量 AI 图标先预览再应用，默认排除已设置图标的�
     const text = JSON.stringify(
       sent.map(() => ({
         emoji: ["🌻", "🍎"],
-        keywords: ["flower", "apple", "book", "coffee"],
+        keywords: ["temple", "cherry", "map", "restaurant"],
         color: "green",
       })),
     );
@@ -213,6 +213,8 @@ test("多选批量 AI 图标先预览再应用，默认排除已设置图标的�
   await dialog.getByText("开始推荐").click();
   await expect(dialog.getByRole("button", { name: "🌻" })).toHaveCount(2);
   expect(sent).toEqual(["产品设计原则", "用户访谈"]);
+  await expect(dialog.getByTitle("地点位置", { exact: true })).toHaveCount(2);
+  await expect(dialog.getByTitle("餐厅餐具", { exact: true })).toHaveCount(2);
   await dialog.getByRole("button", { name: "🌻" }).first().click();
   await dialog.getByRole("checkbox", { name: "用户访谈" }).click();
   await p.screenshot({ path: test.info().outputPath("batch.png") });

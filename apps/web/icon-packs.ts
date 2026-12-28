@@ -56,6 +56,22 @@ function generate() {
     const name = en.get(e.hexcode)?.label.toLowerCase();
     if (name) translations.set(name, e.label);
   }
+  const labels = new Map(
+    Object.entries({
+      Landmark: "地标建筑",
+      ForkKnife: "餐厅餐具",
+      BowlFood: "餐食",
+      PersonSimpleBike: "骑自行车",
+      PersonSimpleRun: "跑步",
+      RoadHorizon: "公路",
+      MapTrifold: "折叠地图",
+      CastleTurret: "城堡",
+      ListChecks: "任务清单",
+      HardDrive: "硬盘服务器",
+      Route: "路线",
+      Cherry: "樱桃",
+    }),
+  );
   function add(
     type: string,
     key: string,
@@ -64,10 +80,13 @@ function generate() {
     color = "",
   ) {
     const parts = tokens(name);
-    const translated = [name.toLowerCase(), ...parts]
-      .map((k) => translations.get(k))
-      .filter(Boolean)
-      .join(" ");
+    const translated = [
+      ...new Set(
+        [name.toLowerCase(), ...parts]
+          .map((k) => translations.get(k))
+          .filter(Boolean),
+      ),
+    ].join(" ");
     const old = catalog.find(([id, emoji]) =>
       type === "emoji"
         ? key === emoji
@@ -76,7 +95,8 @@ function generate() {
     const title =
       type === "brand"
         ? name
-        : old?.[2] ||
+        : labels.get(key) ||
+          old?.[2] ||
           words.find((v) => /[\u4e00-\u9fff]/.test(v)) ||
           translated ||
           name;
