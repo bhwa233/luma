@@ -560,6 +560,36 @@ export async function boardSync(base, both, knowledge) {
     console.log("Two offline civil-date daily captures preserve both entries and exactly one daily identity");
     if (knowledge) await (await import("./knowledge-loop.mjs")).knowledgeBrowser(url, [a,b], knowledge, expect);
 
+    const transfer = await both("create_note", {
+      title: "Clipboard transfer", text: "Attach here", mutationId: randomUUID(),
+    });
+    await b.setViewportSize({ width: 390, height: 820 });
+    // Simulate a suspended phone which missed the WebSocket notification.
+    await b.routeWebSocket("**/api/socket", () => {});
+    for (const page of [a, b]) {
+      await page.goto(url + "#" + transfer.id);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(page.locator(".tiptap").first()).toContainText("Attach here", {timeout: 15000});
+      await expect(page.getByRole("status", {includeHidden:true}).first()).toHaveText("已同步", {timeout: 15000});
+    }
+    const size = 3 * 1024 * 1024 + 73;
+    await a.locator(".tiptap").first().evaluate((el, size) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.items.add(new File([new Uint8Array(size).fill(71)], "paste.bin", {type: "application/octet-stream"}));
+      el.dispatchEvent(new ClipboardEvent("paste", {clipboardData, bubbles: true, cancelable: true}));
+    }, size);
+    await expect(a.getByRole("link", {name:"paste.bin"})).toBeVisible({timeout:10000});
+    await expect.poll(async () => JSON.stringify(await both("read_resource", {id:transfer.id})), {timeout:20000}).toContain("paste.bin");
+    console.log("Desktop clipboard attachment reached Worker");
+    await b.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    const attachment = b.getByRole("link", {name:"paste.bin"});
+    await expect(attachment).toBeVisible({timeout:8000});
+    expect(await attachment.evaluate(async el => {
+      const bytes = new Uint8Array(await (await fetch(el.href)).arrayBuffer());
+      return [bytes.length, bytes.every(v => v === 71)];
+    })).toEqual([size,true]);
+    console.log("Mobile foreground recovered missed attachment and verified all bytes");
+
   } finally {
     await browser?.close();
     if (usePreview)

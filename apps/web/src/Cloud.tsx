@@ -57,10 +57,22 @@ export function useCloud(
       clearTimeout(retry);
       retry = window.setTimeout(run, ms);
     }
+    // A notification during upload must survive the poll timer set by run().
+    function wake(ms: number) {
+      if (finished) return;
+      if (busy) again = true;
+      else schedule(ms);
+    }
+    function foreground() {
+      if (document.visibilityState === "visible") wake(0);
+    }
+    function restored(event: PageTransitionEvent) {
+      if (event.persisted) foreground();
+    }
     let allowTableCopy = false;
     function resolveTable() {
       allowTableCopy = true;
-      schedule(0);
+      wake(0);
     }
     async function run() {
       if (finished) return;
@@ -81,7 +93,7 @@ export function useCloud(
         try {
           localStorage.setItem(prefix + "last-sync-ok", String(now));
         } catch {}
-        set(tr("已同步"));
+        if (!again) set(tr("已同步"));
         delay = 1200;
         schedule(45000);
       } catch (e) {
@@ -106,7 +118,7 @@ export function useCloud(
         delay = Math.min(delay * 2, 60000);
       } finally {
         busy = false;
-        if (again) {
+        if (again && !finished) {
           again = false;
           schedule(200);
         }
@@ -119,11 +131,11 @@ export function useCloud(
           location.host +
           "/api/socket",
       );
-      socket.onopen = () => schedule(0);
-      socket.onmessage = () => schedule(50);
+      socket.onopen = () => wake(0);
+      socket.onmessage = () => wake(50);
       socket.onclose = (e) => {
         if (e.code === 4001) {
-          schedule(0);
+          wake(0);
           if (!finished) wsRetry = window.setTimeout(listen, 5000);
           return;
         }
@@ -132,12 +144,14 @@ export function useCloud(
     }
     function changed() {
       if (finished) return;
-      set(tr("等待同步"));
-      schedule(350);
+      if (!busy) set(tr("等待同步"));
+      wake(350);
     }
     window.addEventListener("luma-sync", changed);
     window.addEventListener("luma-copy-table", resolveTable);
     window.addEventListener("online", run);
+    document.addEventListener("visibilitychange", foreground);
+    window.addEventListener("pageshow", restored);
     listen();
     void run();
     return () => {
@@ -148,6 +162,8 @@ export function useCloud(
       window.removeEventListener("luma-sync", changed);
       window.removeEventListener("luma-copy-table", resolveTable);
       window.removeEventListener("online", run);
+      document.removeEventListener("visibilitychange", foreground);
+      window.removeEventListener("pageshow", restored);
     };
   }, [db, ready]);
   return { state, last };
