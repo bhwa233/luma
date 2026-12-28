@@ -337,7 +337,7 @@ test("启动模块临时断开时自动恢复原页，成功后重置重试次�
   await expect(page).toHaveURL(/#interview$/);
 });
 
-test("启动模块持续返回 HTML 时只自动重试一次，允许手动恢复", async ({ page }) => {
+test("启动模块连续返回 HTML 时允许提前手动恢复", async ({ page }) => {
   let requests = 0;
   const path = "**/src/main.tsx*";
   await page.route(path, (route) => {
@@ -351,4 +351,20 @@ test("启动模块持续返回 HTML 时只自动重试一次，允许手动恢�
   await page.unroute(path);
   await retry.click();
   await expect(page.getByLabel("标题", { exact: true })).toHaveValue("产品设计原则");
+});
+
+test("发布切换期间多次缺失脚本，退避重试并在上限后停止", async ({ page }) => {
+  test.setTimeout(55000);
+  let requests = 0;
+  const path = "**/src/main.tsx*";
+  await page.route(path, (route) => {
+    requests++;
+    return route.fulfill({ status: 404, body: "Not found" });
+  });
+  await page.goto("/#interview", { waitUntil: "commit" });
+  await expect.poll(() => requests, { timeout: 43000 }).toBe(5);
+  await expect(page.getByRole("button", { name: /启动脚本加载失败/ })).toBeVisible();
+  await page.unroute(path);
+  await page.getByRole("button", { name: /启动脚本加载失败/ }).click();
+  await expect(page.getByLabel("标题", { exact: true })).toHaveValue("用户访谈");
 });

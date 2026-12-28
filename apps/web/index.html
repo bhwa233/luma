@@ -24,20 +24,22 @@
           if (!entry(event.target)) return;
           const boot = document.querySelector("#root > .boot");
           if (!boot) return;
-          // Reload the document once to get a fresh module graph and HTML.
-          // Without a durable guard, only offer the manual retry.
-          try {
-            if (navigator.onLine && !sessionStorage.getItem(retryKey)) {
-              sessionStorage.setItem(retryKey, "1");
-              setTimeout(() => {
-                if (boot.isConnected) location.reload();
-              }, 1000);
-              return;
-            }
-          } catch {}
+          // During a rollout, the shell and its chunks can switch versions
+          // at different times. Bound retries even across document reloads.
           const retry = document.createElement("button");
           retry.textContent = "Luma 启动脚本加载失败，点击重新加载";
           retry.onclick = () => location.reload();
+          try {
+            const attempt = Number(sessionStorage.getItem(retryKey));
+            const delay = [1000, 3000, 8000, 16000][attempt];
+            if (navigator.onLine && delay) {
+              sessionStorage.setItem(retryKey, String(attempt + 1));
+              setTimeout(() => {
+                if (boot.isConnected || retry.isConnected) location.reload();
+              }, delay);
+              if (!attempt) return;
+            }
+          } catch {}
           boot.replaceWith(retry);
         }, true);
         const root = document.documentElement;
