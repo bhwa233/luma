@@ -319,3 +319,36 @@ test("v3 工作区升级时回填目录，排除已删除资源、记录详情�
   await expect(title).toHaveValue("更新标题");
   await expect(page.locator(".tiptap")).toHaveText("正文仅在资源表");
 });
+
+test("启动模块临时断开时自动恢复原页，成功后重置重试次数", async ({ page }) => {
+  let requests = 0;
+  await page.route("**/src/main.tsx*", (route) =>
+    ++requests % 2 ? route.abort("connectionreset") : route.continue(),
+  );
+  await page.goto("/#interview", { waitUntil: "commit" });
+  const title = page.getByLabel("标题", { exact: true });
+  await expect(title).toHaveValue("用户访谈", { timeout: 8000 });
+  expect(requests).toBe(2);
+  await title.fill("重试后仍保留本地内容");
+  await expect(page.getByRole("status")).toHaveText("已保存到本地");
+  await page.reload({ waitUntil: "commit" });
+  await expect(title).toHaveValue("重试后仍保留本地内容", { timeout: 8000 });
+  expect(requests).toBe(4);
+  await expect(page).toHaveURL(/#interview$/);
+});
+
+test("启动模块持续返回 HTML 时只自动重试一次，允许手动恢复", async ({ page }) => {
+  let requests = 0;
+  const path = "**/src/main.tsx*";
+  await page.route(path, (route) => {
+    requests++;
+    return route.fulfill({ contentType: "text/html", body: "<html></html>" });
+  });
+  await page.goto("/#intro", { waitUntil: "commit" });
+  const retry = page.getByRole("button", { name: /启动脚本加载失败/ });
+  await expect(retry).toBeVisible({ timeout: 8000 });
+  expect(requests).toBe(2);
+  await page.unroute(path);
+  await retry.click();
+  await expect(page.getByLabel("标题", { exact: true })).toHaveValue("产品设计原则");
+});

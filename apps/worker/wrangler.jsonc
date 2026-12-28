@@ -6,7 +6,8 @@
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "directory": "../web/dist",
-    "not_found_handling": "single-page-application",
+    // The app uses hash routes. Missing chunks must not cache index.html as JS.
+    "not_found_handling": "none",
     "run_worker_first": ["/api/*", "/mcp", "/s/*"],
   },
   "workflows": [

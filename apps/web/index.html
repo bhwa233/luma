@@ -7,10 +7,34 @@
     <!-- Paint the workspace before the module graph and IndexedDB are ready. -->
     <script>
       {
+        const retryKey = "luma:boot-retried";
+        const entry = (target) =>
+          target instanceof HTMLScriptElement &&
+          target.type === "module" &&
+          /^\/(?:src\/main\.tsx|assets\/index-[\w-]+\.js)(?:\?|$)/.test(
+            target.getAttribute("src") || "",
+          );
+        document.addEventListener("load", (event) => {
+          if (!entry(event.target)) return;
+          try {
+            sessionStorage.removeItem(retryKey);
+          } catch {}
+        }, true);
         window.addEventListener("error", (event) => {
-          if (!(event.target instanceof HTMLScriptElement) || event.target.type !== "module") return;
+          if (!entry(event.target)) return;
           const boot = document.querySelector("#root > .boot");
           if (!boot) return;
+          // Reload the document once to get a fresh module graph and HTML.
+          // Without a durable guard, only offer the manual retry.
+          try {
+            if (navigator.onLine && !sessionStorage.getItem(retryKey)) {
+              sessionStorage.setItem(retryKey, "1");
+              setTimeout(() => {
+                if (boot.isConnected) location.reload();
+              }, 1000);
+              return;
+            }
+          } catch {}
           const retry = document.createElement("button");
           retry.textContent = "Luma 启动脚本加载失败，点击重新加载";
           retry.onclick = () => location.reload();
