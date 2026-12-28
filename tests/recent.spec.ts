@@ -76,7 +76,9 @@ test("旧访问顺序不伪造时间，跨标签页打开后编辑旧页不置�
   page,
   context,
 }) => {
-  await page.addInitScript(() => {
+  await page.goto("/#/desk");
+  await expect(page.locator(".wb")).toBeVisible();
+  await page.evaluate(() => {
     localStorage.setItem("board-recent", JSON.stringify(["plan", "intro"]));
   });
   await page.goto("/#intro");
