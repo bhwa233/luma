@@ -1,7 +1,13 @@
 import { FieldSelect } from "./BoardSelect";
-import { imageStyleSchema } from "@luma/contracts";
+import { imageStyleSchema, type ImageStyle } from "@luma/contracts";
 import { useRef, useEffect, useState, useContext, lazy, Suspense } from "react";
-import { Eye, Paperclip, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  Eye,
+  SlidersHorizontal,
+  Paperclip,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import {
   assetBytes,
   readSheet,
@@ -161,22 +167,204 @@ function Preview({
     </DialogContent>
   );
 }
+function NoteImage({
+  file,
+  style,
+  edit,
+  preview,
+  settings,
+}: {
+  file: ReturnType<typeof urlOf>;
+  style?: ImageStyle;
+  edit?: (attrs: Record<string, unknown>) => void;
+  preview: () => void;
+  settings: (width: number) => void;
+}) {
+  const frame = useRef<HTMLSpanElement>(null);
+  const image = useRef<HTMLImageElement>(null);
+  const [small, setSmall] = useState(false);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      setSmall(width < 110 || height < 100);
+    });
+    observer.observe(image.current!);
+    return () => observer.disconnect();
+  }, []);
+  const drag = useRef<{
+    id: number;
+    x: number;
+    percent: number;
+    scale: number;
+  }>();
+  const [draft, resize] = useState<number>();
+  const width = draft ?? style?.width;
+  const align = style?.align ?? "center";
+  function measure() {
+    const el = frame.current!;
+    const available = Math.max(1, el.parentElement!.clientWidth);
+    return {
+      available,
+      percent: (el.getBoundingClientRect().width * 100) / available,
+    };
+  }
+  function clamp(value: number) {
+    return Math.min(100, Math.max(10, Math.round(value)));
+  }
+  function save(value: number) {
+    edit?.({
+      imageStyle: { align, caption: style?.caption ?? "", width: clamp(value) },
+    });
+  }
+  return (
+    <span
+      ref={frame}
+      className="note-image block max-w-full"
+      style={{
+        width: width ? width + "%" : "fit-content",
+        minWidth: width ? undefined : "min(100%, 96px)",
+        marginLeft: align === "left" ? 0 : "auto",
+        marginRight: align === "right" ? 0 : "auto",
+      }}
+    >
+      <span
+        className="relative block"
+        data-small={small || undefined}
+        data-align={align}
+        data-resizing={draft !== undefined || undefined}
+      >
+        <button
+          type="button"
+          className="block w-full cursor-zoom-in"
+          onClick={preview}
+        >
+          <img
+            ref={image}
+            alt={file.name}
+            src={file.url}
+            draggable={false}
+            className={
+              "block mx-auto max-w-full h-auto rounded-sm select-none " +
+              (width ? "w-full" : "max-h-[75vh]")
+            }
+          />
+        </button>
+        <span className="note-image-tools absolute top-3 right-3 flex gap-0.5 p-1 rounded-xl bg-neutral-900/85 text-white backdrop-blur-md">
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            aria-label={tr("预览")}
+            title={tr("预览")}
+            onClick={preview}
+          >
+            <Eye />
+          </Button>
+          {edit && (
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label={tr("图片设置")}
+              title={tr("图片设置")}
+              onClick={() => settings(style?.width ?? clamp(measure().percent))}
+            >
+              <SlidersHorizontal />
+            </Button>
+          )}
+        </span>
+        {edit &&
+          ([-1, 1] as const).map((side) => (
+            <span
+              key={side}
+              role="separator"
+              aria-label={tr("调整图片宽度")}
+              aria-orientation="vertical"
+              aria-valuemin={10}
+              aria-valuemax={100}
+              aria-valuenow={width}
+              tabIndex={0}
+              className={
+                "note-image-grip absolute top-1/2 -translate-y-1/2 w-5 h-12 cursor-ew-resize touch-none place-items-center " +
+                (side === -1 ? "left-0" : "right-0")
+              }
+              onKeyDown={(e) => {
+                if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key))
+                  return;
+                e.preventDefault();
+                e.stopPropagation();
+                save(
+                  e.key === "Home"
+                    ? 10
+                    : e.key === "End"
+                      ? 100
+                      : measure().percent +
+                        (e.key === "ArrowRight" ? 5 : -5) * side,
+                );
+              }}
+              onPointerDown={(e) => {
+                if (!e.isPrimary || e.button !== 0) return;
+                e.preventDefault();
+                e.stopPropagation();
+                const { percent, available } = measure();
+                drag.current = {
+                  id: e.pointerId,
+                  x: e.clientX,
+                  percent,
+                  scale: (side * (align === "center" ? 200 : 100)) / available,
+                };
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onPointerMove={(e) => {
+                const d = drag.current;
+                if (d?.id === e.pointerId)
+                  resize(clamp(d.percent + (e.clientX - d.x) * d.scale));
+              }}
+              onPointerUp={(e) => {
+                const d = drag.current;
+                if (d?.id === e.pointerId && e.clientX !== d.x)
+                  save(d.percent + (e.clientX - d.x) * d.scale);
+              }}
+              onLostPointerCapture={() => {
+                drag.current = undefined;
+                resize(undefined);
+              }}
+            >
+              <span className="w-1.5 h-10 rounded-full border border-white/70 bg-black/60" />
+            </span>
+          ))}
+      </span>
+      {style?.caption && (
+        <small
+          className="mt-3 block text-muted-foreground break-words"
+          style={{ textAlign: align }}
+        >
+          {style.caption}
+        </small>
+      )}
+    </span>
+  );
+}
+
 export function AssetLink({
   id,
   title,
   imageStyle,
+  inNote = false,
   imageEditor,
   gallery: source = [id],
 }: {
   id: string;
   title: string;
   imageStyle?: unknown;
+  inNote?: boolean;
   imageEditor?: (attrs: Record<string, unknown>) => void;
   gallery?: string[] | (() => string[]);
 }) {
   const { db } = useContext(Workspace);
   const [saving, wait] = useState(false);
   const [settings, configure] = useState(false);
+  const [initialWidth, setInitialWidth] = useState(100);
   const [error, fail] = useState("");
   const file = useFile(id),
     [index, change] = useState(-1);
@@ -196,161 +384,147 @@ export function AssetLink({
   const preview = file.type !== "application/octet-stream";
   const image = file.type.startsWith("image/");
   const style = imageStyleSchema.safeParse(imageStyle).data;
-  const outer =
-    style && image
-      ? {
-          width: style.width + "%",
-          marginLeft: style.align === "left" ? 0 : "auto",
-          marginRight: style.align === "right" ? 0 : "auto",
-        }
-      : undefined;
+  const photo = image && inNote;
   return (
     <span
-      style={outer}
       className={
-        outer
-          ? "block min-w-0 [&_img]:w-full [&_img]:max-h-none [&>a]:w-full"
+        photo
+          ? "block min-w-0"
           : "inline-flex flex-wrap items-center gap-1 min-w-0"
       }
     >
-      <a
-        className="inline-flex items-center gap-1 min-w-0"
-        href={file.url}
-        download={title || file.name}
-        onClick={(e) => {
-          if (preview) {
-            e.preventDefault();
-            launch();
-          }
-        }}
-      >
-        <Media thumb file={file} />
-        {!file.type.startsWith("image/") && (
-          <span className="truncate">{title || file.name}</span>
-        )}
-      </a>
-      {preview && (
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          aria-label={tr("预览")}
-          onClick={() => launch()}
-        >
-          <Eye />
-        </Button>
-      )}
-      {image && imageEditor && (
+      {photo ? (
+        <NoteImage
+          file={file}
+          style={style}
+          edit={imageEditor}
+          preview={launch}
+          settings={(width) => {
+            setInitialWidth(width);
+            fail("");
+            configure(true);
+          }}
+        />
+      ) : (
         <>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              fail("");
-              configure(true);
+          <a
+            className="inline-flex items-center gap-1 min-w-0"
+            href={file.url}
+            download={title || file.name}
+            onClick={(e) => {
+              if (preview) {
+                e.preventDefault();
+                launch();
+              }
             }}
           >
-            {tr("图片设置")}
-          </Button>
-          <Dialog open={settings} onOpenChange={configure}>
-            <DialogContent>
-              <DialogTitle>{tr("图片设置")}</DialogTitle>
-              <form
-                className="grid gap-3"
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (saving) return;
-                  wait(true);
-                  fail("");
-                  const fields = new FormData(e.currentTarget);
-                  const replacement = fields.get("file") as File;
-                  try {
-                    const updated = imageStyleSchema.parse({
-                      align: fields.get("align"),
-                      caption: fields.get("caption"),
-                      width: Number(fields.get("width")),
-                    });
-                    if (
-                      replacement.size &&
-                      !/^image\/(png|jpeg|gif|webp|avif)$/.test(
-                        replacement.type,
-                      )
-                    )
-                      throw Error("图片格式不支持");
-                    const asset = replacement.size
-                      ? await db.putAsset(replacement)
-                      : null;
-                    imageEditor({
-                      imageStyle: updated,
-                      ...(asset
-                        ? { asset: asset.id, title: replacement.name }
-                        : {}),
-                    });
-                    configure(false);
-                    fail("");
-                  } catch (err) {
-                    fail(tr((err as Error).message));
-                  } finally {
-                    wait(false);
-                  }
-                }}
-              >
-                <label>
-                  {tr("图片对齐")}
-                  <FieldSelect
-                    className="ml-3"
-                    name="align"
-                    defaultValue={style?.align ?? "center"}
-                  >
-                    {["left", "center", "right"].map((v, i) => (
-                      <option value={v} key={v}>
-                        {tr(["左对齐", "居中", "右对齐"][i])}
-                      </option>
-                    ))}
-                  </FieldSelect>
-                </label>
-                <label>
-                  {tr("图片宽度 (%)")}
-                  <Input
-                    type="number"
-                    min={10}
-                    max={100}
-                    name="width"
-                    required
-                    defaultValue={style?.width ?? 100}
-                  />
-                </label>
-                <label>
-                  {tr("图片说明")}
-                  <Input
-                    maxLength={1000}
-                    name="caption"
-                    defaultValue={style?.caption ?? ""}
-                  />
-                </label>
-                <label>
-                  {tr("替换图片")}
-                  <Input
-                    type="file"
-                    name="file"
-                    accept="image/png,image/jpeg,image/gif,image/webp,image/avif"
-                  />
-                </label>
-                {error && <p role="alert">{error}</p>}
-                <Button type="submit" disabled={saving}>
-                  {tr("保存")}
-                </Button>
-              </form>
-            </DialogContent>
-          </Dialog>
+            <Media thumb file={file} />
+            {!file.type.startsWith("image/") && (
+              <span className="truncate">{title || file.name}</span>
+            )}
+          </a>
+          {preview && (
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              aria-label={tr("预览")}
+              onClick={() => launch()}
+            >
+              <Eye />
+            </Button>
+          )}
         </>
       )}
-      {image && style?.caption && (
-        <small
-          className="block text-muted-foreground break-words"
-          style={{ textAlign: style.align }}
-        >
-          {style.caption}
-        </small>
+      {photo && imageEditor && (
+        <Dialog open={settings} onOpenChange={configure}>
+          <DialogContent>
+            <DialogTitle>{tr("图片设置")}</DialogTitle>
+            <form
+              className="grid gap-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (saving) return;
+                wait(true);
+                fail("");
+                const fields = new FormData(e.currentTarget);
+                const replacement = fields.get("file") as File;
+                try {
+                  const updated = imageStyleSchema.parse({
+                    align: fields.get("align"),
+                    caption: fields.get("caption"),
+                    width: Number(fields.get("width")),
+                  });
+                  if (
+                    replacement.size &&
+                    !/^image\/(png|jpeg|gif|webp|avif)$/.test(replacement.type)
+                  )
+                    throw Error("图片格式不支持");
+                  const asset = replacement.size
+                    ? await db.putAsset(replacement)
+                    : null;
+                  imageEditor({
+                    imageStyle: updated,
+                    ...(asset
+                      ? { asset: asset.id, title: replacement.name }
+                      : {}),
+                  });
+                  configure(false);
+                  fail("");
+                } catch (err) {
+                  fail(tr((err as Error).message));
+                } finally {
+                  wait(false);
+                }
+              }}
+            >
+              <label>
+                {tr("图片对齐")}
+                <FieldSelect
+                  className="ml-3"
+                  name="align"
+                  defaultValue={style?.align ?? "center"}
+                >
+                  {["left", "center", "right"].map((v, i) => (
+                    <option value={v} key={v}>
+                      {tr(["左对齐", "居中", "右对齐"][i])}
+                    </option>
+                  ))}
+                </FieldSelect>
+              </label>
+              <label>
+                {tr("图片宽度 (%)")}
+                <Input
+                  type="number"
+                  min={10}
+                  max={100}
+                  name="width"
+                  required
+                  defaultValue={initialWidth}
+                />
+              </label>
+              <label>
+                {tr("图片说明")}
+                <Input
+                  maxLength={1000}
+                  name="caption"
+                  defaultValue={style?.caption ?? ""}
+                />
+              </label>
+              <label>
+                {tr("替换图片")}
+                <Input
+                  type="file"
+                  name="file"
+                  accept="image/png,image/jpeg,image/gif,image/webp,image/avif"
+                />
+              </label>
+              {error && <p role="alert">{error}</p>}
+              <Button type="submit" disabled={saving}>
+                {tr("保存")}
+              </Button>
+            </form>
+          </DialogContent>
+        </Dialog>
       )}
       <Dialog
         open={index >= 0}

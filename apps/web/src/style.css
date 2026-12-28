@@ -2165,3 +2165,33 @@ main:has(> .page-table > .page-grid) > header { z-index: 4; }
   background: var(--paper);
   z-index: 1;
 }
+
+.note-image-grip {
+  display: grid;
+}
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) {
+  .note-image:not(:hover, :focus-within, :has([data-resizing]))
+    :is(.note-image-tools, .note-image-grip) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.note-image [data-small] {
+  padding-top: 42px;
+}
+.note-image [data-small] .note-image-tools {
+  top: 0;
+  right: 0;
+}
+.note-image [data-small][data-align="left"] .note-image-tools {
+  left: 0;
+  right: auto;
+}
+.note-image [data-small]:not([data-resizing]) .note-image-grip {
+  display: none;
+}
+@media (max-width: 760px), (hover: none), (pointer: coarse) {
+  .note-image .note-image-grip {
+    display: none;
+  }
+}

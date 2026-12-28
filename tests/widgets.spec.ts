@@ -114,7 +114,8 @@ test("更换图片并保存对齐、宽度和说明", async ({ page: p }) => {
     ),
   };
   await p.getByLabel("选择附件").setInputFiles(file);
-  await p.getByText("图片设置").click();
+  await p.getByRole("img", { name: "first.png" }).hover();
+  await p.getByRole("button", { name: "图片设置" }).click();
   await pickOption(p.getByLabel("图片对齐"), "right");
   await p.getByLabel("图片宽度 (%)").fill("60");
   await p.getByLabel("图片说明").fill("样本示意");
@@ -163,4 +164,86 @@ test("拖动分栏、取消分栏、批量复制与撤销", async ({ page: p }) 
   await p.keyboard.press("Control+z");
   await expect(paragraphs.nth(1)).toHaveText("右栏");
   await expect(paragraphs.nth(3)).toHaveCount(0);
+});
+async function insertPhoto(p: Page, width: number, height: number) {
+  const data = await p.evaluate(
+    ([w, h]) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d")!;
+      const sky = ctx.createLinearGradient(0, 0, w, h);
+      sky.addColorStop(0, "#6788b2");
+      sky.addColorStop(1, "#e9bf98");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = "#1c4358";
+      ctx.fillRect(0, h * 0.75, w, h * 0.25);
+      return canvas.toDataURL().split(",")[1];
+    },
+    [width, height],
+  );
+  await p.getByLabel("选择附件").setInputFiles({
+    name: "sample.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(data, "base64"),
+  });
+  const photo = p.getByRole("img", { name: "sample.png" });
+  await expect(photo).toBeVisible();
+  return photo;
+}
+
+test("笔记竖图保持比例，悬停预览和拖动宽度后重载", async ({ page: p }) => {
+  await start(p);
+  const photo = await insertPhoto(p, 900, 1600);
+  const tools = p.locator(".note-image-tools");
+  await p.mouse.move(0, 0);
+  await expect(tools).toHaveCSS("opacity", "0");
+  const box = (await photo.boundingBox())!;
+  expect(box.height).toBeCloseTo(p.viewportSize()!.height * 0.75, 0);
+  expect(box.width / box.height).toBeCloseTo(9 / 16, 2);
+  const column = (await p.locator(".tiptap").boundingBox())!;
+  expect(
+    Math.abs(box.x + box.width / 2 - column.x - column.width / 2),
+  ).toBeLessThan(2);
+  await photo.hover();
+  await expect(tools).toHaveCSS("opacity", "1");
+  await p.screenshot({ path: test.info().outputPath("desktop.png") });
+  await photo.click();
+  await expect(p.getByRole("dialog").getByRole("img")).toBeVisible();
+  await p.keyboard.press("Escape");
+  await photo.hover();
+  const grip = p.getByRole("separator", { name: "调整图片宽度" }).last();
+  await grip.hover();
+  const rect = (await grip.boundingBox())!;
+  await p.mouse.down();
+  await p.mouse.move(rect.x + rect.width / 2 + 60, rect.y + rect.height / 2, {
+    steps: 5,
+  });
+  await p.mouse.up();
+  await expect
+    .poll(async () => (await photo.boundingBox())?.width)
+    .toBeGreaterThan(box.width + 100);
+  await expect(p.getByRole("status")).toHaveText("已保存到本地");
+  await p.reload();
+  await expect(photo).toBeVisible();
+  expect((await photo.boundingBox())!.width).toBeGreaterThan(box.width + 100);
+});
+
+test("手机笔记图片保留预览和设置，横图不超正文宽度", async ({ page: p }) => {
+  await start(p);
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.emulateMedia({ colorScheme: "dark" });
+  const photo = await insertPhoto(p, 1600, 900);
+  const frame = p.locator(".note-image");
+  await expect(frame.getByRole("button", { name: "图片设置" })).toBeVisible();
+  await expect(frame.locator(".note-image-tools")).toHaveCSS("opacity", "1");
+  await expect(frame.getByRole("separator")).toHaveCount(0);
+  const box = (await photo.boundingBox())!;
+  expect(box.width / box.height).toBeCloseTo(16 / 9, 2);
+  expect(box.width).toBeGreaterThan(270);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  await p.screenshot({ path: test.info().outputPath("phone.png") });
+  await frame.getByRole("button", { name: "图片设置" }).click();
+  await expect(p.getByLabel("图片宽度 (%)")).toBeVisible();
 });

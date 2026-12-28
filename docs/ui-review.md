@@ -4,6 +4,11 @@
 
 [Google Stitch 项目](https://stitch.withgoogle.com/projects/240401153725006838) · [本轮 37 张补稿的节点](#stitch-原稿)
 
+## 笔记正文图片（2026-12-28）
+
+- 采用 Stitch [桌面悬停态](https://stitch.withgoogle.com/projects/240401153725006838?node-id=1bd082460b0742d7bf0eb007aba46f1f) · [原图](design/Luma-note-image.png) 和 [手机触控态](https://stitch.withgoogle.com/projects/240401153725006838?node-id=29e286a0c88f4e57ae679c6b96e45202) · [原图](design/Luma-note-image-mobile.png)。入口为笔记中粘贴、拖入或选择图片，References 调用 Attachment 的 NoteImage，表格附件仍使用缩略图。
+- 桌面稿中的灯塔素材未加载，按同一节点的布局定义核对居中、75vh 上限、右上角双按钮与两侧手柄。手机依据适配稿常显双按钮，隐藏手柄。仅采用图片块，保留原有编辑器和设置对话框。小图的控件移至上方，避免遮挡。图片边缘使用原生 separator 处理指针捕获和键盘调节，工具按钮复用 shadcn/ui。
+
 ## 目录工具栏与表格变更日志（2026-12-25）
 
 - DirectoryTools 和 main 采用 [Stitch 目录工具栏与文件夹菜单](https://stitch.withgoogle.com/projects/240401153725006838?node-id=f2961bb071a948ba82f46b6ac6039eb3)（[原图](design/dirs.png)）。保留原目录标题行高度、字体、全部笔记入口及移到回收站语义。手机沿用侧栏抽屉。

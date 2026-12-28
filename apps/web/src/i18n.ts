@@ -632,6 +632,7 @@ const messages: Record<string, string> = {
   删除所选块: "Delete selection",
   请选择二至四个普通块: "Choose two to four individual blocks",
   "块已变化，请重新选择": "Blocks changed. Select again.",
+  调整图片宽度: "Resize image",
   图片设置: "Image settings",
   图片对齐: "Image alignment",
   "图片宽度 (%)": "Image width (%)",
