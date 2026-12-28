@@ -334,7 +334,7 @@ test("整列类型转换先预警，取消保留原值，确认包含隐藏行",
   await grid.click({ position: { x, y: 55 } });
   await expect(p.getByRole("textbox", { name: "状态" })).toHaveValue("");
 });
-test("单选重命名同步记录和已保存的视图筛选", async ({ page: p }) => {
+test("状态选项重命名同步记录和已保存的视图筛选", async ({ page: p }) => {
   await p.getByText("迭代计划", { exact: true }).click();
   const grid = p.locator(".vgrid canvas");
   await p.getByText("筛选", { exact: true }).click();
@@ -342,7 +342,9 @@ test("单选重命名同步记录和已保存的视图筛选", async ({ page: p 
   await p.getByRole("option", { name: "已完成" }).click();
   const x = (await grid.boundingBox())!.width * 0.43;
   await grid.click({ position: { x, y: 16 } });
-  await p.getByLabel("单选选项 3").fill("已交付");
+  const option = p.getByRole("textbox", { name: "状态选项 3", exact: true });
+  await expect(option).toHaveValue("已完成");
+  await option.fill("已交付");
   await p.getByRole("button", { name: "保存", exact: true }).click();
   await saved(p);
   const change = (await operations(p)).find(

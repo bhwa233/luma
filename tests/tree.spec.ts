@@ -38,16 +38,13 @@ for (const source of ["最近编辑", "目录"] as const) {
       const name = "待归档的笔记";
       await p.getByLabel("标题", { exact: true }).fill(name);
       await expect(recent.getByText(name)).toBeVisible();
-      const folder = nav.getByRole("button", { name: /生活手记/ }).first();
+      const folder = nav.getByTitle("生活手记", { exact: true });
       if ((await folder.getAttribute("aria-expanded")) === "true")
         await folder.click();
       await expect(folder).toHaveAttribute("aria-expanded", "false");
       await (source === "最近编辑" ? recent : nav)
         .getByText(name, { exact: true })
-        .dragTo(
-          folder,
-          source === "目录" ? { targetPosition: { x: 40, y: 5 } } : {},
-        );
+        .dragTo(folder.getByText("生活手记", { exact: true }));
       await expect(p.locator(".crumb")).toContainText("生活手记");
       await expect(folder).toHaveAttribute("aria-expanded", "true");
       await expect(p.getByRole("status")).toHaveText("已保存到本地");
