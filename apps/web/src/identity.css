@@ -231,3 +231,17 @@ body:has(#identity) {
     padding: 18px;
   }
 }
+#identity form {
+  display: block;
+  width: 100%;
+}
+#identity form label {
+  text-align: left;
+}
+#identity form input {
+  width: 100%;
+}
+#identity form .google {
+  max-width: 360px;
+  overflow: hidden;
+}

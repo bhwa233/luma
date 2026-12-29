@@ -78,7 +78,7 @@ function Google({
   useEffect(() => {
     if (!info.google) return;
     const script = document.createElement("script");
-    script.src = "https://accounts.google.com/gsi/client";
+    script.src = "https://accounts.google.com/gsi/client?hl=zh_CN";
     script.onerror = () => {
       if (ref.current)
         ref.current.textContent = "Google 服务暂不可用，请使用邮箱";
@@ -187,7 +187,7 @@ function App() {
       </main>
     );
   const login = (
-    <form
+    <form className="grid"
       onSubmit={(e) => {
         e.preventDefault();
         run(async () => {
