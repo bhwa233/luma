@@ -12,7 +12,7 @@
 
 ## Pocket 授权
 
-Better Auth OAuth Provider 的签发地址为 https://account.bhwa233.com/api/auth 。发现文档位于其下的 /.well-known/openid-configuration 和 /.well-known/oauth-authorization-server。只预置公开客户端 pocket，关闭动态注册。授权通过外部浏览器、state、S256 PKCE 和固定回调 dev.bhwa.pocket:/callback 完成，使用 /oauth2/authorize、/oauth2/token、/oauth2/revoke。访问令牌有效期 15 分钟，刷新令牌 30 天并轮换。Android 使用 Keystore 保护令牌。新授权按应用撤销，旧版 /api/identity/token 仍可按设备轮换和撤销，已有连接无需迁移数据。
+Better Auth OAuth Provider 的签发地址为 https://account.bhwa233.com/api/auth 。发现文档位于其下的 /.well-known/openid-configuration 和 /.well-known/oauth-authorization-server。若独立域名在当前网络不可用，Pocket 可在授权前选择 https://luma.bhwa233.com/api/auth ，后续交换、刷新和撤销均固定在所选入口。只预置公开客户端 pocket，关闭动态注册。授权通过外部浏览器、state、S256 PKCE 和固定回调 dev.bhwa.pocket:/callback 完成，使用 /oauth2/authorize、/oauth2/token、/oauth2/revoke。访问令牌有效期 15 分钟，刷新令牌 30 天并轮换。Android 使用 Keystore 保护令牌。新授权按应用撤销，旧版 /api/identity/token 仍可按设备轮换和撤销，已有连接无需迁移数据。
 
 访问令牌仅用于 /api/identity/collection 下的六项收集操作。服务端检查授权、资源类型、附件引用与版本。所有者使用 personal，受邀者使用独立 WorkspaceDO 和 R2 前缀，不能进入所有者的笔记或多维表。同步范围由用户在 Pocket 选择。
 

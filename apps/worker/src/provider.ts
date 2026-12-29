@@ -32,7 +32,7 @@ provider.all("*", async (c, next) => {
   if (
     path.startsWith("/oauth2/") &&
     url.protocol === "https:" &&
-    url.hostname !== "account.bhwa233.com"
+    !["account.bhwa233.com", "luma.bhwa233.com"].includes(url.hostname)
   )
     return c.notFound();
   const server = auth(c);
