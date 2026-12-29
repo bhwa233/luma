@@ -1,3 +1,4 @@
+import { receiveShare } from "../../share-target";
 import { clientsClaim } from "workbox-core";
 import {
   cleanupOutdatedCaches,
@@ -105,6 +106,14 @@ self.addEventListener("install", (event) => event.waitUntil(install(event)));
 self.addEventListener("activate", precache.activate);
 cleanupOutdatedCaches();
 clientsClaim();
+registerRoute(
+  ({ url, request }) =>
+    request.mode === "navigate" &&
+    url.origin === self.location.origin &&
+    url.pathname === "/share-target",
+  ({ request }) => receiveShare(request),
+  "POST",
+);
 registerRoute(new PrecacheRoute(precache));
 registerRoute(
   new NavigationRoute(precache.createHandlerBoundToURL("/index.html"), {

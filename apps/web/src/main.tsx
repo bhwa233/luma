@@ -23,6 +23,7 @@ import {
 } from "@luma/contracts";
 import { DirectoryTools, useDirectory } from "./DirectoryTools";
 import { ChevronsDownUp, FolderPlus } from "lucide-react";
+import { sharedTask } from "./share-target";
 import { pageRoute } from "./page-route";
 import {
   AccountSummary,
@@ -387,7 +388,9 @@ function App({
   db,
   partial,
   previewTree,
+  shareDraft,
 }: {
+  shareDraft?: string;
   initial: Resource[];
   db: LocalRepository;
   partial: boolean;
@@ -402,7 +405,9 @@ function App({
   const [catalogEpoch, setCatalogEpoch] = useState(0);
   const authRequested = useRef(false);
   const [panel, show] = useState("");
-  const [dailyCapture, requestDailyCapture] = useState<{selection:string;key:number}>();
+  const [dailyCapture, requestDailyCapture] = useState<{selection:string;key:number;draft?:string} | undefined>(
+    shareDraft ? { selection: "", key: Date.now(), draft: shareDraft } : undefined,
+  );
   const [tableContext, setTableContext] = useState<Intent>();
   const [ai, ask] = useState<Intent>(),
     [aiVisible, reveal] = useState(false);
@@ -3778,6 +3783,8 @@ async function mount() {
   }
   const cached = await window.lumaStartup;
   delete window.lumaStartup;
+  const shareDraft = sharedTask(location.hash);
+  if (shareDraft) history.replaceState(history.state, "", "/#/daily");
   const id = pageRoute(location.hash);
   const note = cached?.path.at(-1);
   const partial =
@@ -3797,6 +3804,7 @@ async function mount() {
   root.render(
     <App
       initial={initial}
+      shareDraft={shareDraft}
       db={db}
       partial={partial}
       previewTree={partial ? cached.tree : undefined}

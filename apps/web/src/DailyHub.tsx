@@ -12,6 +12,7 @@ import {
   Zap,
 } from "lucide-react";
 import {
+  appendDailyCapture,
   dailyConfig,
   dailyId,
   dailyReview,
@@ -47,6 +48,7 @@ import { Dialog, DialogContent, DialogTitle, DialogFooter } from "./ui/dialog";
 import { BoardSelect } from "./BoardSelect";
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
 import { tr, locale } from "./i18n";
+import { taskLink } from "./share-target";
 import "./daily-hub.css";
 
 type Option = { value: string; label: string };
@@ -612,6 +614,7 @@ function CaptureSheet({
   busy,
   error,
   initialSelection,
+  draft,
   date,
 }: {
   config: DailyConfig;
@@ -624,10 +627,11 @@ function CaptureSheet({
   busy: boolean;
   error: string;
   initialSelection: string;
+  draft?: string;
   date: string;
 }) {
   const [mode, setMode] = useState<"daily" | "note" | "record">("daily");
-  const [input, setInput] = useState(""),
+  const [input, setInput] = useState(draft ?? ""),
     [title, setTitle] = useState(""),
     [parent, setParent] = useState(config.parent ?? ""),
     [table, setTable] = useState(""),
@@ -655,8 +659,10 @@ function CaptureSheet({
             expectedRevision: selected?.revision ?? 0,
             fieldId: field,
           };
+  const shared = !!draft && mode === "daily";
   const variables = { input, selection, clipboard };
   const preview = () => {
+    if (shared) return input;
     try {
       return renderCapture(
         config.capturePattern,
@@ -675,7 +681,7 @@ function CaptureSheet({
   return (
     <Dialog open onOpenChange={(v) => !v && !busy && close()}>
       <DialogContent className="mobile-sheet sm:max-w-md">
-        <DialogTitle>{tr("快速记录")}</DialogTitle>
+        <DialogTitle>{shared ? tr("添加任务") : tr("快速记录")}</DialogTitle>
         <Tabs value={mode} onValueChange={(v) => setMode(v as typeof mode)}>
           <TabsList className="w-full">
             <TabsTrigger value="daily">{tr("今日笔记")}</TabsTrigger>
@@ -792,7 +798,7 @@ function CaptureSheet({
             {tr("自定义")}
           </Button>
         </div>
-        {config.capturePattern !== "{{input}}" && (
+        {!shared && config.capturePattern !== "{{input}}" && (
           <p className="text-xs break-all text-muted-foreground">
             {tr("写入预览")}：{preview().slice(0, 1000)}
           </p>
@@ -815,7 +821,7 @@ function CaptureSheet({
             }
             onClick={() => save(target, variables)}
           >
-            {tr("保存")}
+            {shared ? tr("添加到今日笔记") : tr("保存")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -823,7 +829,13 @@ function CaptureSheet({
   );
 }
 
-export default function DailyHub({captureRequest,onCaptureOpened}:{captureRequest?:{selection:string;key:number};onCaptureOpened:()=>void}) {
+export default function DailyHub({
+  captureRequest,
+  onCaptureOpened,
+}: {
+  captureRequest?: { selection: string; key: number; draft?: string };
+  onCaptureOpened: () => void;
+}) {
   const { all, save, open, ready } = useContext(Workspace);
   const config = useMemo(() => dailyConfig(all), [all]);
   const today = workspaceDate(new Date(), config.timezone);
@@ -837,7 +849,15 @@ export default function DailyHub({captureRequest,onCaptureOpened}:{captureReques
     [captureMessage, setCaptureMessage] = useState(""),
     [quick, setQuick] = useState(""),
     [selection, setSelection] = useState("");
-  useEffect(()=>{if(captureRequest){setSelection(captureRequest.selection);setModal("capture");onCaptureOpened()}},[captureRequest,onCaptureOpened]);
+  const [draft, setDraft] = useState<string>();
+  useEffect(() => {
+    if (!captureRequest) return;
+    setSelection(captureRequest.selection);
+    setDraft(captureRequest.draft);
+    if (captureRequest.draft) setTab("tasks");
+    setModal("capture");
+    onCaptureOpened();
+  }, [captureRequest, onCaptureOpened]);
   const byId = useMemo(() => new Map(all.map((r) => [r.id, r])), [all]);
   const resources = useMemo(
     () =>
@@ -919,13 +939,29 @@ export default function DailyHub({captureRequest,onCaptureOpened}:{captureReques
     sheet = false,
   ) {
     void run(async () => {
-      const plan = planQuickCapture(
-        all,
-        target,
-        variables,
-        crypto.randomUUID(),
-        new Date(),
-      );
+      const now = new Date();
+      const seed = crypto.randomUUID();
+      // A custom quick-capture template can omit the input or turn it into
+      // prose. Share drafts always produce one unchecked item.
+      function planShare(date: string) {
+        const text = variables.input.replace(/\s+/gu, " ").trim();
+        if (!text || text.length > 100000) throw Error("请检查记录内容");
+        const original = ensureDailyNote(all, date, now);
+        return {
+          item: appendDailyCapture(
+            original,
+            config.captureHeading,
+            "- [ ] " + text,
+            seed,
+            now,
+          ),
+          previous: byId.get(original.id),
+        };
+      }
+      const shared = sheet && draft && target.mode === "daily";
+      const plan = shared
+        ? planShare(today)
+        : planQuickCapture(all, target, variables, seed, now);
       saved(
         await save(
           plan.item,
@@ -936,7 +972,10 @@ export default function DailyHub({captureRequest,onCaptureOpened}:{captureReques
       );
       setCaptureMessage(tr("已记录"));
       setQuick("");
-      if (sheet) setModal("");
+      if (sheet) {
+        setModal("");
+        setDraft(undefined);
+      }
     });
   }
   function applyTask(t: UnifiedTask, patch: TaskPatch) {
@@ -967,6 +1006,7 @@ export default function DailyHub({captureRequest,onCaptureOpened}:{captureReques
       setTimeout(() => (location.hash = r.id + "/block/" + t.taskId), 0);
   }
   function captureModal() {
+    setDraft(undefined);
     setError("");
     setModal("capture");
   }
@@ -1182,75 +1222,90 @@ export default function DailyHub({captureRequest,onCaptureOpened}:{captureReques
             </span>
           </div>
           <div className="daily-task-list">
-            {filtered.slice(0, limit).map((t) => (
-              <article
-                key={t.sourceId + ":" + t.taskId}
-                className="daily-task"
-                data-task-id={t.taskId}
-              >
-                <Button
-                  variant="outline"
-                  size="icon-sm"
-                  role="checkbox"
-                  aria-checked={t.completed}
-                  aria-label={tr("完成任务") + " " + t.title}
-                  disabled={busy || !t.editable}
-                  onClick={() => applyTask(t, { completed: !t.completed })}
+            {filtered.slice(0, limit).map((t) => {
+              const link = taskLink(t.title);
+              return (
+                <article
+                  key={t.sourceId + ":" + t.taskId}
+                  className="daily-task"
+                  data-task-id={t.taskId}
                 >
-                  {t.completed && <Check />}
-                </Button>
-                <div className="daily-task-main">
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    role="checkbox"
+                    aria-checked={t.completed}
+                    aria-label={tr("完成任务") + " " + t.title}
+                    disabled={busy || !t.editable}
+                    onClick={() => applyTask(t, { completed: !t.completed })}
+                  >
+                    {t.completed && <Check />}
+                  </Button>
+                  <div className="daily-task-main">
+                    <Button
+                      variant="ghost"
+                      className={
+                        "justify-start h-auto whitespace-normal text-left p-0 " +
+                        (t.completed
+                          ? "line-through text-muted-foreground"
+                          : "")
+                      }
+                      onClick={() => jump(t)}
+                    >
+                      {link?.title ?? t.title}
+                    </Button>
+                    {link && (
+                      <a
+                        className="block text-sm text-blue-600 break-all hover:underline dark:text-blue-400"
+                        href={link.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {link.url}
+                      </a>
+                    )}
+                    <div className="daily-task-meta">
+                      <span>
+                        {tr(t.sourceKind === "note" ? "笔记" : "多维表")} ·{" "}
+                        {t.sourceTitle}
+                      </span>
+                      {t.priority && (
+                        <span data-priority={t.priority}>{t.priority}</span>
+                      )}
+                      {t.due && (
+                        <span>
+                          <CalendarDays />
+                          {t.due}
+                        </span>
+                      )}
+                      {t.start && (
+                        <span>
+                          {tr("开始")} {t.start}
+                        </span>
+                      )}
+                      {t.repeat && <span>{repeatName(t.repeat)}</span>}
+                      {t.completedAt && (
+                        <span>
+                          {tr("完成")} {t.completedAt.slice(0, 10)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
                   <Button
                     variant="ghost"
-                    className={
-                      "justify-start h-auto whitespace-normal text-left p-0 " +
-                      (t.completed ? "line-through text-muted-foreground" : "")
-                    }
-                    onClick={() => jump(t)}
+                    size="icon-sm"
+                    aria-label={tr("编辑任务属性") + " " + t.title}
+                    disabled={busy || !t.editable}
+                    onClick={() => {
+                      setError("");
+                      setTask(t);
+                    }}
                   >
-                    {t.title}
+                    <SlidersHorizontal />
                   </Button>
-                  <div className="daily-task-meta">
-                    <span>
-                      {tr(t.sourceKind === "note" ? "笔记" : "多维表")} ·{" "}
-                      {t.sourceTitle}
-                    </span>
-                    {t.priority && (
-                      <span data-priority={t.priority}>{t.priority}</span>
-                    )}
-                    {t.due && (
-                      <span>
-                        <CalendarDays />
-                        {t.due}
-                      </span>
-                    )}
-                    {t.start && (
-                      <span>
-                        {tr("开始")} {t.start}
-                      </span>
-                    )}
-                    {t.repeat && <span>{repeatName(t.repeat)}</span>}
-                    {t.completedAt && (
-                      <span>
-                        {tr("完成")} {t.completedAt.slice(0, 10)}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={tr("编辑任务属性") + " " + t.title}
-                  disabled={busy || !t.editable}
-                  onClick={() => {
-                    setError("");
-                    setTask(t);
-                  }}
-                >
-                  <SlidersHorizontal />
-                </Button>
-              </article>
-            ))}
+                </article>
+              );
+            })}
             {!filtered.length && (
               <p className="text-sm text-muted-foreground p-3">
                 {tr("暂无匹配任务")}
@@ -1281,6 +1336,7 @@ export default function DailyHub({captureRequest,onCaptureOpened}:{captureReques
           error={error}
           close={() => setModal("")}
           initialSelection={selection}
+          draft={draft}
           date={today}
           save={(t, v) => capture(t, v, true)}
         />

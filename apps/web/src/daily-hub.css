@@ -7,6 +7,9 @@
   box-sizing: border-box;
 }
 .daily-header {
+  height: auto;
+  padding: 0;
+  position: static;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -106,6 +109,10 @@
   border-radius: 8px;
   min-width: 0;
 }
+.daily-task-main > button {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
 .daily-task-main {
   flex: 1;
   min-width: 0;
@@ -119,7 +126,7 @@
   color: var(--muted-foreground);
 }
 .daily-task-meta span {
-  background: var(--muted);
+  background: var(--panel);
   padding: 2px 5px;
   border-radius: 4px;
   display: flex;

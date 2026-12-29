@@ -1,4 +1,5 @@
 /// <reference types="@cloudflare/workers-types" />
+import { receiveShare } from "../../share-target";
 import type { NoteEmbeds } from "./shared-note";
 import { projection, renderBoard } from "./shared-board";
 import { grantMaps, sharedMaps } from "./shared-maps";
@@ -36,6 +37,8 @@ import { sessionAgent, planning } from "./agent-session";
 export { LumaSession, LumaPlanning } from "./agent-session";
 export { WorkspaceDO } from "./workspace";
 const app = new Hono<AppEnv>();
+// No account access or writes. The OS may submit from outside our origin.
+app.post("/share-target", (c) => receiveShare(c.req.raw));
 const token = () => crypto.randomUUID() + crypto.randomUUID();
 const owner = (env: Env) => env.WORKSPACE.getByName("personal");
 function workspace(env: Env, path: string, body?: unknown) {
