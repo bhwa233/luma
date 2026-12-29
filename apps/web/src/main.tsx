@@ -541,7 +541,7 @@ function App({
     if (!toggle && !e.shiftKey) {
       clearPicked();
       anchor.current = r.id;
-      open(r);
+      openFromSidebar(r);
       return;
     }
     e.preventDefault();
@@ -1565,7 +1565,10 @@ function App({
   ) {
     save(item, { op: "metadata", patch });
   }
-  function open(r: Resource) {
+  function openFromSidebar(r: Resource) {
+    open(r, "sidebar");
+  }
+  function open(r: Resource, source: "sidebar" | "external" = "external") {
     if (r.kind === "shortcut") {
       const shortcutId = r.target;
       const target = active.find(
@@ -1584,7 +1587,12 @@ function App({
     location.hash = r.id;
     setId(r.id);
     show("");
-    if (settings.auto && page?.id === r.id) {
+    if (source === "sidebar") {
+      // This navigation already has a visible origin. Mark the resolved
+      // target as handled so the route effect leaves the tree in place.
+      lastDirectoryPage.current = r.id;
+      locateId(undefined);
+    } else if (settings.auto && page?.id === r.id) {
       revealParents([r]);
       locateId(r.id);
     }
@@ -1865,7 +1873,9 @@ function App({
                 r.id === (folder?.id ?? page?.id) ? "page" : undefined
               }
               aria-pressed={r.kind === "note" ? chosenIds.has(r.id) : undefined}
-              onClick={(e) => (r.kind === "note" ? selectNote(e, r) : open(r))}
+              onClick={(e) =>
+                r.kind === "note" ? selectNote(e, r) : openFromSidebar(r)
+              }
               onDoubleClick={
                 isFolder && !opened
                   ? () =>
@@ -2389,7 +2399,7 @@ function App({
                       pages={pages}
                       visits={visits}
                       active={page?.id}
-                      open={open}
+                      open={openFromSidebar}
                       nameOf={nameOf}
                     />
                   )}
@@ -2397,7 +2407,7 @@ function App({
                     <SidebarFavorites
                       items={active}
                       current={folder?.id ?? page?.id}
-                      open={open}
+                      open={openFromSidebar}
                       showAll={libraryLink("/favorites").onClick}
                     />
                   )}
