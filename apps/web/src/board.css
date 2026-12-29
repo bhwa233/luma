@@ -342,6 +342,10 @@ body:has(> #board) .wb-options {
   flex: 1;
   min-height: 0;
 }
+/* Keep the vertical drag target inside the tile padding, clear of row content. */
+.wb-scroll > .luma-track[data-orientation="vertical"] {
+  translate: 100% 0;
+}
 .wb-scroll .wb-body > div[role="presentation"] {
   min-width: 0 !important;
 }

@@ -360,3 +360,38 @@ test("新建工作台在低高度窗口内可滚动到最后一个模板", async
     await expect(last).toBeInViewport({ ratio: 0.99 });
   }
 });
+
+test("工作台纵向滚动条留在卡片内侧，不覆盖任务日期且可拖动", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const tile = page
+    .locator(".wb-tile")
+    .filter({ has: page.locator(".wb-line input") })
+    .first();
+  const body = tile.locator(".wb-body");
+  const rail = tile.locator('.luma-track[data-orientation="vertical"]');
+  for (const width of [1500, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await tile
+      .locator(".wb-scroll")
+      .evaluate((el) => (el.style.height = "240px"));
+    await body.evaluate((el) => (el.scrollTop = 0));
+    await tile.hover();
+    await expect(rail).toBeVisible();
+    const track = await rail.boundingBox();
+    const card = await tile.boundingBox();
+    const row = await tile.locator(".wb-line").first().boundingBox();
+    expect(track!.x).toBeGreaterThanOrEqual(row!.x + row!.width);
+    expect(track!.x + track!.width).toBeLessThan(card!.x + card!.width);
+    await rail.locator(".luma-thumb").hover();
+    await page.mouse.down();
+    await page.mouse.move(track!.x + 6, track!.y + track!.height - 4, {
+      steps: 6,
+    });
+    await page.mouse.up();
+    await expect
+      .poll(() => body.evaluate((el) => el.scrollTop))
+      .toBeGreaterThan(0);
+  }
+});
