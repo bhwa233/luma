@@ -75,17 +75,41 @@ try {
     execute("--file", "migrations/0005_keys_and_accent.sql");
     execute("--file", "migrations/0006_change_groups.sql");
     execute("--file", "migrations/0007_identity.sql");
+    execute("--file", "migrations/0008_account_security.sql");
   } else
     execFileSync(
       process.execPath,
       [bin, "d1", "migrations", "apply", "DB", ...common],
       { cwd, stdio: "pipe" },
     );
+  const federation = process.env.LUMA_CASE === "federation";
+  let fixture = [];
+  if (federation) {
+    const { generateKeyPairSync } = await import("node:crypto");
+    const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const jwk = {
+      ...pair.publicKey.export({ format: "jwk" }),
+      alg: "RS256",
+      kid: "fixture",
+      use: "sig",
+    };
+    globalThis.fixtureKey = pair.privateKey;
+    fixture = [
+      "../../integration/account-worker.mjs",
+      "--config",
+      "wrangler.jsonc",
+      "--var",
+      "GOOGLE_CLIENT_ID:local-tests.invalid",
+      "--var",
+      "LOCAL_TEST_JWK:" + Buffer.from(JSON.stringify(jwk)).toString("base64"),
+    ];
+  }
   worker = spawn(
     process.execPath,
     [
       bin,
       "dev",
+      ...fixture,
       ...common,
       "--port",
       port,
@@ -118,9 +142,13 @@ try {
       throw Error("本地 Worker 启动失败");
     await sleep(250);
   }
-  if (process.env.LUMA_CASE === "identity") await import("./identity.mjs");
+  if (federation) await import("./federation.mjs");
+  else if (process.env.LUMA_CASE === "account-browser")
+    await import("./account-browser.mjs");
+  else if (process.env.LUMA_CASE === "identity") await import("./identity.mjs");
   else if (process.env.LUMA_CASE === "coverage") await import("./coverage.mjs");
-  else if (process.env.LUMA_CASE === "clipper") await import("./web-clipper.mjs");
+  else if (process.env.LUMA_CASE === "clipper")
+    await import("./web-clipper.mjs");
   else if (process.env.LUMA_CASE) await import("./accounts.mjs");
   else await import("./cloud.mjs");
 } finally {

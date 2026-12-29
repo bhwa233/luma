@@ -164,12 +164,16 @@ export function AccountSettings({
       location.reload();
       return;
     }
-    await api(register ? "register" : "login", "POST", {
+    const login = await api<{mfa?:boolean}>(register ? "register" : "login", "POST", {
       email: data.get("email"),
       name: data.get("name"),
       password,
       rememberMe: data.has("remember"),
     });
+    if(login.mfa){
+      location.assign("/account?from=workspace")
+      return
+    }
     setMode("login");
     try {
       await attach(await api<Account>("account"));

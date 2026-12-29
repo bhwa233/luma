@@ -52,6 +52,8 @@ const { version } = JSON.parse(
   readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
 );
 export default defineConfig({
+  // The account app uses React 19. Keep editor dependencies on the workspace renderer.
+  resolve: { dedupe: ["react", "react-dom"] },
   define: {
     __LUMA_BUILD__: JSON.stringify({
       version,
@@ -64,7 +66,6 @@ export default defineConfig({
       input: {
         index: fileURLToPath(new URL("./index.html", import.meta.url)),
         workbook: fileURLToPath(new URL("./workbook.html", import.meta.url)),
-        account: fileURLToPath(new URL("./account.html", import.meta.url)),
       },
     },
   },

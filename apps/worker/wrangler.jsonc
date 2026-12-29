@@ -7,9 +7,10 @@
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "directory": "../web/dist",
+    "binding":"ASSETS",
     // The app uses hash routes. Missing chunks must not cache index.html as JS.
     "not_found_handling": "none",
-    "run_worker_first": ["/api/*", "/mcp", "/s/*"],
+    "run_worker_first": ["/", "/api/*", "/mcp", "/s/*"],
   },
   "workflows": [
     {
@@ -43,6 +44,7 @@
       "name": "luma",
       "workers_dev": true,
       "routes": [
+        {"pattern":"account.bhwa233.com","custom_domain":true,"zone_name":"bhwa233.com"},
         {
           "pattern": "luma.bhwa233.com",
           "custom_domain": true,

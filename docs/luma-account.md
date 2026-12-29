@@ -1,15 +1,23 @@
 # Luma Account
 
-从个人设置打开账号中心，或访问 /account.html。原工作区所有者首次先用原密码登录，在「登录与安全」验证邮箱。之后可使用邮箱验证码，或显式绑定同邮箱的 Google 账号。Google Identity Services 使用 Web 客户端的公开 ID，需要在控制台允许 https://luma.bhwa233.com 作为 JavaScript 来源。无需将 Google 客户端密钥交给浏览器。
+账号中心位于 https://account.bhwa233.com/account 。Luma 个人设置保留 /account 兼容入口和原有浏览器会话。两个域名分别使用主机专属 Cookie。工作区所有者可以从 Luma 的账号页打开独立账号中心，在确认后通过 Better Auth 的一次性凭证登录。凭证在一分钟内有效，使用固定来源和窗口传递，不能重复兑换。工作区连接仍由用户决定是否合并本地内容。
 
-只有原工作区所有者能在「个人资料」为指定邮箱生成七天有效的邀请码。请私下交给该邮箱的持有人。重新生成会替换原码。受邀者使用邀请码和邮箱验证码注册，不能进入所有者的笔记、表格、密钥管理或原有同步通道。已有用户可在 Luma 的登录弹窗使用已登录的账号中心会话。受邀用户当前只开通独立的 Pocket 收集空间。
+## 登录与安全
 
-验证码由 Cloudflare ACCOUNT_MAIL 从 account@bhwa233.com 发送，同一地址一分钟一次，五分钟过期，最多三次尝试。D1 0007 只新增邀请、授权设备、轮换记录和活动表。原账号、密码和 API 密钥继续保留。可在「已授权应用」逐台撤销 Pocket，在「登录设备」退出其他浏览器。
+- 原所有者首次使用原密码登录，在「登录与安全」验证主邮箱。登录验证码和主邮箱复核使用不同用途，均由 Cloudflare ACCOUNT_MAIL 从 account@bhwa233.com 发送，五分钟有效，最多三次尝试。
+- 绑定 Google 前验证主邮箱，选择 Google 账号并确认。允许邮箱不同，保留原用户 ID、主邮箱和个人资料。Google 身份不可重复绑定，关闭自动合并和 Google 自助注册。Google Identity Services 沿用独立项目 luma-account，登录按钮在已授权的 https://luma.bhwa233.com 来源加载。独立域名通过限定双方来源、窗口和 nonce 的弹窗返回凭证。
+- 修改主邮箱需要先验证旧邮箱，再验证新邮箱。敏感操作要求当前会话在五分钟内通过主邮箱复核。头像在客户端裁切为 160 像素正方形。通行密钥按域名注册，设备须支持用户验证。
+- 开启两步验证后，密码、邮箱、Google 和通行密钥登录都要完成身份验证器校验。恢复码仅显示一次，每个只能使用一次。更改两步验证设置会退出其他浏览器。密钥使用 Better Auth 对称加密保存，恢复码只保存摘要。妥善保留 BETTER_AUTH_SECRET。
+- 账号中心提供登录设备、退出其他设备、已授权应用、安全活动。绑定或移除登录方式、主邮箱和两步验证变更等操作发送安全提醒。用户管理仅限工作区所有者，可生成指定邮箱的七天邀请码、禁用与恢复受邀账号。禁用会清除登录会话及 Pocket 授权。用户管理和认证接口不向业务令牌、MCP、AI 或 HTTP v1 开放。
 
-## Pocket 接入
+## Pocket 授权
 
-目前只接受第一方客户端 pocket。使用系统浏览器打开账号页，携带 client_id、state、code_challenge 和 code_challenge_method=S256。固定回调 dev.bhwa.pocket:/callback。90 秒一次性授权码，POST /api/identity/token 使用 authorization_code 和 code_verifier 交换，访问令牌 15 分钟，刷新令牌 30 天滚动有效，刷新会轮换，重放旧刷新令牌撤销该设备。断开连接使用 /api/identity/disconnect。所有 POST 均需要 X-Luma 请求头为 1。
+Better Auth OAuth Provider 的签发地址为 https://account.bhwa233.com/api/auth 。发现文档位于其下的 /.well-known/openid-configuration 和 /.well-known/oauth-authorization-server。只预置公开客户端 pocket，关闭动态注册。授权通过外部浏览器、state、S256 PKCE 和固定回调 dev.bhwa.pocket:/callback 完成，使用 /oauth2/authorize、/oauth2/token、/oauth2/revoke。访问令牌有效期 15 分钟，刷新令牌 30 天并轮换。Android 使用 Keystore 保护令牌。新授权按应用撤销，旧版 /api/identity/token 仍可按设备轮换和撤销，已有连接无需迁移数据。
 
-仅允许 Bearer 访问 /api/identity/collection/ 下的 list_resources、read_resource、create_note、update_resource、upload_attachment 和 download_attachment。使用与已有 HTTP 和 MCP 对应的收集业务契约，限制到收集条目和条目直接关联的图片。原所有者使用原工作区，其他账号使用分离的 Durable Object 和 R2 前缀。登录、邀请和授权属于交互式身份操作，不提供给代理或 MCP。尚未开放第三方应用注册或 OIDC 发现。
+访问令牌仅用于 /api/identity/collection 下的六项收集操作。服务端检查授权、资源类型、附件引用与版本。所有者使用 personal，受邀者使用独立 WorkspaceDO 和 R2 前缀，不能进入所有者的笔记或多维表。同步范围由用户在 Pocket 选择。
 
-本地回归使用 pnpm test:identity、pnpm test:accounts。生产发信需在 Cloudflare 开通并验证发送域，测试环境使用本地模拟邮件。
+## 构建与验证
+
+apps/account 使用独立的 React 19、Better Auth UI 数据接口及共享 shadcn/ui 组件。编辑器继续使用 React 18。自动构建先构建 Web，再写入账号页及其独立资源。D1 0008 追加通行密钥、OIDC、授权和安全状态表，保留 0007 的旧授权表。
+
+本地使用 pnpm test:identity、pnpm test:federation、pnpm test:account-browser 和 pnpm test:accounts。联合登录回归使用独立的本地 Worker 入口、临时签名密钥及模拟收件箱，不接触真实 Google 账号或发送外部邮件。浏览器回归使用 Chrome Stable 的独立测试配置和虚拟认证器。

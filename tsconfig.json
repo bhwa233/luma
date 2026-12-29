@@ -1,14 +1,39 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "strict": true,
     "skipLibCheck": true,
     "jsx": "react-jsx",
-    "types": ["node"],
-    "noEmit": true
+    "types": [
+      "node"
+    ],
+    "noEmit": true,
+    "paths": {
+      "react": [
+        "./apps/web/node_modules/@types/react"
+      ],
+      "react/*": [
+        "./apps/web/node_modules/@types/react/*"
+      ],
+      "react-dom/*": [
+        "./apps/web/node_modules/@types/react-dom/*"
+      ]
+    }
   },
-  "include": ["apps", "packages", "tests", "playwright.config.ts"]
+  "include": [
+    "apps",
+    "packages",
+    "tests",
+    "playwright.config.ts"
+  ],
+  "exclude": [
+    "apps/account"
+  ]
 }

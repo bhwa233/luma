@@ -21,6 +21,7 @@ import { audit, activity, changes } from "./activity";
 import { Hono } from "hono";
 import { keys } from "./keys";
 import { accounts, type AppEnv } from "./auth";
+import {provider} from "./provider";
 import {identity} from "./identity";
 import { publicPage, publicField, canPublish } from "./public-page";
 import { digest, type Resource } from "@luma/contracts";
@@ -39,6 +40,14 @@ import { sessionAgent, planning } from "./agent-session";
 export { LumaSession, LumaPlanning } from "./agent-session";
 export { WorkspaceDO } from "./workspace";
 const app = new Hono<AppEnv>();
+app.use("*",async(c,next)=>{
+ if(new URL(c.req.url).hostname==="account.bhwa233.com"){
+ if(c.req.path==="/")return c.redirect("/account")
+ if(!/^\/api\/(identity\/|auth\/|login$)/.test(c.req.path))return c.notFound()
+ }
+ await next()
+})
+app.get("/",c=>c.env.ASSETS.fetch(c.req.raw))
 // No account access or writes. The OS may submit from outside our origin.
 app.post("/share-target", (c) => receiveShare(c.req.raw));
 const token = () => crypto.randomUUID() + crypto.randomUUID();
@@ -93,6 +102,7 @@ app.use("*", async (c, next) => {
   }
   if (
     c.req.method !== "GET" &&
+    !["/api/auth/oauth2/token","/api/auth/oauth2/revoke","/api/auth/oauth2/userinfo"].includes(c.req.path) &&
     c.req.path !== "/mcp" &&
     !c.req.path.startsWith("/api/v1/") &&
     c.req.header("x-luma") !== "1"
@@ -983,6 +993,7 @@ app.on(["GET", "POST"], "/api/public/links/:slug", async (c) => {
     });
   return c.json(content, result.status as 200);
 });
+app.route("/api/auth", provider);
 app.route("/api/identity", identity);
 app.route("/api", accounts);
 app.get("/api/share-inventory", async (c) => {

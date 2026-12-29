@@ -1,3 +1,23 @@
+@import "tailwindcss";
+@source "../../web/src/ui";
+@theme inline {
+  --color-destructive: var(--destructive);
+  --color-secondary: var(--selected);
+  --color-secondary-foreground: var(--ink);
+  --color-background: var(--paper);
+  --color-foreground: var(--ink);
+  --color-popover: var(--paper);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--ink);
+  --color-primary-foreground: var(--paper);
+  --color-muted-foreground: var(--muted);
+  --color-muted: var(--panel);
+  --color-input: var(--line);
+  --color-border: var(--line);
+  --color-accent: var(--hover);
+  --color-accent-foreground: var(--ink);
+  --color-ring: var(--blue);
+}
 body:has(#identity) {
   height: auto;
   overflow: auto;
@@ -244,4 +264,86 @@ body:has(#identity) {
 #identity form .google {
   max-width: 360px;
   overflow: hidden;
+}
+:root {
+  --paper: #fff;
+  --ink: #1b1b2b;
+  --line: #dedde9;
+  --panel: #f4f2ff;
+  --muted: #65657a;
+  --blue: #5546d8;
+  --hover: #efecff;
+  --selected: #e6e1ff;
+  --destructive: #ab2533;
+}
+#identity .avatar img {
+  border-radius: 50%;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+#identity h3 {
+  margin-top: 24px;
+  font-weight: 650;
+}
+#identity button + button,
+#identity input + button {
+  margin-top: 8px;
+}
+#identity nav button + button,
+#identity .actions button + button {
+  margin-top: 0;
+}
+#identity section > svg {
+  width: 160px;
+  height: 160px;
+  margin: auto;
+}
+#identity pre {
+  background: #f4f2ff;
+  border-radius: 12px;
+  line-height: 1.9;
+  padding: 14px;
+  margin: 12px 0;
+  text-align: center;
+}
+#identity .single section {
+  min-width: 0;
+}
+#identity .la-shell main {
+  min-width: 0;
+}
+#identity .single {
+  max-width: 640px;
+}
+#identity [role="status"] {
+  color: #4235ac;
+}
+#identity .intro {
+  max-width: 640px;
+  margin: auto;
+  text-align: left;
+}
+#identity .menu {
+  display: none;
+}
+@media (max-width: 760px) {
+  #identity .menu {
+    display: inline-flex;
+    padding: 8px;
+    min-height: 34px;
+  }
+  #identity header {
+    padding: 12px 18px;
+  }
+  #identity nav[data-expanded="false"] {
+    display: none;
+  }
+  #identity nav[data-expanded="true"] {
+    flex-direction: column;
+    border-bottom: 1px solid var(--line);
+  }
+  #identity .single {
+    margin-top: 18px;
+  }
 }

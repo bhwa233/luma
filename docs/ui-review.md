@@ -477,3 +477,7 @@ MVP 调整沿用上述桌面列表与手机抽屉稿。普通笔记和表格只�
 采用已确认的 [Stitch 独立账号中心](https://stitch.withgoogle.com/projects/1186500157521101923)。[概览](design/Luma-Account-0.png) 对应 /account.html，[邮箱登录](design/Luma-Account-1.png) 和 [Pocket 授权](design/Luma-Account-2.png) 使用同一入口，[本机同步选择](design/Luma-Account-3.png) 由 Android 在授权后显示。
 
 Chrome Stable 本地验证登录、桌面概览、专属邀请码和手机授权。未上传头像时展示昵称首字。保留旧密码过渡入口。Google 按钮由 Google Identity Services 渲染。未绑定或无活动时按真实数据展示空状态。
+
+### Luma Account 安全设置与用户管理（2026-12-29）
+
+采用 [Stitch 桌面与手机补稿](https://stitch.withgoogle.com/projects/1186500157521101923?node-id=379215c7c13a4fc4875ba6f87c3b86b3) · [原图](design/Luma-Account-security.png)。从 /account 的登录与安全、个人资料和管理员专属用户管理进入。使用 Chrome Stable 对照桌面和 390px 手机布局，保留紫色卡片、侧栏和手机折叠菜单。验证码改用单个可粘贴输入框，二维码按需显示，恢复码只在开启成功时展示。无 Google 配置的本地测试显示未配置提示。登录和 Pocket 确认沿用上方已确认稿件。

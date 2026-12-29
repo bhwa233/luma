@@ -1,3 +1,8 @@
+import { oneTimeToken } from "better-auth/plugins/one-time-token";
+import { passkey } from "@better-auth/passkey";
+import { oauthProvider } from "@better-auth/oauth-provider";
+import { jwt } from "better-auth/plugins/jwt";
+import { security, hash, event } from "./security";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { isAPIError } from "better-auth/api";
 import { betterAuth } from "better-auth";
@@ -42,10 +47,48 @@ export function auth(c: C) {
       ? { google: { clientId: c.env.GOOGLE_CLIENT_ID, disableSignUp: true } }
       : {},
     account: {
-      accountLinking: { disableImplicitLinking: true, allowUnlinkingAll: true },
+      accountLinking: {
+        disableImplicitLinking: true,
+        allowDifferentEmails: true,
+        allowUnlinkingAll: true,
+      },
     },
     plugins: [
+      oneTimeToken({
+        storeToken: "hashed",
+        expiresIn: 1,
+        disableClientRequest: true,
+      }),
+      passkey({
+        rpName: "Luma Account",
+        rpID: new URL(c.req.url).hostname,
+        origin: new URL(c.req.url).origin,
+        authenticatorSelection: {
+          residentKey: "required",
+          userVerification: "required",
+        },
+      }),
+      jwt({
+        disableSettingJwtHeader: true,
+        jwks: { keyPairConfig: { alg: "ES256" } },
+      }),
+      oauthProvider({
+        loginPage: "/account",
+        consentPage: "/account",
+        scopes: ["openid", "email", "offline_access", "collection"],
+        grantTypes: ["authorization_code", "refresh_token"],
+        accessTokenExpiresIn: 900,
+        refreshTokenExpiresIn: 2592000,
+        refreshTokenReuseInterval: 0,
+        storeTokens: { hash },
+        prefix: { opaqueAccessToken: "la_", refreshToken: "lr_" },
+        customTokenResponseFields: ({ user, scopes }) =>
+          user && scopes.includes("email")
+            ? { sub: user.id, email: user.email }
+            : {},
+      }),
       emailOTP({
+        changeEmail: { enabled: true },
         expiresIn: 300,
         allowedAttempts: 3,
         storeOTP: "hashed",
@@ -98,13 +141,13 @@ async function mode(env: Env) {
     ? "migration"
     : "register";
 }
-export async function limit(c: C) {
+export async function limit(c: C, bucket = "") {
   const now = Date.now();
   const row = await c.env.DB.prepare(
     "INSERT INTO attempts VALUES(?,1,?) ON CONFLICT(ip) DO UPDATE SET counter=CASE WHEN until<=? THEN 1 ELSE counter+1 END,until=CASE WHEN until<=? THEN excluded.until ELSE until END RETURNING counter",
   )
     .bind(
-      digest(c.req.header("CF-Connecting-IP") ?? "local"),
+      digest(bucket + (c.req.header("CF-Connecting-IP") ?? "local")),
       now + 60000,
       now,
       now,
@@ -162,7 +205,14 @@ async function signIn(c: C, register: boolean) {
       401,
     );
   forwardCookies(c, res);
-  return c.json({ ok: true });
+  const { user } = await res.json<{ user: { id: string } }>();
+  await event(c, user.id, "密码登录", false);
+  const mfa = !!(await c.env.DB.prepare(
+    "SELECT 1 FROM identity_security WHERE user_id=? AND secret IS NOT NULL",
+  )
+    .bind(user.id)
+    .first());
+  return c.json({ ok: true, mfa });
 }
 async function disconnect(env: Env, id: string) {
   await env.WORKSPACE.getByName("personal").fetch(
@@ -170,7 +220,7 @@ async function disconnect(env: Env, id: string) {
     { method: "POST" },
   );
 }
-async function disconnectOthers(env: Env, except = "") {
+export async function disconnectOthers(env: Env, except = "") {
   await env.WORKSPACE.getByName("personal").fetch(
     "https://workspace/disconnect?except=" + encodeURIComponent(except),
     { method: "POST" },
@@ -189,6 +239,9 @@ accounts.use("*", async (c, next) => {
   const data = await auth(c).api.getSession({ headers: c.req.raw.headers });
   if (!data) return c.json({ error: "请登录工作区" }, 401);
   const { user, session } = data;
+  const gate = await security(c, user.id, session.id);
+  if (gate.disabled || gate.pending)
+    return c.json({ error: "请在 Luma Account 完成两步验证" }, 401);
   const member = await c.env.DB.prepare(
     "SELECT 1 FROM workspace_members WHERE workspace_id='personal' AND user_id=? AND role='owner'",
   )
