@@ -1790,8 +1790,7 @@ function App({
     );
   }
   function iconButton(r: Resource, sidebar = false) {
-    const size = sidebar ? 16 : r.kind === "folder" ? 14 :
-      r.kind === "note" && !r.pageStyle?.board ? 32 : 28;
+    const size = sidebar ? 16 : r.kind === "folder" ? 14 : 28;
     const locked=r.kind==="note" && r.pageStyle?.locked;
     if (r.kind==="shortcut" || r.detailOf || locked)
       return sidebar ? null : <PageIcon item={r} size={size}/>;
@@ -3116,20 +3115,11 @@ function App({
                   </Dialog>
                 </>
               )}
-              {page.kind === "table" ? (
-                <div className="table-title">
-                  {iconOf(page) && iconButton(page)}
+              {!boardPage && (
+                <div className={page.kind === "table" ? "table-title" : "note-title"}>
+                  {(iconOf(page) || (page.kind === "note" && !mobile)) && iconButton(page)}
                   {pageTitle}
                 </div>
-              ) : !boardPage && (
-                <>
-                  {(iconOf(page) || !mobile) && (
-                    <div className={"page-symbol-slot" + (iconOf(page) ? " has-symbol" : "")}>
-                      {iconButton(page)}
-                    </div>
-                  )}
-                  {pageTitle}
-                </>
               )}
               {page.kind === "note" && (
                 <>

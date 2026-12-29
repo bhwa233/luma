@@ -21,13 +21,14 @@ test("AI 推荐等待确认并保留正文，目录图标可切换为彩色图�
   await p.locator(".tiptap").click();
   await p.keyboard.insertText("京都的咖啡馆");
   const add = p.getByRole("button", { name: "添加图标", exact: true });
+  const before = (await p.locator(".note-title input").boundingBox())!;
   await add.click();
   const picker = p.locator(".icon-picker");
   await picker.getByRole("button", { name: "AI 推荐" }).click();
   await picker.getByRole("button", { name: "☕", exact: true }).click();
   expect(sent).toContain("京都的咖啡馆");
   expect(sent).toContain("秋日旅行");
-  await expect(p.locator(".page-symbol-slot .page-symbol")).toHaveCount(0);
+  await expect(p.locator(".note-title .page-symbol")).toHaveCount(0);
   await picker.getByRole("button", { name: "关闭", exact: true }).click();
   await expect(add).toBeVisible();
   await add.click();
@@ -35,8 +36,12 @@ test("AI 推荐等待确认并保留正文，目录图标可切换为彩色图�
   await picker.getByRole("button", { name: "☕", exact: true }).click();
   await p.screenshot({ path: test.info().outputPath("picker.png") });
   await picker.getByText("确认应用").click();
-  const icon = p.locator(".page-symbol-slot .page-symbol");
+  const icon = p.locator(".note-title .page-symbol");
   await expect(icon).toHaveText("☕");
+  await expect(p.locator(".note-title input")).toHaveCSS("font-size", "32px");
+  expect((await p.locator(".note-title input").boundingBox())!.y).toBe(
+    before.y,
+  );
   await expect(p.getByRole("status")).toHaveText("已保存到本地");
   await p.reload();
   await expect(icon).toHaveText("☕");
@@ -48,11 +53,16 @@ test("AI 推荐等待确认并保留正文，目录图标可切换为彩色图�
   await expect(icon.locator("img")).toHaveAttribute("src", /39a679/);
   await expect(p.locator(".tiptap")).toContainText("京都的咖啡馆");
   await p.setViewportSize({ width: 390, height: 844 });
+  await expect(p.locator(".note-title input")).toHaveCSS("font-size", "26px");
   await icon.click();
   await expect(p.getByRole("dialog")).toBeVisible();
   await p.screenshot({ path: test.info().outputPath("phone.png") });
   await picker.getByText("移除图标").click();
   await expect(icon).toHaveCount(0);
+  const title = p.locator(".note-title");
+  expect((await title.locator("input").boundingBox())!.x).toBe(
+    (await title.boundingBox())!.x,
+  );
 });
 
 test("文件夹、表格、默认工作台支持独立图标，上传与链接先预览", async ({
@@ -159,7 +169,7 @@ test("品牌与双色图标可收藏，离线重开仍能显示，网格按需�
   await p.reload();
   await expect(open.locator("img")).toHaveAttribute("src", saved!);
   await p.setViewportSize({ width: 390, height: 844 });
-  const symbol = p.locator(".page-symbol-slot .page-symbol");
+  const symbol = p.locator(".note-title .page-symbol");
   await symbol.click();
   await picker.getByRole("tab", { name: "品牌" }).click();
   await expect(picker.getByTitle(".ENV")).toBeVisible();
@@ -236,7 +246,7 @@ test("多选批量 AI 图标先预览再应用，默认排除已设置图标的�
   await p.screenshot({ path: test.info().outputPath("batch-phone.png") });
   await expect(dialog).toBeInViewport({ ratio: 0.98 });
   await dialog.getByText("取消").click();
-  await expect(p.locator(".page-symbol-slot .page-symbol")).toHaveText("🌻");
+  await expect(p.locator(".note-title .page-symbol")).toHaveText("🌻");
 });
 
 test("图标与面包屑名称之间无斜线，表格和工作台标题保持单行", async ({
@@ -296,4 +306,14 @@ test("图标与面包屑名称之间无斜线，表格和工作台标题保持�
   await checkTitle(".wb h1");
   await p.setViewportSize({ width: 375, height: 780 });
   await checkTitle(".wb h1");
+  await p.setViewportSize({ width: 1366, height: 780 });
+  await p.goto("/#intro");
+  await addIcon();
+  for (const width of [1366, 375]) {
+    await p.setViewportSize({ width, height: 780 });
+    await checkTitle(".note-title");
+    await p.screenshot({
+      path: test.info().outputPath("note-" + width + ".png"),
+    });
+  }
 });

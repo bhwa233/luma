@@ -136,7 +136,7 @@ test("窄屏英文模板菜单可用", async ({ page: p }) => {
   await p.getByRole("menuitem", { name: "Create from template" }).click();
   await expect(dialog(p)).not.toContainText(/[\u4e00-\u9fff]/);
   await dialog(p).getByRole("button", { name: "Reading list" }).click();
-  await expect(p.locator("section>input")).toHaveValue("Reading list");
+  await expect(p.getByLabel("Title", { exact: true })).toHaveValue("Reading list");
 });
 
 test("从 v4 升级保留目录和正文，模板按工作区隔离", async ({ page: p }) => {

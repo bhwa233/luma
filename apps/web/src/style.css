@@ -308,7 +308,7 @@ header small:before {
 .page-note {
   max-width: 808px;
 }
-section > input,
+.note-title > input,
 .table-title > input {
   display: block;
   width: 100%;
@@ -317,7 +317,6 @@ section > input,
   font-weight: 600;
   letter-spacing: -0.6px;
   outline: none;
-  margin-bottom: 24px;
 }
 .tiptap {
   outline: none;
@@ -490,7 +489,7 @@ form:not(:where(.grid, .flex-col)) input {
   .page-table {
     padding: 24px 16px;
   }
-  section > input {
+  .note-title > input {
     font-size: 26px;
   }
   .tools {
@@ -1169,6 +1168,7 @@ form.table-form input {
   grid-column: 1/-1;
   min-width: 0;
 }
+.note-title,
 .table-title,
 .wb h1 {
   display: flex;
@@ -1179,6 +1179,7 @@ form.table-form input {
 .table-title {
   margin-bottom: 6px;
 }
+.note-title > input,
 .table-title > input,
 .wb h1 > input {
   flex: 1;
@@ -1186,7 +1187,7 @@ form.table-form input {
   margin-bottom: 0;
   text-overflow: ellipsis;
 }
-:is(.table-title, .wb h1) > .title-symbol {
+:is(.note-title, .table-title, .wb h1) > .title-symbol {
   padding: 4px;
   margin: -4px;
   flex: none;
@@ -2282,7 +2283,7 @@ main:has(> .page-table > .page-grid) > header { z-index: 4; }
 }
 .tree-icon > svg { width: 16px; height: 16px; }
 .row.selected .tree-icon > svg { color: var(--blue); }
-.page-symbol-slot.has-symbol { margin-bottom: 8px; }
+.note-title { position: relative; margin-bottom: 24px; }
 .title-symbol, .add-symbol {
   display: inline-flex;
   gap: 5px;
@@ -2292,8 +2293,7 @@ main:has(> .page-table > .page-grid) > header { z-index: 4; }
 }
 .add-symbol { color: var(--muted); font-size: 12px; white-space: nowrap; }
 
-.page-symbol-slot:not(.has-symbol) { height: 0; position: relative; }
-.page-symbol-slot:not(.has-symbol) .add-symbol { position: absolute; bottom: 3px; }
+.note-title > .add-symbol { position: absolute; bottom: calc(100% + 3px); }
 @media (hover:hover) and (min-width:761px) {
   .page-note:not(:hover,:focus-within) .add-symbol {opacity:0}
 }
