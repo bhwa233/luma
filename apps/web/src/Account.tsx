@@ -214,6 +214,7 @@ export function AccountSettings({
           </div>
         </div>
         <div className="flex gap-2 flex-wrap">
+          <Button size="sm" variant="outline" onClick={()=>window.open("/account.html","_blank","noopener")}>Luma Account</Button>
           {connected ? (
             <Button
               size="sm"
@@ -382,6 +383,11 @@ export function AccountSettings({
                   void run(() => submit(data));
                 }}
               >
+                {panel === "auth" && !register && (
+                  <Button type="button" variant="outline" disabled={busy} onClick={()=>run(async()=>attach(await api<Account>("account")))}>
+                    使用已登录的 Luma Account
+                  </Button>
+                )}
                 {panel === "password" ? (
                   <Password label="当前密码" name="currentPassword" current />
                 ) : (

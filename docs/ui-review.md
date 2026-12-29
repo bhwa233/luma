@@ -471,3 +471,9 @@ MVP 调整沿用上述桌面列表与手机抽屉稿。普通笔记和表格只�
 用户确认收集与转存方向。[桌面 Stitch](https://stitch.withgoogle.com/projects/15765051880403181157?node-id=b2d65249cd8e4ac99fc2dc9b183be2de) 对应 [列表与详情](design/Collect-0.png)、[转为笔记](design/Collect-convert.png)；[移动 Stitch](https://stitch.withgoogle.com/projects/9255996924054520013?node-id=7d4c1bf8920046e3b3114fa94cfbb7ae) 对应 [移动列表](design/Collect-1.png)、[Pocket 分享](design/Collect-share.png)。
 
 保留 Luma 现有导航，桌面左右分栏，窄屏按列表、详情分步浏览，底部提供快捷操作。收集内容和预览仅使用用户提交的文字、链接和图片。系统选图使用文件控件。Chrome Stable 验收新增、星标、归档、恢复、手机分享草稿、转存与追加。
+
+## Luma Account
+
+采用已确认的 [Stitch 独立账号中心](https://stitch.withgoogle.com/projects/1186500157521101923)。[概览](design/Luma-Account-0.png) 对应 /account.html，[邮箱登录](design/Luma-Account-1.png) 和 [Pocket 授权](design/Luma-Account-2.png) 使用同一入口，[本机同步选择](design/Luma-Account-3.png) 由 Android 在授权后显示。
+
+Chrome Stable 本地验证登录、桌面概览、专属邀请码和手机授权。未上传头像时展示昵称首字。保留旧密码过渡入口。Google 按钮由 Google Identity Services 渲染。未绑定或无活动时按真实数据展示空状态。

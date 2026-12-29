@@ -10,6 +10,8 @@ export interface Env {
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
   MAIL?: SendEmail;
+  ACCOUNT_MAIL?: SendEmail;
+  GOOGLE_CLIENT_ID?: string;
   MAIL_FROM?: string;
   MAIL_TO?: string;
   TURNSTILE_SECRET?: string;

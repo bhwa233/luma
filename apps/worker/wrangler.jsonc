@@ -1,6 +1,7 @@
 {
   "name": "luma",
   "main": "src/index.ts",
+  "send_email": [{"name":"ACCOUNT_MAIL","allowed_sender_addresses":["account@bhwa233.com"]}],
   "ai": { "binding": "AI", "remote": true },
   "compatibility_date": "2026-06-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -37,6 +38,8 @@
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "luma-files" }],
   "env": {
     "production": {
+      "send_email": [{"name":"ACCOUNT_MAIL","allowed_sender_addresses":["account@bhwa233.com"]}],
+      "vars": {"GOOGLE_CLIENT_ID":"595115204052-f5i0lj1g4874tdmvre2hpi8d2pf3ns1a.apps.googleusercontent.com"},
       "name": "luma",
       "workers_dev": true,
       "routes": [

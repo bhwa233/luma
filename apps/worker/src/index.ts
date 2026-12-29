@@ -21,6 +21,7 @@ import { audit, activity, changes } from "./activity";
 import { Hono } from "hono";
 import { keys } from "./keys";
 import { accounts, type AppEnv } from "./auth";
+import {identity} from "./identity";
 import { publicPage, publicField, canPublish } from "./public-page";
 import { digest, type Resource } from "@luma/contracts";
 import type { Env } from "./env";
@@ -982,6 +983,7 @@ app.on(["GET", "POST"], "/api/public/links/:slug", async (c) => {
     });
   return c.json(content, result.status as 200);
 });
+app.route("/api/identity", identity);
 app.route("/api", accounts);
 app.get("/api/share-inventory", async (c) => {
   c.header("Cache-Control", "private, no-store");

@@ -64,6 +64,7 @@ export default defineConfig({
       input: {
         index: fileURLToPath(new URL("./index.html", import.meta.url)),
         workbook: fileURLToPath(new URL("./workbook.html", import.meta.url)),
+        account: fileURLToPath(new URL("./account.html", import.meta.url)),
       },
     },
   },

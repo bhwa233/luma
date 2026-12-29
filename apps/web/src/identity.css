@@ -1,0 +1,233 @@
+body:has(#identity) {
+  height: auto;
+  overflow: auto;
+  background: #f8f7fd;
+  color: #1b1b2b;
+  color-scheme: light;
+}
+#identity {
+  --ink: #191927;
+  --paper: white;
+  --line: #dedde9;
+  --hover: #efecff;
+  --muted: #65657a;
+  font:
+    15px/1.55 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+#identity header,
+#identity .heading,
+#identity section > div,
+.apps,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#identity header {
+  background: white;
+  border-bottom: 1px solid var(--line);
+  padding: 18px 28px;
+  font-size: 18px;
+  font-weight: 720;
+}
+#identity i {
+  display: block;
+  background: #5844da;
+  width: 23px;
+  height: 24px;
+  border-radius: 4px 12px 6px 12px;
+  clip-path: polygon(0 0, 50% 0, 50% 50%, 100% 50%, 100% 100%, 0 100%);
+}
+#identity main {
+  width: min(920px, 94%);
+  margin: 48px auto;
+  text-align: center;
+  padding: 12px;
+}
+#identity .la-card,
+#identity section {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 26px;
+}
+#identity .la-card,
+#identity .consent {
+  max-width: 440px;
+  margin: 10vh auto;
+}
+#identity h1 {
+  font-size: clamp(22px, 3vw, 28px);
+  font-weight: 740;
+  letter-spacing: -0.025em;
+}
+#identity p {
+  color: #65657a;
+  margin: 8px 0 20px;
+}
+#identity label {
+  display: block;
+  text-align: left;
+  margin: 16px 0;
+  font-weight: 560;
+}
+#identity input {
+  border: 1px solid var(--line);
+  height: 46px;
+  margin-top: 6px;
+  border-radius: 12px;
+  color: #191927;
+  background: white;
+}
+#identity [data-variant="default"],
+#identity form button[type="submit"],
+#identity .actions button:last-child {
+  background: #5546d8;
+  color: white;
+}
+#identity button {
+  cursor: pointer;
+  border-radius: 12px;
+  min-height: 40px;
+}
+#identity form button {
+  width: 100%;
+}
+#identity [role="alert"] {
+  color: #ab2533;
+}
+#identity small,
+.google {
+  color: #65657a;
+  font-size: 13px;
+  margin-left: auto;
+}
+#identity .google {
+  min-height: 42px;
+  margin: 18px auto 10px;
+}
+#identity .apps {
+  justify-content: center;
+  gap: 18px;
+  margin-bottom: 22px;
+  color: #5546d8;
+}
+#identity .apps svg:first-child {
+  background: #191927;
+  color: white;
+  border-radius: 14px;
+  width: 50px;
+  height: 50px;
+  padding: 13px;
+}
+#identity .actions button {
+  flex: 1;
+  height: 48px;
+}
+#identity .actions button:last-child {
+  flex: 1.55;
+}
+#identity .consent section {
+  margin: 26px 0;
+  padding: 8px 20px;
+}
+#identity section > div {
+  padding: 14px 0;
+  font-size: 14px;
+  text-align: left;
+}
+#identity section > div + div {
+  border-top: 1px solid #efedf6;
+}
+#identity section > div button {
+  margin-left: auto;
+}
+#identity section svg {
+  color: #5943cd;
+  width: 20px;
+}
+#identity .consent section > div:last-child {
+  color: #65657a;
+  font-size: 13px;
+}
+#identity .la-shell {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  min-height: calc(100dvh - 68px);
+}
+#identity nav {
+  padding: 20px;
+  background: white;
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#identity nav button {
+  justify-content: flex-start;
+  padding: 12px 16px;
+}
+#identity nav button[aria-pressed="true"] {
+  background: #efecff;
+  color: #513acb;
+}
+#identity .avatar {
+  margin: 0 auto 16px;
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: #e6e1ff;
+  color: #4e37c5;
+  font-size: 32px;
+}
+#identity .cards,
+#identity .single {
+  display: grid;
+  gap: 20px;
+  margin: 34px auto;
+  text-align: left;
+}
+#identity .cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#identity .single {
+  max-width: 520px;
+}
+#identity .heading {
+  font-weight: 700;
+  font-size: 17px;
+}
+#identity .heading svg {
+  background: #efecff;
+  padding: 9px;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+}
+@media (max-width: 760px) {
+  #identity .la-shell {
+    display: block;
+  }
+  #identity nav {
+    flex-direction: row;
+    overflow: auto;
+    padding: 10px;
+  }
+  #identity main {
+    margin: 15px auto;
+  }
+  #identity .cards {
+    grid-template-columns: 1fr;
+  }
+  #identity .la-card,
+  #identity .consent {
+    margin: 5vh auto;
+  }
+  #identity section {
+    padding: 18px;
+  }
+}

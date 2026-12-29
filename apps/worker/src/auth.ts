@@ -1,3 +1,4 @@
+import { emailOTP } from "better-auth/plugins/email-otp";
 import { isAPIError } from "better-auth/api";
 import { betterAuth } from "better-auth";
 import { hashPassword } from "better-auth/crypto";
@@ -30,13 +31,38 @@ const signup = credentials.extend({
   password: z.string().min(8).max(128),
   name: z.string().trim().min(1).max(80),
 });
-function auth(c: C) {
+export function auth(c: C) {
   return betterAuth({
     appName: "Luma",
     database: c.env.DB,
     secret: c.env.BETTER_AUTH_SECRET,
     baseURL: new URL(c.req.url).origin,
     telemetry: { enabled: false },
+    socialProviders: c.env.GOOGLE_CLIENT_ID
+      ? { google: { clientId: c.env.GOOGLE_CLIENT_ID, disableSignUp: true } }
+      : {},
+    account: {
+      accountLinking: { disableImplicitLinking: true, allowUnlinkingAll: true },
+    },
+    plugins: [
+      emailOTP({
+        expiresIn: 300,
+        allowedAttempts: 3,
+        storeOTP: "hashed",
+        async sendVerificationOTP({ email, otp }) {
+          if (!c.env.ACCOUNT_MAIL) throw Error("发信服务未配置");
+          await c.env.ACCOUNT_MAIL.send({
+            from: "account@bhwa233.com",
+            to: email,
+            subject: "Luma Account 登录验证码",
+            text:
+              "你的验证码是 " +
+              otp +
+              "，5 分钟内有效。请勿转发。若非本人操作，请忽略。",
+          });
+        },
+      }),
+    ],
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,
@@ -46,7 +72,7 @@ function auth(c: C) {
     logger: { disabled: true },
   });
 }
-function forwardCookies(c: C, response: Response) {
+export function forwardCookies(c: C, response: Response) {
   for (const value of response.headers.getSetCookie())
     c.header("Set-Cookie", value, { append: true });
 }

@@ -166,6 +166,9 @@ type SqlEvent = { seq: number; data: string };
 class Conflict extends Error {}
 export class WorkspaceDO extends DurableObject<Env> {
   private sql = this.ctx.storage.sql;
+  // Only the legacy owner uses the unprefixed bucket keys.
+  private readonly filesPrefix = this.ctx.id.equals(this.env.WORKSPACE.idFromName("personal"))
+    ? "" : "spaces/" + this.ctx.id.toString() + "/";
   private assistant = new Assistant(this.sql, this.env);
   private linkIndex: NoteLinkIndex;
   constructor(ctx: DurableObjectState, env: Env) {
@@ -1036,7 +1039,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       const events = rows.map((r) => JSON.parse(r.data));
       const key = digest(events);
       segments.push(key);
-      const path = "segments/" + key + ".gz";
+      const path = this.filesPrefix + "segments/" + key + ".gz";
       if (!(await this.env.FILES.head(path))) {
         const stream = new Blob([JSON.stringify(events)])
           .stream()
@@ -1050,7 +1053,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const data = { seq, marks, assets, segments, schemaVersion: 1 };
     const hash = digest(data);
     await this.env.FILES.put(
-      "backups/" + seq + "-" + hash + ".json",
+      this.filesPrefix + "backups/" + seq + "-" + hash + ".json",
       JSON.stringify({ ...data, hash, createdAt: new Date().toISOString() }),
     );
     if (this.last() === seq)
@@ -1729,7 +1732,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           }
           const rows = [];
           for (const id of ids.slice(q.offset, q.offset + q.limit)) {
-            const obj = await this.env.FILES.get("assets/" + id);
+            const obj = await this.env.FILES.get(this.filesPrefix + "assets/" + id);
             if (!obj) {
               rows.push({ id, missing: true, refs: refs.get(id) ?? [] });
               continue;
@@ -2483,7 +2486,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             await complete(this.env, input);
           else
             await this.env.FILES.put(
-              "assets/" + assetId,
+              this.filesPrefix + "assets/" + assetId,
               JSON.stringify({
                 name: input.name,
                 data: input.data,
@@ -2683,7 +2686,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             const seq = this.last();
             for (const a of importAssets) {
               if (!referenced.has(a.id)) continue;
-              await this.env.FILES.put("assets/" + a.id, JSON.stringify(a), {
+              await this.env.FILES.put(this.filesPrefix + "assets/" + a.id, JSON.stringify(a), {
                 onlyIf: { etagDoesNotMatch: "*" },
               });
               stageAsset(this.sql, a.id);
@@ -3611,7 +3614,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       if (path !== "/push") return new Response(null, { status: 404 });
       const data = packet.parse(input);
       for (const id of data.assets)
-        if (!(await this.env.FILES.head("assets/" + id)))
+        if (!(await this.env.FILES.head(this.filesPrefix + "assets/" + id)))
           throw Error("附件尚未上传");
       this.ctx.storage.transactionSync(() => {
         if (data.expectedSeq !== undefined && data.expectedSeq !== this.last())

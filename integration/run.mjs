@@ -74,6 +74,7 @@ try {
     execute("--file", "migrations/0004_scopes.sql");
     execute("--file", "migrations/0005_keys_and_accent.sql");
     execute("--file", "migrations/0006_change_groups.sql");
+    execute("--file", "migrations/0007_identity.sql");
   } else
     execFileSync(
       process.execPath,
@@ -117,7 +118,8 @@ try {
       throw Error("本地 Worker 启动失败");
     await sleep(250);
   }
-  if (process.env.LUMA_CASE === "coverage") await import("./coverage.mjs");
+  if (process.env.LUMA_CASE === "identity") await import("./identity.mjs");
+  else if (process.env.LUMA_CASE === "coverage") await import("./coverage.mjs");
   else if (process.env.LUMA_CASE === "clipper") await import("./web-clipper.mjs");
   else if (process.env.LUMA_CASE) await import("./accounts.mjs");
   else await import("./cloud.mjs");
