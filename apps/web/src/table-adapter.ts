@@ -75,10 +75,14 @@ export function conditionalStyle(
   rows: (Record<string, string> & { id: string })[],
   fields: Field[],
   rules: TableView["highlights"],
+  hidden?: ReadonlySet<string>,
 ) {
-  if (!rules?.length) return;
-  const records = rows.map((cells) => ({ id: cells.id, cells }));
-  const compiled = rules.map((rule) => {
+  if (!rules?.length && !hidden) return;
+  const textFields = new Set(
+    fields.filter((f) => f.type === "text").map((f) => f.id),
+  );
+  const records = rules?.length ? rows.map((cells) => ({ id: cells.id, cells })) : [];
+  const compiled = (rules ?? []).map((rule) => {
     const matches = selectRows(
       records,
       fields,
@@ -113,6 +117,11 @@ export function conditionalStyle(
     const field = table.getHeaderField(col, table.columnHeaderLevelCount - 1);
     if (typeof field !== "string") return {};
     const style: { color?: string; bgColor?: string } = {};
+    if (hidden?.has(record.id) && textFields.has(field))
+      style.color =
+        document.documentElement.dataset.theme === "dark"
+          ? "#a1a1aa"
+          : "#71717a";
     for (const { rule, ids, min, max } of compiled) {
       if ((rule.target && rule.target !== field) || !ids.has(record.id))
         continue;

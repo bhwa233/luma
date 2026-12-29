@@ -360,3 +360,74 @@ test("状态选项重命名同步记录和已保存的视图筛选", async ({ pa
     "true",
   );
 });
+
+test("搜索中连续改名，改回后减少暂留数，手动刷新才隐藏", async ({
+  page: p,
+}) => {
+  await p.getByText("迭代计划", { exact: true }).click();
+  const grid = p.locator(".vgrid canvas").first();
+  const input = p.getByRole("textbox", { name: "任务", exact: true });
+  async function rename(y: number, value: string) {
+    await grid.dblclick({ position: { x: 75, y } });
+    await input.fill(value);
+    await input.press("Enter");
+    await saved(p);
+  }
+  await rename(55, "暂留甲");
+  await rename(91, "暂留乙");
+  await p.getByLabel("搜索任务").click();
+  await p.getByPlaceholder("搜索任务").fill("暂留");
+  await rename(55, "修改甲");
+  await rename(91, "修改乙");
+  const refresh = p.getByRole("button", { name: /更新视图/ });
+  await expect(refresh).toContainText("2");
+  await rename(91, "暂留乙");
+  await expect(refresh).toContainText("1");
+  await refresh.click();
+  await expect(refresh).toHaveCount(0);
+  await grid.dblclick({ position: { x: 75, y: 55 } });
+  await expect(input).toHaveValue("暂留乙");
+});
+
+test("已完成改为进行中后可原位改回，清除筛选结束暂留", async ({ page: p }) => {
+  await p.getByText("迭代计划", { exact: true }).click();
+  await p.getByRole("button", { name: "筛选", exact: true }).click();
+  await p.getByLabel("按状态筛选").click();
+  await p.getByRole("option", { name: "已完成" }).click();
+  const grid = p.locator(".vgrid canvas").first();
+  const refresh = p.getByRole("button", { name: /更新视图/ });
+  async function status(name: string) {
+    await grid.click({
+      position: { x: (await grid.boundingBox())!.width * 0.44, y: 56 },
+    });
+    await p.getByRole("option", { name }).click();
+    await saved(p);
+  }
+  await status("进行中");
+  await expect(refresh).toContainText("1");
+  await status("已完成");
+  await expect(refresh).toHaveCount(0);
+  await status("进行中");
+  await expect(refresh).toContainText("1");
+  await p.getByLabel("关闭并清除").click();
+  await expect(refresh).toHaveCount(0);
+});
+
+test("按日期排序时修改截止日期，更新视图后才移动", async ({ page: p }) => {
+  await p.getByText("迭代计划", { exact: true }).click();
+  await p.getByText("排序", { exact: true }).click();
+  const grid = p.locator(".vgrid canvas").first();
+  const position = { x: (await grid.boundingBox())!.width * 0.72, y: 56 };
+  await grid.dblclick({ position });
+  const date = p.getByLabel("截止日期", { exact: true });
+  await date.fill("2099-12-22");
+  await date.press("Enter");
+  await saved(p);
+  await grid.dblclick({ position });
+  await expect(date).toHaveValue("2099-12-22");
+  await date.press("Escape");
+  await p.getByRole("button", { name: /更新视图/ }).click();
+  await grid.dblclick({ position });
+  await expect(date).toBeVisible();
+  await expect(date).not.toHaveValue("2099-12-22");
+});

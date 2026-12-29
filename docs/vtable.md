@@ -117,3 +117,7 @@ VTable 1.26.9 以画布为滚动容器，原生滚动条无法贴到页面底部
 ### 只读历史预览
 
 VersionPreview 复用 useCanvasGrid、gridTags 和共享视图投影。用 VTable 的 rowSeriesNumber、customComputeRowHeight、单元格样式、showTooltip 和 scrollToCell 呈现历史，未绑定编辑或写入事件。比较时按记录 ID 与字段 ID 对齐，变更项可临时显示在筛选范围外。关闭高亮可单独查看所选版本。写入画布和提示前应用历史字段遮罩。回归见 tests/version-preview.spec.ts 和 tests/grid-selection.spec.ts。
+
+## 编辑后暂留记录
+
+ListTable 1.26.9 的 setRecords 可替换显示记录，updateFilterRules 会重新筛选数据源。Luma 在 Grid 外层通过共享查询计算实际结果，另用 held-rows 保存当前视图本地编辑行的序号和分组，交给现有 setRecords 渲染。这样可以保留多行位置，同时让统计读取实际结果。无内部 API 依赖。维护时需同步视图条件的重置范围，回归批量编辑、改回、删除、跨组、排序、新增及可编辑分享页。

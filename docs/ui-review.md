@@ -481,3 +481,7 @@ Chrome Stable 本地验证登录、桌面概览、专属邀请码和手机授权
 ### Luma Account 安全设置与用户管理（2026-12-29）
 
 采用 [Stitch 桌面与手机补稿](https://stitch.withgoogle.com/projects/1186500157521101923?node-id=379215c7c13a4fc4875ba6f87c3b86b3) · [原图](design/Luma-Account-security.png)。从 /account 的登录与安全、个人资料和管理员专属用户管理进入。使用 Chrome Stable 对照桌面和 390px 手机布局，保留紫色卡片、侧栏和手机折叠菜单。验证码改用单个可粘贴输入框，二维码按需显示，恢复码只在开启成功时展示。无 Google 配置的本地测试显示未配置提示。登录和 Pocket 确认沿用上方已确认稿件。
+
+## 多维表格编辑后更新视图
+
+Grid 与手机列表采用 [Stitch 桌面和 375px 局部稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=a5d710205e6a48d7a4e39b528ac47f4e)（[原图](design/held-grid.png)）。Chrome Stable 已核对桌面和窄屏。工具栏预留按钮位置，避免首次修改使表格下移。沿用现有主题色和工具栏顺序，普通文本淡化，状态标签保留原色。底部统计按当前筛选结果计算，暂留数显示在更新按钮中。

@@ -145,6 +145,7 @@ export function Layouts({
   notes,
   open,
   selected,
+  hidden,
 }: {
   table: Sheet;
   primary: Field;
@@ -157,6 +158,7 @@ export function Layouts({
   notes: Resource[];
   open: (id: string) => void;
   selected?: string;
+  hidden?: ReadonlySet<string>;
 }) {
   const [fold, collapse] = useState<string[]>([]);
   const calendar = view.layout === "calendar",
@@ -200,7 +202,15 @@ export function Layouts({
             }
           />
         )}
-        <span className="w-full truncate text-left">{label}</span>
+        <span
+          className={
+            hidden?.has(r.id)
+              ? "w-full truncate text-left text-muted-foreground"
+              : "w-full truncate text-left"
+          }
+        >
+          {label}
+        </span>
         <span className="w-full truncate text-left font-normal text-muted-foreground">
           {columns
             .filter((f) => f.id !== title.id)

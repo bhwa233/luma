@@ -702,3 +702,40 @@ test("多选标签按文字宽度横排，窄列自动换行", async ({ page }) 
   await expect.poll(() => panels(49)).toBe(2);
   await expect.poll(() => panels(73)).toBe(2);
 });
+
+test("共享表格修改后立即提交，刷新视图才筛除", async ({ page: p }) => {
+  const payload = {
+    live: true,
+    title: "清单",
+    mode: "edit",
+    revision: 0,
+    keyField: "label",
+    fields: [{ id: "label", title: "标签", type: "text" }],
+    rows: [{ id: "one", cells: { label: "原文" } }],
+  };
+  await p.route("**/s/links/example", (r) =>
+    r.fulfill({ contentType: "text/html", body: publicLinkHtml(payload) }),
+  );
+  const changes: any[] = [];
+  await p.route("**/api/public/links/example", (r) => {
+    if (r.request().method() === "POST") {
+      changes.push(r.request().postDataJSON());
+      return r.fulfill({ json: { revision: 1 } });
+    }
+    return r.fulfill({ json: payload });
+  });
+  await p.goto("/s/links/example");
+  await p.getByLabel("搜索标签").click();
+  await p.getByPlaceholder("搜索标签").fill("原文");
+  await p
+    .locator(".vgrid canvas")
+    .first()
+    .dblclick({ position: { x: 65, y: 55 } });
+  const input = p.getByRole("textbox", { name: "标签", exact: true });
+  await input.fill("已修改");
+  await input.press("Enter");
+  await expect.poll(() => changes.length).toBe(1);
+  await p.getByRole("button", { name: /更新视图/ }).click();
+  await emptyGrid(p, "没有符合条件的记录");
+  expect(changes).toHaveLength(1);
+});

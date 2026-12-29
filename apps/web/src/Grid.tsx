@@ -1,3 +1,4 @@
+import { capturePositions, placeRows } from "./held-rows";
 import { bindGridViewport } from "./grid-viewport";
 import { bindQuickInsert, pasteExpansion } from "./grid-insert";
 import { additionalTextFields, insertFieldOrder } from "@luma/contracts";
@@ -16,7 +17,7 @@ import {
 } from "./column-widths";
 import { WidthDialog, widthMenu, type SizeTarget } from "./ColumnSizing";
 import { TransferRecords } from "./TransferRecords";
-import { TableCellsSplit } from "lucide-react";
+import { RefreshCw, TableCellsSplit } from "lucide-react";
 import { frozenColumns } from "@luma/contracts";
 import RangeTools, { type RangeTarget } from "./RangeTools";
 import { useEffect, lazy as lazyView, Suspense as ViewLoader } from "react";
@@ -242,6 +243,18 @@ function SheetGrid(props: Props) {
     ) {
       warn(tr("请先解锁视图"));
       return;
+    }
+    if (canHold && t.rows !== table.rows && c.op !== "view") {
+      setHeld({
+        scope,
+        positions: capturePositions(
+          table.rows,
+          t.rows,
+          rows,
+          positions,
+          !!(sort || view.sorts?.length || tree),
+        ),
+      });
     }
     return props.save(t, c);
   };
@@ -704,7 +717,7 @@ function SheetGrid(props: Props) {
   }
   const linked = link.selection;
   const filterLink = linked?.action === "filter" ? linked : undefined;
-  const rows = useMemo(
+  const currentRows = useMemo(
     () =>
       project(
         temporary
@@ -733,6 +746,60 @@ function SheetGrid(props: Props) {
       folded,
     ],
   );
+  const gridView = !view.layout || view.layout === "grid";
+  const canHold =
+    gridView &&
+    !view.readOnly &&
+    !!(
+      query ||
+      temporary ||
+      filter ||
+      view.conditions?.length ||
+      view.extraConditions?.length ||
+      sort ||
+      view.sorts?.length ||
+      view.group
+    );
+  const scope = JSON.stringify([
+    table.id,
+    view.id,
+    canHold,
+    query,
+    temporary,
+    filter,
+    view.conditions,
+    view.extraConditions,
+    view.matchAny,
+    view.extraAny,
+    view.eitherGroup,
+    sort,
+    view.sorts,
+    view.group,
+    view.subgroup,
+    view.hideEmptyGroups,
+    tree,
+    tree ? [...folded] : null,
+    filterLink && [...filterLink.indices],
+  ]);
+  const [held, setHeld] = useState<{
+    scope: string;
+    positions: ReturnType<typeof capturePositions>;
+  }>();
+  const positions = useMemo(
+    () => (held?.scope === scope ? held.positions : new Map<string, never>()),
+    [held, scope],
+  );
+  const {
+    rows,
+    hidden,
+    count: pendingCount,
+  } = useMemo(
+    () => placeRows(currentRows, projected, positions),
+    [currentRows, projected, positions],
+  );
+  useLayoutEffect(() => {
+    if (held && (!pendingCount || held.scope !== scope)) setHeld(undefined);
+  }, [held, scope, pendingCount]);
   function treeActions(id: string) {
     const parent = graph.byId.get(id)?.parentId;
     const previous = rows[rows.findIndex((r) => r.id === id) - 1];
@@ -779,23 +846,26 @@ function SheetGrid(props: Props) {
       },
     ];
   }
-  const grouped = view.group
-    ? new Set(rows.map((r) => r.__group)).size +
-      (view.subgroup
-        ? new Set(rows.map((r) => JSON.stringify([r.__group, r.__subgroup])))
-            .size
-        : 0)
-    : 0;
+  const countGroups = (rows: typeof currentRows) =>
+    view.group
+      ? new Set(rows.map((r) => r.__group)).size +
+        (view.subgroup
+          ? new Set(rows.map((r) => JSON.stringify([r.__group, r.__subgroup])))
+              .size
+          : 0)
+      : 0;
+  const grouped = countGroups(rows);
+  const currentGroups = rows === currentRows ? grouped : countGroups(currentRows);
   const buckets = useMemo(() => {
     const groups = new Map<string, typeof rows>();
     if (view.group)
-      for (const row of rows) {
+      for (const row of currentRows) {
         const key = JSON.stringify([row.__group, row.__subgroup]);
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key)!.push(row);
       }
     return groups;
-  }, [view.group, rows]);
+  }, [view.group, currentRows]);
   const checked = rows.filter((r) => picked.includes(r.id)).map((r) => r.id);
   const editable = fields.filter(
     (f) =>
@@ -905,8 +975,14 @@ function SheetGrid(props: Props) {
     [guest, columns, table.id],
   );
   const styles = useMemo(
-    () => conditionalStyle(rows, fields, view.highlights),
-    [rows, fields, view.highlights],
+    () =>
+      conditionalStyle(
+        rows,
+        fields,
+        view.highlights,
+        canHold ? hidden : undefined,
+      ),
+    [rows, fields, view.highlights, canHold, hidden],
   );
   const styleRef = useRef(styles);
   styleRef.current = styles;
@@ -2178,7 +2254,6 @@ function SheetGrid(props: Props) {
     instance.selectCell(cell.col, cell.row);
     instance.getElement().focus();
   }
-  const gridView = !view.layout || view.layout === "grid";
   const panel = useRef<HTMLDivElement>(null);
   const targetRow =
     linked && rows.find((r) => linked.indices.has(byRecord.get(r.id)!));
@@ -2684,6 +2759,28 @@ function SheetGrid(props: Props) {
             )}
           </>
         )}
+        {/* Reserve the button footprint so the first edit cannot wrap the toolbar and shift the grid. */}
+        {canHold && (
+          <Button
+            className={pendingCount ? undefined : "invisible"}
+            disabled={!pendingCount}
+            aria-hidden={!pendingCount}
+            variant="ghost"
+            size="sm"
+            aria-label={tr("更新视图") + " (" + pendingCount + ")"}
+            title={tr(
+              "{count} 条记录的位置或可见性已变化，点击重新应用筛选和排序。",
+            ).replace("{count}", String(pendingCount))}
+            onClick={() => setHeld(undefined)}
+          >
+            <RefreshCw className="text-primary" />
+            <span className="max-sm:hidden">{tr("更新视图")}</span>
+            <span className="sm:hidden">{tr("更新")}</span>
+            <span className="rounded bg-primary/10 px-1.5 text-xs text-primary tabular-nums">
+              {pendingCount}
+            </span>
+          </Button>
+        )}
         {gridView && !asList && (
           <Button
             size="icon-sm"
@@ -2982,6 +3079,7 @@ function SheetGrid(props: Props) {
           </ViewLoader>
         ) : asList || (view.layout && view.layout !== "grid") ? (
           <Layouts
+            hidden={hidden}
             primary={primary}
             table={table}
             key={view.id}
@@ -3547,11 +3645,11 @@ function SheetGrid(props: Props) {
             )}
             <div className="grid-summary sticky bottom-0 z-20 flex gap-4 overflow-x-auto whitespace-nowrap text-xs border-t border-border text-muted-foreground px-3 py-2 bg-muted">
               <span>
-                {tr("共")} {rows.length} {tr("条记录")}
+                {tr("共")} {currentRows.length} {tr("条记录")}
               </span>
-              {!!grouped && (
+              {!!currentGroups && (
                 <span>
-                  {grouped} {tr("个分组")}
+                  {currentGroups} {tr("个分组")}
                 </span>
               )}
               {columns
@@ -3563,7 +3661,7 @@ function SheetGrid(props: Props) {
                       <NumericSummary
                         key={view.id}
                         field={f}
-                        rows={rows}
+                        rows={currentRows}
                         groups={buckets}
                         mode={view.stats?.[f.id] ?? "sum"}
                         change={
@@ -3578,7 +3676,7 @@ function SheetGrid(props: Props) {
                       />
                     ) : f.type === "check" ? (
                       tr("已勾选 ") +
-                      rows.filter(
+                      currentRows.filter(
                         (r) => (r as Record<string, string>)[f.id] === "1",
                       ).length
                     ) : (
@@ -3587,7 +3685,7 @@ function SheetGrid(props: Props) {
                           (o) =>
                             o +
                             " " +
-                            rows.filter(
+                            currentRows.filter(
                               (r) => (r as Record<string, string>)[f.id] === o,
                             ).length,
                         )

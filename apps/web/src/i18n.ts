@@ -1563,6 +1563,8 @@ const messages: Record<string, string> = {
   条件查询记录: "Query records",
   批量编辑记录: "Batch records",
   更新字段: "Update field",
+  "{count} 条记录的位置或可见性已变化，点击重新应用筛选和排序。": "Position or visibility changed for {count} records. Click to reapply filters and sorting.",
+  更新: "Update",
   更新视图: "Update view",
   删除视图: "Delete view",
   编辑工作流草稿: "Update workflow",
