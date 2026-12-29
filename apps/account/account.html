@@ -4,6 +4,19 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="referrer" content="strict-origin" />
+    <script>
+      // Match the first paint to the account preference before React loads.
+      let preference;
+      try {
+        preference = localStorage.getItem("luma-account-theme");
+      } catch {}
+      const night = preference === "dark" ||
+        (preference !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.dataset.theme = night ? "dark" : "light";
+    </script>
+    <style>
+      html[data-theme="dark"] { background: #131318; }
+    </style>
     <title>Luma Account</title>
   </head>
   <body>

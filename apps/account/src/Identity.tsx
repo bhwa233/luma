@@ -11,7 +11,15 @@ import {
 } from "@better-auth-ui/react/plugins/email-otp";
 import { QRCodeSVG } from "qrcode.react";
 import { client, cache } from "./client";
-import { Menu, Users, KeyRound, Smartphone } from "lucide-react";
+import { useAppearance } from "./appearance";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+} from "../../web/src/ui/dropdown-menu";
+import { Moon, Sun, Menu, Users, KeyRound, Smartphone } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -193,6 +201,7 @@ function Google({
   );
 }
 function App() {
+  const { mode: appearance, dark, select } = useAppearance();
   const [info, set] = useState<State>(),
     [mode, change] = useState("mail"),
     [email, mail] = useState(""),
@@ -355,6 +364,18 @@ function App() {
       )}
       <i />
       Luma Account
+      <DropdownMenu>
+        <DropdownMenuTrigger aria-label="切换主题" className="appearance-toggle">
+          {dark ? <Moon size={20} /> : <Sun size={20} />}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuRadioGroup value={appearance} onValueChange={select}>
+            <DropdownMenuRadioItem closeOnClick value="system">跟随系统</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem closeOnClick value="light">浅色</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem closeOnClick value="dark">深色</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </header>
   );
   const logout = () =>

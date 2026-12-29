@@ -47,6 +47,28 @@ try {
   const headers = { "x-luma": "1" };
   await page.goto(base + "/account.html");
   await page.getByText("登录 Luma Account").waitFor();
+  const theme = async (label) => {
+    await page.getByRole("button", { name: /切换主题/ }).click();
+    await page.getByRole("menuitemradio", { name: label }).click();
+    await page.getByRole("menu").waitFor({ state: "hidden" });
+  };
+  const scheme = (expected) =>
+    page.waitForFunction(
+      (value) =>
+        getComputedStyle(document.documentElement).colorScheme === value,
+      expected,
+    );
+  await page.emulateMedia({ colorScheme: "dark" });
+  await scheme("dark");
+  await theme("浅色");
+  await scheme("light");
+  await page.reload();
+  await scheme("light");
+  await page.emulateMedia({ colorScheme: "light" });
+  await theme("深色");
+  await scheme("dark");
+  await page.reload();
+  await scheme("dark");
   await page.getByLabel("邮箱地址").fill(email);
   await page.getByRole("button", { name: "获取验证码" }).click();
   console.log("invitation", await page.getByRole("alert").innerText());
@@ -97,6 +119,12 @@ try {
     await page.evaluate(() => document.documentElement.scrollWidth),
     390,
   );
+  await scheme("dark");
+  await theme("跟随系统");
+  await scheme("light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await scheme("dark");
+  console.log("Theme override, persistence and live system changes passed");
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("WebAuthn.enable");
   await cdp.send("WebAuthn.addVirtualAuthenticator", {

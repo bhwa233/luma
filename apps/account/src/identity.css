@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 @source "../../web/src/ui";
 @theme inline {
   --color-destructive: var(--destructive);
@@ -21,16 +22,10 @@
 body:has(#identity) {
   height: auto;
   overflow: auto;
-  background: #f8f7fd;
-  color: #1b1b2b;
-  color-scheme: light;
+  background: var(--canvas);
+  color: var(--ink);
 }
 #identity {
-  --ink: #191927;
-  --paper: white;
-  --line: #dedde9;
-  --hover: #efecff;
-  --muted: #65657a;
   font:
     15px/1.55 system-ui,
     sans-serif;
@@ -46,7 +41,7 @@ body:has(#identity) {
   gap: 12px;
 }
 #identity header {
-  background: white;
+  background: var(--paper);
   border-bottom: 1px solid var(--line);
   padding: 18px 28px;
   font-size: 18px;
@@ -54,7 +49,7 @@ body:has(#identity) {
 }
 #identity i {
   display: block;
-  background: #5844da;
+  background: var(--blue);
   width: 23px;
   height: 24px;
   border-radius: 4px 12px 6px 12px;
@@ -68,7 +63,7 @@ body:has(#identity) {
 }
 #identity .la-card,
 #identity section {
-  background: white;
+  background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 22px;
   padding: 26px;
@@ -84,7 +79,7 @@ body:has(#identity) {
   letter-spacing: -0.025em;
 }
 #identity p {
-  color: #65657a;
+  color: var(--muted);
   margin: 8px 0 20px;
 }
 #identity label {
@@ -98,14 +93,14 @@ body:has(#identity) {
   height: 46px;
   margin-top: 6px;
   border-radius: 12px;
-  color: #191927;
-  background: white;
+  color: var(--ink);
+  background: var(--paper);
 }
 #identity [data-variant="default"],
 #identity form button[type="submit"],
 #identity .actions button:last-child {
-  background: #5546d8;
-  color: white;
+  background: var(--action);
+  color: var(--on-action);
 }
 #identity button {
   cursor: pointer;
@@ -116,11 +111,11 @@ body:has(#identity) {
   width: 100%;
 }
 #identity [role="alert"] {
-  color: #ab2533;
+  color: var(--destructive);
 }
 #identity small,
 .google {
-  color: #65657a;
+  color: var(--muted);
   font-size: 13px;
   margin-left: auto;
 }
@@ -132,11 +127,11 @@ body:has(#identity) {
   justify-content: center;
   gap: 18px;
   margin-bottom: 22px;
-  color: #5546d8;
+  color: var(--blue);
 }
 #identity .apps svg:first-child {
-  background: #191927;
-  color: white;
+  background: var(--ink);
+  color: var(--paper);
   border-radius: 14px;
   width: 50px;
   height: 50px;
@@ -165,11 +160,11 @@ body:has(#identity) {
   margin-left: auto;
 }
 #identity section svg {
-  color: #5943cd;
+  color: var(--blue);
   width: 20px;
 }
 #identity .consent section > div:last-child {
-  color: #65657a;
+  color: var(--muted);
   font-size: 13px;
 }
 #identity .la-shell {
@@ -179,7 +174,7 @@ body:has(#identity) {
 }
 #identity nav {
   padding: 20px;
-  background: white;
+  background: var(--paper);
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
@@ -190,8 +185,8 @@ body:has(#identity) {
   padding: 12px 16px;
 }
 #identity nav button[aria-pressed="true"] {
-  background: #efecff;
-  color: #513acb;
+  background: var(--hover);
+  color: var(--blue);
 }
 #identity .avatar {
   margin: 0 auto 16px;
@@ -200,8 +195,8 @@ body:has(#identity) {
   width: 76px;
   height: 76px;
   border-radius: 50%;
-  background: #e6e1ff;
-  color: #4e37c5;
+  background: var(--selected);
+  color: var(--blue);
   font-size: 32px;
 }
 #identity .cards,
@@ -222,7 +217,7 @@ body:has(#identity) {
   font-size: 17px;
 }
 #identity .heading svg {
-  background: #efecff;
+  background: var(--hover);
   padding: 9px;
   width: 38px;
   height: 38px;
@@ -265,17 +260,6 @@ body:has(#identity) {
   max-width: 360px;
   overflow: hidden;
 }
-:root {
-  --paper: #fff;
-  --ink: #1b1b2b;
-  --line: #dedde9;
-  --panel: #f4f2ff;
-  --muted: #65657a;
-  --blue: #5546d8;
-  --hover: #efecff;
-  --selected: #e6e1ff;
-  --destructive: #ab2533;
-}
 #identity .avatar img {
   border-radius: 50%;
   width: 100%;
@@ -295,12 +279,15 @@ body:has(#identity) {
   margin-top: 0;
 }
 #identity section > svg {
+  background: white;
+  color: black;
+  padding: 8px;
   width: 160px;
   height: 160px;
   margin: auto;
 }
 #identity pre {
-  background: #f4f2ff;
+  background: var(--panel);
   border-radius: 12px;
   line-height: 1.9;
   padding: 14px;
@@ -317,7 +304,7 @@ body:has(#identity) {
   max-width: 640px;
 }
 #identity [role="status"] {
-  color: #4235ac;
+  color: var(--blue);
 }
 #identity .intro {
   max-width: 640px;
@@ -346,4 +333,45 @@ body:has(#identity) {
   #identity .single {
     margin-top: 18px;
   }
+}
+
+:root {
+  color-scheme: light;
+  --canvas: #f8f7fd;
+  --paper: #fff;
+  --ink: #191927;
+  --line: #dedde9;
+  --panel: #f4f2ff;
+  --muted: #65657a;
+  --blue: #5546d8;
+  --hover: #efecff;
+  --selected: #e6e1ff;
+  --destructive: #ab2533;
+  --action: var(--blue);
+  --on-action: white;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #131318;
+  --paper: #1f1f24;
+  --ink: #f2f0fb;
+  --line: #393843;
+  --panel: #272632;
+  --muted: #b6b4c6;
+  --blue: #b4abff;
+  --hover: #302c4b;
+  --selected: #3a345a;
+  --destructive: #ff9da5;
+  --action: #9186ff;
+  --on-action: #131225;
+}
+#identity .appearance-toggle {
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  width: 40px;
+  color: var(--blue);
+}
+#identity .appearance-toggle:is(:hover, [aria-expanded="true"]) {
+  background: var(--hover);
 }

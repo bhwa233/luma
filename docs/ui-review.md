@@ -485,3 +485,7 @@ Chrome Stable 本地验证登录、桌面概览、专属邀请码和手机授权
 ## 多维表格编辑后更新视图
 
 Grid 与手机列表采用 [Stitch 桌面和 375px 局部稿](https://stitch.withgoogle.com/projects/240401153725006838?node-id=a5d710205e6a48d7a4e39b528ac47f4e)（[原图](design/held-grid.png)）。Chrome Stable 已核对桌面和窄屏。工具栏预留按钮位置，避免首次修改使表格下移。沿用现有主题色和工具栏顺序，普通文本淡化，状态标签保留原色。底部统计按当前筛选结果计算，暂留数显示在更新按钮中。
+
+### Luma Account 主题切换（2026-12-29）
+
+[Stitch 深色桌面与手机对照稿](https://stitch.withgoogle.com/projects/1186500157521101923?node-id=ab0d2dc51e4441f6b7f3e1f10fd95a32) · [原图](design/Luma-Account-Dark.png)。Chrome Stable 核对桌面与 390px 手机布局，沿用现有侧栏及手机折叠菜单，应用深灰卡片、紫色按钮与浅色文字。页头右侧主题菜单可选跟随系统、浅色、深色，默认跟随系统。偏好按浏览器来源保存，登录、账号管理与 Pocket 授权页共用，同源标签页同步。
