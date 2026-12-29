@@ -752,6 +752,7 @@ function SheetGrid(props: Props) {
     !view.readOnly &&
     !!(
       query ||
+      filterLink ||
       temporary ||
       filter ||
       view.conditions?.length ||
@@ -2125,7 +2126,8 @@ function SheetGrid(props: Props) {
     parentId?: string,
     index = latest.current.table.rows.length,
   ) {
-    search("");
+    // Clearing search here would reset all held rows before the new editor opens.
+    if (!gridView) search("");
     const id = crypto.randomUUID();
     const template = table.recordTemplates?.find((t) => t.id === templateId);
     if (template?.doc && table.detailMode === "off")

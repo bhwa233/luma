@@ -735,7 +735,15 @@ test("共享表格修改后立即提交，刷新视图才筛除", async ({ page:
   await input.fill("已修改");
   await input.press("Enter");
   await expect.poll(() => changes.length).toBe(1);
-  await p.getByRole("button", { name: /更新视图/ }).click();
+  await p.getByText("新增行", { exact: true }).click();
+  await expect(p.getByPlaceholder("搜索标签")).toHaveValue("原文");
+  await input.fill("新增标签");
+  await input.press("Enter");
+  await expect.poll(() => changes.length).toBe(2);
+  expect(changes[1].change.cells.label).toBe("新增标签");
+  const refresh = p.getByRole("button", { name: /更新视图/ });
+  await expect(refresh).toContainText("2");
+  await refresh.click();
   await emptyGrid(p, "没有符合条件的记录");
-  expect(changes).toHaveLength(1);
+  expect(changes).toHaveLength(2);
 });

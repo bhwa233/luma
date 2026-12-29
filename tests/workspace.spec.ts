@@ -431,3 +431,50 @@ test("按日期排序时修改截止日期，更新视图后才移动", async ({
   await expect(date).toBeVisible();
   await expect(date).not.toHaveValue("2099-12-22");
 });
+
+for (const mode of ["筛选", "搜索", "筛选加搜索", "空结果筛选"]) {
+  test(
+    mode + "中连续新增不匹配记录，保持可编辑直到更新视图",
+    async ({ page: p }) => {
+      await p.getByText("迭代计划", { exact: true }).click();
+      const empty = mode === "空结果筛选";
+      if (mode !== "搜索") {
+        await p.getByText("筛选", { exact: true }).click();
+        await p.getByLabel("多条件筛选").click();
+        await p.getByText("添加条件").click();
+        await p
+          .getByLabel("条件值 1")
+          .fill(empty ? "无匹配的标题" : "多维表视图");
+        await p.keyboard.press("Escape");
+      }
+      if (mode.includes("搜索")) {
+        await p.getByLabel("搜索任务").click();
+        await p.getByPlaceholder("搜索任务").fill("多维表视图");
+      }
+      await expect(
+        p.getByText(empty ? "共 0 条记录" : "共 1 条记录"),
+      ).toBeVisible();
+      const refresh = p.getByRole("button", { name: /更新视图/ });
+      const input = p.getByRole("textbox", { name: "任务", exact: true });
+      for (const i of [1, 2]) {
+        await p.getByText("新增行", { exact: true }).click();
+        await expect(input).toBeVisible();
+        await input.fill("新任务" + i);
+        await input.press("Enter");
+        await saved(p);
+        await expect(refresh).toContainText(String(i));
+      }
+      const grid = p.locator(".vgrid canvas").first();
+      await grid.dblclick({ position: { x: 75, y: empty ? 55 : 91 } });
+      await expect(input).toHaveValue("新任务1");
+      await input.press("Escape");
+      await refresh.click();
+      await expect(refresh).toHaveCount(0);
+      await expect(
+        p.getByText(empty ? "共 0 条记录" : "共 1 条记录"),
+      ).toBeVisible();
+      await p.getByLabel("关闭并清除").click();
+      await expect(p.getByText("共 10 条记录")).toBeVisible();
+    },
+  );
+}
