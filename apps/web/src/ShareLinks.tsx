@@ -80,18 +80,17 @@ export function ShareLinks({ items, item, synced }: Props) {
         action: "list_public_links",
         id: item?.id,
       }),
-      api<{ resource: string; slug: string }[]>("share-inventory"),
+      item ? [] : api<{ resource: string; slug: string }[]>("share-inventory"),
     ]);
     set(data.links.sort((a, b) => b.created - a.created));
-    legacy([
-      ...data.legacy,
-      ...classic
-        .map(({ resource, slug }) => {
+    if (!item)
+      legacy([
+        ...data.legacy,
+        ...classic.map(({ resource, slug }) => {
           const [id, map] = resource.split(".map.");
           return { id, map, slug, mode: "classic" as const };
-        })
-        .filter((l) => !item || l.id === item.id),
-    ]);
+        }),
+      ]);
     pick([]);
   }
   useEffect(() => {
@@ -156,6 +155,16 @@ export function ShareLinks({ items, item, synced }: Props) {
       (!status || state(l) === status) &&
       matches([title(l.id), l.name, url(l.slug)].join(" ")),
   );
+  const published =
+    item || status
+      ? []
+      : old.filter(
+          (l) =>
+            matches(title(l.id) + " " + l.slug) &&
+            (!mode ||
+              mode === l.mode ||
+              (l.mode === "classic" && mode === "read")),
+        );
   const notice = msg && (
     <p role="status" className="text-xs break-all text-muted-foreground">
       {msg}
@@ -419,54 +428,44 @@ export function ShareLinks({ items, item, synced }: Props) {
             </div>
           );
         })}
-        {!visible.length && (
+        {!visible.length && !published.length && (
           <p className="p-4 text-center text-xs text-muted-foreground">
-            {item ? "尚未创建独立链接" : "没有匹配的独立链接"}
+            {item ? "尚未创建链接" : "没有匹配的链接"}
           </p>
         )}
       </div>
-      {!status &&
-        old
-          .filter(
-            (l) =>
-              matches(title(l.id) + " " + l.slug) &&
-              (!mode ||
-                mode === l.mode ||
-                (l.mode === "classic" && mode === "read")),
-          )
-          .map((l) => {
-            const address =
-              location.origin +
-              (l.mode === "classic" ? "/s/" : "/s/links/") +
-              l.slug;
-            return (
-              <div
-                key={l.slug}
-                className="flex items-center gap-1 text-xs text-muted-foreground"
-              >
-                <a
-                  className="flex-1 truncate underline"
-                  target="_blank"
-                  rel="noreferrer"
-                  href={address}
-                >
-                  {title(l.id)} ·{" "}
-                  {l.map
-                    ? "地图"
-                    : l.mode === "classic"
-                      ? "原只读分享"
-                      : l.mode === "directory"
-                        ? "关联清单"
-                        : modes[l.mode]}{" "}
-                  · …{l.slug.slice(-6)}
-                </a>
-                在原分享设置中管理
-                <Button variant="ghost" size="sm" onClick={() => copy(address)}>
-                  <Copy />
-                </Button>
-              </div>
-            );
-          })}
+      {published.map((l) => {
+        const address =
+          location.origin +
+          (l.mode === "classic" ? "/s/" : "/s/links/") +
+          l.slug;
+        return (
+          <div
+            key={l.slug}
+            className="flex items-center gap-1 text-xs text-muted-foreground"
+          >
+            <a
+              className="flex-1 truncate underline"
+              target="_blank"
+              rel="noreferrer"
+              href={address}
+            >
+              {title(l.id)} ·{" "}
+              {l.map
+                ? "地图"
+                : l.mode === "classic"
+                  ? "原只读分享"
+                  : l.mode === "directory"
+                    ? "关联清单"
+                    : modes[l.mode]}{" "}
+              · …{l.slug.slice(-6)}
+            </a>
+            <Button variant="ghost" size="sm" onClick={() => copy(address)}>
+              <Copy />
+            </Button>
+          </div>
+        );
+      })}
     </div>
   );
 }

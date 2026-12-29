@@ -199,83 +199,73 @@ test("分享笔记桌面分页、过滤、详情和手机列表，品牌不换�
   await expect(sheet).toBeHidden();
   await expect(grid.getByLabel("搜索记录")).toHaveValue("餐厅 462");
 });
-test("分享设置沿用链接，下载默认关闭，单次切换即可撤销", async ({
-  page: p,
-}) => {
-  await p.emulateMedia({ colorScheme: "dark" });
-  await p.addInitScript(() => {
-    localStorage.setItem(
-      "luma-profile",
-      JSON.stringify({
-        userId: "fixture",
-        name: "Test",
-        email: "test@example.org",
-      }),
-    );
-    localStorage.cloud = "fixture";
-  });
-  await p.routeWebSocket("**/api/socket", () => {});
-  let slug = "",
-    download = false;
-  await p.route("**/api/**", (r) => {
-    const req = r.request();
-    if (req.url().includes("/shares/")) {
-      if (req.method() === "DELETE") slug = "";
-      if (req.method() === "POST") {
-        slug = "example";
-        download = req.postDataJSON().download;
+for (const id of ["intro", "plan"])
+  test("新版分享入口 " + id, async ({ page: p }) => {
+    await p.emulateMedia({ colorScheme: "dark" });
+    await p.addInitScript(() => {
+      localStorage.setItem(
+        "luma-profile",
+        JSON.stringify({
+          userId: "fixture",
+          name: "Test",
+          email: "test@example.org",
+        }),
+      );
+      localStorage.cloud = "fixture";
+    });
+    await p.routeWebSocket("**/api/socket", () => {});
+    const requests: string[] = [];
+    await p.route("**/api/**", (r) => {
+      const req = r.request();
+      const path = new URL(req.url()).pathname;
+      if (path.includes("/shares/") || path.endsWith("/share-inventory"))
+        requests.push(path);
+      if (path.endsWith("/directory")) {
+        requests.push(req.postDataJSON().action);
+        return r.fulfill({
+          json: { links: [], legacy: [{ id, slug: "previous", mode: "read" }] },
+        });
       }
       return r.fulfill({
-        json: {
-          slug,
-          download,
-          summary: [
-            { title: "餐厅地图", map: true, count: 270 },
-            { title: "群友推荐餐厅汇总", map: false, count: 462 },
-          ],
-        },
+        json: { seq: 1, latest: 1, events: [], assets: [], marks: [] },
       });
-    }
-    return r.fulfill({
-      json: { seq: 1, latest: 1, events: [], assets: [], marks: [] },
     });
-  });
-  await p.goto("/#intro");
-  await p.locator(".tiptap").waitFor();
-  await p.evaluate(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        const req = indexedDB.open("luma:personal:fixture");
-        req.onsuccess = () => {
-          const tx = req.result.transaction("control", "readwrite");
-          tx.objectStore("control").put("1", "since");
-          tx.oncomplete = () => {
-            req.result.close();
-            resolve();
+    await p.goto("/#" + id);
+    await p
+      .locator(id === "intro" ? ".tiptap" : ".vgrid canvas")
+      .first()
+      .waitFor();
+    await p.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const req = indexedDB.open("luma:personal:fixture");
+          req.onsuccess = () => {
+            const tx = req.result.transaction("control", "readwrite");
+            tx.objectStore("control").put("1", "since");
+            tx.oncomplete = () => {
+              req.result.close();
+              resolve();
+            };
+            tx.onabort = () => reject(tx.error);
           };
-          tx.onabort = () => reject(tx.error);
-        };
-      }),
-  );
-  await p.reload();
-  await p.getByRole("button", { name: "分享", exact: true }).click();
-  const toggle = p.getByRole("switch", { name: "公开分享整篇笔记" });
-  await toggle.click();
-  const link = p.getByLabel("只读链接");
-  await expect(link).toHaveValue(/\/s\/example/);
-  const allow = p.getByRole("switch", { name: "允许访客下载数据" });
-  await expect(allow).not.toBeChecked();
-  if (process.env.LUMA_SHARE_DIR)
-    await p.getByRole("dialog").screenshot({
-      path: process.env.LUMA_SHARE_DIR + "/Luma-share-settings.png",
-    });
-  await allow.click();
-  await expect(allow).toBeChecked();
-  await expect(link).toHaveValue(/\/s\/example/);
-  await toggle.click();
-  await expect(toggle).not.toBeChecked();
-  await expect(link).toHaveCount(0);
-});
+        }),
+    );
+    await p.reload();
+    await p.getByRole("button", { name: "分享", exact: true }).click();
+    const dialog = p.getByRole("dialog", { name: "分享", exact: true });
+    await expect(dialog.getByText("尚未创建链接")).toBeVisible();
+    await expect(dialog.locator("details")).toHaveCount(0);
+    await expect(
+      dialog.getByText(/原分享设置|协作与 API|previous/),
+    ).toHaveCount(0);
+    expect(requests).toEqual(["list_public_links"]);
+    await dialog.getByText("新建链接").click();
+    await expect(dialog.getByText("可编辑", { exact: true })).toBeVisible();
+    await dialog.getByText("固定快照", { exact: true }).click();
+    await expect(dialog.getByText("可编辑", { exact: true })).toHaveCount(0);
+    if (process.env.LUMA_LINK_REVIEW)
+      await dialog.screenshot({ path: "/tmp/single-" + id + ".png" });
+  });
 
 test("嵌入表格和筛选器使用原表颜色且不泄露未公开选项", async ({ page: p }) => {
   const source = structuredClone(table);

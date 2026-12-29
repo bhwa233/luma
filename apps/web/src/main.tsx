@@ -3700,7 +3700,7 @@ function App({
               <>
                 <DialogDescription>
                   {tr(
-                    "页面保存在当前浏览器。在个人设置中连接云同步后可以创建只读链接。",
+                    "页面保存在当前浏览器。在个人设置中连接云同步后可以创建分享链接。",
                   )}
                 </DialogDescription>
                 <Button
