@@ -39,7 +39,7 @@
   "env": {
     "production": {
       "send_email": [{"name":"ACCOUNT_MAIL","allowed_sender_addresses":["account@bhwa233.com"]}],
-      "vars": {"GOOGLE_CLIENT_ID":"595115204052-f5i0lj1g4874tdmvre2hpi8d2pf3ns1a.apps.googleusercontent.com"},
+      "vars": {"GOOGLE_CLIENT_ID":"304286091571-gm1goj1q7upcbd3efagb7ccd1ai0601l.apps.googleusercontent.com"},
       "name": "luma",
       "workers_dev": true,
       "routes": [
