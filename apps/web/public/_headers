@@ -2,6 +2,6 @@
   Cache-Control: public, max-age=31536000, immutable
 /account*
   Content-Security-Policy: frame-ancestors 'none'; base-uri 'none'; object-src 'none'
-  Referrer-Policy: no-referrer
+  Referrer-Policy: strict-origin
   X-Frame-Options: DENY
   Cache-Control: no-store
