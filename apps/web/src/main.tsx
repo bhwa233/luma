@@ -3414,7 +3414,7 @@ function App({
           }}
         >
           <DialogContent
-            showCloseButton={panel !== tr("搜索")}
+            showCloseButton={panel !== tr("搜索") && panel !== tr("版本历史")}
             className={
               panel === tr("分享")
                 ? "max-sm:top-auto max-sm:bottom-0 max-sm:translate-y-0 max-sm:max-w-full max-sm:rounded-b-none grid-cols-[minmax(0,1fr)] max-h-[90dvh] overflow-auto sm:p-6 sm:gap-5 " +
@@ -3430,7 +3430,7 @@ function App({
                       : panel === tr("搜索")
                         ? "finder-shell"
                         : panel === tr("版本历史")
-                          ? "sm:max-w-5xl"
+                          ? "version-shell h-dvh"
                           : panel === tr("个人设置")
                             ? "settings-shell sm:max-w-[960px] gap-0 p-0 overflow-hidden shadow-2xl"
                             : ""
@@ -3438,7 +3438,7 @@ function App({
           >
             <DialogTitle
               className={
-                panel === tr("个人设置") || panel === tr("搜索")
+                panel === tr("个人设置") || panel === tr("搜索") || panel === tr("版本历史")
                   ? "sr-only"
                   : undefined
               }

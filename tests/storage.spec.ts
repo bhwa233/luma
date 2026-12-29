@@ -70,10 +70,13 @@ test("撤销重做与版本恢复不丢失后续版本", async ({ page: p }) => 
     .getByText(/更新属性/)
     .last()
     .click();
-  await dialog.getByPlaceholder("版本名称").fill("留档");
-  await dialog.getByLabel("收藏版本").click();
+  await dialog.getByLabel("更多操作", { exact: true }).click();
+  await p.getByPlaceholder("版本名称").fill("留档");
+  await p.getByLabel("收藏版本").click();
+  await p.keyboard.press("Escape");
   await dialog.getByText("预览恢复").click();
   await dialog.getByText("确认恢复").click();
+  await expect(p.locator(".version-browser")).toHaveCount(0);
   await saved(p);
   await p.reload();
   await expect(title(p)).toHaveValue("版本A");
@@ -97,6 +100,7 @@ test("表格历史重放、恢复和撤销", async ({ page: p }) => {
   await expect(p.getByText(/修改 1/)).toBeVisible();
   await p.getByText("预览恢复").click();
   await p.getByText("确认恢复").click();
+  await expect(p.locator(".version-browser")).toHaveCount(0);
   await saved(p);
   input = await edit();
   await expect(input).toHaveValue(/完成多维表/);

@@ -59,6 +59,8 @@ const render = renderJSONContentToString<
   },
   markMapping: {
     bold: wrap("strong"),
+    historyAdded: wrap("ins"),
+    historyRemoved: wrap("del"),
     italic: wrap("em"),
     strike: wrap("s"),
     underline: wrap("u"),

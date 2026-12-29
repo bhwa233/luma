@@ -48,7 +48,7 @@ export function historyChange(
   return before === after ? tr("内容已更改") : before + " → " + after;
 }
 
-function display(f: Field | undefined, raw: string | undefined, tr: Translate) {
+export function display(f: Field | undefined, raw: string | undefined, tr: Translate) {
   if (!raw) return "—";
   if (!f) return tr("有值");
   try {
@@ -103,7 +103,7 @@ const viewLabels: Partial<Record<keyof TableView, string>> = {
   locked: "锁定视图",
   stats: "统计",
 };
-function settings(old: TableView, next: TableView, tr: Translate) {
+export function settings(old: TableView, next: TableView, tr: Translate) {
   const labels = new Set<string>();
   for (const k of Object.keys({ ...old, ...next }) as (keyof TableView)[]) {
     if (k === "title" || !changed(old[k], next[k])) continue;

@@ -24,7 +24,7 @@ import { api, files } from "./sync";
 import { tr } from "./i18n";
 import { online, prefix } from "./spaces";
 const Pdf = lazy(() => import("./PdfReader"));
-function useFile(id: string) {
+export function useFile(id: string) {
   const { db } = useContext(Workspace);
   const [file, set] = useState<ReturnType<typeof urlOf>>();
   const [version, refresh] = useState(0);

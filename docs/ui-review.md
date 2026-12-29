@@ -447,3 +447,13 @@ MVP 调整沿用上述桌面列表与手机抽屉稿。普通笔记和表格只�
 ## 多维表格列排序
 
 沿用 [Stitch 字段菜单](https://stitch.withgoogle.com/projects/240401153725006838?node-id=2a683594a814420fb0cd385a20eb8b46)（[原图](design/Luma-width-menu.png)）和[工具栏](design/Luma-grid-tools.png)。GridMenu 在插入列与列宽之间复用现有菜单项显示升序、降序，有规则时可取消此列排序。工具栏保留独立的排序入口。Chrome 已核对暗色菜单和优先级列降序。工作区沿用视图保存逻辑，分享访客的多列排序仅在当前浏览中生效。
+
+## 全屏版本历史（第一期，已采用）
+
+| 入口 | Stitch 原稿 | 核对项 |
+| --- | --- | --- |
+| 表格 → 版本历史 | [桌面表格与悬浮变更详情](https://stitch.withgoogle.com/projects/240401153725006838?node-id=af9ac5d8f67f4beb9854e8950e4d3314) · [原图](design/Luma-version-grid.png) | 只读 VTable、日期分组、变更定位 |
+| 笔记 → 版本历史，记录详情 → 正文历史 | [富文本与整版恢复](https://stitch.withgoogle.com/projects/240401153725006838?node-id=c8cd50c3ad1f45f58d62f82de5f0e0bf) · [原图](design/Luma-version-note.png) | 行内增删、影响范围、恢复确认 |
+| 手机 → 版本历史 | [375px 历史抽屉](https://stitch.withgoogle.com/projects/240401153725006838?node-id=cc8ce023b69440b79360dce7bf30b426) · [原图](design/Luma-version-mobile.png) | 双行顶栏、底部时间线、版本切换 |
+
+替代早期居中弹窗。Chrome 已对照桌面与手机稿。沿用用户主题色和 VTable 原生提示，底部额外显示当前变更说明，时间线仅展示可确认的身份与来源。恢复时使用当前内容与目标快照重新计算差异，原表引用和行详情的独立历史不随之回滚。

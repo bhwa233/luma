@@ -188,22 +188,23 @@ export function RecordDetail({
     >
       <DialogContent
         data-mode={display}
+        showCloseButton={mode !== tr("正文历史")}
         className={
-          "mobile-detail content-start grid-cols-[minmax(0,1fr)] overflow-auto p-6 " +
+          mode === tr("正文历史") ? "version-shell h-dvh" : "mobile-detail content-start grid-cols-[minmax(0,1fr)] overflow-auto p-6 " +
           (display === "full"
             ? "w-screen max-w-none sm:max-w-none h-dvh rounded-none"
             : display === "side"
               ? "left-auto right-0 translate-x-0 h-dvh rounded-none sm:max-w-2xl"
               : "max-h-[85vh] " +
-                (mode === tr("正文历史") || table.detailLayout?.columns === 2
+                (table.detailLayout?.columns === 2
                   ? "sm:max-w-5xl"
                   : "sm:max-w-xl"))
         }
       >
-        <DialogTitle>
+        <DialogTitle className={mode === tr("正文历史") ? "sr-only" : undefined}>
           {row.cells[primaryField(table).id] || tr("记录详情")}
         </DialogTitle>
-        <div className="flex flex-wrap gap-1">
+        <div className={mode === tr("正文历史") ? "hidden" : "flex flex-wrap gap-1"}>
           {[
             tr("详情"),
             ...(!guest ? [tr("记录历史")] : []),

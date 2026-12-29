@@ -51,6 +51,7 @@ test("按需创建独立详情，复制、删除和恢复表格保留正文", as
   await p.getByText("初始版本", { exact: true }).click();
   await p.getByText("预览恢复").click();
   await p.getByText("确认恢复").click();
+  await expect(p.locator(".version-browser")).toHaveCount(0);
   await saved(p);
   await p.reload();
   await open(p);

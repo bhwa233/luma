@@ -113,3 +113,7 @@ VTable 1.26.9 以画布为滚动容器，原生滚动条无法贴到页面底部
 嵌入视图通过公开的 CLICK_CELL、getCellOriginRecord、scrollToCell 与 selectCells 联动。地图编号由记录 ID 投影，在现有 GridGutter 复用可见行几何和滚动偏移，仅普通未分组网格显示。它依赖同页地图，不属于基础字段，不能参与编辑、复制或写回。升级时运行 tests/note-sharing.spec.ts 检查跨页定位、编号、双向选择、关闭联动和访客投影。
 
 资源列表通过 VTable 的 IconPosition.contentLeft 展示自定义矢量图标和图片，Emoji 使用 fieldFormat 格式化。保留原始标题用于搜索和排序。
+
+### 只读历史预览
+
+VersionPreview 复用 useCanvasGrid、gridTags 和共享视图投影。用 VTable 的 rowSeriesNumber、customComputeRowHeight、单元格样式、showTooltip 和 scrollToCell 呈现历史，未绑定编辑或写入事件。比较时按记录 ID 与字段 ID 对齐，变更项可临时显示在筛选范围外。关闭高亮可单独查看所选版本。写入画布和提示前应用历史字段遮罩。回归见 tests/version-preview.spec.ts 和 tests/grid-selection.spec.ts。
