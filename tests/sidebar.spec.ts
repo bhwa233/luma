@@ -16,7 +16,7 @@ test("本地工作区联网与断网不改变身份，工具向右弹出且最�
   await p.getByText("隐藏最近打开").click();
   await expect(p.getByRole("region", { name: "最近打开" })).toHaveCount(0);
   const buttons = p.locator(".rail-shortcuts .nav");
-  await expect(buttons).toHaveText(["工作台", "笔记地图", "收件箱", "收藏", "日记与任务"]);
+  await expect(buttons).toHaveText(["工作台", "笔记地图", "收件箱", "收藏", "收集箱"]);
   await expect(buttons.first()).toHaveCSS("font-size", "12px");
   await expect(buttons.first()).toHaveCSS("height", "48px");
   await expect(p.locator("aside > .nav,aside .account-footer")).toHaveCount(0);

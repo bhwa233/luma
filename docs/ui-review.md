@@ -465,3 +465,9 @@ MVP 调整沿用上述桌面列表与手机抽屉稿。普通笔记和表格只�
 | 分享到 Luma，今日笔记 | [移动底部弹层](https://stitch.withgoogle.com/projects/240401153725006838?node-id=760353d7e4ca46fc965d37b8f0520cf9) · [原图](design/Luma-share-target-1.png) | 390px 与 320px，检查深浅色、长网址、链接编辑和取消。普通快速记录保留原工具栏。 |
 | 统一任务中的分享链接 | [移动列表](https://stitch.withgoogle.com/projects/240401153725006838?node-id=63c0ac5508b14ea095ec3ed9ab3d1e03) · [原图](design/Luma-share-target-2.png) | 采用独立链接胶囊、来源和行分割线。使用 Luma 紫色，保留现有筛选方式和导航。 |
 | 桌面分享草稿 | [桌面弹窗](https://stitch.withgoogle.com/projects/240401153725006838?node-id=ce60ef0e11c94bab9879064995fb693a) · [原图](design/Luma-share-target-3.png) | 1280px 下居中，复用同一个编辑表单和保存流程。 |
+
+## 收集箱
+
+用户确认收集与转存方向。[桌面 Stitch](https://stitch.withgoogle.com/projects/15765051880403181157?node-id=b2d65249cd8e4ac99fc2dc9b183be2de) 对应 [列表与详情](design/Collect-0.png)、[转为笔记](design/Collect-convert.png)；[移动 Stitch](https://stitch.withgoogle.com/projects/9255996924054520013?node-id=7d4c1bf8920046e3b3114fa94cfbb7ae) 对应 [移动列表](design/Collect-1.png)、[Pocket 分享](design/Collect-share.png)。
+
+保留 Luma 现有导航，桌面左右分栏，窄屏按列表、详情分步浏览，底部提供快捷操作。收集内容和预览仅使用用户提交的文字、链接和图片。系统选图使用文件控件。Chrome Stable 验收新增、星标、归档、恢复、手机分享草稿、转存与追加。

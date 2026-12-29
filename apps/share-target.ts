@@ -16,7 +16,7 @@ export async function receiveShare(request: Request) {
   }
   if (draft.toString().length > 60000)
     return new Response("分享内容过长，请缩短后重试", { status: 413 });
-  const hash = draft.size ? "/capture?" + draft : "/daily";
+  const hash = draft.size ? "/capture?" + draft : "/collect";
   return new Response(null, {
     status: 303,
     headers: {

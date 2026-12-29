@@ -1,3 +1,4 @@
+import { collectionSchema } from "./collection";
 import { dailyConfigSchema, dailyDateSchema, validateNoteTasks } from "./daily";
 import { noteMetadataSchema, noteLibrarySchema } from "./noteLibrary";
 import { noteRelationsSchema } from "./noteLinks";
@@ -370,6 +371,7 @@ export const resourceSchema = z.discriminatedUnion("kind", [
     pageStyle: pageStyle.optional(),
     noteMetadata: noteMetadataSchema.optional(),
     webClips: z.array(webClipSourceSchema).max(200).optional(),
+    collection: collectionSchema.optional(),
     noteLibraryConfig: noteLibrarySchema.optional(),
     dailyConfig: dailyConfigSchema.optional(),
     dailyDate: dailyDateSchema.optional(),

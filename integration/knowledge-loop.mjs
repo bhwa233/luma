@@ -163,34 +163,15 @@ export async function knowledgeBrowser(url, pages, identity, expect) {
     ).toContainText("An original source passage", { timeout: 25000 });
   }
   for (const p of pages) {
-    await p.goto(url + "#/daily", { waitUntil: "domcontentloaded" });
-    const hub = p.getByRole("region", { name: "日记与任务" });
-    await expect(hub).toBeVisible({ timeout: 45000 });
-    await hub
-      .getByLabel("搜索任务")
-      .fill("Review captured knowledge loop source");
-    const row = hub.locator('[data-task-id="' + identity.taskId + '"]');
-    await expect(row.getByRole("checkbox")).toHaveAttribute(
-      "aria-checked",
-      "true",
-      { timeout: 30000 },
-    );
+    await p.goto(url + "#" + identity.dailyId);
+    await expect(p.locator(".tiptap").first()).toContainText("Review captured knowledge loop source",{timeout:30000});
   }
-  const taskSelector = '[data-task-id="' + identity.taskId + '"]';
-  const first = pages[0].locator(taskSelector).getByRole("checkbox");
-  const second = pages[1].locator(taskSelector).getByRole("checkbox");
+  const task = (p) => p.locator(".tiptap li").filter({hasText:"Review captured knowledge loop source"}).locator('input[type=checkbox]').first();
+  const first=task(pages[0]),second=task(pages[1]);
+  await expect(first).toBeChecked();
   await first.click();
-  await expect(first).toHaveAttribute("aria-checked", "false", {
-    timeout: 20000,
-  });
-  await expect(second).toHaveAttribute("aria-checked", "false", {
-    timeout: 30000,
-  });
+  await expect(second).not.toBeChecked({timeout:30000});
   await second.click();
-  await expect(first).toHaveAttribute("aria-checked", "true", {
-    timeout: 30000,
-  });
-  console.log(
-    "Two independent browsers opened the same stable reference and synchronized the original daily task through the unified view",
-  );
+  await expect(first).toBeChecked({timeout:30000});
+  console.log("Historical daily notes preserve stable links and synced checkbox edits in the note editor");
 }

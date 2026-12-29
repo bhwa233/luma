@@ -18,6 +18,7 @@ export * from "./pageIcon";
 export * from "./linkage";
 export * from "./noteMap";
 export * from "./daily";
+export * from "./collection";
 export * from "./noteLinks";
 export * from "./webClipper";
 export type Block = {
@@ -190,6 +191,7 @@ export type Resource = {
       doc: Block;
       noteMetadata?: import("./noteLibrary").NoteMetadata;
       webClips?: import("./webClipper").WebClipSource[];
+      collection?: import("./collection").CollectionMeta;
       noteLibraryConfig?: import("./noteLibrary").NoteLibrary;
       dailyConfig?: import("./daily").DailyConfig;
       dailyDate?: string;

@@ -1,3 +1,4 @@
+import { collectionSchema } from "@luma/contracts";
 import {
   pageIcon,
   dailyDateSchema,
@@ -495,6 +496,7 @@ export const extraTools = {
   }),
   update_resource: op("edit", "重命名、收藏、移动或排序资源", {
     ...write,
+    collection: collectionSchema.optional(),
     title: title.optional(),
     parent: id.nullable().optional(),
     order: z.number().optional(),

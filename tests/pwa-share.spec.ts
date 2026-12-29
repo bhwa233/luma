@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { receiveShare } from "../apps/share-target";
 import { sharedTask, taskLink } from "../apps/web/src/share-target";
 
-test("Android shares use one editable task and keep link parameters intact", async () => {
+test("Android shares use one editable collection draft and keep link parameters intact", async () => {
   const link = "https://example.org/a?q=1&b=2#hello";
   const response = await receiveShare(
     new Request("https://luma.example/share-target", {
@@ -51,54 +51,78 @@ test("review, cancel, edit and save a mobile share without duplicate writes", as
   const path = "/" + new URL(redirect.headers.get("location")!).hash;
   await page.goto(path);
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByLabel("记录内容")).toHaveValue("手冲指南", {
+  await expect(sheet.getByLabel("记录内容")).toHaveValue("手冲指南 " + url, {
     timeout: 30000,
   });
-  await expect(page).toHaveURL(/\/#\/daily$/);
+  await expect(page).toHaveURL(/\/#\/collect$/);
   await sheet.getByText("取消", { exact: true }).click();
-  await expect(sheet).toHaveCount(0);
-  await expect(
-    page.locator(".daily-task").filter({ hasText: "手冲指南" }),
-  ).toHaveCount(0);
-  await page.reload();
+  await expect(page.locator(".collect-row")).toHaveCount(0);
   await page.goto(path);
-  await page.reload();
-  await sheet.getByLabel("记录内容").fill("周末试试");
-  await sheet.getByRole("button", { name: "编辑链接" }).click();
-  const address = sheet.getByRole("textbox", { name: "分享链接" });
-  await expect(address).toHaveValue(url);
-  await address.fill("javascript:alert(1)");
-  await expect(
-    sheet.getByRole("button", { name: "添加到今日笔记" }),
-  ).toBeDisabled();
-  const edited = url + "?brew=1#notes";
-  await address.fill(edited);
-  await address.press("Enter");
-  await sheet.getByRole("tab", { name: "新建笔记" }).click();
-  await sheet.getByRole("tab", { name: "今日笔记" }).click();
-  await expect(sheet.getByLabel("记录内容")).toHaveValue("周末试试");
-  await sheet.getByRole("button", { name: "添加到今日笔记" }).click();
+  await sheet.getByLabel("备注").fill("周末试试");
+  await sheet.getByRole("button", { name: "收集", exact: true }).click();
   await expect(sheet).toHaveCount(0);
-  const task = page.locator(".daily-task").filter({ hasText: "周末试试" });
-  await expect(task.getByRole("link")).toHaveAttribute("href", edited);
   await page.reload();
-  await page.getByRole("tab", { name: /统一任务/ }).click();
-  await expect(task).toHaveCount(1);
+  await expect(page.locator(".collect-row")).toHaveCount(1);
+  await page.locator(".collect-row").click();
+  await expect(page.getByRole("link", { name: "打开原文" })).toHaveAttribute(
+    "href",
+    url,
+  );
+  await expect(page.locator(".collect-reader")).toContainText("周末试试");
+  await page.getByRole("button", { name: "转为笔记" }).click();
+  await sheet.getByRole("button", { name: "创建并归档" }).click();
   await expect(sheet).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator(".collections")).toBeVisible();
+  await expect(page.locator(".collect-row")).toHaveCount(0);
+  await page.locator(".collect-tabs").getByText("已归档").click();
+  await expect(page.locator(".collect-row")).toHaveCount(1);
+  await page
+    .locator(".collect-mobile-actions")
+    .getByRole("button", { name: "取消归档" })
+    .click();
+  await expect(page.locator(".collect-row")).toHaveCount(0);
 });
-
-test("纯文字分享和普通速记不显示链接编辑器", async ({ page }) => {
-  await page.goto("/#/capture?text=Hello");
-  const sheet = page.getByRole("dialog");
-  await expect(sheet.getByLabel("记录内容")).toHaveValue("Hello", {
+test("desktop collects, filters, restores and appends without duplicate entries", async ({
+  page: p,
+}) => {
+  test.setTimeout(60000);
+  await p.goto("/#/daily");
+  const hub = p.locator(".collections");
+  const sheet = p.getByRole("dialog");
+  await hub.getByRole("button", { name: "快速收集" }).click({ timeout: 30000 });
+  await sheet.getByLabel("记录内容").fill("新设计测试");
+  await sheet.getByText("灵感", { exact: true }).click();
+  await sheet.getByRole("button", { name: "收集", exact: true }).click();
+  await expect(hub.locator(".collect-row")).toHaveCount(1);
+  await hub.locator(".collect-tools").getByLabel("添加星标").click();
+  await hub.locator(".collect-tabs").getByText("星标").click();
+  await expect(hub.locator(".collect-reader")).toContainText("新设计测试");
+  await hub.getByLabel("移到回收站").click();
+  await hub.locator(".collect-tabs").getByText("回收站").click();
+  await hub.locator(".collect-tools").getByText("恢复").click();
+  await hub.locator(".collect-tabs").getByText("收集箱").click();
+  await hub.getByRole("button", { name: "转为笔记" }).click();
+  await sheet.getByLabel("笔记标题").fill("整理后的笔记");
+  await sheet.getByText("创建并归档").click();
+  await expect(sheet).toHaveCount(0);
+  await p.reload();
+  await expect(p.getByText("整理后的笔记").first()).toBeVisible({
     timeout: 10000,
   });
-  await expect(sheet.getByRole("button", { name: "编辑链接" })).toHaveCount(0);
-  await sheet.getByText("取消", { exact: true }).click();
-  await page
-    .locator(".daily-actions")
-    .getByRole("button", { name: "快速记录" })
-    .click();
-  await expect(sheet.getByLabel("记录内容")).toHaveValue("");
-  await expect(sheet.getByText("剪贴板", { exact: true })).toBeVisible();
+  await expect(p.locator(".collect-row")).toHaveCount(0);
+
+  await hub.locator(".collect-tabs").getByText("已归档").click();
+  await hub.getByRole("button", { name: "转为笔记" }).click();
+  await sheet.getByText("追加到已有笔记").click();
+  await sheet.getByLabel("保存位置").click();
+  await p.getByRole("option", { name: "整理后的笔记" }).click();
+  await sheet.getByText("追加并归档").click();
+  await expect(sheet).toHaveCount(0);
+  await p.reload();
+  await expect(p.locator(".collect-row")).toHaveCount(0);
+  await p.getByText("整理后的笔记", { exact: true }).first().click();
+  await expect(p.locator(".ProseMirror").first()).toContainText(
+    "新设计测试新设计测试",
+  );
 });

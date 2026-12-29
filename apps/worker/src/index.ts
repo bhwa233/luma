@@ -1,4 +1,5 @@
 /// <reference types="@cloudflare/workers-types" />
+import { collectionSchema } from "@luma/contracts";
 import { receiveShare } from "../../share-target";
 import type { NoteEmbeds } from "./shared-note";
 import { projection, renderBoard } from "./shared-board";
@@ -264,11 +265,12 @@ async function gateway(c: Context<AppEnv>) {
   register(
     "create_note",
     {
-      description: "新建纯文本笔记，同一请求重试使用相同 UUID",
+      description: "新建纯文本笔记，可指定 collection 收集到收集箱，同一请求重试使用相同 UUID",
       inputSchema: {
         title: z.string().trim().min(1).max(500),
         parent: resourceId.nullable().optional(),
         text: z.string().max(100000),
+        collection: collectionSchema.optional(),
         mutationId: z.string().uuid(),
       },
     },

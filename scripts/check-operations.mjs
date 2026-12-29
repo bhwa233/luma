@@ -110,6 +110,8 @@ const mappings = {
   编辑同步块: "update_block",
   提取历史块: "read_version insert_block",
   恢复版本: "restore_version",
+  整理收集: "update_resource",
+  转为笔记: "create_note append_note upload_attachment update_resource",
   快速记录: "create_note append_note create_record quick_capture",
   设置日记与任务: "set_daily_config",
   编辑任务来源: "update_task",

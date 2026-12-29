@@ -518,46 +518,28 @@ export async function boardSync(base, both, knowledge) {
       "Two browsers and MCP/HTTP synchronized saved note views and original note properties",
     );
     expect(await mapRead()).toEqual(mapBeforeCatalog);
-    // Both signed-in contexts go offline before any canonical daily note exists.
-    // Their independent edits must converge to one date + a recoverable conflict
-    // copy, or a single canonical note containing both entries.
-    for (const page of [a,b]) {
-      await page.goto(url + "#/daily");
-      await expect(page.locator(".daily-hub")).toBeVisible({timeout:60000});
+    // Simultaneous offline captures are independent resources, even on the same day.
+    const markers=["Offline A "+randomUUID(),"Offline B "+randomUUID()];
+    for(const [i,page] of [a,b].entries()){
+      await page.goto(url+"#/collect");
+      await expect(page.locator(".collections")).toBeVisible({timeout:60000});
       await expect(page.getByRole("status")).toHaveText("已同步",{timeout:60000});
-    }
-    const civilDate=(await a.locator(".daily-header").innerText()).match(/\d{4}-\d{2}-\d{2}/)?.[0];
-    expect(civilDate).toBeTruthy();
-    expect((await both("query_daily_notes",{from:civilDate,to:civilDate})).total).toBe(0);
-    const markerA="Offline daily A "+randomUUID(), markerB="Offline daily B "+randomUUID();
-    for (const [page,marker] of [[a,markerA],[b,markerB]]) {
       await page.context().setOffline(true);
-      await page.getByRole("textbox",{name:"今日速记",exact:true}).fill(marker);
-      await page.getByRole("button",{name:"添加到今日笔记",exact:true}).click();
-      await expect(page.locator(".daily-left")).toContainText("已记录");
-      await page.getByRole("button",{name:"打开今日笔记",exact:true}).click();
-      await expect(page.locator(".tiptap")).toContainText(marker);
-      await expect(page.getByRole("status")).toHaveText(/待同步|离线 · 等待重试/, {timeout:60000});
+      await page.locator(".collections").getByLabel("快速收集").click();
+      const sheet=page.getByRole("dialog");
+      await sheet.getByLabel("记录内容").fill(markers[i]);
+      await sheet.getByRole("button",{name:"收集",exact:true}).click();
+      await expect(page.locator(".collect-row").filter({hasText:markers[i]})).toBeVisible();
     }
-    await b.context().setOffline(false);
-    await expect(b.getByRole("status")).toHaveText("已同步", {timeout:60000});
-    await expect.poll(async()=>{
-      const r=await both("query_daily_notes",{from:civilDate,to:civilDate});
-      return r.total;
-    },{timeout:60000}).toBe(1);
-    await a.context().setOffline(false);
-    // HTTP and MCP are separate reads, not an atomic snapshot. Wait for the
-    // pending offline edit to finish syncing before asserting endpoint parity.
-    await expect(a.getByRole("status")).toHaveText("已同步", {timeout:60000});
-    await expect.poll(async()=>{
-      const resources=await both("list_resources");
-      const ids=resources.filter(r=>r.kind==="note" && (r.id==="luma-daily-"+civilDate||r.title?.includes("冲突副本"))).map(r=>r.id);
-      const notes=await Promise.all(ids.map(id=>both("read_resource",{id})));
-      const docs=JSON.stringify(notes.map(r=>r.doc));
-      return docs.includes(markerA)&&docs.includes(markerB);
-    },{timeout:60000}).toBe(true);
-    expect((await both("query_daily_notes",{from:civilDate,to:civilDate})).total).toBe(1);
-    console.log("Two offline civil-date daily captures preserve both entries and exactly one daily identity");
+    for(const page of [b,a]){
+      await page.context().setOffline(false);
+      await expect(page.getByRole("status").first()).toHaveText("已同步",{timeout:60000});
+    }
+    for(const page of [a,b]) for(const marker of markers)
+      await expect(page.locator(".collect-row").filter({hasText:marker})).toHaveCount(1,{timeout:60000});
+    const captures=(await both("list_resources")).filter(r=>r.collection && markers.includes(r.title));
+    expect(captures).toHaveLength(2);
+    console.log("Independent offline collections converged on both devices");
     if (knowledge) await (await import("./knowledge-loop.mjs")).knowledgeBrowser(url, [a,b], knowledge, expect);
 
     const transfer = await both("create_note", {

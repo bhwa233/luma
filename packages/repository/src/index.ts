@@ -41,6 +41,7 @@ function project(
     isMapId(id) ||
     id === HOME_BOARD_ID ||
     resource.deleted ||
+    (resource.kind === "note" && resource.collection) ||
     resource.detailOf
   )
     return store.delete(id);

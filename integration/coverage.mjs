@@ -1464,6 +1464,17 @@ await both(
   403,
 );
 await access("edit");
+const collection = {capturedAt:new Date().toISOString(), source:"Pocket",folder:"阅读",memo:"测试备注",starred:false,archived:false,trashed:false};
+const savedClip=await both("create_note",{title:"Collected link",text:"https://example.org/collect",mutationId:uuid(),collection});
+const originalClip=await both("read_resource",{id:savedClip.id});
+assert.deepEqual(originalClip.collection,collection);
+const archiveClip=write(originalClip,{collection:{...collection,archived:true}});
+await access("read");
+await both("update_resource",archiveClip,403);
+await access("edit");
+await both("update_resource",archiveClip);
+assert.equal((await both("list_resources")).find(r=>r.id===savedClip.id).collection.archived,true);
+console.log("Collection HTTP/MCP create, read, archive and permissions verified");
 await both("set_daily_config", write(dailyHome, { config: dailyPrefs }));
 const dailyDate = "2099-03-14";
 const dailyFirst = await both("ensure_daily_note", {

@@ -1308,7 +1308,9 @@ export class WorkspaceDO extends DurableObject<Env> {
               order,
               favorite,
               favoriteOrder,
+              ...rest
             }) => ({
+              ...("collection" in rest && rest.collection ? {collection:rest.collection}:{}),
               favoriteOrder,
               order,
               favorite,
@@ -2972,6 +2974,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           return {
             ...base,
             kind: "note",
+            ...(input.collection ? { collection: input.collection } : {}),
             doc: { type: "doc", content: paragraphs() },
           };
         }

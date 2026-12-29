@@ -25,7 +25,7 @@ import {
   Star,
   Trash2,
   ChevronsLeft,
-  CalendarDays,
+  InboxIcon,
 } from "lucide-react";
 import { VitePWA } from "vite-plugin-pwa";
 import react from "@vitejs/plugin-react";
@@ -152,7 +152,7 @@ export default defineConfig({
           LayoutDashboard,
           Workflow,
           Star,
-          CalendarDays,
+          InboxIcon,
           Trash2,
           PanelLeft: ChevronsLeft,
         };

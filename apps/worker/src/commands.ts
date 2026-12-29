@@ -389,6 +389,10 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
       item.reminders = changeReminder(item, c.patch, c.mutationId);
       return;
     case "update_resource":
+      if (c.collection) {
+        if (item.kind !== "note" || !item.collection) throw Error("非收集条目");
+        item.collection = c.collection;
+      }
       check(!item.detailOf);
       for (const key of ["parent", "favorite", "order", "title"] as const)
         if (c[key] !== undefined) Object.assign(item, { [key]: c[key] });

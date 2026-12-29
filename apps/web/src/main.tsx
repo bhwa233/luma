@@ -42,7 +42,7 @@ import { validationMessage } from "./validation";
 import { AccentPicker, useAppearance } from "./Appearance";
 import { activateOnOpen, UpdateProvider, VersionEntry } from "./UpdateNotice";
 import { askAI, type Intent } from "./ai-client";
-import { Bell, Sparkles, CalendarDays } from "lucide-react";
+import { Bell, Sparkles, InboxIcon } from "lucide-react";
 import { space, profile, switchSpace, online } from "./spaces";
 import { prefix } from "./spaces";
 import { BrandMark } from "./Brand";
@@ -144,7 +144,7 @@ const Workbench = lazy(() =>
   })),
 );
 const Inbox = lazy(() => import("./Inbox"));
-const DailyHub = lazy(() => import("./DailyHub"));
+const CollectionHub = lazy(() => import("./CollectionHub"));
 import { Settings as Preferences } from "./Storage";
 import { patches, clean } from "@luma/contracts";
 const Versions = lazy(() => import("./Versions"));
@@ -405,7 +405,7 @@ function App({
   const [catalogEpoch, setCatalogEpoch] = useState(0);
   const authRequested = useRef(false);
   const [panel, show] = useState("");
-  const [dailyCapture, requestDailyCapture] = useState<{selection:string;key:number;draft?:string} | undefined>(
+  const [captureRequest, requestCapture] = useState<{selection:string;key:number;draft?:string} | undefined>(
     shareDraft ? { selection: "", key: Date.now(), draft: shareDraft } : undefined,
   );
   const [tableContext, setTableContext] = useState<Intent>();
@@ -482,6 +482,7 @@ function App({
         (r) =>
           r.id !== HOME_BOARD_ID &&
           !isMapId(r.id) &&
+          !(r.kind === "note" && r.collection) &&
           !r.detailOf &&
           !path(r).some((x) => x.deleted),
       ),
@@ -745,7 +746,7 @@ function App({
     home = id === "/home",
     noteMap = id === "/note-map",
     inbox = id === "/inbox",
-    daily = id === "/daily";
+    collect = id === "/collect" || id === "/daily";
   const auditLog = id === "/audit";
   const auditing = id === "/activity" || auditLog;
   const [keyFilter, filterKey] = useState("");
@@ -798,7 +799,7 @@ function App({
   }
   const homePage = items.find((r) => r.id === HOME_BOARD_ID);
   useEffect(() => {
-    if (!ready || (!desk && !daily && library !== "/all") || homePage) return;
+    if (!ready || (!desk && library !== "/all") || homePage) return;
     let cancelled = false;
     db.ensureHome(homeBoard(active, tr))
       .then((item) => {
@@ -813,11 +814,11 @@ function App({
     return () => {
       cancelled = true;
     };
-  }, [db, ready, desk, daily, library, homePage, active]);
+  }, [db, ready, desk, library, homePage, active]);
   const browsing =
-    !!library || home || inbox || desk || noteMap || daily || !!folder;
-  const libraryTitle = daily
-    ? tr("日记与任务")
+    !!library || home || inbox || desk || noteMap || collect || !!folder;
+  const libraryTitle = collect
+    ? tr("收集箱")
     : noteMap
       ? tr("笔记地图")
       : desk
@@ -1007,7 +1008,14 @@ function App({
         show(tr("搜索"));
       }
     };
-    const hash = () => setId(pageRoute(location.hash));
+    const hash = () => {
+      const draft=sharedTask(location.hash)
+      if(draft){
+        requestCapture({selection:"",draft,key:Date.now()})
+        history.replaceState(history.state,"","/#/collect")
+      }
+      setId(pageRoute(location.hash))
+    };
     const media = matchMedia("(max-width: 760px)");
     const resize = () => {
       setMobile(media.matches);
@@ -1015,10 +1023,13 @@ function App({
     };
     media.addEventListener("change", resize);
     window.addEventListener("keydown", key);
+    const capture = () => {requestCapture({selection:"",key:Date.now()}); location.hash="/collect";setId("/collect")};
+    window.addEventListener("luma-collect",capture);
     window.addEventListener("hashchange", hash);
     return () => {
       media.removeEventListener("change", resize);
       window.removeEventListener("keydown", key);
+      window.removeEventListener("luma-collect",capture);
       window.removeEventListener("hashchange", hash);
     };
   }, []);
@@ -1181,9 +1192,9 @@ function App({
       ) {
         if (e.code === "Enter") {
           e.preventDefault();
-          requestDailyCapture({selection:window.getSelection()?.toString()??"",key:Date.now()});
-          location.hash="/daily";
-          setId("/daily");
+          requestCapture({selection:window.getSelection()?.toString()??"",key:Date.now()});
+          location.hash="/collect";
+          setId("/collect");
           if (innerWidth<=760) hide(true);
           return;
         }
@@ -1289,6 +1300,9 @@ function App({
     mergeTargets?: Resource[],
   ) {
     const previous = current.current.get(item.id);
+    if (item.kind==="note" && item.collection &&
+        (!ready || error || conflicts.includes(item.id) || (change.op==="create" ? !!previous : previous?.revision!==item.revision)))
+      return Promise.resolve(false);
     if (
       change.op === "create" &&
       item.kind === "note" &&
@@ -2457,13 +2471,13 @@ function App({
                   ))}
                   <Button
                     variant="plain"
-                    {...libraryLink("/daily")}
-                    className="nav daily-shortcut"
-                    aria-label={tr("日记与任务")}
-                    title={tr("日记与任务")}
+                    {...libraryLink("/collect")}
+                    className="nav collect-shortcut"
+                    aria-label={tr("收集箱")}
+                    title={tr("收集箱")}
                   >
-                    <CalendarDays style={{color:"#39a679"}} />
-                    <span>{tr("日记与任务")}</span>
+                    <InboxIcon style={{color:"#7255d9"}} />
+                    <span>{tr("收集箱")}</span>
                   </Button>
                 </div>
                 <div className="sidebar-directory">
@@ -2940,9 +2954,16 @@ function App({
             </section>
           ) : home ? (
             <MobileHome active={active} cloud={cloud} />
-          ) : daily ? (
+          ) : collect ? (
             <Suspense fallback={null}>
-              <DailyHub captureRequest={dailyCapture} onCaptureOpened={()=>requestDailyCapture(undefined)} />
+              <CollectionHub convert={(clip,target,archive)=>{
+                const prior=current.current.get(target.id);
+                if(!ready || error || conflicts.length || current.current.get(clip.id)?.revision!==clip.revision ||
+                   (prior && (prior.kind!=="note" || prior.pageStyle?.locked || prior.revision!==target.revision || prior.deleted)) ||
+                   (target.parent && !active.some(r=>r.id===target.parent))) return;
+                const related=archive&&!clip.collection.archived ? [{...clip,collection:{...clip.collection,archived:true},revision:clip.revision+1}]:[];
+                return commit(target,prior?{op:"command",label:tr("转为笔记")}:{op:"create",initial:target},false,related)
+              }} captureRequest={captureRequest} onCaptureOpened={()=>requestCapture(undefined)} />
             </Suspense>
           ) : inbox ? (
             <Suspense fallback={null}>
@@ -3784,7 +3805,7 @@ async function mount() {
   const cached = await window.lumaStartup;
   delete window.lumaStartup;
   const shareDraft = sharedTask(location.hash);
-  if (shareDraft) history.replaceState(history.state, "", "/#/daily");
+  if (shareDraft) history.replaceState(history.state, "", "/#/collect");
   const id = pageRoute(location.hash);
   const note = cached?.path.at(-1);
   const partial =
