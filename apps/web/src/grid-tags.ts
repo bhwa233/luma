@@ -6,6 +6,9 @@ import { tagStyle } from "./tagStyle";
 // keeps the glyphs and optional status dot on the panel's center line.
 const tagHeight = 20;
 const fontSize = 13;
+const tagFont = { fontSize, fontWeight: 500, fontFamily: "Geist, sans-serif" };
+const dotSize = 8;
+const dotGap = 6;
 
 export function gridTags(
   field: Field,
@@ -31,27 +34,27 @@ export function gridTags(
     const colors = valueColors(field, value);
     const dark = document.documentElement.dataset.theme === "dark";
     const pad = status ? 8 : 6;
-    let x = 10 + offset,
+    const start = 10 + offset;
+    const maxWidth = fit ? Infinity : Math.max(35, width - start - 10);
+    let x = start,
       y = 0;
     const tags = [];
     for (const [i, text] of labels.entries()) {
       const style = tagStyle(colors[i] ?? "", dark);
       const tag = new CustomLayout.Tag({
         text,
-        space: 6,
+        space: dotGap,
         padding: [(tagHeight - fontSize) / 2, pad],
         textStyle: {
-          fontSize,
-          fontWeight: 500,
+          ...tagFont,
           textBaseline: "middle",
           fill: style.foreground,
-          fontFamily: "Geist, sans-serif",
           ellipsis: "…",
         },
         shape: {
           visible: status,
           symbolType: "circle",
-          size: 8,
+          size: dotSize,
           fill: style.dot,
         },
         panel: {
@@ -59,17 +62,23 @@ export function gridTags(
           fill: style.background,
           cornerRadius: status ? tagHeight / 2 : 4,
         },
-        ...(fit ? {} : { maxWidth: Math.max(35, width - 20) }),
+        ...(fit ? {} : { maxWidth }),
         pickable: false,
       });
-      const size = tag.AABBBounds.width();
+      // Tag builds its panel only after attaching to the stage. Its bounds
+      // are still empty here, so measure the text with VTable before placing it.
+      const textWidth = table.measureText(text, tagFont).width;
+      const size = Math.min(
+        maxWidth,
+        Math.ceil(textWidth) + 2 * pad + (status ? dotSize + dotGap : 0),
+      );
       if (
         !fit &&
         tags.length &&
         x + size > width - 6 &&
         (wrap || height >= 54)
       ) {
-        x = 10;
+        x = start;
         y += tagHeight + 4;
       }
       if (!forComputation && (x >= width - 6 || y + tagHeight > height)) break;

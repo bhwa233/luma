@@ -701,3 +701,70 @@ test("可编辑分享页空表引导", async ({ page: p }) => {
     .toBeLessThan(65);
   await emptyGrid(p);
 });
+
+test("多选标签按文字宽度横排，窄列自动换行", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  const options = ["中科曙光", "TSLA", "01810", "飞龙股份"];
+  const view = {
+    id: "default",
+    title: "默认视图",
+    sort: false,
+    filter: "",
+    widths: { label: 150, stocks: 340 },
+    autoRowHeight: true,
+  };
+  await page.route("**/s/links/stocks", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: publicLinkHtml({
+        live: true,
+        title: "题材清单",
+        mode: "edit",
+        keyField: "label",
+        revision: 0,
+        fields: [
+          { id: "label", title: "标签", type: "text" },
+          {
+            id: "stocks",
+            title: "股票",
+            type: "multi",
+            options,
+            colors: ["#ff0000", "#0099ff", "#00cc66", "#ff9900"],
+          },
+        ],
+        views: [view],
+        rows: [
+          { id: "one", cells: { label: "示例", stocks: options.join("，") } },
+        ],
+      }),
+    }),
+  );
+  await page.goto("/s/links/stocks");
+  const canvas = page.locator(".vgrid canvas").first();
+  await expect(canvas).toBeVisible();
+  // Sample the solid strip above the glyphs. A visible chip needs a full
+  // panel and a gap before the next one, not just a sliver of its color.
+  const panels = (y: number) =>
+    canvas.evaluate((node: HTMLCanvasElement, y) => {
+      const scale = node.width / node.clientWidth;
+      const data = node
+        .getContext("2d")!
+        .getImageData(0, Math.round(y * scale), node.width, 1).data;
+      let count = 0,
+        run = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const [r, g, b] = data.subarray(i, i + 3);
+        if (Math.max(r, g, b) - Math.min(r, g, b) > 40) run++;
+        else {
+          if (run >= 35 * scale) count++;
+          run = 0;
+        }
+      }
+      return count;
+    }, y);
+  await expect.poll(() => panels(49)).toBe(4);
+  view.widths.stocks = 145;
+  await page.reload();
+  await expect.poll(() => panels(49)).toBe(2);
+  await expect.poll(() => panels(73)).toBe(2);
+});

@@ -94,7 +94,7 @@ VTableSheet 内部使用 TableSeriesNumber、ContextMenuPlugin、FilterPlugin �
 
 ## 2026-12-25 选项与状态标签
 
-共享 Grid 使用 VTable 1.26.9 的 customLayout、groupTitleCustomLayout、CustomLayout.Group 和 Tag。普通 icon 只在整段文字旁留出图标位，无法给每个多选值独立铺底。布局回调只按主题、分组和选项值设置 Tag，并给测量阶段返回内容尺寸。编辑、剪贴板、命中、行高和列宽计算仍由表格管理。升级时检查 Tag 的文字测量、默认内边距、Group.add 类型和 forComputation 提供的矩形。回归覆盖 status-tags、grid、column-widths、live-table 和 table-interactions。
+共享 Grid 使用 VTable 1.26.9 的 customLayout、groupTitleCustomLayout、CustomLayout.Group 和 Tag。普通 icon 只在整段文字旁留出图标位，无法给每个多选值独立铺底。Tag 挂载到画布前的包围盒宽度为 0。布局回调使用公开的 table.measureText 按绘制字体测量文字，加上内边距和可选状态圆点的占位。横排、换行和自适应列宽共用这一尺寸。编辑、剪贴板、命中、行高和列宽计算仍由表格管理。升级时检查 Tag 的文字测量、默认内边距、Group.add 类型和 forComputation 提供的矩形。回归覆盖 status-tags、grid、column-widths、live-table 和 table-interactions。
 
 ## 全部笔记属性视图
 
