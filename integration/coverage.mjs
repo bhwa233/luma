@@ -547,6 +547,29 @@ await access("manage");
   );
   const manage = (r, operation) =>
     both("manage_public_link", write(r, { operation }));
+  const catalog = await both("create_table", {
+    title: "Catalog",
+    fields: [
+      { id: "label", title: "Label", type: "text" },
+      { id: "alias", title: "Alias", type: "multi", options: ["光模块"] },
+      { id: "members", title: "Members", type: "multi", options: ["A","B"] },
+      { id: "private", title: "Internal", type: "text" },
+    ],
+    mutationId: uuid(),
+  });
+  const topic = await both("create_record", write(catalog, {
+    cells: { label: "CPO", alias: "光模块", members: "A，B", private: "secret" },
+  }));
+  const published = await both("set_live_table", write(topic, {
+    version: 0,
+    config: { mode: "read", api: "map", key: "label", aliases: "alias", value: "members" },
+  }));
+  const readGroups = async query => (await fetch(base + "/api/public/links/" + published.reader + query)).json();
+  assert.deepEqual(await readGroups(""), { CPO: ["A","B"], 光模块: ["A","B"] });
+  assert.deepEqual(await readGroups("?format=groups&tag=光模块"), [
+    { key: "CPO", aliases: ["光模块"], value: ["A","B"] },
+  ]);
+  assert.deepEqual(await readGroups("?format=groups&stock=Z"), []);
   const short = await manage(row, {
     op: "create",
     options: {

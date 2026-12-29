@@ -169,6 +169,7 @@ export function exportLive(
     }
     const wanted = (q.key ?? q.tag)?.split(",");
     const wantedValue = q.value ?? q.stock;
+    const groups: { key: string; aliases: string[]; value: unknown }[] = [];
     const matches = t.rows.flatMap((r) => {
       const names = [
         r.cells[key.id].trim(),
@@ -185,9 +186,13 @@ export function exportLive(
           ))
       )
         return [];
+      if (q.format === "groups") {
+        groups.push({ key: names[0], aliases: names.slice(1), value: v });
+        return [];
+      }
       return names.map((n) => [n, v]);
     });
-    return Object.fromEntries(matches);
+    return q.format === "groups" ? groups : Object.fromEntries(matches);
   }
   check(new Set(fields.map((f) => f.title)).size === fields.length);
   const records = t.rows.map((r) => fields.map((f) => value(f, r.cells[f.id])));
