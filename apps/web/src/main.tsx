@@ -1,3 +1,13 @@
+import {
+  DndContext,
+  MouseSensor,
+  TouchSensor,
+  pointerWithin,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import { SortableContext, useSortable } from "@dnd-kit/sortable";
+import { byFavoriteOrder, moveFavorite } from "./favoriteOrder";
 import { LinkedPage, LinkSettings, sourcesFor } from "./LinkSettings";
 import { applyNoteDefaults, noteLibrary } from "@luma/contracts";
 import { TagSidebar } from "./NoteLibraryControls";
@@ -208,12 +218,53 @@ function insertion(children: Resource[], pos: number) {
 const resourceDragType = "application/x-luma-resource";
 const nameOf = (r: Resource) => r.title || tr("未命名") + kinds[r.kind];
 
+function FavoriteRow({
+  item,
+  current,
+  open,
+}: {
+  item: Resource;
+  current?: string;
+  open: (item: Resource) => void;
+}) {
+  const Icon = icons[item.kind];
+  const { setNodeRef, listeners, isDragging, isOver, activeIndex, index } =
+    useSortable({ id: item.id });
+  const edge =
+    isOver && !isDragging
+      ? activeIndex < index
+        ? "after"
+        : "before"
+      : undefined;
+  return (
+    <Button
+      ref={setNodeRef}
+      {...listeners}
+      variant="plain"
+      className="recent-link relative select-none [&_img]:pointer-events-none"
+      data-dragging={isDragging || undefined}
+      data-drop={edge}
+      title={nameOf(item)}
+      aria-label={nameOf(item)}
+      aria-current={item.id === current ? "page" : undefined}
+      onClick={() => open(item)}
+    >
+      <PageIcon item={item} fallback={<Icon />} />
+      <span className="truncate">{nameOf(item)}</span>
+    </Button>
+  );
+}
+
 function SidebarFavorites({
   items,
   current,
   open,
   showAll,
+  reorder,
+  disabled,
 }: {
+  reorder: (items: Resource[]) => void;
+  disabled: boolean;
   items: Resource[];
   current?: string;
   open: (item: Resource) => void;
@@ -223,16 +274,22 @@ function SidebarFavorites({
     () => localStorage.getItem(prefix + "favorites-collapsed") === "1",
   );
   const favorites = useMemo(
-    () =>
-      items
-        .filter((item) => item.favorite)
-        .sort((a, b) => (a.favoriteOrder ?? Infinity) - (b.favoriteOrder ?? Infinity)),
+    () => items.filter((item) => item.favorite).sort(byFavoriteOrder),
     [items],
+  );
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 250, tolerance: 6 },
+    }),
   );
   if (!favorites.length) return null;
   const Chevron = collapsed ? ChevronRight : ChevronDown;
   return (
-    <section className="recent-notes sidebar-favorites" aria-label={tr("收藏列表")}>
+    <section
+      className="recent-notes sidebar-favorites"
+      aria-label={tr("收藏列表")}
+    >
       <div className="flex items-center">
         <Button
           variant="plain"
@@ -240,7 +297,10 @@ function SidebarFavorites({
           aria-label={tr(collapsed ? "展开收藏" : "收起收藏")}
           aria-expanded={!collapsed}
           onClick={() => {
-            localStorage.setItem(prefix + "favorites-collapsed", collapsed ? "0" : "1");
+            localStorage.setItem(
+              prefix + "favorites-collapsed",
+              collapsed ? "0" : "1",
+            );
             setCollapsed(!collapsed);
           }}
         >
@@ -257,23 +317,35 @@ function SidebarFavorites({
           <ArrowUpRight />
         </Button>
       </div>
-      {!collapsed && favorites.map((item) => {
-        const Icon = icons[item.kind];
-        return (
-          <Button
-            key={item.id}
-            variant="plain"
-            className="recent-link"
-            title={nameOf(item)}
-            aria-label={nameOf(item)}
-            aria-current={item.id === current ? "page" : undefined}
-            onClick={() => open(item)}
+      {!collapsed && (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={pointerWithin}
+          onDragEnd={({ active, over }) => {
+            if (!over || disabled) return;
+            const next = moveFavorite(
+              favorites,
+              String(active.id),
+              String(over.id),
+            );
+            if (next) reorder(next);
+          }}
+        >
+          <SortableContext
+            items={favorites}
+            disabled={disabled || favorites.length < 2}
           >
-            <PageIcon item={item} fallback={<Icon />} />
-            <span className="truncate">{nameOf(item)}</span>
-          </Button>
-        );
-      })}
+            {favorites.map((item) => (
+              <FavoriteRow
+                key={item.id}
+                item={item}
+                current={current}
+                open={open}
+              />
+            ))}
+          </SortableContext>
+        </DndContext>
+      )}
     </section>
   );
 }
@@ -2405,7 +2477,11 @@ function App({
                   )}
                   {ready && !mini && (
                     <SidebarFavorites
-                      items={active}
+                      items={pages}
+                      disabled={!!pending || !!error}
+                      reorder={(order) =>
+                        batchResources(order, { reorder: true }, tr("自定义排序"))
+                      }
                       current={folder?.id ?? page?.id}
                       open={openFromSidebar}
                       showAll={libraryLink("/favorites").onClick}

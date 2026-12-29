@@ -414,7 +414,10 @@ test("侧栏收藏同步开关、记住折叠状态并打开原页和全部收�
   await expect(note).toHaveAttribute("aria-current", "page");
   await favorites.getByLabel("收起收藏").click();
   await expect(note).toBeHidden();
-  await expect(page.getByRole("status")).toHaveAttribute("aria-busy", "false");
+  await expect(page.locator("main").getByRole("status")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
   await page.reload();
   await favorites.getByLabel("展开收藏").click();
   await favorites.getByLabel("查看全部收藏").click();
@@ -423,4 +426,61 @@ test("侧栏收藏同步开关、记住折叠状态并打开原页和全部收�
   await expect(page).toHaveURL(/#intro$/);
   await star.click();
   await expect(favorites).toHaveCount(0);
+});
+
+test("侧栏收藏拖拽仅修改收藏顺序，全部收藏跟随并跨刷新保留", async ({
+  page,
+}) => {
+  await page.goto("/#/all");
+  const list = page.locator(".library");
+  await list.getByLabel("全选").click();
+  await list.getByRole("button", { name: "收藏", exact: true }).click();
+  const section = page.getByRole("region", { name: "收藏列表" });
+  const rows = section.locator(".recent-link");
+  await expect(rows).toHaveCount(3);
+  await expect(page.locator("main").getByRole("status")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  const nav = page.getByRole("navigation", { name: "目录" });
+  const before = await nav.innerText();
+  const [a, b, c] = await rows.allTextContents();
+  async function drag(from: number, to: number) {
+    const target = rows.nth(to);
+    const rect = (await target.boundingBox())!;
+    await rows.nth(from).hover();
+    await page.mouse.down();
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2, {
+      steps: 8,
+    });
+    await expect(target).toHaveAttribute(
+      "data-drop",
+      from < to ? "after" : "before",
+    );
+    await page.mouse.up();
+  }
+  await rows.last().hover();
+  await page.mouse.down();
+  await rows.first().hover({ force: true });
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(rows).toHaveText([a, b, c]);
+  await drag(2, 0);
+  await expect(rows).toHaveText([c, a, b]);
+  await expect(page).toHaveURL(/#\/all$/);
+  await expect(nav).toHaveText(before, { useInnerText: true });
+  await section.getByLabel("查看全部收藏").click();
+  await expect(list.getByLabel(/^选择 /).first()).toHaveAccessibleName(
+    "选择 " + c,
+  );
+  await drag(0, 2);
+  await expect(rows).toHaveText([a, b, c]);
+  await expect(list.getByLabel(/^选择 /).first()).toHaveAccessibleName(
+    "选择 " + a,
+  );
+  await page.reload();
+  await expect(rows).toHaveText([a, b, c]);
+  await expect(list.getByLabel(/^选择 /).first()).toHaveAccessibleName(
+    "选择 " + a,
+  );
 });

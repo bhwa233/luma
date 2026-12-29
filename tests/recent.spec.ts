@@ -20,7 +20,7 @@ test("最近打开按访问顺序去重，支持只读打开和多维表格，�
   await recent.getByText("产品规范").click();
   await expect(p.getByLabel("标题", { exact: true })).toHaveValue("产品规范");
   await p.getByLabel("收藏当前页面").click();
-  await expect(p.getByRole("status")).toHaveAttribute("aria-busy", "false");
+  await expect(p.locator("main").getByRole("status")).toHaveAttribute("aria-busy", "false");
   await expect(titles).toHaveText(["产品规范", "用户访谈", "迭代计划"]);
   await heading.click();
   await p.reload();

@@ -1888,8 +1888,8 @@ aside .rail-directory-head[data-drop] span,
 aside .row[data-drop="inside"] > button:first-child svg {
   color: var(--drop-color);
 }
-aside .row:is([data-drop="before"], [data-drop="after"])::after,
-aside .row:is([data-drop="before"], [data-drop="after"])::before {
+aside :is(.row, .sidebar-favorites .recent-link):is([data-drop="before"], [data-drop="after"])::after,
+aside :is(.row, .sidebar-favorites .recent-link):is([data-drop="before"], [data-drop="after"])::before {
   content: "";
   position: absolute;
   pointer-events: none;
@@ -1901,10 +1901,10 @@ aside .row:is([data-drop="before"], [data-drop="after"])::before {
   height: 2px;
   background: var(--drop-color);
 }
-aside .row[data-drop="after"] {
+aside :is(.row, .sidebar-favorites .recent-link)[data-drop="after"] {
   --insert-y: 100%;
 }
-aside .row:is([data-drop="before"], [data-drop="after"])::before {
+aside :is(.row, .sidebar-favorites .recent-link):is([data-drop="before"], [data-drop="after"])::before {
   left: 0;
   width: 6px;
   height: 6px;

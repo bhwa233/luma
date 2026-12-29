@@ -1,3 +1,4 @@
+import { byFavoriteOrder, moveFavorite } from "./favoriteOrder";
 import {iconOf, PageIcon} from "./PageIcon";
 import {
   iconImage,
@@ -198,10 +199,25 @@ export default function ResourceLibrary({
     title,
     filter: "",
     sort: false,
-    sorts: [{ field: trash || fav ? "marked" : "edited", desc: true }],
+    sorts: fav
+      ? undefined
+      : [{ field: trash ? "marked" : "edited", desc: true }],
     hidden: trash || fav ? ["created", ...(trash ? ["edited"] : [])] : [],
   };
-  const [view, setView] = useState<TableView>(() => preferences(key, defaults));
+  const [savedView, setView] = useState<TableView>(() =>
+    preferences(key, defaults),
+  );
+  const useTimeOrder =
+    fav &&
+    !savedView.sorts &&
+    !items.some((item) => item.favorite && item.favoriteOrder != null);
+  const view = useMemo(
+    () =>
+      useTimeOrder
+        ? { ...savedView, sorts: [{ field: "marked", desc: true }] }
+        : savedView,
+    [savedView, useTimeOrder],
+  );
   const [selectedView, setSelectedView] = useState("");
   const [tagId, setTagId] = useState<string | undefined>(tagScope);
   const [within, setWithin] = useState<string>();
@@ -367,10 +383,7 @@ export default function ResourceLibrary({
         (!isCatalog || !within || withinNoteLibrary(r, within, byId)) &&
         (!related || related.has(r.id)),
     );
-    if (manual)
-      list.sort(
-        (a, b) => (a.favoriteOrder ?? Infinity) - (b.favoriteOrder ?? Infinity),
-      );
+    if (manual) list.sort(byFavoriteOrder);
     const records = list.map((r) => {
       const t = times?.get(r.id);
       return {
@@ -766,15 +779,11 @@ export default function ResourceLibrary({
     }
   }
   function drop(id: string, target: string) {
-    if (!canDrag || id === target) return;
-    const order = rows.map((r) => r.id),
-      from = order.indexOf(id),
-      to = order.indexOf(target);
-    if (from < 0 || to < 0) return;
-    order.splice(from, 1);
-    order.splice(to, 0, id);
+    if (!canDrag) return;
+    const order = moveFavorite(rows, id, target);
+    if (!order) return;
     void run(
-      order.map((k) => byId.get(k)!),
+      order.map((row) => byId.get(row.id)!),
       { reorder: true },
       "自定义排序",
     );
@@ -1401,7 +1410,7 @@ export default function ResourceLibrary({
             )}
           </div>
         ) : (
-          <div className="flex flex-1 min-h-0 relative">
+          <div className="flex flex-1 min-h-0 relative isolate">
             <GridGutter
               rows={rows}
               offset={offset}
