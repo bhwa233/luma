@@ -102,7 +102,7 @@ import { useState, useRef, useLayoutEffect, useMemo } from "react";
 import { useLink, revealLinked } from "./link-runtime";
 import { useCanvasGrid, GridGutter } from "./CanvasGrid";
 import { TABLE_EVENT_TYPE, TYPES, type ListTable } from "@visactor/vtable";
-import { Plus, Search, ArrowDownUp, Filter, X } from "lucide-react";
+import { Plus, Search, ArrowDownUp, ArrowUp, ArrowDown, Filter, X } from "lucide-react";
 import type { Resource, Change, Field, TableView } from "@luma/contracts";
 import { DateCell } from "./DateCell";
 import { parseValue, displayValue } from "./field-values";
@@ -325,6 +325,24 @@ function SheetGrid(props: Props) {
       ? menu.indices.map((i) => columns[i]).filter(Boolean)
       : [];
   const includesPrimary = menuFields.some((f) => f.id === primary.id);
+  function sortActions(field: string) {
+    const others = (view.sorts ?? []).filter((rule) => rule.field !== field);
+    const legacy = field === "due" && view.sort;
+    const active = legacy || others.length !== (view.sorts?.length ?? 0);
+    function apply(desc?: boolean) {
+      closeMenu();
+      saveView({
+        ...view,
+        sort: legacy ? false : view.sort,
+        sorts: desc === undefined ? others : [{ field, desc }, ...others],
+      });
+    }
+    return [
+      { icon: ArrowUp, label: tr("升序"), run: () => apply(false) },
+      { icon: ArrowDown, label: tr("降序"), run: () => apply(true) },
+      ...(active ? [{ icon: X, label: tr("取消此列排序"), run: () => apply() }] : []),
+    ];
+  }
   function insertField(ref: Field, action: "left" | "right") {
     if (locked) return;
     const id = crypto.randomUUID(),
@@ -509,7 +527,8 @@ function SheetGrid(props: Props) {
     options: [],
   };
   const states = status.options ?? [];
-  const canSort = fields.some((f) => f.id === "due" && f.type === "date");
+  const showDateShortcut = (sort || !view.sorts?.length) &&
+    fields.some((f) => f.id === "due" && f.type === "date");
   function saveField(
     after: Field,
     edits: Extract<Change, { op: "field" }>["edits"],
@@ -2617,18 +2636,24 @@ function SheetGrid(props: Props) {
               {tr("筛选")}
             </Button>
             <div className="flex items-center sort-controls">
-              <Button
-                size="sm"
-                variant="ghost"
-                hidden={!canSort}
-                onClick={() => saveView({ ...view, sort: !sort })}
-                disabled={!canSort}
-                aria-pressed={sort}
-              >
-                <ArrowDownUp />
-                {sort ? tr("日期升序") : tr("排序")}
-              </Button>
-              <Rules sort fields={fields} view={view} save={saveView} />
+              {showDateShortcut && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => saveView({ ...view, sort: !sort })}
+                  aria-pressed={sort}
+                >
+                  <ArrowDownUp />
+                  {sort ? tr("日期升序") : tr("排序")}
+                </Button>
+              )}
+              <Rules
+                sort
+                fields={fields}
+                view={view}
+                save={saveView}
+                showSortLabel={!showDateShortcut}
+              />
             </div>
             {!guest && (
               <ColumnTools
@@ -3194,6 +3219,7 @@ function SheetGrid(props: Props) {
                                 run: () => insertField(menu.field, "right"),
                               },
                             ],
+                        locked ? [] : sortActions(menu.field.id),
                         widthMenu(
                           menu.indices.length > 1,
                           !!locked,

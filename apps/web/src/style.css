@@ -1236,10 +1236,10 @@ form.table-form input {
   height: 15px;
   background: var(--line);
 }
-.view-tools .sort-controls button:last-child {
+.view-tools .sort-controls button + button {
   padding-inline: 2px;
 }
-.view-tools .sort-controls button:last-child svg {
+.view-tools .sort-controls button + button svg {
   width: 13px;
 }
 .view-tools button[aria-pressed="true"] {

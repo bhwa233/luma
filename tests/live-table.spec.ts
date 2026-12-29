@@ -141,7 +141,12 @@ for (const [width, mode] of [
         await expect(p.getByRole("menuitem", { name: "删除字段" })).toHaveCount(
           0,
         );
+        await p.getByRole("menuitem", { name: "降序", exact: true }).click();
+        await p.getByLabel("多条件排序").click();
+        await expect(p.getByLabel("排序方向")).toContainText("降序");
+        await p.getByRole("button", { name: "清空", exact: true }).click();
         await p.keyboard.press("Escape");
+        expect(changes).toHaveLength(1);
         await p.getByLabel("新增字段").click();
         await p.getByLabel("字段名称").fill("备注");
         await p.getByText("创建字段", { exact: true }).click();

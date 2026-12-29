@@ -1773,6 +1773,7 @@ const messages: Record<string, string> = {
   满足任一条件: "Any condition",
   "条件字段 ": "Field ",
   排序方向: "Sort direction",
+  取消此列排序: "Remove column sort",
   升序: "Ascending",
   降序: "Descending",
   匹配运算: "Operator",

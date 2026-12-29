@@ -77,7 +77,9 @@ test("列显示、顺序、冻结和删除支持撤销", async ({ page: p }) => 
   await p.getByText("确认删除字段").click();
   await p.keyboard.press("Escape");
   await saved(p);
-  await expect(p.getByText("排序", { exact: true })).toBeDisabled();
+  await p.getByText("排序", { exact: true }).click();
+  await expect(p.getByText("添加排序")).toBeVisible();
+  await p.keyboard.press("Escape");
   await p.getByLabel("撤销", { exact: true }).click();
   await saved(p);
   await p.reload();
@@ -620,4 +622,27 @@ test("右键框选行可取消、批量删除和撤销，选区外仅操作单�
   await expect(
     p.getByRole("menuitem", { name: "删除行", exact: true }),
   ).toBeVisible();
+});
+test("表头升降序以当前列为主，刷新保留并可独立取消", async ({ page: p }) => {
+  async function sort(x: number, name: string) {
+    await p.locator(".vgrid canvas").first().click({ position: { x, y: 18 }, button: "right" });
+    await p.getByRole("menuitem", { name, exact: true }).click();
+    await saved(p);
+  }
+  const first = await value(p);
+  await sort(500, "降序");
+  expect(await value(p)).not.toBe(first);
+  await sort(500, "升序");
+  expect(await value(p)).toBe(first);
+  await sort(50, "降序");
+  await p.reload();
+  await p.getByLabel("多条件排序").click();
+  await expect(p.getByLabel("条件字段 1")).toContainText("任务");
+  await expect(p.getByLabel("条件字段 2")).toContainText("优先级");
+  await expect(p.getByLabel("排序方向")).toContainText(["降序", "升序"]);
+  await p.keyboard.press("Escape");
+  await sort(50, "取消此列排序");
+  await p.getByLabel("多条件排序").click();
+  await expect(p.getByLabel("条件字段 1")).toContainText("优先级");
+  await expect(p.getByLabel("排序方向")).toHaveCount(1);
 });

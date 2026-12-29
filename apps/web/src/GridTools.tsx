@@ -15,6 +15,7 @@ import { Picker } from "./TableControls";
 
 import {
   ChevronDown,
+  ArrowDownUp,
   SlidersHorizontal,
   Layers,
   Eye,
@@ -49,9 +50,10 @@ export function Rules({
   view,
   save,
   sort = false,
+  showSortLabel = false,
   secondary = false,
   label,
-}: Props & { label?: string; secondary?: boolean; sort?: boolean }) {
+}: Props & { label?: string; secondary?: boolean; sort?: boolean; showSortLabel?: boolean }) {
   const conditions = view.conditions ?? [],
     sorts = view.sorts ?? [];
   const count = sort ? sorts.length : conditions.length;
@@ -70,11 +72,11 @@ export function Rules({
               : tr("多条件筛选"))
         }
       >
-        {sort ? <ChevronDown /> : <Filter />}
+        {showSortLabel ? <ArrowDownUp /> : sort ? <ChevronDown /> : <Filter />}
         {label ? (
           <span className="hidden md:inline">{label}</span>
         ) : sort ? (
-          ""
+          showSortLabel ? tr("排序") : ""
         ) : secondary ? (
           tr("条件组二")
         ) : (
