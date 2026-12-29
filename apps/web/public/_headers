@@ -5,3 +5,15 @@
   Referrer-Policy: strict-origin
   X-Frame-Options: DENY
   Cache-Control: no-store
+/
+  Cache-Control: no-store
+/index.html
+  Cache-Control: no-store
+/sw.js
+  Cache-Control: no-store
+/release-assets.json
+  Cache-Control: no-store
+/workbook
+  Cache-Control: no-store
+/live-grid.js
+  Cache-Control: no-store

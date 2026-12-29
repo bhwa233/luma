@@ -7,7 +7,7 @@
   "packageManager": "pnpm@12.16.1",
   "scripts": {
     "dev": "pnpm --filter @luma/web dev",
-    "build": "pnpm typecheck && pnpm --filter @luma/web build && pnpm --filter @luma/account build",
+    "build": "pnpm typecheck && pnpm --filter @luma/web build && pnpm --filter @luma/account build && node scripts/retain-assets.mjs",
     "deploy:check": "pnpm --filter @luma/worker exec wrangler deploy --env production --dry-run",
     "deploy:production": "pnpm deploy:check && pnpm --filter @luma/worker exec wrangler d1 migrations apply DB --remote --env production && pnpm --filter @luma/worker exec wrangler deploy --env production --keep-vars",
     "typecheck": "tsc --noEmit && tsc -p apps/account && node scripts/check-operations.mjs && node scripts/check-agent.mjs",

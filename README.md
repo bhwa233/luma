@@ -110,6 +110,10 @@ unset owner_password
 
 Cloudflare Workers Builds 的 Luma Production 监听 bhwa233/luma 的 main 分支，仓库根目录为构建目录。构建使用 package.json 指定的 pnpm，执行 `pnpm build` 完成类型检查和 Web 构建。部署命令 `pnpm deploy:production` 依次执行 Worker 打包检查、远程 D1 增量迁移和 Worker 发布，使用 apps/worker/wrangler.jsonc 的 production 环境与独立构建令牌，保留现有 Worker 变量和密钥。应用地址为 https://luma.bhwa233.com 。
 
+Workers Builds 在工作区、离线清单和账号页构建完成后运行 `scripts/retain-assets.mjs`，从正式域名的 `/release-assets.json` 读取前两版的资源列表。首次没有清单时，从公开的 `/sw.js` 和 `/account` 提取文件名。仅补齐缺失的带哈希 JS、CSS 和 WOFF2 文件，不覆盖当前入口或扩充离线预缓存。入口页和更新清单使用 `no-store`。历史文件只用于兼容已打开的旧页面，不能依赖其永久可用。
+
+校验历史文件时检查同源、文件名、类型和清单中的 SHA-256。旧站不可用、校验失败或超出 60 秒、100 MiB 的补齐预算时，构建日志会提示缺失，允许新版继续发布以恢复服务。发布后对照 `/release-assets.json` 检查新旧版本文件，并在发布前打开的标签页验证延迟加载。运行 `node --test scripts/retain-assets.test.mjs` 可用模拟文件验证轮换，无需构建发布包。
+
 排查失败请查看 Cloudflare 控制台中 luma 的构建记录和提交 SHA。任一步失败会阻止后续命令。数据库迁移与 Worker 发布是独立操作，已成功的迁移不会随代码回滚。迁移应兼容旧版本，删除或重命名字段需分阶段处理。在发布时若需恢复旧代码，请先核对数据库兼容性，再从 Worker 部署历史回滚。
 
 ## 验证和部署准备
