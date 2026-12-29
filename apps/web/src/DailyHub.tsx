@@ -6,6 +6,10 @@ import {
   ExternalLink,
   Filter,
   NotebookPen,
+  Link2,
+  Pencil,
+  Plus,
+  SquareCheck,
   Settings2,
   SlidersHorizontal,
   Trash2,
@@ -631,7 +635,15 @@ function CaptureSheet({
   date: string;
 }) {
   const [mode, setMode] = useState<"daily" | "note" | "record">("daily");
-  const [input, setInput] = useState(draft ?? ""),
+  const originalLink = taskLink(draft ?? "");
+  const [address, setAddress] = useState(originalLink?.url ?? "");
+  const [editingAddress, editAddress] = useState(false);
+  const url = address.trim();
+  const invalid =
+    !!url && (!/^https?:\/\/\S+$/i.test(url) || !URL.canParse(url));
+  const [input, setInput] = useState(
+      originalLink ? originalLink.title : (draft ?? ""),
+    ),
     [title, setTitle] = useState(""),
     [parent, setParent] = useState(config.parent ?? ""),
     [table, setTable] = useState(""),
@@ -660,9 +672,13 @@ function CaptureSheet({
             fieldId: field,
           };
   const shared = !!draft && mode === "daily";
-  const variables = { input, selection, clipboard };
+  const variables = {
+    input: originalLink ? [input.trim(), url].filter(Boolean).join(" ") : input,
+    selection,
+    clipboard,
+  };
   const preview = () => {
-    if (shared) return input;
+    if (shared) return variables.input;
     try {
       return renderCapture(
         config.capturePattern,
@@ -680,8 +696,22 @@ function CaptureSheet({
   }
   return (
     <Dialog open onOpenChange={(v) => !v && !busy && close()}>
-      <DialogContent className="mobile-sheet sm:max-w-md">
-        <DialogTitle>{shared ? tr("添加任务") : tr("快速记录")}</DialogTitle>
+      <DialogContent
+        className={
+          draft
+            ? "mobile-sheet share-sheet sm:max-w-md"
+            : "mobile-sheet sm:max-w-md"
+        }
+        initialFocus={draft ? false : undefined}
+      >
+        <DialogTitle>
+          {draft && (
+            <span className="share-symbol">
+              {shared ? <SquareCheck /> : <NotebookPen />}
+            </span>
+          )}
+          {shared ? tr("添加任务") : tr("快速记录")}
+        </DialogTitle>
         <Tabs value={mode} onValueChange={(v) => setMode(v as typeof mode)}>
           <TabsList className="w-full">
             <TabsTrigger value="daily">{tr("今日笔记")}</TabsTrigger>
@@ -740,64 +770,107 @@ function CaptureSheet({
         <textarea
           aria-label={tr("记录内容")}
           className={textArea}
-          placeholder={tr("记录灵感、待办或摘录…")}
+          placeholder={
+            shared ? tr("输入任务内容") : tr("记录灵感、待办或摘录…")
+          }
           value={input}
           onChange={(e) => setInput(e.target.value)}
         />
-        <div className="flex flex-wrap gap-1">
-          <Button variant="outline" size="sm" onClick={() => insert(date)}>
-            {tr("日期")}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => insert(workspaceTime(new Date(), config.timezone))}
-          >
-            {tr("时间")}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!selection}
-            onClick={() => {
-              setSelection(selection);
-              if (!config.capturePattern.includes("{{selection}}"))
-                insert(selection);
-            }}
-          >
-            {tr("选中文本")}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={async () => {
-              try {
-                const text = await navigator.clipboard.readText();
-                setClipboard(text);
-                if (!config.capturePattern.includes("{{clipboard}}"))
-                  insert(text);
-                setPermission("");
-              } catch {
-                setPermission(tr("无法读取剪贴板，请直接粘贴"));
+        {originalLink &&
+          (editingAddress || invalid || !url ? (
+            <div>
+              <Input
+                type="url"
+                aria-label={tr("分享链接")}
+                placeholder="https://"
+                value={address}
+                autoFocus
+                aria-invalid={invalid}
+                onChange={(e) => setAddress(e.target.value)}
+                onBlur={() => editAddress(false)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing)
+                    e.currentTarget.blur();
+                }}
+              />
+              {invalid && (
+                <p className="mt-1 text-xs text-destructive" role="alert">
+                  {tr("请输入有效的 HTTP 或 HTTPS 链接")}
+                </p>
+              )}
+            </div>
+          ) : (
+            <Button
+              variant="ghost"
+              className="share-address"
+              aria-label={tr("编辑链接")}
+              title={url}
+              onClick={() => editAddress(true)}
+            >
+              <Link2 />
+              <span dir="ltr">
+                {new URL(url).host}
+                <small>{url.replace(/^https?:\/\/[^/?#]+/i, "")}</small>
+              </span>
+              <Pencil />
+            </Button>
+          ))}
+        {!draft && (
+          <div className="flex flex-wrap gap-1">
+            <Button variant="outline" size="sm" onClick={() => insert(date)}>
+              {tr("日期")}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => insert(workspaceTime(new Date(), config.timezone))}
+            >
+              {tr("时间")}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!selection}
+              onClick={() => {
+                setSelection(selection);
+                if (!config.capturePattern.includes("{{selection}}"))
+                  insert(selection);
+              }}
+            >
+              {tr("选中文本")}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={async () => {
+                try {
+                  const text = await navigator.clipboard.readText();
+                  setClipboard(text);
+                  if (!config.capturePattern.includes("{{clipboard}}"))
+                    insert(text);
+                  setPermission("");
+                } catch {
+                  setPermission(tr("无法读取剪贴板，请直接粘贴"));
+                }
+              }}
+            >
+              {tr("剪贴板")}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                document
+                  .querySelector<HTMLTextAreaElement>(
+                    'textarea[aria-label="' + tr("记录内容") + '"]',
+                  )
+                  ?.focus()
               }
-            }}
-          >
-            {tr("剪贴板")}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() =>
-              document
-                .querySelector<HTMLTextAreaElement>(
-                  'textarea[aria-label="' + tr("记录内容") + '"]',
-                )
-                ?.focus()
-            }
-          >
-            {tr("自定义")}
-          </Button>
-        </div>
+            >
+              {tr("自定义")}
+            </Button>
+          </div>
+        )}
         {!shared && config.capturePattern !== "{{input}}" && (
           <p className="text-xs break-all text-muted-foreground">
             {tr("写入预览")}：{preview().slice(0, 1000)}
@@ -815,12 +888,14 @@ function CaptureSheet({
           <Button
             disabled={
               busy ||
+              invalid ||
               !preview().trim() ||
               (mode === "note" && !title.trim()) ||
               (mode === "record" && (!table || !field))
             }
             onClick={() => save(target, variables)}
           >
+            {draft && <Plus />}
             {shared ? tr("添加到今日笔记") : tr("保存")}
           </Button>
         </DialogFooter>
@@ -1256,12 +1331,16 @@ export default function DailyHub({
                     </Button>
                     {link && (
                       <a
-                        className="block text-sm text-blue-600 break-all hover:underline dark:text-blue-400"
+                        className="daily-link"
+                        title={link.url}
                         href={link.url}
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        {link.url}
+                        <Link2 />{" "}
+                        <span dir="ltr">
+                          {link.url.replace(/^https?:\/\//i, "")}
+                        </span>
                       </a>
                     )}
                     <div className="daily-task-meta">

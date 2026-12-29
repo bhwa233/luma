@@ -457,3 +457,11 @@ MVP 调整沿用上述桌面列表与手机抽屉稿。普通笔记和表格只�
 | 手机 → 版本历史 | [375px 历史抽屉](https://stitch.withgoogle.com/projects/240401153725006838?node-id=cc8ce023b69440b79360dce7bf30b426) · [原图](design/Luma-version-mobile.png) | 双行顶栏、底部时间线、版本切换 |
 
 替代早期居中弹窗。Chrome 已对照桌面与手机稿。沿用用户主题色和 VTable 原生提示，底部额外显示当前变更说明，时间线仅展示可确认的身份与来源。恢复时使用当前内容与目标快照重新计算差异，原表引用和行详情的独立历史不随之回滚。
+
+## PWA 系统分享与任务链接（2026-12-29）
+
+| 入口 | Stitch 采用稿 | Chrome 验收 |
+| --- | --- | --- |
+| 分享到 Luma，今日笔记 | [移动底部弹层](https://stitch.withgoogle.com/projects/240401153725006838?node-id=760353d7e4ca46fc965d37b8f0520cf9) · [原图](design/Luma-share-target-1.png) | 390px 与 320px，检查深浅色、长网址、链接编辑和取消。普通快速记录保留原工具栏。 |
+| 统一任务中的分享链接 | [移动列表](https://stitch.withgoogle.com/projects/240401153725006838?node-id=63c0ac5508b14ea095ec3ed9ab3d1e03) · [原图](design/Luma-share-target-2.png) | 采用独立链接胶囊、来源和行分割线。使用 Luma 紫色，保留现有筛选方式和导航。 |
+| 桌面分享草稿 | [桌面弹窗](https://stitch.withgoogle.com/projects/240401153725006838?node-id=ce60ef0e11c94bab9879064995fb693a) · [原图](design/Luma-share-target-3.png) | 1280px 下居中，复用同一个编辑表单和保存流程。 |

@@ -51,25 +51,54 @@ test("review, cancel, edit and save a mobile share without duplicate writes", as
   const path = "/" + new URL(redirect.headers.get("location")!).hash;
   await page.goto(path);
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByLabel("记录内容")).toHaveValue("手冲指南 " + url, {
+  await expect(sheet.getByLabel("记录内容")).toHaveValue("手冲指南", {
     timeout: 30000,
   });
   await expect(page).toHaveURL(/\/#\/daily$/);
   await sheet.getByText("取消", { exact: true }).click();
   await expect(sheet).toHaveCount(0);
   await expect(
-    page.locator(".daily-task").filter({ hasText: url }),
+    page.locator(".daily-task").filter({ hasText: "手冲指南" }),
   ).toHaveCount(0);
   await page.reload();
   await page.goto(path);
   await page.reload();
-  await sheet.getByLabel("记录内容").fill("周末试试 " + url);
+  await sheet.getByLabel("记录内容").fill("周末试试");
+  await sheet.getByRole("button", { name: "编辑链接" }).click();
+  const address = sheet.getByRole("textbox", { name: "分享链接" });
+  await expect(address).toHaveValue(url);
+  await address.fill("javascript:alert(1)");
+  await expect(
+    sheet.getByRole("button", { name: "添加到今日笔记" }),
+  ).toBeDisabled();
+  const edited = url + "?brew=1#notes";
+  await address.fill(edited);
+  await address.press("Enter");
+  await sheet.getByRole("tab", { name: "新建笔记" }).click();
+  await sheet.getByRole("tab", { name: "今日笔记" }).click();
+  await expect(sheet.getByLabel("记录内容")).toHaveValue("周末试试");
   await sheet.getByRole("button", { name: "添加到今日笔记" }).click();
   await expect(sheet).toHaveCount(0);
   const task = page.locator(".daily-task").filter({ hasText: "周末试试" });
-  await expect(task.getByRole("link")).toHaveAttribute("href", url);
+  await expect(task.getByRole("link")).toHaveAttribute("href", edited);
   await page.reload();
   await page.getByRole("tab", { name: /统一任务/ }).click();
   await expect(task).toHaveCount(1);
   await expect(sheet).toHaveCount(0);
+});
+
+test("纯文字分享和普通速记不显示链接编辑器", async ({ page }) => {
+  await page.goto("/#/capture?text=Hello");
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByLabel("记录内容")).toHaveValue("Hello", {
+    timeout: 10000,
+  });
+  await expect(sheet.getByRole("button", { name: "编辑链接" })).toHaveCount(0);
+  await sheet.getByText("取消", { exact: true }).click();
+  await page
+    .locator(".daily-actions")
+    .getByRole("button", { name: "快速记录" })
+    .click();
+  await expect(sheet.getByLabel("记录内容")).toHaveValue("");
+  await expect(sheet.getByText("剪贴板", { exact: true })).toBeVisible();
 });
