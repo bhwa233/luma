@@ -238,3 +238,62 @@ test("多选批量 AI 图标先预览再应用，默认排除已设置图标的�
   await dialog.getByText("取消").click();
   await expect(p.locator(".page-symbol-slot .page-symbol")).toHaveText("🌻");
 });
+
+test("图标与面包屑名称之间无斜线，表格和工作台标题保持单行", async ({
+  page: p,
+}) => {
+  await p.goto("/#plan");
+  const path = p.locator(".breadcrumb-path");
+  const picker = p.locator(".icon-picker");
+  async function addIcon() {
+    await p.getByRole("button", { name: "添加图标", exact: true }).click();
+    await picker.getByRole("tab", { name: "图标", exact: true }).click();
+    await picker.getByLabel("绿色", { exact: true }).click();
+    await picker.getByRole("textbox").fill("火箭");
+    await picker.getByTitle("火箭项目", { exact: true }).click();
+  }
+  async function checkTitle(selector: string) {
+    const title = p.locator(selector);
+    const symbol = title.locator(".page-symbol");
+    await expect(symbol).toBeVisible();
+    await expect(symbol).toHaveCSS("width", "28px");
+    const icon = (await symbol.boundingBox())!;
+    const label = (await title.locator("input, span.truncate").boundingBox())!;
+    expect(
+      Math.abs(icon.y + icon.height / 2 - label.y - label.height / 2),
+    ).toBeLessThan(1);
+    expect(label.x - icon.x - icon.width).toBeCloseTo(10);
+  }
+  await addIcon();
+  for (const width of [1366, 375]) {
+    await p.setViewportSize({ width, height: 780 });
+    await checkTitle(".table-title");
+    const current = path.locator("[aria-current=page]");
+    const name = current.locator(".crumb-label");
+    await expect(current.locator(".page-symbol")).toHaveCSS("width", "14px");
+    await expect(name).toBeInViewport();
+    expect(
+      await name.evaluate((el) => getComputedStyle(el, "::before").content),
+    ).toBe("none");
+    await p.screenshot({
+      path: test.info().outputPath("path-" + width + ".png"),
+    });
+  }
+  await p.setViewportSize({ width: 1366, height: 780 });
+  await p.locator(".table-title .title-symbol").click();
+  await expect(picker).toBeVisible();
+  await p.keyboard.press("Escape");
+  await p.goto("/#/folder/luma/list");
+  await addIcon();
+  await expect(path.locator(".title-symbol + [aria-current=page]")).toHaveText(
+    "Luma",
+  );
+  await path.locator(".title-symbol").click();
+  await expect(picker).toBeVisible();
+  await p.keyboard.press("Escape");
+  await p.goto("/#/desk");
+  await addIcon();
+  await checkTitle(".wb h1");
+  await p.setViewportSize({ width: 375, height: 780 });
+  await checkTitle(".wb h1");
+});

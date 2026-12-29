@@ -29,6 +29,7 @@ const icons = {
   shortcut: ArrowUpRight,
 };
 type Props = {
+  folderIcon?: React.ReactNode;
   enterFolder?: (r: Resource) => void;
   path: Resource[];
   section?: string;
@@ -85,6 +86,7 @@ export function Breadcrumbs(props: Props) {
     >
       {levels.map(({ key, label, parent }, i) => {
         const collapsed = key === "...";
+        const currentFolder = props.enterFolder && i === levels.length - 1;
         const ancestor = path.find((r) => r.id === key);
         if (
           props.enterFolder &&
@@ -100,13 +102,15 @@ export function Breadcrumbs(props: Props) {
                 title={label}
                 onClick={() => props.enterFolder?.(ancestor)}
               >
-                {(!props.enterFolder || i!==levels.length-1) && <PageIcon item={ancestor}/>}<span>{label}</span>
+                <PageIcon item={ancestor} size={14} />
+                <span className="crumb-label">{label}</span>
               </Button>
             </Fragment>
           );
         return (
           <Fragment key={key}>
             {i > 0 && <b aria-hidden="true">/</b>}
+            {currentFolder && props.folderIcon}
             <Popover
               open={opened === key}
               onOpenChange={(v) =>
@@ -123,7 +127,8 @@ export function Breadcrumbs(props: Props) {
               >
                 {!collapsed ? (
                   <>
-                    {(!props.enterFolder || i!==levels.length-1) && <PageIcon item={ancestor}/>}<span>{label}</span>
+                    {!currentFolder && <PageIcon item={ancestor} size={14} />}
+                    <span className="crumb-label">{label}</span>
                     <ChevronDown />
                   </>
                 ) : (

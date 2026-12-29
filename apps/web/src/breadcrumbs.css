@@ -23,7 +23,15 @@
   flex: none;
   padding: 0 4px;
 }
-.crumb.breadcrumb-path .crumb-item span {
+.breadcrumb-path .crumb-item {
+  gap: 6px;
+}
+.breadcrumb-path > .title-symbol,
+.breadcrumb-path > .add-symbol {
+  padding: 4px 0 4px 4px;
+  flex: none;
+}
+.breadcrumb-path .crumb-item .crumb-label {
   display: block;
   white-space: nowrap;
   overflow: hidden;

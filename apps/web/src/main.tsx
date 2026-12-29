@@ -1789,16 +1789,18 @@ function App({
       </>
     );
   }
-  function iconButton(r:Resource, sidebar=false) {
+  function iconButton(r: Resource, sidebar = false) {
+    const size = sidebar ? 16 : r.kind === "folder" ? 14 :
+      r.kind === "note" && !r.pageStyle?.board ? 32 : 28;
     const locked=r.kind==="note" && r.pageStyle?.locked;
     if (r.kind==="shortcut" || r.detailOf || locked)
-      return sidebar ? null : <PageIcon item={r} size={32}/>;
+      return sidebar ? null : <PageIcon item={r} size={size}/>;
     const Icon=icons[r.kind];
     const label=sidebar ? tr("更换图标")+" · "+nameOf(r) : tr(iconOf(r)?"更换图标":"添加图标");
     return <Button variant="plain" disabled={!ready} aria-label={label} title={sidebar ? tr("更换图标") : label}
       className={sidebar ? "tree-icon" : iconOf(r) ? "title-symbol" : "add-symbol"}
       onClick={e=>{e.stopPropagation();pickIcon({id:r.id,anchor:e.currentTarget})}}>
-      <PageIcon item={r} size={sidebar?16:32} fallback={sidebar?<Icon/>:<><SmilePlus size={14}/><span>{tr("添加图标")}</span></>}/>
+      <PageIcon item={r} size={size} fallback={sidebar?<Icon/>:<><SmilePlus size={14}/><span>{tr("添加图标")}</span></>}/>
     </Button>
   }
   function applyStyle(note: NoteResource, style: PageStyle) {
@@ -2640,10 +2642,10 @@ function App({
                 <BrandMark />
               </Button>
             )}
-            {folder && <div className="folder-symbol">{iconButton(folder)}</div>}
             {page && !folder && !iconOf(page) && (page.kind==="table"||boardPage||mobile) && iconButton(page)}
             {desk && homePage && !iconOf(homePage) && iconButton(homePage)}
             <Breadcrumbs
+              folderIcon={folder && iconButton(folder)}
               enterFolder={folder ? (r) => goFolder(r, mode) : undefined}
               key={page?.id ?? id}
               path={
@@ -2924,10 +2926,11 @@ function App({
             <section className="page-note wide-note">
               <Suspense fallback={null}>
                 {homePage?.kind === "note" && (
-                  <>
-                    {iconOf(homePage)&&<div className="page-symbol-slot has-symbol">{iconButton(homePage)}</div>}
-                    <Workbench page={homePage} insert={insert} />
-                  </>
+                  <Workbench
+                    page={homePage}
+                    icon={iconOf(homePage) && iconButton(homePage)}
+                    insert={insert}
+                  />
                 )}
               </Suspense>
             </section>
@@ -3113,14 +3116,28 @@ function App({
                   </Dialog>
                 </>
               )}
-              {(iconOf(page)||(!mobile && page.kind==="note"&&!boardPage))&&<div className={"page-symbol-slot"+(iconOf(page)?" has-symbol":"")}>{iconButton(page)}</div>}
-              {!boardPage && pageTitle}
+              {page.kind === "table" ? (
+                <div className="table-title">
+                  {iconOf(page) && iconButton(page)}
+                  {pageTitle}
+                </div>
+              ) : !boardPage && (
+                <>
+                  {(iconOf(page) || !mobile) && (
+                    <div className={"page-symbol-slot" + (iconOf(page) ? " has-symbol" : "")}>
+                      {iconButton(page)}
+                    </div>
+                  )}
+                  {pageTitle}
+                </>
+              )}
               {page.kind === "note" && (
                 <>
                   {page.pageStyle?.board ? (
                     <Suspense fallback={null}>
                       <Workbench
                         page={page}
+                        icon={iconOf(page) && iconButton(page)}
                         title={pageTitle}
                         insert={insert}
                       />

@@ -106,10 +106,12 @@ function Quick({ target }: { target?: Resource }) {
 }
 export default function Workbench({
   page,
+  icon,
   title,
   insert,
 }: {
   page: NoteResource;
+  icon?: React.ReactNode;
   title?: React.ReactNode;
   insert: (r: Resource) => void;
 }) {
@@ -336,7 +338,12 @@ export default function Workbench({
   }
   const current = page.id === HOME_BOARD_ID ? "/desk" : page.id;
   const browsing = !draft && !preview;
-  const heading = <h1>{title ?? tr("我的首页")}</h1>;
+  const heading = (
+    <h1>
+      {icon}
+      {title ?? <span className="truncate">{tr("我的首页")}</span>}
+    </h1>
+  );
   return (
     <Tabs
       className="wb block"
