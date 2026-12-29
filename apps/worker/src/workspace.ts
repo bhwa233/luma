@@ -1,3 +1,4 @@
+import { ShareLinks } from "./share-links";
 import { NoteLinkIndex } from "./note-link-index";
 import { insertNoteLink, setNoteRelation, relatedNoteIds } from "@luma/contracts";
 import {
@@ -1539,6 +1540,35 @@ export class WorkspaceDO extends DurableObject<Env> {
       if (path === "/directory" || path === "/mcp-directory") {
         const guest = path === "/directory";
         const seq = this.last();
+        const saveShared = (
+          next: Resource,
+          label: string,
+          visitor: boolean,
+        ) => {
+          const old = this.head(next.id);
+          if (next.revision === 0 && old) throw new Conflict(next.id);
+          const op: Mutation = {
+            workspaceId: "personal",
+            actorId: visitor ? "anonymous" : "owner",
+            source: visitor
+              ? "form"
+              : input.channel === "mcp"
+                ? "mcp"
+                : input.channel === "api"
+                  ? "api"
+                  : "web",
+            clientId: "directory",
+            resourceId: next.id,
+            schemaVersion: 1,
+            occurredAt: new Date().toISOString(),
+            baseRevision: old?.item.revision ?? -1,
+            mutationId: crypto.randomUUID(),
+            change: old
+              ? { op: "command", label }
+              : { op: "create", initial: next },
+          };
+          this.accept(entry(next, old?.item, old?.event, op), op.change);
+        };
         const directory = new Directory(
           this.sql,
           (id) => {
@@ -1547,36 +1577,12 @@ export class WorkspaceDO extends DurableObject<Env> {
               throw Error("missing");
             return item;
           },
-          (next, label, visitor) => {
-            const old = this.head(next.id);
-            if (next.revision === 0 && old) throw new Conflict(next.id);
-            const op: Mutation = {
-              workspaceId: "personal",
-              actorId: visitor ? "anonymous" : "owner",
-              source: visitor
-                ? "form"
-                : input.channel === "mcp"
-                  ? "mcp"
-                  : input.channel === "api"
-                    ? "api"
-                    : "web",
-              clientId: "directory",
-              resourceId: next.id,
-              schemaVersion: 1,
-              occurredAt: new Date().toISOString(),
-              baseRevision: old?.item.revision ?? -1,
-              mutationId: crypto.randomUUID(),
-              change: old
-                ? { op: "command", label }
-                : { op: "create", initial: next },
-            };
-            this.accept(entry(next, old?.item, old?.event, op), op.change);
-          },
+          saveShared,
         );
         if (guest) {
           const now = Date.now();
           this.sql.exec("DELETE FROM directory_hits WHERE until<?", now);
-          const post = "body" in input;
+          const post = "body" in input || !!input.pass;
           const hits = this.sql
             .exec<{ n: number }>(
               "INSERT INTO directory_hits VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=n+1 RETURNING n",
@@ -1586,6 +1592,75 @@ export class WorkspaceDO extends DurableObject<Env> {
             .one();
           if (hits.n > (post ? 20 : 180))
             return Response.json({ error: "请求过于频繁" }, { status: 429 });
+        }
+        if (
+          guest
+            ? /^g-[0-9a-f-]{36}$/.test(input.slug)
+            : [
+                "list_public_links",
+                "manage_public_link",
+                "revoke_public_links",
+              ].includes(input.action)
+        ) {
+          const links = new ShareLinks(
+            this.sql,
+            (id) => {
+              const item = this.head(id)?.item;
+              if (
+                !item ||
+                (item.kind !== "note" && item.kind !== "table") ||
+                !this.visible(item)
+              )
+                throw Error("missing");
+              return structuredClone(item);
+            },
+            (r, label) => {
+              saveShared(r, label, true);
+              validateResources(this.list());
+            },
+            (fn) => this.ctx.storage.transactionSync(fn),
+          );
+          if (guest) {
+            const data = await links.visit(
+              input.slug.slice(2),
+              decodeURIComponent(input.pass ?? ""),
+              input.body,
+              !!input.visitorPage || input.countView,
+            );
+            if (seq !== this.last()) await this.notify();
+            return input.visitorPage
+              ? new Response(publicLinkHtml(data))
+              : Response.json(data);
+          }
+          switch (input.action) {
+            case "list_public_links":
+              return Response.json(
+                links.list(
+                  z
+                    .object(extraTools.list_public_links.inputSchema)
+                    .parse(input).id,
+                ),
+              );
+            case "manage_public_link": {
+              const c = z
+                .object(extraTools.manage_public_link.inputSchema)
+                .parse(input);
+              return Response.json(
+                await links.change(
+                  c.id,
+                  c.expectedRevision,
+                  c.mutationId,
+                  c.operation,
+                ),
+              );
+            }
+            case "revoke_public_links": {
+              const c = z
+                .object(extraTools.revoke_public_links.inputSchema)
+                .parse(input);
+              return Response.json(links.revoke(c.targets, c.mutationId));
+            }
+          }
         }
         const result = this.ctx.storage.transactionSync(() => {
           if (guest) {

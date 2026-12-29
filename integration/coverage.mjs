@@ -467,6 +467,153 @@ assert.equal(
   0,
 );
 await access("manage");
+{
+  await access("manage", ["share"]);
+  const r = await both("create_note", {
+    title: "Link test",
+    text: "Original",
+    mutationId: uuid(),
+  });
+  const create = (options) =>
+    both(
+      "manage_public_link",
+      write(r, {
+        operation: {
+          op: "create",
+          options: {
+            name: "Example",
+            expires: null,
+            snapshot: false,
+            ...options,
+          },
+        },
+      }),
+    );
+  const a = await create({ mode: "read", snapshot: true });
+  const b = await create({ mode: "edit", password: "test-pass" });
+  const url = ({ slug }) => base + "/api/public/links/g-" + slug;
+  const headers = {
+    "X-Link-Password": "test-pass",
+    "Content-Type": "application/json",
+    "X-Luma": "1",
+  };
+  assert.equal((await (await fetch(url(b))).json()).locked, true);
+  const page = await (await fetch(url(b), { headers })).json();
+  assert.equal(page.blocks[0].text, "Original");
+  const edit = {
+    mutationId: uuid(),
+    expectedRevision: r.revision,
+    change: { texts: ["Changed"], append: "More" },
+  };
+  const update = (l, body) =>
+    fetch(url(l), { method: "POST", headers, body: JSON.stringify(body) });
+  assert.equal((await update(a, edit)).ok, false);
+  assert.equal((await update(b, edit)).ok, true);
+  assert.equal((await update(b, edit)).ok, true);
+  assert.equal((await update(b, { ...edit, mutationId: uuid() })).ok, false);
+  assert.equal((await (await fetch(url(a))).json()).blocks[0].text, "Original");
+  assert.equal(
+    (await (await fetch(url(b), { headers })).json()).blocks[0].text,
+    "Changed",
+  );
+  const { links } = await both("list_public_links", { id: r.id });
+  assert.equal(links.length, 2);
+  assert(!JSON.stringify(links).includes("test-pass"));
+  await both(
+    "revoke_public_links",
+    {
+      mutationId: uuid(),
+      targets: links.map(({ slug, version }, i) => ({
+        slug,
+        version: version + i,
+      })),
+    },
+    400,
+  );
+  assert.equal((await fetch(url(links[0]))).ok, true);
+  await both("revoke_public_links", {
+    mutationId: uuid(),
+    targets: links.map(({ slug, version }) => ({ slug, version })),
+  });
+  assert.equal((await fetch(url(a))).ok, false);
+  const table = await both("create_table", {
+    title: "Guests",
+    fields: [{ id: "city", title: "City", type: "text" }],
+    mutationId: uuid(),
+  });
+  const row = await both(
+    "create_record",
+    write(table, { cells: { city: "Boston" } }),
+  );
+  const manage = (r, operation) =>
+    both("manage_public_link", write(r, { operation }));
+  const short = await manage(row, {
+    op: "create",
+    options: {
+      name: "Short",
+      mode: "read",
+      snapshot: false,
+      expires: Date.now() + 1500,
+    },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 1550));
+  assert.equal((await fetch(url(short))).ok, false);
+  await manage(row, {
+    op: "update",
+    target: { slug: short.slug, version: 1 },
+    options: { name: "Renewed", mode: "read", snapshot: false, expires: null },
+  });
+  assert.equal((await fetch(url(short))).ok, true);
+  const link = await manage(row, {
+    op: "create",
+    options: {
+      name: "Cities",
+      mode: "edit",
+      view: "default",
+      snapshot: false,
+      expires: null,
+    },
+  });
+  const target = { slug: link.slug, version: 1 };
+  await manage(row, { op: "pause", target });
+  assert.equal((await fetch(url(link))).ok, false);
+  await manage(row, { op: "resume", target: { ...target, version: 2 } });
+  const next = await manage(row, {
+    op: "rotate",
+    target: { ...target, version: 3 },
+  });
+  assert.equal((await fetch(url(link))).ok, false);
+  const data = await (await fetch(url(next))).json();
+  assert.equal(data.rows[0].cells.city, "Boston");
+  const change = (change) =>
+    update(next, {
+      mutationId: uuid(),
+      expectedRevision: data.revision,
+      change,
+    });
+  assert.equal(
+    (await change({ op: "field", title: "No", type: "text" })).ok,
+    false,
+  );
+  assert.equal(
+    (
+      await change({
+        op: "save",
+        row: data.rows[0].id,
+        cells: { city: "Paris" },
+      })
+    ).ok,
+    true,
+  );
+  assert.equal(
+    (await (await fetch(url(next))).json()).rows[0].cells.city,
+    "Paris",
+  );
+  await access("manage");
+  console.log(
+    "Independent note links, password, conflicts, snapshot and revoke passed",
+  );
+}
 await both("trash_resource", write(reset), 400);
 assert.equal((await both("query_board")).revision, reset.revision);
 const controls = await both("create_table", {

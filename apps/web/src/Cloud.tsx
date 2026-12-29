@@ -1,3 +1,4 @@
+import { ShareLinks } from "./ShareLinks";
 import { LiveSettings } from "./LiveSettings";
 import { DirectorySettings } from "./DirectorySettings";
 import { NoteShare } from "./NoteShare";
@@ -375,6 +376,26 @@ export function CloudSettings({
 }
 type ShareProps = { item: Resource; synced: boolean; items: Resource[] };
 export function Share(props: ShareProps) {
+  const { item } = props;
+  if (item.kind !== "table" && (item.kind !== "note" || item.pageStyle?.board))
+    return <OriginalShare {...props} />;
+  return (
+    <div className="min-w-0 space-y-4">
+      <ShareLinks {...props} />
+      <details className="border-t border-border pt-3">
+        <summary className="cursor-pointer text-sm text-muted-foreground">
+          {item.kind === "table"
+            ? "原分享设置 · 快照、地图与 API"
+            : "原分享设置 · 富文本与嵌入内容"}
+        </summary>
+        <div className="grid gap-3 pt-3">
+          <OriginalShare {...props} />
+        </div>
+      </details>
+    </div>
+  );
+}
+function OriginalShare(props: ShareProps) {
   const { item, synced } = props;
   if (item.kind === "note" && !item.pageStyle?.board)
     return (

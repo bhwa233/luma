@@ -1,3 +1,4 @@
+import { ShareLinks } from "./ShareLinks";
 import { Snapshots } from "./Recovery";
 import { AISettings } from "./AISettings";
 import { AttachmentManager } from "./Attachment";
@@ -283,6 +284,21 @@ export function Settings({
             )}
             {error && <p role="alert">{error}</p>}
           </div>
+        </section>
+        <section
+          id="setting-sharing"
+          tabIndex={-1}
+          data-keywords="分享管理 链接 访问权限"
+        >
+          <h2>分享管理</h2>
+          <p className="settings-copy">
+            管理公开的笔记、表格和工作台。匿名编辑会直接修改原内容。
+          </p>
+          {cloud && cloud !== tr("请重新登录") ? (
+            <ShareLinks items={items} synced={cloud === tr("已同步")} />
+          ) : (
+            <p>连接云同步后可管理分享链接。</p>
+          )}
         </section>
         <CloudSettings db={db} disabled={disabled} state={cloud} />
       </>

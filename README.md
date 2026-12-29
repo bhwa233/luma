@@ -143,6 +143,22 @@ Cloudflare Workers Builds 的 Luma Production 监听 bhwa233/luma 的 main 分�
 - 内置扩展经 apps/web/src/contributions.ts 注册，支持命令、菜单位置、编辑器扩展、字段格式化和主题。只在构建时装入可信模块。注册表不提供第三方代码沙箱。
 - 桌面回归使用 Google Chrome for Testing。将 CHROMIUM_PATH 指向本机 Chrome 可执行文件，依次运行 `pnpm test` 和 `pnpm test:cloud`。输入法用例通过 Chrome DevTools Protocol 发送组合输入。
 
+## 独立分享链接
+
+在已同步的笔记或表格点「分享 → 新建链接」。同一页面可以同时保留多个仅查看和匿名编辑地址。固定快照只能查看。新建链接默认仅查看，选择可编辑后持有链接及所设密码的访客可直接修改原文或增删整条记录。整表的完全编辑还支持增加字段、重命名字段和配置视图。笔记提供普通文字段落、标题和代码的文字编辑，修改区间按纯文本写回。旧版富文本分享、工作台、地图和只读 API 保持原入口。
+
+「个人设置 → 分享管理」支持搜索、筛选和一次撤销最多 100 条独立链接。暂停可恢复，重置会生成新地址，撤销无法恢复。每条链接只显示最近 20 次成功打开的时间，访问次数包含重复打开和预览。匿名昵称由访客自行填写。遇到笔记版本冲突，保留当前页草稿，复制后打开最新版本核对。没有实时合并。
+
+### HTTP v1 与 MCP
+
+通过 POST /api/v1/操作名或同名 MCP 工具调用，均要求 share 权限。AI 复用相同操作。独立链接不改变旧的 list_shares 和 live_table_status。
+
+- list_public_links 可传 id 限定资源。links 返回独立链接及各自的 slug、version、访问统计和 protected 标记。legacy 返回原实时表格与关联清单的链接。原只读分享另用 list_shares 查询。
+- manage_public_link 接收 id、expectedRevision、mutationId 和 operation。创建传 op=create 与 options。修改传 op=update、target 和完整 options，禁止切换快照类型或分享视图。其他操作为 pause、resume、rotate、revoke，均需 target。target 包含 slug 和 version。重试相同请求必须沿用同一 mutationId。
+- options 包含 name、mode（read、edit、full）、snapshot 和 expires（毫秒时间戳或 null）。可选 view 限定表格视图，full 仅允许整表，snapshot 仅允许 read。修改时省略 password 保留原密码，null 移除密码，设置时使用 6 至 128 个字符。
+- revoke_public_links 接受 mutationId 和 targets 数组。任意版本失配会中止整批操作。
+- 访客地址 /s/links/g-{slug}。访客接口 /api/public/links/g-{slug} 仅返回可分享内容。密码以 URL 编码后通过 X-Link-Password 请求头传递。保存使用 POST、X-Luma 请求头值 1、expectedRevision、mutationId、可选 nickname 和 change。笔记提交 texts 段落数组和 append 追加段落。表格使用已有实时表格的变更格式。视图链接仅允许修改匹配记录及可见普通字段，视图或字段结构变化后需重新创建。删除记录将删除整行，包括未显示的数据。
+
 ## 公式和工作区自动化
 
 在表格里新增「公式」字段，点「编辑公式」使用补全、模板和三行预览。工作流条件使用相同表达式，结果必须是布尔值。界面用字段名，MCP 公式用字段 ID。

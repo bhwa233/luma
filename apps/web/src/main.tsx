@@ -3417,7 +3417,7 @@ function App({
             showCloseButton={panel !== tr("搜索")}
             className={
               panel === tr("分享")
-                ? "grid-cols-[minmax(0,1fr)] max-h-[90dvh] overflow-auto sm:p-6 sm:gap-5 " +
+                ? "max-sm:top-auto max-sm:bottom-0 max-sm:translate-y-0 max-sm:max-w-full max-sm:rounded-b-none grid-cols-[minmax(0,1fr)] max-h-[90dvh] overflow-auto sm:p-6 sm:gap-5 " +
                   (cloud && page?.kind === "table"
                     ? "sm:max-w-[720px]"
                     : "sm:max-w-lg")

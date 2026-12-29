@@ -16,7 +16,7 @@ export async function boardSync(base, both, knowledge) {
   const network = {
     host: "127.0.0.1",
     port: 0,
-    proxy: { "/api": { target: base, ws: true } },
+    proxy: { "/s/": base, "/api": { target: base, ws: true } },
   };
   const options = {
     root,
@@ -589,6 +589,77 @@ export async function boardSync(base, both, knowledge) {
       return [bytes.length, bytes.every(v => v === 71)];
     })).toEqual([size,true]);
     console.log("Mobile foreground recovered missed attachment and verified all bytes");
+    const reviewNote = await both("create_note", {
+      title: "项目计划",
+      text: "Attach here",
+      mutationId: randomUUID(),
+    });
+    await a.goto(url + "#" + reviewNote.id);
+    await a.reload({ waitUntil: "domcontentloaded" });
+
+    await expect(a.locator(".tiptap").first()).toContainText("Attach here", {
+      timeout: 15000,
+    });
+    await expect(
+      a.getByRole("status", { includeHidden: true }).first(),
+    ).toHaveText("已同步", { timeout: 15000 });
+    await a.getByRole("button", { name: "分享", exact: true }).click();
+    await a.getByText("新建链接", { exact: true }).click();
+    await a.getByPlaceholder("链接名称（可选）").fill("Review");
+    await a.getByRole("button", { name: "可编辑", exact: true }).click();
+    await a.getByRole("switch", { name: "访问密码" }).click();
+    await a.getByPlaceholder("至少 6 位密码").fill("guest-test");
+    await a.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await a.getByText("创建并复制链接", { exact: true }).click();
+    await expect(a.getByLabel("管理 Review")).toBeVisible({ timeout: 10000 });
+    const address = await a.evaluate(() => navigator.clipboard.readText());
+    expect(address).toContain("/s/links/g-");
+    if (process.env.LUMA_LINK_REVIEW) {
+      await a.screenshot({ path: "/tmp/link-desktop.png" });
+      await a.setViewportSize({ width: 390, height: 844 });
+      await a.getByText("新建链接", { exact: true }).click();
+      await a.waitForTimeout(300);
+      await a.screenshot({ path: "/tmp/link-mobile.png" });
+      await a.getByRole("button", { name: "返回", exact: true }).click();
+      await a.setViewportSize({ width: 1280, height: 800 });
+    }
+    async function visitor() {
+      const p = await browser.newPage();
+      await p.goto(address);
+      await p
+        .getByPlaceholder("访问密码")
+        .fill("guest-test", { timeout: 30000 });
+      await p.getByText("确认进入").click();
+      await expect(p.getByLabel("正文 1", { exact: true })).toHaveValue(
+        "Attach here",
+      );
+      return p;
+    }
+    const first = await visitor(),
+      second = await visitor();
+    await first.getByLabel("正文 1", { exact: true }).fill("Updated");
+    await first.getByText("保存修改").click();
+    await expect(first.getByRole("status")).toHaveText("已保存");
+    await second.getByLabel("正文 1", { exact: true }).fill("My draft");
+    await second.getByText("保存修改").click();
+    await expect(second.getByRole("status")).toContainText("草稿仍在当前页");
+    await expect(second.getByLabel("正文 1", { exact: true })).toHaveValue(
+      "My draft",
+    );
+    if (process.env.LUMA_LINK_REVIEW)
+      await second.screenshot({ path: "/tmp/link-guest.png" });
+    await a.keyboard.press("Escape");
+    await a.getByLabel("切换工作区").click();
+    await a.getByText("个人设置", { exact: true }).click();
+    await a.getByRole("button", { name: "分享管理", exact: true }).click();
+    await expect(a.getByLabel("管理 Review")).toBeVisible();
+    if (process.env.LUMA_LINK_REVIEW) {
+      await a.waitForTimeout(500);
+      await a.screenshot({ path: "/tmp/link-global.png" });
+    }
+    console.log(
+      "Share management, password and two anonymous editors with draft conflict verified",
+    );
 
   } finally {
     await browser?.close();

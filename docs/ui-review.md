@@ -430,3 +430,14 @@ Stitch 项目 240401153725006838 的[桌面选择器](https://stitch.withgoogle.
 - [批量确认和菜单](https://stitch.withgoogle.com/projects/240401153725006838?node-id=3a385141d0ec45a5b9847bf2f4159598) 对应目录、文件夹及多选入口，[原图](design/Luma-icon-batch.png)。
 
 Chrome 对照 390px 与桌面宽度，检查双色图标、候选状态、未勾选页面、品牌搜索、滚动和刷新。保留现有 shadcn 关闭按钮、AI 数据范围提示和九色顺序，品牌图标采用原色和对比背景。复用 shadcn Tabs、Select、Popover、Dialog 和 Button。项目没有 Checkbox 封装，勾选项使用 Base UI Checkbox。虚拟网格按固定行高限制挂载量，避免上万按钮同时渲染。
+
+### 独立分享链接（采用，2026-12-29）
+
+| 入口 | Stitch | 原图 |
+| --- | --- | --- |
+| 笔记与表格的分享弹窗、权限配置 | [桌面](https://stitch.withgoogle.com/projects/240401153725006838?screen-id=c93d90c87ca84fd1b79180120cfe102c) | [原稿](design/Luma-links0.png) |
+| 个人设置 → 分享管理 | [设置](https://stitch.withgoogle.com/projects/240401153725006838?screen-id=0c20d51b06ed4cf5ac10e72912e29d5c) | [原稿](design/Luma-links1.png) |
+| 访客密码、笔记与冲突提示 | [访客](https://stitch.withgoogle.com/projects/240401153725006838?screen-id=14f6e1af316f4742915313a821ebca82) | [原稿](design/Luma-links2.png) |
+| 手机分享抽屉 | [手机](https://stitch.withgoogle.com/projects/240401153725006838?screen-id=ab0cc772e95f4559bc1e62e7f3f681f9) | [原稿](design/Luma-links3.png) |
+
+Chrome 对照使用隔离的示例工作区。桌面沿用现有主题及弹窗，列表与新建表单切换。390 px 手机使用底部抽屉。设置使用可换行的列表，访问时间从单条链接菜单展开，未采集访客设备和 IP 作为访问记录。密码验证前隐藏文档标题。访客仅操作受支持的文本块，表格沿用 Grid。草稿在当前页面保留，未写入共享设备的持久存储。

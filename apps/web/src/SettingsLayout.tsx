@@ -4,6 +4,7 @@ import { BrandMark } from "./Brand";
 import { useRef, useState, type ReactNode } from "react";
 import {
   Sparkles,
+  Link2,
   Palette,
   User,
   Monitor,
@@ -38,6 +39,7 @@ const groups = [
     title: tr("数据与连接"),
     entries: [
       { id: "storage", label: tr("存储与备份"), icon: HardDrive },
+      { id: "sharing", label: "分享管理", icon: Link2 },
       { id: "cloud", label: tr("云同步"), icon: Cloud },
       { id: "devices", label: tr("登录设备"), icon: Monitor },
     ],

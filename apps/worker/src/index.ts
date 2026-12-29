@@ -635,6 +635,9 @@ async function gateway(c: Context<AppEnv>) {
       case "flatten_directory":
         if (!trace.scopes.includes("manage")) return fail(403, "缺少管理权限");
         return call("/mcp-directory", cmd);
+      case "list_public_links":
+      case "manage_public_link":
+      case "revoke_public_links":
       case "live_table_status":
       case "set_live_table":
       case "import_directory":
@@ -953,9 +956,13 @@ app.on(["GET", "POST"], "/api/public/links/:slug", async (c) => {
     ip: c.req.header("CF-Connecting-IP") ?? "local",
     slug: c.req.param("slug"),
     query: c.req.query(),
+    pass: c.req.header("X-Link-Password") ?? "",
+    countView: c.req.header("X-Link-Open") === "1",
   };
   const post = c.req.method === "POST";
-  if (post && Number(c.req.header("content-length") ?? 0) > 32000)
+  c.header("Cache-Control", "private, no-store");
+  const maxBytes = data.slug.startsWith("g-") ? 1000000 : 32000;
+  if (post && Number(c.req.header("content-length") ?? 0) > maxBytes)
     return c.body(null, 413);
   const result = await workspace(
     c.env,
@@ -971,6 +978,13 @@ app.on(["GET", "POST"], "/api/public/links/:slug", async (c) => {
   return c.json(content, result.status as 200);
 });
 app.route("/api", accounts);
+app.get("/api/share-inventory", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const { results } = await c.env.DB.prepare(
+    "SELECT resource,slug,created FROM shares",
+  ).all();
+  return c.json(results);
+});
 app.post("/api/directory", async (c) =>
   workspace(c.env, "/mcp-directory", await c.req.json()),
 );

@@ -217,6 +217,31 @@ export async function directories(base, rest, tool) {
       change: { op: "field", title: "备注", type: "text" },
     };
     expect((await post(live.slug, field)).ok).toBe(false);
+    const create = {
+      id: migrated.id,
+      expectedRevision: 2,
+      mutationId: uuid(),
+      operation: {
+        op: "create",
+        options: { mode: "read", snapshot: false, name: "测试", expires: null },
+      },
+    };
+    const grant = await rest("manage_public_link", create);
+    expect(await tool("manage_public_link", create)).toEqual(grant);
+    const grants = await tool("list_public_links", { id: migrated.id });
+    expect(await rest("list_public_links", { id: migrated.id })).toEqual(
+      grants,
+    );
+    expect((await read("g-" + grant.slug)).mode).toBe("read");
+    expect((await post("g-" + grant.slug, field)).ok).toBe(false);
+    const batch = {
+      targets: [{ slug: grant.slug, version: 1 }],
+      mutationId: uuid(),
+    };
+    expect(await tool("revoke_public_links", batch)).toEqual(
+      await rest("revoke_public_links", batch),
+    );
+    expect((await fetch(url("g-" + grant.slug))).ok).toBe(false);
     const state = await rest("live_table_status", { id: migrated.id });
     expect(await tool("live_table_status", { id: migrated.id })).toEqual(state);
     const update = {

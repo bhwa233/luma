@@ -132,6 +132,7 @@ const transfer = {
   parent: id.nullable().default(null),
 };
 import { config, decision, group } from "./directory";
+import { linkChanges, bulkLinks } from "./share-links";
 import { liveConfig } from "./live-table";
 const findText = {
   query: z.string().min(1).max(500),
@@ -257,6 +258,18 @@ export const extraTools = {
     "按版本原子替换正文文字，occurrence 从 1 开始，省略表示全部",
     { ...write, ...findText },
   ),
+  list_public_links: op("share", "列出独立分享链接、权限和访问统计", {
+    id: id.optional(),
+  }),
+  manage_public_link: op(
+    "share",
+    "创建或变更独立公开链接；重置与撤销立即失效",
+    { ...write, operation: linkChanges },
+  ),
+  revoke_public_links: op("share", "按链接版本批量撤销独立分享", {
+    mutationId,
+    targets: bulkLinks,
+  }),
   live_table_status: op("share", "查询实时表格分享和 API 配置", { id }),
   set_live_table: op("share", "发布、变更或撤销实时表格", {
     ...write,
