@@ -1,3 +1,4 @@
+import {clipPreview} from "./clip-preview";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { collectionSchema, isClip, type Clip, type Resource } from "@luma/contracts";
@@ -171,6 +172,7 @@ async function collect(c: C, uid: string) {
   if (!r.ok) return c.notFound();
   const item = await r.json<Resource>();
   if (!isClip(item) || item.deleted) return c.notFound();
+  if (op === "preview") return c.json(await clipPreview(item,space,b.refresh===true));
   if (op === "read_resource")
     return c.json({
       id: item.id,

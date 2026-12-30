@@ -1,3 +1,4 @@
+import {CollectionPreview} from "./CollectionPreview";
 import { useContext, useEffect, useMemo, useState } from "react";
 import {
   Copy,
@@ -740,6 +741,7 @@ export default function CollectionHub({
                 .filter(Boolean)
                 .join(" · ")}
             </small>
+            {selected.url?.startsWith("https://") && !src.collection.trashed && !/(^|\.)weixin\.qq\.com$/.test(new URL(selected.url).hostname) && <CollectionPreview key={src.id+selected.url} id={src.id} url={selected.url} title={displayTitle(src)} body={selected.body}/>}
             {selected.images.map((id, i) => (
               <Picture key={i} id={id} full />
             ))}

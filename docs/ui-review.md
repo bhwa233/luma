@@ -495,3 +495,9 @@ Grid 与手机列表采用 [Stitch 桌面和 375px 局部稿](https://stitch.wit
 [Stitch 原稿](https://stitch.withgoogle.com/projects/15765051880403181157?node-id=f3d6e031ba6648d8902bbc2dd406d71d) · [归档图片](design/Pocket-LumaInbox0.png)
 
 桌面端沿用列表与详情双栏，窄屏单独显示详情。正文和链接分开，列表有快捷复制，详情提供逐条复制、打开和格式菜单，编辑时拆分正文与链接。用 Chrome 正式版检查多链接、编辑、原始内容及 390px 宽度，备注采用独立容器，避免继承侧栏布局。
+
+### 2026-12-30 收集链接预览
+
+[Stitch 原稿](https://stitch.withgoogle.com/projects/15765051880403181157?node-id=18e58271acfb4c1ca14558521dbdfedb) · [设计图](design/collection-rich.png)
+
+入口为收集箱右侧详情，窄屏沿用详情单栏。保留紧凑中栏，标题下展示一次封面、作者和摘要，不重复原稿下方的第二张相同图片。Chrome 测试使用模拟预览数据验证时长、作者、窄屏布局和复制。预览不可用时保留原始记录及操作。

@@ -103,6 +103,8 @@ assert.equal(summary.linkCount,2);
 assert.equal(summary.collection.original,undefined);
 await call("update_resource",{...update,expectedRevision:changed.revision,mutationId:randomUUID()});
 assert.equal((await call("read_resource",{id:saved.id})).collection.original,note.text);
+assert.deepEqual(await call("preview",{id:saved.id}),{});
+await call("preview",{id:"not-a-clip"},404);
 await call("read_resource", { id: "not-a-clip" }, 404);
 const rotated = await api("token", {
   grant_type: "refresh_token",

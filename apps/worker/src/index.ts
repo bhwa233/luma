@@ -1,4 +1,5 @@
 /// <reference types="@cloudflare/workers-types" />
+import {clipPreview} from "./clip-preview";
 import { collectionSchema } from "@luma/contracts";
 import { receiveShare } from "../../share-target";
 import type { NoteEmbeds } from "./shared-note";
@@ -996,6 +997,15 @@ app.on(["GET", "POST"], "/api/public/links/:slug", async (c) => {
 app.route("/api/auth", provider);
 app.route("/api/identity", identity);
 app.route("/api", accounts);
+app.post("/api/collection-preview",async c=>{
+  const {id,refresh}=await c.req.json();
+  if(typeof id!=="string"||id.length>200)return c.notFound();
+  const r=await workspace(c.env,"/item?id="+encodeURIComponent(id));
+  if(!r.ok)return c.notFound();
+  const item=await r.json<import("@luma/contracts").Resource>();
+  if(item.kind!=="note"||item.deleted||!item.collection)return c.notFound();
+  return c.json(await clipPreview({...item,collection:item.collection},"personal",refresh===true));
+});
 app.get("/api/share-inventory", async (c) => {
   c.header("Cache-Control", "private, no-store");
   const { results } = await c.env.DB.prepare(

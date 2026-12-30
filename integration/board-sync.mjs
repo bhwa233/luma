@@ -553,12 +553,15 @@ export async function boardSync(base, both, knowledge) {
     await expect(a.locator(".collect-reader")).toContainText("#Pocket书单");
     await search.fill("");
     console.log("Pocket collection tags searchable and visible");
+    await a.route("**/api/collection-preview", route=>route.fulfill({json:{title:"书展预览",author:"滨江书市",duration:756,images:["data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="]}}));
     const raw="周末来逛城市书展\n周六在滨江公园办旧书交换会。\nhttps://weibo.com/fx/test?utm_source=app&id=2，https://example.org/other。";
     await both("create_note",{title:"周末来逛城市书展",text:raw,mutationId:randomUUID(),collection:{...tagged.collection,memo:"私人备注",capturedAt:new Date().toISOString()}});
     const card=a.locator(".collect-row").filter({hasText:"周末来逛城市书展"});
     await card.click();
     const reader=a.locator(".collect-reader");
     await expect(reader.locator(".clip-link")).toHaveCount(2);
+    await expect(reader.locator(".collect-rich")).toContainText("滨江书市");
+    await expect(reader.locator(".collect-rich")).toContainText("12:36");
     await a.bringToFront();
     await a.context().grantPermissions(["clipboard-write","clipboard-read"],{origin:new URL(url).origin});
     await reader.getByLabel("复制为").first().click();
@@ -577,6 +580,7 @@ export async function boardSync(base, both, knowledge) {
     expect(await reader.locator(".clip-memo").evaluate(el=>el.clientWidth)).toBeGreaterThan(260);
     expect(await reader.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
     await a.setViewportSize(clipViewport);
+    await a.unroute("**/api/collection-preview");
     console.log("Collection multi-link, clean copy, original after edits and phone width passed");
     if (knowledge) await (await import("./knowledge-loop.mjs")).knowledgeBrowser(url, [a,b], knowledge, expect);
 

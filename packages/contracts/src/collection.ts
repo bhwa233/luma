@@ -62,6 +62,8 @@ export function clipSite(value: string) {
   const host = new URL(value).hostname.toLowerCase();
   const matches = (...domains: string[]) =>
     domains.some((d) => host === d || host.endsWith("." + d));
+  if (matches("x.com","twitter.com")) return "X";
+  if (matches("youtube.com","youtu.be","youtube-nocookie.com")) return "YouTube";
   if (matches("weibo.com", "weibo.cn", "t.cn")) return "微博";
   if (matches("xiaohongshu.com", "xhslink.com")) return "小红书";
   if (matches("zhihu.com")) return "知乎";
