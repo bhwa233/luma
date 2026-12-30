@@ -585,3 +585,30 @@ main:has(> .collections) {
 .collect-covers img {margin:0;width:100%;aspect-ratio:1;object-fit:cover;border-radius:2px}
 .collect-covers img:only-of-type {grid-column:1/-1;aspect-ratio:auto;object-fit:contain;border-radius:10px}
 .collect-covers span {position:absolute;bottom:10px;right:12px;background:#000b;color:white;border-radius:6px;padding:3px 7px;font-size:12px}
+.collect-github {border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--panel);display:flex;flex-direction:column;gap:10px}
+.collect-gh-head {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.collect-gh-badges {display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.collect-gh-kind,.collect-gh-state {font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--soft);color:var(--brand)}
+.collect-gh-state[data-state="open"] {background:#dcfce7;color:#15803d}
+.collect-gh-state[data-state="merged"] {background:#f3e8ff;color:#7e22ce}
+.collect-gh-state[data-state="closed"] {background:#fee2e2;color:#b91c1c}
+.collect-gh-state[data-state="prerelease"] {background:#fef3c7;color:#b45309}
+.collect-gh-state[data-state="draft"] {background:var(--line);color:var(--muted)}
+:root[data-theme="dark"] .collect-gh-state[data-state="open"] {background:#14532d;color:#86efac}
+:root[data-theme="dark"] .collect-gh-state[data-state="merged"] {background:#3b0764;color:#d8b4fe}
+:root[data-theme="dark"] .collect-gh-state[data-state="closed"] {background:#450a0a;color:#fca5a5}
+:root[data-theme="dark"] .collect-gh-state[data-state="prerelease"] {background:#451a03;color:#fcd34d}
+.collect-gh-repo {font-size:12px;color:var(--muted)}
+.collect-gh-title {font-size:17px;line-height:1.4;font-weight:650}
+.collect-github .collect-gh-desc {margin:0;line-height:1.65;color:var(--ink)}
+.collect-reader .collect-gh-cover {margin:2px 0 0;border-radius:10px;overflow:hidden;border:1px solid var(--line);max-height:none}
+.collect-reader .collect-gh-cover img {margin:0;width:100%;aspect-ratio:2/1;object-fit:cover;max-height:none;border-radius:0}
+.collect-gh-stats {display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.collect-gh-stats span {display:inline-flex;align-items:center;gap:5px}
+.collect-gh-dot {display:inline-block;width:9px;height:9px;border-radius:50%}
+.collect-gh-readme {border-top:1px solid var(--line);padding-top:10px}
+.collect-gh-readme summary {cursor:pointer;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:var(--muted);list-style:none}
+.collect-gh-readme summary::-webkit-details-marker {display:none}
+.collect-gh-readme p {margin:10px 0 0;font-size:13px;line-height:1.7;max-height:240px;overflow:auto;color:var(--muted)}
+.collect-gh-actions {display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);padding-top:8px}
+.collect-reader .collect-gh-actions a {display:inline-flex;align-items:center;gap:5px;margin:0;font-size:13px;font-weight:500;color:var(--brand)}
