@@ -73,14 +73,19 @@ const collection = {
   source: "Pocket",
   folder: "",
   memo: "",
+  tags: ["阅读", "书单"],
   starred: false,
   archived: false,
   trashed: false,
 };
-const note = { title: "Test", text: "abc", mutationId: randomUUID() };
+const note = { title: "Test", text: "abc https://example.org/test", mutationId: randomUUID() };
 await call("create_note", note, 400);
 const saved = await call("create_note", { ...note, collection });
 assert.equal((await call("list_resources")).length, 1);
+assert.equal((await call("list_resources"))[0].link, undefined);
+const [clip] = await call("list_resources", { includeLinks: true });
+assert.equal(clip.link, "https://example.org/test");
+assert.deepEqual(clip.collection.tags, collection.tags);
 const doc = await call("read_resource", { id: saved.id });
 const update = {
   id: saved.id,

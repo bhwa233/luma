@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { collectionSchema, isClip, type Resource } from "@luma/contracts";
+import { collectionSchema, isClip, type Clip, type Resource } from "@luma/contracts";
 import {
   auth,
   disconnectOthers,
@@ -138,12 +138,13 @@ async function collect(c: C, uid: string) {
       body ? { method: "POST", body: JSON.stringify(body) } : {},
     );
   if (op === "list_resources") {
-    const r = await call("/list");
+    const r = await call(b?.includeLinks === true ? "/list?clipLinks=1" : "/list");
     if (!r.ok) return bad(c);
     return c.json(
-      (await r.json<Resource[]>())
-        .filter(isClip)
-        .map(({ id, title, revision, collection }) => ({
+      (await r.json<(Resource & { link?: string })[]>())
+        .filter((r): r is Clip & { link?: string } => isClip(r))
+        .map(({ id, title, revision, collection, link }) => ({
+          link,
           id,
           title,
           revision,

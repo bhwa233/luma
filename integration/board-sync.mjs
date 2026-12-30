@@ -540,6 +540,19 @@ export async function boardSync(base, both, knowledge) {
     const captures=(await both("list_resources")).filter(r=>r.collection && markers.includes(r.title));
     expect(captures).toHaveLength(2);
     console.log("Independent offline collections converged on both devices");
+    const tagged = captures[0];
+    await both("update_resource", {
+      id: tagged.id, expectedRevision: tagged.revision, mutationId: randomUUID(),
+      collection: { ...tagged.collection, tags: ["Pocket书单"] },
+    });
+    const search = a.getByLabel("搜索收集内容", { exact: true });
+    await search.fill("Pocket书单");
+    const match = a.locator(".collect-row").filter({ hasText: tagged.title });
+    await expect(match).toBeVisible({ timeout: 30000 });
+    await match.click();
+    await expect(a.locator(".collect-reader")).toContainText("#Pocket书单");
+    await search.fill("");
+    console.log("Pocket collection tags searchable and visible");
     if (knowledge) await (await import("./knowledge-loop.mjs")).knowledgeBrowser(url, [a,b], knowledge, expect);
 
     const transfer = await both("create_note", {

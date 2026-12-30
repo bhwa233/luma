@@ -1,5 +1,6 @@
 import { ShareLinks } from "./share-links";
 import { NoteLinkIndex } from "./note-link-index";
+import { clipText, clipURL } from "@luma/contracts";
 import { insertNoteLink, setNoteRelation, relatedNoteIds } from "@luma/contracts";
 import {
   dailyConfig,
@@ -1313,7 +1314,14 @@ export class WorkspaceDO extends DurableObject<Env> {
               favoriteOrder,
               ...rest
             }) => ({
-              ...("collection" in rest && rest.collection ? {collection:rest.collection}:{}),
+              ...("collection" in rest && rest.collection
+                ? {
+                    collection: rest.collection,
+                    ...(url.searchParams.get("clipLinks") === "1" && "doc" in rest
+                      ? { link: clipURL(clipText(rest.doc)) }
+                      : {}),
+                  }
+                : {}),
               favoriteOrder,
               order,
               favorite,

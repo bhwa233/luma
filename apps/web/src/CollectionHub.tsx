@@ -141,7 +141,7 @@ export default function CollectionHub({
           (view === 1 ? c.starred : view === 2 ? c.archived : !c.archived)) &&
       (!folder || c.folder === folder) &&
       (kind === "全部" || r.kind === kind) &&
-      [r.text, r.item.title, c.memo, c.source, c.folder].some((t) =>
+      [r.text, r.item.title, c.memo, c.source, c.folder, ...(c.tags ?? [])].some((t) =>
         t.toLowerCase().includes(q.trim().toLowerCase()),
       )
     );
@@ -538,6 +538,7 @@ export default function CollectionHub({
                 selected.time,
                 selected.host,
                 src.collection.folder,
+                ...(src.collection.tags ?? []).map((tag) => "#" + tag),
               ]
                 .filter(Boolean)
                 .join(" · ")}
