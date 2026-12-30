@@ -1229,6 +1229,7 @@ const messages: Record<string, string> = {
   导出范围: "Export scope",
   工作区目录: "Workspace directory",
   已归档: "Archived",
+  已取消归档: "Unarchived",
   延迟分钟: "Delay in minutes",
   开启本机推送: "Enable push on this device",
   开启邮件提醒: "Enable email reminders",

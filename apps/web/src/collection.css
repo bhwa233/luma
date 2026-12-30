@@ -251,6 +251,24 @@ main:has(> .collections) {
   background: var(--ink);
   color: var(--paper);
   border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 20;
+}
+.collect-undo {
+  background: none;
+  border: 0;
+  padding: 2px 4px;
+  color: #c4b5fd;
+  font-weight: 600;
+  cursor: pointer;
+}
+.collect-undo:hover {
+  text-decoration: underline;
+}
+:root[data-theme="dark"] .collect-undo {
+  color: #4f46e5;
 }
 .collect-dialog[data-slot] {
   max-width: min(480px, 95vw);
@@ -472,13 +490,30 @@ main:has(> .collections) {
   color: #047a46;
 }
 .collect-scroll .collect-row {
-  padding-right: 48px;
+  padding-right: 46px;
 }
-.collect-scroll .clip-quick {
+.collect-scroll article:has(.clip-quick-actions > :nth-child(2)) .collect-row {
+  padding-right: 82px;
+}
+.collect-scroll .clip-quick-actions {
   position: absolute;
   top: 50%;
   right: 8px;
   transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.collect-scroll .clip-quick {
+  width: 32px;
+  height: 32px;
+  color: var(--brand);
+}
+.collect-scroll .clip-quick-archive {
+  color: var(--muted);
+}
+.collect-scroll .clip-quick-archive:hover,
+.collect-scroll .clip-quick-archive:focus-visible {
   color: var(--brand);
 }
 .clip-body,
@@ -553,11 +588,13 @@ main:has(> .collections) {
 .collect-dialog .clip-edit-links {
   min-height: 72px;
 }
-@media (max-width: 760px) {
-  .collect-scroll .clip-quick {
+@media (max-width: 900px) {
+  .collect-scroll .clip-quick-actions {
     top: 8px;
     transform: none;
   }
+}
+@media (max-width: 760px) {
   .clip-link {
     gap: 6px;
     padding: 10px 8px;

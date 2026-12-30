@@ -77,10 +77,15 @@ test("review, cancel, edit and save a mobile share without duplicate writes", as
   await expect(page.locator(".collect-row")).toHaveCount(0);
   await page.locator(".collect-tabs").getByText("已归档").click();
   await expect(page.locator(".collect-row")).toHaveCount(1);
-  await page
-    .locator(".collect-mobile-actions")
-    .getByRole("button", { name: "取消归档" })
-    .click();
+  await expect(
+    page.locator(".collect-mobile-actions").getByRole("button", {
+      name: "取消归档",
+    }),
+  ).toHaveCount(0);
+  const mobileQuick = page.locator(".clip-quick-actions button");
+  await expect(mobileQuick.nth(0)).toHaveAttribute("aria-label", "取消归档");
+  await expect(mobileQuick.nth(1)).toHaveAttribute("aria-label", "复制链接");
+  await mobileQuick.nth(0).click();
   await expect(page.locator(".collect-row")).toHaveCount(0);
 });
 test("desktop collects, filters, restores and appends without duplicate entries", async ({
@@ -95,11 +100,23 @@ test("desktop collects, filters, restores and appends without duplicate entries"
   await sheet.getByText("灵感", { exact: true }).click();
   await sheet.getByRole("button", { name: "收集", exact: true }).click();
   await expect(hub.locator(".collect-row")).toHaveCount(1);
+  const quick = hub.locator(".clip-quick-actions button");
+  await expect(quick.nth(0)).toHaveAttribute("aria-label", "归档");
+  await expect(quick.nth(1)).toHaveAttribute("aria-label", "复制正文");
+  await quick.nth(0).click();
+  await expect(hub.locator(".collect-row")).toHaveCount(0);
+  await expect(hub.locator(".collect-status")).toContainText("已归档");
+  await hub.locator(".collect-status").getByRole("button", { name: "撤销" }).click();
+  await expect(hub.locator(".collect-row")).toHaveCount(1);
   await hub.locator(".collect-tools").getByLabel("添加星标").click();
   await hub.locator(".collect-tabs").getByText("星标").click();
   await expect(hub.locator(".collect-reader")).toContainText("新设计测试");
-  await hub.getByLabel("移到回收站").click();
+  await hub.locator(".collect-tools").getByLabel("更多操作").click();
+  await p.getByRole("menuitem", { name: "移到回收站" }).click();
   await hub.locator(".collect-tabs").getByText("回收站").click();
+  await expect(
+    hub.locator(".clip-quick-actions").getByRole("button", { name: /归档/ }),
+  ).toHaveCount(0);
   await hub.locator(".collect-tools").getByText("恢复").click();
   await hub.locator(".collect-tabs").getByText("收集箱").click();
   await hub.getByRole("button", { name: "转为笔记" }).click();

@@ -165,7 +165,11 @@ export default function CollectionHub({
     [archive, setArchive] = useState(true);
   const [busy, wait] = useState(false),
     [err, warn] = useState(""),
-    [notice, notify] = useState("");
+    [notice, notify] = useState(""),
+    [undoArchive, setUndoArchive] = useState<{
+      id: string;
+      archived: boolean;
+    } | null>(null);
   const data = useMemo(
     () =>
       all
@@ -233,9 +237,15 @@ export default function CollectionHub({
   }, [captureRequest]);
   useEffect(() => {
     if (!notice) return;
-    const timer = setTimeout(() => notify(""), 3000);
+    const timer = setTimeout(
+      () => {
+        notify("");
+        setUndoArchive(null);
+      },
+      undoArchive ? 4000 : 3000,
+    );
     return () => clearTimeout(timer);
-  }, [notice]);
+  }, [notice, undoArchive]);
   function reset() {
     setDetail(false);
     more(60);
@@ -256,7 +266,11 @@ export default function CollectionHub({
   function check(ok: boolean | void | undefined) {
     if (!ok) throw Error("视图已更新，请重新打开");
   }
-  function update(item: Clip, patch: Partial<CollectionMeta>) {
+  function update(
+    item: Clip,
+    patch: Partial<CollectionMeta>,
+    withUndo = true,
+  ) {
     return run(async () => {
       check(
         await save(
@@ -265,7 +279,28 @@ export default function CollectionHub({
         ),
       );
       if ("archived" in patch || "trashed" in patch) setDetail(false);
+      if ("archived" in patch && typeof patch.archived === "boolean") {
+        if (withUndo) {
+          setUndoArchive({ id: item.id, archived: !patch.archived });
+          notify(tr(patch.archived ? "已归档" : "已取消归档"));
+        } else {
+          setUndoArchive(null);
+          notify("");
+        }
+      }
     });
+  }
+  function revertArchive() {
+    if (!undoArchive) return;
+    const target = all.find(
+      (r): r is Clip => isClip(r) && !r.deleted && r.id === undoArchive.id,
+    );
+    if (!target) {
+      setUndoArchive(null);
+      notify("");
+      return;
+    }
+    return update(target, { archived: undoArchive.archived }, false);
   }
   function submit() {
     return run(async () => {
@@ -396,7 +431,7 @@ export default function CollectionHub({
       show(undefined);
     });
   }
-  function actions(item: Clip) {
+  function actions(item: Clip, includeArchive = true) {
     const c = item.collection;
     if (c.trashed)
       return (
@@ -415,20 +450,24 @@ export default function CollectionHub({
           variant="ghost"
           size="icon"
           aria-label={tr(c.starred ? "取消星标" : "添加星标")}
+          title={tr(c.starred ? "取消星标" : "添加星标")}
           disabled={busy}
           onClick={() => update(item, { starred: !c.starred })}
         >
           <Star fill={c.starred ? "#f1a02b" : "none"} />
         </Button>
-        <Button
-          size="icon"
-          variant="ghost"
-          aria-label={tr(c.archived ? "取消归档" : "归档")}
-          disabled={busy}
-          onClick={() => update(item, { archived: !c.archived })}
-        >
-          {c.archived ? <ArchiveRestore /> : <Archive />}
-        </Button>
+        {includeArchive && (
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label={tr(c.archived ? "取消归档" : "归档")}
+            title={tr(c.archived ? "取消归档" : "归档")}
+            disabled={busy}
+            onClick={() => update(item, { archived: !c.archived })}
+          >
+            {c.archived ? <ArchiveRestore /> : <Archive />}
+          </Button>
+        )}
       </>
     );
   }
@@ -452,6 +491,7 @@ export default function CollectionHub({
     warn("");
     try {
       await navigator.clipboard.writeText(text);
+      setUndoArchive(null);
       notify(tr("已复制"));
     } catch {
       warn(tr("无法写入剪贴板，请长按或选中文字复制"));
@@ -625,19 +665,52 @@ export default function CollectionHub({
                   </span>
                   {images[0] && <Picture id={images[0]} />}
                 </button>
-                {(url || body) && (
-                  <Button
-                    className="clip-quick"
-                    size="icon"
-                    variant="ghost"
-                    aria-label={tr(url ? "复制链接" : "复制正文")}
-                    title={tr(url ? "复制链接" : "复制正文")}
-                    onClick={() => copy(url || body)}
-                  >
-                    <Copy />
-                  </Button>
+                {(!item.collection.trashed || url || body) && (
+                  <div className="clip-quick-actions">
+                    {!item.collection.trashed && (
+                      <Button
+                        className="clip-quick clip-quick-archive"
+                        size="icon"
+                        variant="ghost"
+                        aria-label={tr(
+                          item.collection.archived ? "取消归档" : "归档",
+                        )}
+                        title={tr(
+                          item.collection.archived ? "取消归档" : "归档",
+                        )}
+                        disabled={busy}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          update(item, { archived: !item.collection.archived });
+                        }}
+                      >
+                        {item.collection.archived ? (
+                          <ArchiveRestore />
+                        ) : (
+                          <Archive />
+                        )}
+                      </Button>
+                    )}
+                    {(url || body) && (
+                      <Button
+                        className="clip-quick"
+                        size="icon"
+                        variant="ghost"
+                        aria-label={tr(url ? "复制链接" : "复制正文")}
+                        title={tr(url ? "复制链接" : "复制正文")}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          copy(url || body);
+                        }}
+                      >
+                        <Copy />
+                      </Button>
+                    )}
+                  </div>
                 )}
-                <div className="collect-mobile-actions">{actions(item)}</div>
+                <div className="collect-mobile-actions">
+                  {actions(item, false)}
+                </div>
               </article>
             ))}
           {!rows.length && (
@@ -666,6 +739,7 @@ export default function CollectionHub({
               variant="ghost"
               size="icon"
               aria-label={tr("返回")}
+              title={tr("返回")}
               onClick={() => setDetail(false)}
             >
               <ArrowLeft />
@@ -682,6 +756,7 @@ export default function CollectionHub({
                 size="icon"
                 variant="ghost"
                 aria-label={tr("编辑")}
+                title={tr("编辑")}
                 onClick={() => edit(src, "edit")}
               >
                 <Pencil />
@@ -697,6 +772,7 @@ export default function CollectionHub({
                         variant="ghost"
                         size="icon"
                         aria-label={tr("更多操作")}
+                        title={tr("更多操作")}
                       />
                     }
                   >
@@ -840,7 +916,17 @@ export default function CollectionHub({
       )}
       {!dialog && (err || notice) && (
         <div className="collect-status" role="status">
-          {err || notice}
+          <span>{err || notice}</span>
+          {!err && undoArchive && (
+            <button
+              type="button"
+              className="collect-undo"
+              disabled={busy}
+              onClick={revertArchive}
+            >
+              {tr("撤销")}
+            </button>
+          )}
         </div>
       )}
       <Dialog
