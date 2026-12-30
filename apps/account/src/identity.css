@@ -256,6 +256,18 @@ body:has(#identity) {
 #identity form input {
   width: 100%;
 }
+#identity form .remember-session {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+#identity .remember-session input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--blue);
+}
 #identity form .google {
   max-width: 360px;
   overflow: hidden;

@@ -2,6 +2,21 @@ export const locale =
   localStorage.getItem("luma-language") === "en" ? "en" : "zh-CN";
 document.documentElement.lang = locale;
 const messages: Record<string, string> = {
+  "请先在账号中心退出其他账号": "Sign out of the other account in Luma Account first",
+  "登录信息已变化，请重新连接": "Account changed. Please reconnect.",
+  "管理账号": "Manage account",
+  "上传本地内容": "Upload local content",
+  "确认上传": "Confirm upload",
+  "此账号没有工作区权限": "This account does not have workspace access",
+  "请先退出当前账号，再切换账号": "Sign out before switching accounts",
+  "登录未完成": "Sign-in incomplete",
+  "本地数据已保留。": "Your local data is safe.",
+  "登录未完成，请重试": "Sign-in incomplete. Try again.",
+  "网络离线，请联网后重试": "Offline. Reconnect and try again.",
+  "登录已过期，云端同步已暂停": "Session expired. Cloud sync paused.",
+  "云端暂无内容。选择是否上传本地笔记、表格、附件和版本历史。": "Your cloud workspace is empty. Choose whether to upload local notes, tables, attachments and history.",
+  "退出后返回本地工作区，账号数据保留在此设备，重新登录后可继续同步。": "Return to the local workspace. Account data stays on this device. Sign in again to resume syncing.",
+  "仍有未同步的修改，将保留在本机。": "Unsynced changes will remain on this device.",
   "个人空间": "Personal space",
   "保存位置": "Save location",
   "保存到收集箱": "Save to collection",

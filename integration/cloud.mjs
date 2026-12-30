@@ -17,6 +17,16 @@ try {
 async function runCloud() {
   await offline(browser, base);
   const contexts = [];
+  async function authenticate(p, password, remember = true) {
+    const opened = p.waitForEvent("popup");
+    await p.getByText("登录同步", { exact: true }).click();
+    const account = await opened;
+    await account.getByText("已有 Luma 密码？使用密码登录").click();
+    await account.getByLabel("邮箱地址").fill("admin@example.org");
+    await account.getByLabel("原 Luma 密码").fill(password);
+    if (!remember) await account.getByText("记住登录状态").click();
+    await account.getByRole("button", { name: "登录", exact: true }).click();
+  }
   async function login(replace) {
     const ctx = await browser.newContext();
     contexts.push(ctx);
@@ -36,23 +46,24 @@ async function runCloud() {
       await p.getByLabel("标题", { exact: true }).fill("第二台设备的本地内容");
       await expect(p.getByRole("status")).toHaveText("已保存到本地");
     }
+    if (!replace) {
+      await p.getByLabel("标题", { exact: true }).fill("第一台设备的本地内容");
+      await expect(p.getByRole("status")).toHaveText("已保存到本地");
+    }
     await p.getByLabel("切换工作区").click();
     await p.getByText("个人设置").click();
-    await p
-      .getByRole("button", {
-        name: replace ? "登录同步" : "创建管理员账号",
-        exact: true,
-      })
-      .click();
     if (!replace) {
+      await p.getByText("创建管理员账号", { exact: true }).click();
       await p.getByLabel("昵称").fill("Luma");
       await p.getByLabel("确认密码", { exact: true }).fill(key);
+      await p.getByLabel("邮箱", { exact: true }).fill("admin@example.org");
+      await p.getByLabel("密码", { exact: true }).fill(key);
+      await p.getByRole("button", { name: "创建账号并同步" }).click();
+      await p.getByText("上传本地内容", {exact:true}).click();
+      await p.getByText("确认上传").click();
+    } else {
+      await authenticate(p, key);
     }
-    await p.getByLabel("邮箱", { exact: true }).fill("admin@example.org");
-    await p.getByLabel("密码", { exact: true }).fill(key);
-    await p
-      .getByRole("button", { name: replace ? "登录并连接" : "创建账号并同步" })
-      .click();
     if (replace === "merge") {
       await p.getByText("合并，冲突时保留副本").click();
       await p.getByText("确认合并").click();
@@ -775,12 +786,18 @@ async function runCloud() {
   await merged.getByText("退出其他设备").click();
   await expect(two.getByRole("status")).toHaveText("请重新登录");
   await expect(two.locator(".account-trigger")).toContainText("登录失效");
-  await merged.getByText("修改密码").click();
-  await merged.getByLabel("当前密码", { exact: true }).fill(key);
-  await merged.getByLabel("新密码", { exact: true }).fill(key + "new");
-  await merged.getByLabel("确认密码", { exact: true }).fill(key + "new");
-  await merged.getByText("确认修改").click();
-  await expect(merged.getByRole("dialog")).toHaveCount(0);
+  const managed = merged.context().waitForEvent("page");
+  await merged.getByText("管理账号").click();
+  const manager = await managed;
+  await manager.locator("nav").getByText("登录与安全").click();
+  await manager.getByText("修改密码").click();
+  await manager.getByLabel("当前密码", { exact: true }).fill(key);
+  await manager.getByLabel("新密码", { exact: true }).fill(key + "new");
+  await manager.getByLabel("确认密码", { exact: true }).fill(key + "new");
+  await manager.getByText("确认修改").click();
+  await manager.getByText("密码已修改，其他设备已退出登录").waitFor();
+  await manager.close();
+  await merged.keyboard.press("Escape");
   await expect(merged.locator('[role="status"][aria-busy="false"]')).toHaveText(
     "已同步",
   );
@@ -792,17 +809,14 @@ async function runCloud() {
   await title(merged).fill("退出后编辑");
   await expect(merged.getByRole("status")).toHaveText("已保存到本地");
   await merged.getByLabel("切换工作区").click();
-  await merged.getByText("登录同步").click();
-  await merged.getByLabel("密码", { exact: true }).fill(key + "new");
-  await merged.getByText("记住登录状态").click();
-  await merged.getByText("登录并连接").click();
+  await authenticate(merged, key + "new", false);
   await expect(merged.locator('[role="status"][aria-busy="false"]')).toHaveText(
     "已同步",
     {
       timeout: 9000,
     },
   );
-  await expect(title(merged)).toHaveValue("退出后编辑");
+  await expect(title(merged)).not.toHaveValue("退出后编辑");
   const session = (await merged.context().cookies()).find((c) =>
     c.name.includes("session_token"),
   );
@@ -810,10 +824,9 @@ async function runCloud() {
   expect(session.expires).toBe(-1);
   await merged.getByLabel("切换工作区").click();
   await merged.getByText("个人设置").click();
-  await merged.getByText("退出登录").click();
-  await merged.getByText("清除本机账号数据，保留云端内容").click();
+  await merged.getByText("清除本机数据", { exact: true }).click();
   await merged.getByText("确认清除本机数据").click();
-  await expect(title(merged)).toHaveValue("第二台设备的本地内容");
+  await expect(title(merged)).toHaveValue("退出后编辑");
   expect(
     await merged.evaluate(async () =>
       (await indexedDB.databases()).some((d) =>

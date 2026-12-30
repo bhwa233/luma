@@ -43,7 +43,8 @@ import { AccentPicker, useAppearance } from "./Appearance";
 import { activateOnOpen, UpdateProvider, VersionEntry } from "./UpdateNotice";
 import { askAI, type Intent } from "./ai-client";
 import { Bell, Sparkles, InboxIcon } from "lucide-react";
-import { space, profile, switchSpace, online } from "./spaces";
+import { consumeReturn } from "./workspaceLogin";
+import { space, profile } from "./spaces";
 import { prefix } from "./spaces";
 import { BrandMark } from "./Brand";
 import { plan } from "@luma/automation";
@@ -92,7 +93,6 @@ import {
   ChevronsUpDown,
   LogIn,
   LogOut,
-  HardDrive,
   ChevronDown,
   ChevronRight,
   ChevronsLeft,
@@ -403,8 +403,17 @@ function App({
   const [id, setId] = useState(() => pageRoute(location.hash));
   const [catalogTag, setCatalogTag] = useState<string>();
   const [catalogEpoch, setCatalogEpoch] = useState(0);
-  const authRequested = useRef(false);
-  const [panel, show] = useState("");
+  const [returning] = useState(consumeReturn);
+  const authRequested = useRef<"" | "login" | "logout" | "return">(returning ? "return" : "");
+  const [panel, show] = useState(returning ? tr("个人设置") : "");
+  useEffect(() => {
+    const resumed = () => {
+      authRequested.current = "";
+      show("");
+    };
+    window.addEventListener("luma-connected", resumed);
+    return () => window.removeEventListener("luma-connected", resumed);
+  }, []);
   const [captureRequest, requestCapture] = useState<{selection:string;key:number;draft?:string} | undefined>(
     shareDraft ? { selection: "", key: Date.now(), draft: shareDraft } : undefined,
   );
@@ -2289,12 +2298,12 @@ function App({
                     {(!cloud || cloud === tr("请重新登录")) && (
                       <DropdownMenuItem
                         onClick={() => {
-                          authRequested.current = true;
+                          authRequested.current = "login";
                           show(tr("个人设置"));
                         }}
                       >
                         <LogIn />
-                        {tr(statusInfo.expired ? "重新登录" : "登录同步")}
+                        {tr(profile ? "重新登录" : "登录同步")}
                       </DropdownMenuItem>
                     )}
                     <DropdownMenuItem
@@ -2313,12 +2322,12 @@ function App({
                       <Settings />
                       {tr("个人设置")}
                     </DropdownMenuItem>
-                    {online && cloud !== tr("请重新登录") && (
+                    {profile && (
                       <DropdownMenuItem
                         disabled={!!pending || !!error}
                         onClick={() => {
                           show(tr("个人设置"));
-                          authRequested.current = true;
+                          authRequested.current = "logout";
                         }}
                       >
                         <LogOut />
@@ -2327,28 +2336,6 @@ function App({
                             ? "退出并切换到本地工作区"
                             : "退出登录",
                         )}
-                      </DropdownMenuItem>
-                    )}
-                    {profile && (!cloud || cloud === tr("请重新登录")) && (
-                      <DropdownMenuItem
-                        disabled={!!pending || !!error}
-                        onClick={() => switchSpace(null)}
-                      >
-                        <HardDrive />
-                        {tr("切换到本地工作区")}
-                      </DropdownMenuItem>
-                    )}
-                    {!profile && localStorage.getItem("luma-last") && (
-                      <DropdownMenuItem
-                        disabled={!!pending || !!error}
-                        onClick={() =>
-                          switchSpace(
-                            JSON.parse(localStorage.getItem("luma-last")!),
-                          )
-                        }
-                      >
-                        <HardDrive />
-                        {tr("打开保留的离线数据")}
                       </DropdownMenuItem>
                     )}
                     <DropdownMenuSeparator />
@@ -3441,7 +3428,7 @@ function App({
           open={ready && !!panel}
           onOpenChange={(v) => {
             if (!v) {
-              authRequested.current = false;
+              authRequested.current = "";
               show("");
             }
           }}

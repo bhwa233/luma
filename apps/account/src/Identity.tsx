@@ -73,6 +73,29 @@ const bridgeNonce =
   location.origin === lumaOrigin &&
   location.hash.match(/^#google=([a-f0-9-]{72})$/)?.[1];
 const params = new URLSearchParams(location.search);
+const workspace = params.get("from") === "workspace";
+function finishWorkspace(ok: boolean) {
+  const popup = params.get("popup");
+  if (popup && window.opener) {
+    window.opener.postMessage({ workspace: popup, ok }, location.origin);
+    return;
+  }
+  const key = "luma-workspace-return";
+  const back = new URL(sessionStorage.getItem(key) || "/", location.origin);
+  sessionStorage.removeItem(key);
+  if (ok) sessionStorage.setItem(key, "connected");
+  location.replace(
+    back.origin === location.origin && back.pathname === "/" ? back.href : "/",
+  );
+}
+function workspaceProfile() {
+  if (!workspace) return;
+  try {
+    return JSON.parse(localStorage.getItem("luma-profile") || "null");
+  } catch {
+    return;
+  }
+}
 const challenge = params.get("code_challenge"),
   state = params.get("state");
 const pocket =
@@ -216,6 +239,7 @@ function App() {
     [recipient, to] = useState(""),
     [next, redirect] = useState("");
   const user = info?.user;
+  const [rememberMe, remember] = useState(true);
   const [expanded, expand] = useState(false);
   const popup = useRef<Window | null>(null);
   useEffect(() => {
@@ -302,8 +326,14 @@ function App() {
   }
   async function reload() {
     const data = await call<State>("status");
-    if (data.user && params.get("from") === "workspace") {
-      location.replace("/");
+    if (
+      workspace &&
+      data.user &&
+      !data.mfa &&
+      data.admin &&
+      (!workspaceProfile() || workspaceProfile().userId === data.user.id)
+    ) {
+      finishWorkspace(true);
       return;
     }
     if (data.user && params.get("resume")?.startsWith("?")) {
@@ -316,7 +346,7 @@ function App() {
     setFactor("");
     await cache.invalidateQueries();
     rename(data.user?.name ?? "");
-    mail(data.user?.email ?? "");
+    mail(data.user?.email ?? workspaceProfile()?.email ?? "");
     pin("");
     password("");
     code("");
@@ -365,14 +395,23 @@ function App() {
       <i />
       Luma Account
       <DropdownMenu>
-        <DropdownMenuTrigger aria-label="切换主题" className="appearance-toggle">
+        <DropdownMenuTrigger
+          aria-label="切换主题"
+          className="appearance-toggle"
+        >
           {dark ? <Moon size={20} /> : <Sun size={20} />}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuRadioGroup value={appearance} onValueChange={select}>
-            <DropdownMenuRadioItem closeOnClick value="system">跟随系统</DropdownMenuRadioItem>
-            <DropdownMenuRadioItem closeOnClick value="light">浅色</DropdownMenuRadioItem>
-            <DropdownMenuRadioItem closeOnClick value="dark">深色</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem closeOnClick value="system">
+              跟随系统
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem closeOnClick value="light">
+              浅色
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem closeOnClick value="dark">
+              深色
+            </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -397,7 +436,7 @@ function App() {
         e.preventDefault();
         run(async () => {
           if (mode === "password")
-            await api("login", { email, password: pass });
+            await api("login", { email, password: pass, rememberMe });
           else if (mode === "otp")
             await signInOtp.mutateAsync({
               email,
@@ -501,6 +540,16 @@ function App() {
           />
         </label>
       )}
+      {mode === "password" && (
+        <label className="remember-session">
+          <input
+            type="checkbox"
+            checked={rememberMe}
+            onChange={(e) => remember(e.target.checked)}
+          />
+          记住登录状态
+        </label>
+      )}
       <Button disabled={pending} type="submit">
         {mode === "password"
           ? "登录"
@@ -510,7 +559,7 @@ function App() {
       </Button>
       {mode !== "mail" ? (
         <Button variant="link" onClick={() => change("mail")}>
-          返回
+          {mode === "password" ? "忘记密码？使用邮箱验证码登录" : "返回"}
         </Button>
       ) : (
         !user && (
@@ -587,11 +636,36 @@ function App() {
         {brand}
         <main className="la-card">
           <h1>登录 Luma Account</h1>
-          <p>{pocket ? "继续前往 Pocket" : "管理你的 Luma 账号"}</p>
+          <p>
+            {pocket
+              ? "继续前往 Pocket"
+              : workspace
+                ? "登录后继续同步工作区"
+                : "管理你的 Luma 账号"}
+          </p>
           {login}
+          {workspace && (
+            <Button variant="link" onClick={() => finishWorkspace(false)}>
+              返回工作区
+            </Button>
+          )}
           {msg}
         </main>
       </>
+    );
+  if (workspace)
+    return (
+      <main className="la-card">
+        <h1>
+          {info.admin ? "当前工作区属于其他账号" : "此账号没有工作区权限"}
+        </h1>
+        <p>{user.email}</p>
+        <Button onClick={logout}>退出此账号</Button>
+        <Button variant="link" onClick={() => finishWorkspace(false)}>
+          返回工作区
+        </Button>
+        {msg}
+      </main>
     );
   if (
     location.origin === accountOrigin &&
@@ -940,6 +1014,63 @@ function App() {
             {page === 2 && (
               <>
                 {verify}
+                {info.admin && location.origin !== accountOrigin && (
+                  <form
+                    className="grid"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const form = e.currentTarget;
+                      const data = new FormData(form);
+                      run(async () => {
+                        const newPassword = data.get("newPassword");
+                        if (newPassword !== data.get("confirm"))
+                          throw Error("两次输入的密码不一致");
+                        await api("account/password", {
+                          currentPassword: data.get("currentPassword"),
+                          newPassword,
+                        });
+                        form.reset();
+                        note("密码已修改，其他设备已退出登录");
+                      });
+                    }}
+                  >
+                    <details>
+                      <summary>修改密码</summary>
+                      <label>
+                        当前密码
+                        <Input
+                          name="currentPassword"
+                          type="password"
+                          autoComplete="current-password"
+                          required
+                        />
+                      </label>
+                      <label>
+                        新密码
+                        <Input
+                          name="newPassword"
+                          type="password"
+                          autoComplete="new-password"
+                          minLength={8}
+                          maxLength={128}
+                          required
+                        />
+                      </label>
+                      <label>
+                        确认密码
+                        <Input
+                          name="confirm"
+                          type="password"
+                          autoComplete="new-password"
+                          required
+                        />
+                      </label>
+                      <Button type="submit" disabled={pending}>
+                        确认修改
+                      </Button>
+                    </details>
+                  </form>
+                )}
                 {info.fresh &&
                   (info.linked ? (
                     <Button

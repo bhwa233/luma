@@ -41,14 +41,15 @@ export async function boardSync(base, both, knowledge) {
       p.setDefaultTimeout(60000);
       await p.goto(url, { waitUntil: "domcontentloaded", timeout: 90000 });
       await expect(p.locator(".wb-grid")).toBeVisible({ timeout: 60000 });
-      await p.getByLabel("切换工作区").click();
-      await p.getByText("个人设置", { exact: true }).click();
-      await p.getByRole("button", { name: "登录同步", exact: true }).click();
-      await p.getByLabel("邮箱").fill("test@example.org");
-      await p
-        .getByLabel("密码", { exact: true })
-        .fill(process.env.LUMA_TEST_KEY);
-      await p.getByRole("button", { name: "登录并连接" }).click();
+      // The board fixture serves only the workspace Vite app. Complete the
+      // local account step via the same session API, then exercise the return.
+      const login = await p.request.post(url + "api/login", {
+        headers: { "X-Luma": "1" },
+        data: { email: "test@example.org", password: process.env.LUMA_TEST_KEY },
+      });
+      expect(login.ok()).toBeTruthy();
+      await p.evaluate(() => sessionStorage.setItem("luma-workspace-return", "connected"));
+      await p.reload();
       await expect(p.getByRole("status")).toHaveText("已同步", {
         timeout: 30000,
       });

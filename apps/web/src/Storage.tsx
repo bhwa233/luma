@@ -42,7 +42,7 @@ export function Settings({
   disabled: boolean;
   children: React.ReactNode;
   cloud: string;
-  startAuth: boolean;
+  startAuth: "" | "login" | "logout" | "return";
   exchange: () => void;
 }) {
   const languages = [
@@ -67,6 +67,7 @@ export function Settings({
     <SettingsLayout>
       <>
         <AccountSettings
+          status={cloud}
           startAuth={startAuth}
           db={db}
           disabled={disabled || busy}
@@ -233,6 +234,15 @@ export function Settings({
               </label>
             </div>
           </div>
+          {profile && (
+            <div className="settings-row my-4">
+              <p className="settings-copy">{tr("清除本机账号数据，保留云端内容")}</p>
+              <Button variant="outline" disabled={busy || disabled} data-search={tr("清除本机数据")}
+                onClick={() => window.dispatchEvent(new Event("luma-clear-local"))}>
+                {tr("清除本机数据")}
+              </Button>
+            </div>
+          )}
           <Snapshots db={db} disabled={busy || disabled} preview={inspect} />
           {profile && (
             <p className="settings-copy">

@@ -501,3 +501,9 @@ Grid 与手机列表采用 [Stitch 桌面和 375px 局部稿](https://stitch.wit
 [Stitch 原稿](https://stitch.withgoogle.com/projects/15765051880403181157?node-id=18e58271acfb4c1ca14558521dbdfedb) · [设计图](design/collection-rich.png)
 
 入口为收集箱右侧详情，窄屏沿用详情单栏。保留紧凑中栏，标题下展示一次封面、作者和摘要，不重复原稿下方的第二张相同图片。Chrome 测试使用模拟预览数据验证时长、作者、窄屏布局和复制。预览不可用时保留原始记录及操作。
+
+## 工作区统一登录与首次同步（2026-12-30）
+
+沿用 [Luma Account](https://stitch.withgoogle.com/projects/1186500157521101923) 的[登录](design/Luma-Account-1.png)、[安全](design/Luma-Account-security.png)和工作区[账号](design/Luma-owner-settings.png)、[同步选择](design/Luma-owner-sync.png)、[退出](design/Luma-owner-signout.png)、[存储](design/Luma-backup.png)、[同步状态](design/Luma-cloud.png)。Stitch 组合状态补稿两次超时，未采用新布局。
+
+Chrome Stable 对照桌面个人设置、选择同步方式和 390px 账号页。复用现有设置行与对话框，工作区登录改由账号中心接管。桌面弹窗，移动端、独立应用及弹窗被拦截时同页返回。空云端只列上传和独立保留，默认保留。退出返回本地工作区，清除本机账号数据移至存储与备份。

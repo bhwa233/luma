@@ -143,6 +143,7 @@ try {
     await sleep(250);
   }
   if (federation) await import("./federation.mjs");
+  else if (process.env.LUMA_CASE === "workspace-login") await import("./workspace-login.mjs");
   else if (process.env.LUMA_CASE === "account-browser")
     await import("./account-browser.mjs");
   else if (process.env.LUMA_CASE === "identity") await import("./identity.mjs");

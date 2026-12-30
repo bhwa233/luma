@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Eye, EyeOff, Monitor } from "lucide-react";
 import { LocalRepository } from "@luma/repository";
 import { tr, locale } from "./i18n";
@@ -11,8 +11,10 @@ import {
   DialogDescription,
 } from "./ui/dialog";
 import { Wordmark } from "./Brand";
-import { api, connect, type Choice, type Summary } from "./sync";
+import { startLogin, workspaceUser } from "./workspaceLogin";
+import { api, CloudError, connect, type Choice, type Summary } from "./sync";
 import {
+  online,
   profile,
   prefix,
   clearAccountDatabases,
@@ -25,15 +27,7 @@ type Account = Profile & {
   devices: { current: boolean; agent: string; at: string }[];
 };
 type Mode = "login" | "register" | "migration";
-function Password({
-  label,
-  name,
-  current = false,
-}: {
-  label: string;
-  name: string;
-  current?: boolean;
-}) {
+function Password({ label, name }: { label: string; name: string }) {
   const [show, toggle] = useState(false);
   return (
     <div>
@@ -43,9 +37,9 @@ function Password({
           required
           id={name}
           name={name}
-          minLength={current ? 1 : 8}
+          minLength={8}
           maxLength={128}
-          autoComplete={current ? "current-password" : "new-password"}
+          autoComplete="new-password"
           type={show ? "text" : "password"}
         />
         <Button
@@ -66,16 +60,18 @@ export function AccountSettings({
   disabled,
   connected,
   startAuth,
+  status,
 }: {
-  startAuth: boolean;
+  status: string;
+  startAuth: "" | "login" | "logout" | "return";
   db: LocalRepository;
   disabled: boolean;
   connected: boolean;
 }) {
   const [mode, setMode] = useState<Mode>("login");
-  const [panel, open] = useState<
-    "" | "auth" | "password" | "signout" | "choose"
-  >("");
+  const [panel, open] = useState<"" | "auth" | "signout" | "choose" | "error">(
+    "",
+  );
   const [busy, lock] = useState(false),
     [message, report] = useState("");
   const [summary, setSummary] = useState<Summary>(),
@@ -83,13 +79,15 @@ export function AccountSettings({
   const [clear, erase] = useState(false),
     [pending, count] = useState(0);
   const [choice, choose] = useState<Choice>("separate");
-  const [switchLocal, setSwitch] = useState(false);
   const register = mode === "register";
+  const controller = useRef<AbortController>();
   const action = register
     ? "创建管理员账号"
     : mode === "migration"
       ? "管理员绑定说明"
-      : "登录同步";
+      : profile
+        ? "重新登录"
+        : "登录同步";
   function refresh() {
     void api<{ mode: Mode }>("auth/status")
       .then((r) => setMode(r.mode))
@@ -98,39 +96,46 @@ export function AccountSettings({
   useEffect(() => {
     if (!connected) refresh();
   }, [connected]);
-  async function confirmExit(local: boolean) {
-    setSwitch(local);
-    erase(!connected);
+  async function confirmExit(remove: boolean) {
+    erase(remove);
     const q = await db.queue();
     count(q.keys.length + Number(!!q.dirty));
     open("signout");
   }
-  useEffect(() => {
-    if (startAuth) {
-      if (connected)
-        void run(() =>
-          confirmExit(!!localStorage.getItem(prefix + "separate")),
-        );
-      else open("auth");
+  function login() {
+    if (mode !== "login") {
+      report("");
+      open("auth");
+      return;
     }
+    open("");
+    void run(async () => {
+      const abort = new AbortController();
+      controller.current = abort;
+      if (await startLogin(abort.signal)) await attach(await workspaceUser());
+    });
+  }
+  useEffect(() => {
+    const clearLocal = () => void run(() => confirmExit(true));
+    window.addEventListener("luma-auth", login);
+    window.addEventListener("luma-clear-local", clearLocal);
+    return () => {
+      window.removeEventListener("luma-auth", login);
+      window.removeEventListener("luma-clear-local", clearLocal);
+    };
+  });
+  useEffect(() => {
+    if (startAuth === "return")
+      void run(async () => attach(await workspaceUser()));
+    if (startAuth === "logout") void run(() => confirmExit(false));
+    if (startAuth === "login") login();
+    return () => controller.current?.abort();
   }, []);
   function cancel() {
     if (busy) return;
-    if (panel === "choose")
-      void run(async () => {
-        await api("logout", "POST");
-        open("");
-      });
-    else open("");
+    report("");
+    open("");
   }
-  useEffect(() => {
-    function start() {
-      report("");
-      open("auth");
-    }
-    window.addEventListener("luma-auth", start);
-    return () => window.removeEventListener("luma-auth", start);
-  }, []);
   async function run(fn: () => Promise<void>) {
     if (disabled || busy) return;
     lock(true);
@@ -138,15 +143,28 @@ export function AccountSettings({
     try {
       await fn();
     } catch (e) {
-      report(tr((e as Error).message));
+      report(
+        e instanceof TypeError ? tr("云端连接失败") : tr((e as Error).message),
+      );
+      if (!panel || panel === "error") open("error");
       refresh();
     } finally {
       lock(false);
     }
   }
   async function attach(account: Profile, plan?: Choice) {
+    if (
+      online &&
+      profile?.userId === account.userId &&
+      (await db.queue()).since
+    ) {
+      window.dispatchEvent(new Event("luma-reconnect"));
+      window.dispatchEvent(new Event("luma-connected"));
+      return;
+    }
     const result = await connect(db, account, plan);
     if (result) {
+      choose("separate");
       setSummary(result);
       identify(account);
       open("choose");
@@ -154,41 +172,36 @@ export function AccountSettings({
   }
   async function submit(data: FormData) {
     const password = String(data.get("password"));
-    if ((panel === "password" || register) && password !== data.get("confirm"))
+    if (!register || password !== data.get("confirm"))
       throw Error("两次输入的密码不一致");
-    if (panel === "password") {
-      await api("account/password", "POST", {
-        currentPassword: data.get("currentPassword"),
-        newPassword: password,
-      });
-      location.reload();
-      return;
-    }
-    const login = await api<{mfa?:boolean}>(register ? "register" : "login", "POST", {
+    await api("register", "POST", {
       email: data.get("email"),
       name: data.get("name"),
       password,
       rememberMe: data.has("remember"),
     });
-    if(login.mfa){
-      location.assign("/account?from=workspace")
-      return
-    }
     setMode("login");
-    try {
-      await attach(await api<Account>("account"));
-    } catch (e) {
-      await api("logout", "POST").catch(() => {});
-      throw e;
-    }
+    await attach(await workspaceUser());
   }
   async function signout() {
     const q = await db.queue();
-    if (clear && (q.keys.length > pending || (q.dirty && pending === 0))) {
+    if (clear && (q.keys.length || q.dirty)) {
       count(q.keys.length + Number(!!q.dirty));
       throw Error("仍有未同步的修改，清除前请先导出备份。");
     }
-    if (connected) await api("logout", "POST");
+    try {
+      await api("logout", "POST");
+    } catch (e) {
+      if (!(e instanceof CloudError && e.status === 401)) throw e;
+      // An expired cookie needs no logout. Do not clear a different active account.
+      const identity = await api<{ user?: { id: string }; mfa?: boolean }>(
+        "identity/status",
+        "POST",
+        {},
+      );
+      if (identity.user || identity.mfa)
+        throw Error(tr("请先在账号中心退出其他账号"));
+    }
     if (clear && profile) {
       window.dispatchEvent(new Event("ai-clear"));
       await db.close();
@@ -196,9 +209,9 @@ export function AccountSettings({
       for (const storage of [localStorage, sessionStorage])
         for (const k of Object.keys(storage))
           if (k.startsWith(prefix)) storage.removeItem(k);
-      localStorage.removeItem("luma-last");
     }
-    switchSpace(clear || switchLocal ? null : profile);
+    localStorage.removeItem("luma-last");
+    switchSpace(null);
   }
   const backup = () =>
     run(async () => download("Luma-local.luma", await db.backup()));
@@ -213,35 +226,43 @@ export function AccountSettings({
           <div className="min-w-0 break-all">
             <b>{profile?.name ?? tr("本地工作区")}</b>
             <div className="text-xs text-muted-foreground">
-              {profile?.email ?? tr("无需登录即可在本机使用")}
+              {profile?.email ?? tr("当前仅保存在本机")}
             </div>
+            {profile && (
+              <div
+                className={
+                  connected
+                    ? "text-xs text-muted-foreground"
+                    : "text-xs text-amber-700 dark:text-amber-400"
+                }
+              >
+                {connected
+                  ? status
+                  : online
+                    ? tr("登录已过期，云端同步已暂停")
+                    : tr("离线副本")}
+              </div>
+            )}
           </div>
         </div>
         <div className="flex gap-2 flex-wrap">
-          <Button size="sm" variant="outline" onClick={()=>window.open("/account.html","_blank","noopener")}>Luma Account</Button>
           {connected ? (
             <Button
               size="sm"
               variant="outline"
-              data-search={tr("修改密码")}
-              onClick={() => {
-                report("");
-                open("password");
-              }}
+              onClick={() => window.open("/account", "_blank", "noopener")}
             >
-              {tr("修改密码")}
+              {tr("管理账号")}
             </Button>
           ) : (
             <Button
               size="sm"
+              disabled={busy || disabled}
               data-search={tr(action)}
               data-keywords={tr("邮箱 密码 登录 注册")}
-              onClick={() => {
-                report("");
-                open("auth");
-              }}
+              onClick={login}
             >
-              {tr(action)}
+              {busy && !panel ? tr("正在连接…") : tr(action)}
             </Button>
           )}
           {profile && (
@@ -249,10 +270,10 @@ export function AccountSettings({
               size="sm"
               variant="outline"
               disabled={busy || disabled}
-              data-search={tr(connected ? "退出登录" : "清除本机数据")}
+              data-search={tr("退出登录")}
               onClick={() => run(() => confirmExit(false))}
             >
-              {tr(connected ? "退出登录" : "清除本机数据")}
+              {tr("退出登录")}
             </Button>
           )}
         </div>
@@ -271,64 +292,53 @@ export function AccountSettings({
               panel === "choose"
                 ? "选择同步方式"
                 : panel === "signout"
-                  ? connected
-                    ? "退出登录"
-                    : "清除本机数据"
-                  : panel === "password"
-                    ? "修改密码"
-                    : mode === "login"
-                      ? "登录 Luma"
-                      : action,
+                  ? clear
+                    ? "清除本机数据"
+                    : "退出登录"
+                  : panel === "error"
+                    ? "登录未完成"
+                    : action,
             )}
           </DialogTitle>
           <DialogDescription>
             {tr(
               panel === "choose"
-                ? "本地和云端都有内容。原始本地工作区将独立保留。"
+                ? summary?.remote
+                  ? "本地和云端都有内容。原始本地工作区将独立保留。"
+                  : "云端暂无内容。选择是否上传本地笔记、表格、附件和版本历史。"
                 : panel === "signout"
-                  ? "保留的数据可离线访问，共用此浏览器的人也能读取。"
-                  : panel === "password"
-                    ? "修改密码后，其他设备将退出登录。"
+                  ? clear
+                    ? "清除本机账号数据，保留云端内容"
+                    : "退出后返回本地工作区，账号数据保留在此设备，重新登录后可继续同步。"
+                  : panel === "error"
+                    ? "本地数据已保留。"
                     : mode === "migration"
                       ? "旧实例需由部署者先绑定管理员账号。"
-                      : register
-                        ? "首个账号将成为管理员，创建后关闭注册。"
-                        : "登录后可在不同设备间同步笔记和表格。",
+                      : "首个账号将成为管理员，创建后关闭注册。",
             )}
           </DialogDescription>
           {panel === "signout" ? (
             <>
-              {connected && (
-                <label>
-                  <input
-                    type="radio"
-                    checked={!clear}
-                    onChange={() => erase(false)}
-                  />
-                  {tr("保留本机数据")}
-                </label>
-              )}
-              <label>
-                <input
-                  type="radio"
-                  checked={clear}
-                  onChange={() => erase(true)}
-                />
-                {tr("清除本机账号数据，保留云端内容")}
-              </label>
               {!!pending && (
                 <p role="alert">
-                  {tr("仍有未同步的修改，清除前请先导出备份。")}
+                  {tr(
+                    clear
+                      ? "仍有未同步的修改，清除前请先导出备份。"
+                      : "仍有未同步的修改，将保留在本机。",
+                  )}
                 </p>
               )}
               <Button variant="outline" disabled={busy} onClick={backup}>
                 {tr("导出本地备份")}
               </Button>
-              <Button disabled={busy || disabled} onClick={() => run(signout)}>
+              <Button
+                disabled={busy || disabled || (clear && !!pending)}
+                onClick={() => run(signout)}
+              >
                 {tr(
                   clear
                     ? "确认清除本机数据"
-                    : switchLocal
+                    : localStorage.getItem(prefix + "separate")
                       ? "退出并切换到本地工作区"
                       : "确认退出",
                 )}
@@ -337,10 +347,15 @@ export function AccountSettings({
           ) : panel === "choose" && summary && user ? (
             <>
               <p>
+                {user.email}
+                <br />
                 {tr("本地资源")} · {summary.local}　{tr("云端资源")} ·{" "}
                 {summary.remote}
               </p>
-              {(["merge", "cloud", "separate"] as const).map((v) => (
+              {(summary.remote
+                ? (["merge", "cloud", "separate"] as const)
+                : (["merge", "separate"] as const)
+              ).map((v) => (
                 <label key={v}>
                   <input
                     type="radio"
@@ -350,7 +365,9 @@ export function AccountSettings({
                   />
                   {tr(
                     v === "merge"
-                      ? "合并，冲突时保留副本"
+                      ? summary.remote
+                        ? "合并，冲突时保留副本"
+                        : "上传本地内容"
                       : v === "cloud"
                         ? "使用云端工作区"
                         : "保留独立本地工作区",
@@ -365,19 +382,29 @@ export function AccountSettings({
               </Button>
               <Button
                 disabled={busy || disabled}
-                onClick={() => run(() => attach(user, choice))}
+                onClick={() =>
+                  run(async () => {
+                    const current = await workspaceUser();
+                    if (current.userId !== user.userId)
+                      throw Error(tr("登录信息已变化，请重新连接"));
+                    await attach(current, choice);
+                  })
+                }
               >
                 {tr(
                   choice === "cloud"
                     ? "确认使用云端工作区"
                     : choice === "merge"
-                      ? "确认合并"
+                      ? summary.remote
+                        ? "确认合并"
+                        : "确认上传"
                       : "打开云端，保留本地",
                 )}
               </Button>
             </>
           ) : (
-            mode !== "migration" && (
+            panel === "auth" &&
+            register && (
               <form
                 key={panel + mode}
                 className="grid gap-3"
@@ -387,78 +414,44 @@ export function AccountSettings({
                   void run(() => submit(data));
                 }}
               >
-                {panel === "auth" && !register && (
-                  <Button type="button" variant="outline" disabled={busy} onClick={()=>run(async()=>attach(await api<Account>("account")))}>
-                    使用已登录的 Luma Account
-                  </Button>
-                )}
-                {panel === "password" ? (
-                  <Password label="当前密码" name="currentPassword" current />
-                ) : (
-                  <>
-                    {register && (
-                      <label>
-                        {tr("昵称")}
-                        <Input
-                          name="name"
-                          required
-                          maxLength={80}
-                          autoComplete="nickname"
-                        />
-                      </label>
-                    )}
-                    <label>
-                      {tr("邮箱")}
-                      <Input
-                        name="email"
-                        type="email"
-                        required
-                        maxLength={254}
-                        defaultValue={profile?.email}
-                        autoComplete="username"
-                      />
-                    </label>
-                  </>
-                )}
-                <Password
-                  label={panel === "password" ? "新密码" : "密码"}
-                  name="password"
-                  current={!register && panel === "auth"}
-                />
-                {(register || panel === "password") && (
-                  <>
-                    <Password label="确认密码" name="confirm" />
-                    <small>{tr("密码长度应为 8 至 128 位")}</small>
-                  </>
-                )}
-                {panel === "auth" && (
-                  <>
-                    <label>
-                      <input type="checkbox" defaultChecked name="remember" />
-                      {tr("记住登录状态")}
-                    </label>
-                    <small>
-                      {tr(
-                        "首次连接空工作区时，会上传本地笔记、表格、附件和版本历史。",
-                      )}
-                    </small>
-                  </>
-                )}
+                <label>
+                  {tr("昵称")}
+                  <Input
+                    name="name"
+                    required
+                    maxLength={80}
+                    autoComplete="nickname"
+                  />
+                </label>
+                <label>
+                  {tr("邮箱")}
+                  <Input
+                    name="email"
+                    type="email"
+                    required
+                    maxLength={254}
+                    autoComplete="username"
+                  />
+                </label>
+                <Password label="密码" name="password" />
+                <Password label="确认密码" name="confirm" />
+                <small>{tr("密码长度应为 8 至 128 位")}</small>
+                <label>
+                  <input type="checkbox" defaultChecked name="remember" />
+                  {tr("记住登录状态")}
+                </label>
                 <Button type="submit" disabled={busy || disabled}>
-                  {tr(
-                    busy
-                      ? "正在连接…"
-                      : panel === "password"
-                        ? "确认修改"
-                        : register
-                          ? "创建账号并同步"
-                          : "登录并连接",
-                  )}
+                  {tr(busy ? "正在连接…" : "创建账号并同步")}
                 </Button>
               </form>
             )
           )}
           {message && <p role="alert">{message}</p>}
+          {panel === "error" && (
+            <Button onClick={login} disabled={busy}>
+              {tr("重新登录")}
+            </Button>
+          )}
           <Button disabled={busy} variant="ghost" onClick={cancel}>
             {tr(panel === "auth" ? "继续使用本地工作区" : "取消")}
           </Button>
@@ -489,8 +482,13 @@ export function Devices({ connected }: { connected: boolean }) {
         <p className="settings-copy">{tr("登录后可管理设备。")}</p>
       ) : error === tr("请重新登录") ? (
         <>
-          <p className="settings-copy">{tr("查看登录设备需要重新验证身份。")}</p>
-          <Button size="sm" onClick={() => window.dispatchEvent(new Event("luma-auth"))}>
+          <p className="settings-copy">
+            {tr("查看登录设备需要重新验证身份。")}
+          </p>
+          <Button
+            size="sm"
+            onClick={() => window.dispatchEvent(new Event("luma-auth"))}
+          >
             {tr("重新登录")}
           </Button>
         </>

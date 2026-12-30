@@ -27,6 +27,12 @@ export function useCloud(
     () => Number(localStorage.getItem(prefix + "last-sync-ok")) || 0,
   );
   const [state, set] = useState(online ? tr("等待同步") : "");
+  const [attempt, reconnect] = useState(0);
+  useEffect(() => {
+    const resume = () => reconnect(n => n + 1);
+    window.addEventListener("luma-reconnect", resume);
+    return () => window.removeEventListener("luma-reconnect", resume);
+  }, []);
   const update = useRef(receive);
   update.current = receive;
   useEffect(() => {
@@ -150,7 +156,7 @@ export function useCloud(
       document.removeEventListener("visibilitychange", foreground);
       window.removeEventListener("pageshow", restored);
     };
-  }, [db, ready]);
+  }, [db, ready, attempt]);
   return { state, last };
 }
 export function CloudSettings({

@@ -4,7 +4,7 @@ test.beforeEach(async ({ page }) => {
     r.fulfill({ json: { mode: "login" } }),
   );
 });
-test("设置面板切换保持尺寸，密码默认隐藏，窄屏可操作", async ({ page }) => {
+test("设置面板切换保持尺寸，登录使用独立窗口，窄屏可操作", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("切换工作区").click();
   await page.getByText("个人设置", { exact: true }).click();
@@ -17,18 +17,17 @@ test("设置面板切换保持尺寸，密码默认隐藏，窄屏可操作", as
     await expect(active).toHaveText(name);
     expect(await height()).toEqual(original);
   }
+  await page
+    .context()
+    .route("**/account?*", (r) =>
+      r.fulfill({ contentType: "text/html", body: "Account" }),
+    );
+  const opened = page.waitForEvent("popup");
   await dialog.getByText("连接账号").click();
-  const key = page.getByLabel("密码", { exact: true });
-  await expect(key).toHaveAttribute("type", "password");
-  await expect(page.getByText("登录并连接")).toBeVisible();
-  await key.fill("sample");
-  await expect(key).toHaveCSS("outline-offset", "0px");
-  await expect(key).toHaveCSS("box-shadow", /0px 0px 0px 1px/);
-  await page.getByLabel("显示密码").click();
-  await expect(key).toHaveAttribute("type", "text");
-  await page.getByLabel("隐藏密码").click();
-  await expect(key).toHaveAttribute("type", "password");
-  await page.getByText("继续使用本地工作区").click();
+  const popup = await opened;
+  await expect(popup).toHaveURL(/account\?from=workspace&popup=/);
+  await expect(page.locator("input[type=password]")).toHaveCount(0);
+  await popup.close();
   await page.setViewportSize({ width: 360, height: 600 });
   await expect(dialog.locator("nav")).toBeHidden();
   await dialog.getByLabel("返回设置目录").click();
@@ -51,7 +50,7 @@ test("设置面板切换保持尺寸，密码默认隐藏，窄屏可操作", as
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 });
-test("窄屏从纵向设置目录进入详情，返回后清空密码", async ({ page }) => {
+test("窄屏从纵向设置目录进入详情，登录跳转到账号中心", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 620 });
   await page.addInitScript(() => localStorage.setItem("luma-language", "en"));
   await page.goto("/");
@@ -69,21 +68,14 @@ test("窄屏从纵向设置目录进入详情，返回后清空密码", async ({
   expect(rects[1]).toBeGreaterThan(rects[0]);
   const cloud = nav.getByRole("button", { name: "Cloud sync", exact: true });
   await cloud.click();
+  await page.route("**/account?*", (r) =>
+    r.fulfill({ contentType: "text/html", body: "Account" }),
+  );
   await page.getByText("Connect account").click();
-  const key = page.locator("#password");
-  await key.fill("sample");
-  await expect(key).toHaveCSS("outline-offset", "0px");
-  await expect(key).toHaveCSS("box-shadow", /0px 0px 0px 1px/);
-  await page.getByText("Continue locally").click();
-  await dialog.getByLabel("Back to settings").click();
-  await cloud.click();
-  await page.getByText("Connect account").click();
-  await expect(key).toHaveValue("");
-  await page.getByText("Continue locally").click();
-  await expect(
-    dialog.getByRole("heading", { name: "Cloud sync", exact: true }),
-  ).toBeVisible();
-  await expect(nav).toBeHidden();
+  await expect(page).toHaveURL(/account\?from=workspace$/);
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("luma-workspace-return")),
+  ).toContain("localhost");
 });
 test("设置搜索只定位操作，目录跟随滚动，所有分组保持挂载", async ({ page }) => {
   await page.setViewportSize({ width: 1040, height: 480 });
@@ -94,7 +86,7 @@ test("设置搜索只定位操作，目录跟随滚动，所有分组保持挂�
   const nav = d.locator("nav");
   const active = nav.locator("[aria-current=location]");
   const scroll = d.locator(".settings-scroll");
-  await expect(scroll.locator("section")).toHaveCount(9);
+  await expect(scroll.locator("section")).toHaveCount(10);
   await nav.getByText("模型与权限", { exact: true }).click();
   await expect(d.locator("#setting-ai")).toBeInViewport();
   await nav.getByText("云同步", { exact: true }).click();
@@ -114,7 +106,7 @@ test("设置搜索只定位操作，目录跟随滚动，所有分组保持挂�
   await input.press("Enter");
   await expect(d.getByLabel("导入备份文件")).toBeFocused();
   await expect(d.locator("[data-located]")).toBeInViewport();
-  await expect(scroll.locator("section")).toHaveCount(9);
+  await expect(scroll.locator("section")).toHaveCount(10);
   await page.keyboard.press("Escape");
   await expect(input).toHaveValue("");
   await input.fill("无此选项");
@@ -141,3 +133,28 @@ test("工作区与应用图标共用紫色光点，切换深浅主题保持清�
   await page.getByLabel("收起目录").click();
   await expect(page.locator(".mini-rail .brand-mark")).toBeVisible();
 });
+
+for (const scenario of ["popup-blocked", "standalone"]) {
+  test("统一登录保留原页面 " + scenario, async ({ page }) => {
+    await page.addInitScript((mode) => {
+      if (mode === "popup-blocked") window.open = () => null;
+      else {
+        const media = window.matchMedia.bind(window);
+        window.matchMedia = (query) =>
+          media(query.includes("display-mode: standalone") ? "all" : query);
+      }
+    }, scenario);
+    await page.route("**/account?*", (r) =>
+      r.fulfill({ contentType: "text/html", body: "Account" }),
+    );
+    await page.goto("/#intro");
+    await page.getByLabel("切换工作区").click();
+    await page.getByText("登录同步", { exact: true }).click();
+    await expect(page).toHaveURL(/account\?from=workspace$/);
+    expect(
+      await page.evaluate(() =>
+        sessionStorage.getItem("luma-workspace-return"),
+      ),
+    ).toMatch(/#intro$/);
+  });
+}

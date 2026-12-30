@@ -1,5 +1,5 @@
 import { archiveDailyIdentity } from "@luma/contracts";
-import { HOME_BOARD_ID } from "@luma/contracts";
+import { HOME_BOARD_ID, homeBoard } from "@luma/contracts";
 import { databaseName, profile, switchSpace, type Profile } from "./spaces";
 import { mergeHistory } from "./merge";
 import { readBackup } from "@luma/repository";
@@ -142,6 +142,8 @@ export async function connect(
   user: Profile,
   choice?: Choice,
 ): Promise<Summary | undefined> {
+  if (profile && profile.userId !== user.userId)
+    throw Error(tr("请先退出当前账号，再切换账号"));
   return navigator.locks.request(databaseName(user.userId), async () => {
     const target = new LocalRepository(databaseName(user.userId));
     try {
@@ -151,19 +153,22 @@ export async function connect(
         switchSpace(user, true);
         return;
       }
-      const local = readBackup(await db.backup());
       let batch = await pull(0);
-      if (batch.latest) {
-        const count = new Set(batch.events.map((e) => e.resourceId)).size;
-        const modified = await db.hasLocalContent();
-        if (modified && !choice)
-          return { local: local.resources.length, remote: count };
+      if (!choice && (await db.hasLocalContent())) {
+        const local = readBackup(await db.backup());
+        return {
+          local: local.resources.length,
+          remote: new Set(batch.events.map((e) => e.resourceId)).size,
+        };
       }
-      if (choice && !batch.latest)
-        throw Error(tr("云端工作区已变化，请重新连接"));
-      if (!batch.latest || choice === "merge") {
-        const { events, marks } = mergeHistory(local, batch.events);
-        const assets = local.assets.map((a) => a.id);
+      // An empty workspace still needs a nonzero sync cursor. Never seed it
+      // from this device unless the user explicitly selected upload/merge.
+      if (choice === "merge" || !batch.latest) {
+        const local = choice === "merge" ? readBackup(await db.backup()) : null;
+        const { events, marks } = local
+          ? mergeHistory(local, batch.events)
+          : { events: [entry(homeBoard([], tr))], marks: [] };
+        const assets = local?.assets.map((a) => a.id) ?? [];
         await upload(
           db,
           assets.filter((id) => !batch.assets.includes(id)),
