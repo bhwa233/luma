@@ -494,7 +494,8 @@ export const extraTools = {
     childId: id,
     childRevision: revision,
   }),
-  update_resource: op("edit", "重命名、收藏、移动或排序资源", {
+  update_resource: op("edit", "重命名、收藏、移动、排序或更新收集正文", {
+    collectionText: text.optional(),
     ...write,
     collection: collectionSchema.optional(),
     title: title.optional(),

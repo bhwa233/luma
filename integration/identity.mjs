@@ -94,7 +94,15 @@ const update = {
   collection: { ...collection, starred: true },
 };
 await call("update_resource", { ...update, parent: null }, 400);
-await call("update_resource", update);
+await call("update_resource", {...update, title:"Edited",collectionText:"new body https://example.org/a https://example.org/b"});
+const changed=await call("read_resource",{id:saved.id});
+assert.equal(changed.title,"Edited");
+assert.equal(changed.collection.original,note.text);
+const [summary]=await call("list_resources",{includeLinks:true});
+assert.equal(summary.linkCount,2);
+assert.equal(summary.collection.original,undefined);
+await call("update_resource",{...update,expectedRevision:changed.revision,mutationId:randomUUID()});
+assert.equal((await call("read_resource",{id:saved.id})).collection.original,note.text);
 await call("read_resource", { id: "not-a-clip" }, 404);
 const rotated = await api("token", {
   grant_type: "refresh_token",

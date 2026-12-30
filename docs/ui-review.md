@@ -489,3 +489,9 @@ Grid 与手机列表采用 [Stitch 桌面和 375px 局部稿](https://stitch.wit
 ### Luma Account 主题切换（2026-12-29）
 
 [Stitch 深色桌面与手机对照稿](https://stitch.withgoogle.com/projects/1186500157521101923?node-id=ab0d2dc51e4441f6b7f3e1f10fd95a32) · [原图](design/Luma-Account-Dark.png)。Chrome Stable 核对桌面与 390px 手机布局，沿用现有侧栏及手机折叠菜单，应用深灰卡片、紫色按钮与浅色文字。页头右侧主题菜单可选跟随系统、浅色、深色，默认跟随系统。偏好按浏览器来源保存，登录、账号管理与 Pocket 授权页共用，同源标签页同步。
+
+### 2026-12-30 收集详情
+
+[Stitch 原稿](https://stitch.withgoogle.com/projects/15765051880403181157?node-id=f3d6e031ba6648d8902bbc2dd406d71d) · [归档图片](design/Pocket-LumaInbox0.png)
+
+桌面端沿用列表与详情双栏，窄屏单独显示详情。正文和链接分开，列表有快捷复制，详情提供逐条复制、打开和格式菜单，编辑时拆分正文与链接。用 Chrome 正式版检查多链接、编辑、原始内容及 390px 宽度，备注采用独立容器，避免继承侧栏布局。

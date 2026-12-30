@@ -215,13 +215,13 @@ main:has(> .collections) {
   color: var(--brand);
 }
 .collect-reader p,
-.collect-dialog aside p {
+.collect-dialog .clip-memo p {
   white-space: pre-wrap;
   line-height: 1.8;
   margin: 14px 0;
 }
-.collect-reader aside,
-.collect-dialog aside {
+.collect-reader .clip-memo,
+.collect-dialog .clip-memo {
   border-radius: 12px;
   padding: 16px;
   background: var(--panel);
@@ -229,7 +229,7 @@ main:has(> .collections) {
   overflow-wrap: anywhere;
   font-size: 14px;
 }
-.collect-dialog aside {
+.collect-dialog .clip-memo {
   margin: 0;
 }
 .collect-empty {
@@ -445,5 +445,136 @@ main:has(> .collections) {
   }
   .collect-row:has(img) .collect-excerpt {
     margin-bottom: 10px;
+  }
+}
+
+.clip-source {
+  display: grid;
+  place-items: center;
+  flex: none;
+  height: 30px;
+  width: 30px;
+  border-radius: 8px;
+  color: var(--brand);
+  background: var(--panel);
+}
+.clip-source[data-site="微博"],
+.clip-source[data-site="小红书"] {
+  background: #ffeded;
+  color: #c52638;
+}
+.clip-source[data-site="GitHub"] {
+  background: #e6e7ec;
+  color: #252633;
+}
+.clip-source[data-site="微信"] {
+  background: #dcf9e9;
+  color: #047a46;
+}
+.collect-scroll .collect-row {
+  padding-right: 48px;
+}
+.collect-scroll .clip-quick {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  color: var(--brand);
+}
+.clip-body,
+.clip-link,
+.clip-link > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.clip-body {
+  align-items: baseline;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.clip-body p {
+  flex: 1;
+  min-width: min(220px, 100%);
+  user-select: text;
+}
+.clip-link {
+  padding: 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin: 12px 0;
+}
+.clip-link > div {
+  border: 1px solid var(--line);
+  gap: 0;
+  border-radius: 8px;
+}
+.clip-link > div button + button {
+  border-left: 1px solid var(--line);
+}
+.collect-reader .clip-link a {
+  margin: 0;
+  min-width: 0;
+  color: inherit;
+}
+.clip-link > a:first-of-type {
+  flex: 1;
+}
+.clip-link strong,
+.clip-link small {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.clip-original {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+}
+.clip-original summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.clip-photo button {
+  cursor: zoom-in;
+  max-width: 100%;
+}
+.clip-large[data-slot] {
+  width: min(94vw, 960px);
+  max-width: 94vw;
+  overflow-wrap: anywhere;
+}
+.clip-large img {
+  max-height: 76vh;
+  object-fit: contain;
+  margin: auto;
+}
+.collect-dialog .clip-edit-links {
+  min-height: 72px;
+}
+@media (max-width: 760px) {
+  .collect-scroll .clip-quick {
+    top: 8px;
+    transform: none;
+  }
+  .clip-link {
+    gap: 6px;
+    padding: 10px 8px;
+  }
+  .clip-link > div button {
+    padding: 6px;
+  }
+  .clip-link > i {
+    display: none;
+  }
+  .collect-tools {
+    flex-wrap: wrap;
+  }
+  .collect-tools .collect-primary svg {
+    display: none;
+  }
+  .collect-row i {
+    display: none;
   }
 }

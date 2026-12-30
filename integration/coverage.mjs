@@ -1468,12 +1468,13 @@ const collection = {capturedAt:new Date().toISOString(), source:"Pocket",folder:
 const savedClip=await both("create_note",{title:"Collected link",text:"https://example.org/collect",mutationId:uuid(),collection});
 const originalClip=await both("read_resource",{id:savedClip.id});
 assert.deepEqual(originalClip.collection,collection);
-const archiveClip=write(originalClip,{collection:{...collection,archived:true}});
+const archiveClip=write(originalClip,{collectionText:"edited https://example.org/next",collection:{...collection,archived:true}});
 await access("read");
 await both("update_resource",archiveClip,403);
 await access("edit");
 await both("update_resource",archiveClip);
 assert.equal((await both("list_resources")).find(r=>r.id===savedClip.id).collection.archived,true);
+assert.equal((await both("read_resource",{id:savedClip.id})).collection.original,"https://example.org/collect");
 console.log("Collection HTTP/MCP create, read, archive and permissions verified");
 await both("set_daily_config", write(dailyHome, { config: dailyPrefs }));
 const dailyDate = "2099-03-14";

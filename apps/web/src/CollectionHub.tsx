@@ -1,5 +1,12 @@
 import { useContext, useEffect, useMemo, useState } from "react";
 import {
+  Copy,
+  ChevronDown,
+  Link2,
+  MoreHorizontal,
+  Share2,
+  FileText,
+  Image as Photo,
   Archive,
   ArchiveRestore,
   ArrowLeft,
@@ -16,7 +23,11 @@ import {
 } from "lucide-react";
 import {
   clipText,
-  clipURL,
+  clipLinks,
+  clipSite,
+  clipCodes,
+  cleanClipLink,
+  editedClipDoc,
   isClip,
   type Clip,
   type Block,
@@ -26,6 +37,12 @@ import {
 import { Workspace } from "./workspace-context";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "./ui/dropdown-menu";
 import { Switch } from "./ui/switch";
 import { Dialog, DialogContent, DialogTitle, DialogFooter } from "./ui/dialog";
 import { BoardSelect } from "./BoardSelect";
@@ -55,15 +72,38 @@ function imageIds(item: Clip) {
     typeof b.attrs?.asset === "string" ? [b.attrs.asset] : [],
   );
 }
-function Picture({ id }: { id: string }) {
+function Picture({ id, full = false }: { id: string; full?: boolean }) {
   const file = useFile(id);
-  return file?.type.startsWith("image/") ? (
-    <img src={file.url} alt={file.name} />
-  ) : null;
+  const [large, zoom] = useState(false);
+  if (!file?.type.startsWith("image/")) return null;
+  const img = <img src={file.url} alt={file.name} />;
+  return full ? (
+    <div className="clip-photo">
+      <button onClick={() => zoom(true)} aria-label={tr("查看大图")}>
+        {img}
+      </button>
+      <a href={file.url} download={file.name}>
+        {tr("保存图片")}
+      </a>
+      <Dialog open={large} onOpenChange={zoom}>
+        <DialogContent className="clip-large">
+          <DialogTitle>{file.name}</DialogTitle>
+          {img}
+        </DialogContent>
+      </Dialog>
+    </div>
+  ) : (
+    img
+  );
+}
+function displayTitle(item: Clip) {
+  const { body, links } = clipLinks(item.title);
+  return body || (links.length ? clipSite(links[0]) : item.title);
 }
 function preview(item: Clip) {
   const text = clipText(item.doc).trim(),
-    url = clipURL(text),
+    { body, links } = clipLinks(text),
+    url = links[0],
     host = url ? new URL(url).hostname : "",
     images = imageIds(item);
   const kind = images.length
@@ -82,7 +122,18 @@ function preview(item: Clip) {
     hour: "2-digit",
     minute: "2-digit",
   });
-  return { item, text, url, host, images, kind, time };
+  return {
+    item,
+    text,
+    body,
+    links,
+    url,
+    host,
+    images,
+    kind,
+    time,
+    origin: url ? clipSite(url) : item.collection.source,
+  };
 }
 const views = ["收集箱", "星标", "已归档", "回收站"];
 const types = ["全部", "网页", "图片", "文字", "视频"];
@@ -105,6 +156,8 @@ export default function CollectionHub({
     [memo, note] = useState(""),
     [dest, move] = useState(""),
     [title, rename] = useState("");
+  const [tagText, setTags] = useState(""),
+    [linkText, setLinks] = useState("");
   const [photo, attach] = useState<File>(),
     [append, setAppend] = useState(false),
     [target, choose] = useState(""),
@@ -141,9 +194,14 @@ export default function CollectionHub({
           (view === 1 ? c.starred : view === 2 ? c.archived : !c.archived)) &&
       (!folder || c.folder === folder) &&
       (kind === "全部" || r.kind === kind) &&
-      [r.text, r.item.title, c.memo, c.source, c.folder, ...(c.tags ?? [])].some((t) =>
-        t.toLowerCase().includes(q.trim().toLowerCase()),
-      )
+      [
+        r.text,
+        r.item.title,
+        c.memo,
+        c.source,
+        c.folder,
+        ...(c.tags ?? []),
+      ].some((t) => t.toLowerCase().includes(q.trim().toLowerCase()))
     );
   });
   const selected = rows.find((r) => r.item.id === picked) ?? rows[0];
@@ -158,6 +216,8 @@ export default function CollectionHub({
   function start(text: string) {
     setSource(undefined);
     write(text);
+    setTags("");
+    setLinks("");
     note("");
     move(folder);
     attach(undefined);
@@ -208,15 +268,21 @@ export default function CollectionHub({
   }
   function submit() {
     return run(async () => {
+      const tags = [...new Set(tagText.split(/[,，、#\s]+/).filter(Boolean))];
+      if (
+        dialog !== "convert" &&
+        (tags.length > 12 || tags.some((t) => t.length > 32))
+      )
+        throw Error("最多 12 个标签，每个最多 32 字");
       if (dialog === "new") {
         const text = body.trim();
         if (!text && !photo) throw Error("请填写内容或选择图片");
-        const url = clipURL(text);
+        const {
+          body: plain,
+          links: [url],
+        } = clipLinks(text);
         const heading =
-          text
-            .replace(url || "", "")
-            .trim()
-            .split("\n")[0] ||
+          plain.trim().split("\n")[0] ||
           (url && new URL(url).hostname) ||
           photo?.name ||
           tr("图片");
@@ -242,6 +308,7 @@ export default function CollectionHub({
           collection: {
             capturedAt: new Date().toISOString(),
             source: "Luma",
+            tags,
             folder: dest.trim(),
             memo,
             archived: false,
@@ -258,12 +325,35 @@ export default function CollectionHub({
         setDetail(false);
         notify(tr("已收集"));
       } else if (source && dialog === "edit") {
+        const raw = clipText(source.doc).trim(),
+          prev = clipLinks(raw);
+        const urls = linkText
+          .split("\n")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        if (urls.some((u) => clipLinks(u).links[0] !== u))
+          throw Error("请每行填写一个有效的 HTTP 或 HTTPS 链接");
+        const changed =
+          prev.body !== body || prev.links.join("\n") !== urls.join("\n");
+        const text = changed
+          ? [body.trim(), ...urls].filter(Boolean).join("\n")
+          : raw;
+        const doc = editedClipDoc(source.doc, text, paragraph);
         check(
           await save(
             {
               ...source,
               title: title.trim(),
-              collection: { ...source.collection, memo, folder: dest.trim() },
+              doc,
+              collection: {
+                ...source.collection,
+                memo,
+                tags,
+                folder: dest.trim(),
+                ...(changed
+                  ? { original: source.collection.original ?? raw }
+                  : {}),
+              },
             },
             { op: "command", label: tr("整理收集") },
           ),
@@ -344,6 +434,10 @@ export default function CollectionHub({
   function edit(item: Clip, mode: "edit" | "convert") {
     setSource(item);
     note(item.collection.memo);
+    const part = clipLinks(clipText(item.doc).trim());
+    write(part.body);
+    setLinks(part.links.join("\n"));
+    setTags(item.collection.tags?.join(" ") ?? "");
     move(item.collection.folder);
     rename(item.title);
     choose("");
@@ -353,6 +447,68 @@ export default function CollectionHub({
     show(mode);
   }
   const src = selected?.item;
+  async function copy(text: string) {
+    warn("");
+    try {
+      await navigator.clipboard.writeText(text);
+      notify(tr("已复制"));
+    } catch {
+      warn(tr("无法写入剪贴板，请长按或选中文字复制"));
+    }
+  }
+  function copies(url?: string) {
+    if (!src || !selected) return null;
+    const choices = [
+      ...(url ? [["复制链接", url]] : []),
+      ["复制正文", selected.body],
+      ["复制全部", src.collection.original ?? selected.text],
+      ...(url
+        ? [
+            [
+              "复制 Markdown",
+              "[" +
+                displayTitle(src).replace(/([\[\]\\])/g, "\\$1") +
+                "](<" +
+                url +
+                ">)",
+            ],
+            ["复制纯净链接", cleanClipLink(url)],
+          ]
+        : []),
+    ];
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button size="icon" variant="ghost" aria-label={tr("复制为")} />
+          }
+        >
+          <ChevronDown />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {choices
+            .filter(([, v]) => v)
+            .map(([label, v]) => (
+              <DropdownMenuItem key={label} onClick={() => copy(v)}>
+                {tr(label)}
+              </DropdownMenuItem>
+            ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
+  async function share() {
+    if (!selected) return;
+    try {
+      await navigator.share({
+        title: displayTitle(selected.item),
+        text: selected.text,
+      });
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === "AbortError"))
+        warn(tr("分享失败"));
+    }
+  }
   return (
     <section
       aria-label={tr("收集箱")}
@@ -435,7 +591,7 @@ export default function CollectionHub({
         <div className="collect-scroll">
           {rows
             .slice(0, limit)
-            .map(({ item, text, url, host, images, time }) => (
+            .map(({ item, body, url, origin, images, time, links }) => (
               <article key={item.id} className={src === item ? "chosen" : ""}>
                 <button
                   className="collect-row"
@@ -444,21 +600,42 @@ export default function CollectionHub({
                     setDetail(true);
                   }}
                 >
+                  <i className="clip-source" data-site={origin}>
+                    {url ? (
+                      <Link2 size={16} />
+                    ) : images.length ? (
+                      <Photo size={16} />
+                    ) : (
+                      <FileText size={16} />
+                    )}
+                  </i>
                   <span>
-                    <strong>{item.title}</strong>
+                    <strong>{displayTitle(item)}</strong>
                     <span className="collect-excerpt">
                       {item.collection.memo ||
-                        text
-                          .replace(url || "", "")
-                          .trim()
-                          .replace(item.title, "")}
+                        body.trim().replace(item.title, "")}
                     </span>
                     <small>
-                      {host || item.collection.source} · {time}
+                      {origin} · {time}
+                      {links.length > 1
+                        ? " · " + links.length + tr(" 个链接")
+                        : ""}
                     </small>
                   </span>
                   {images[0] && <Picture id={images[0]} />}
                 </button>
+                {(url || body) && (
+                  <Button
+                    className="clip-quick"
+                    size="icon"
+                    variant="ghost"
+                    aria-label={tr(url ? "复制链接" : "复制正文")}
+                    title={tr(url ? "复制链接" : "复制正文")}
+                    onClick={() => copy(url || body)}
+                  >
+                    <Copy />
+                  </Button>
+                )}
                 <div className="collect-mobile-actions">{actions(item)}</div>
               </article>
             ))}
@@ -512,14 +689,34 @@ export default function CollectionHub({
             {actions(src)}
             {!src.collection.trashed && (
               <>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  aria-label={tr("移到回收站")}
-                  onClick={() => update(src, { trashed: true })}
-                >
-                  <Trash2 />
-                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={tr("更多操作")}
+                      />
+                    }
+                  >
+                    <MoreHorizontal />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {typeof navigator.share === "function" && (
+                      <DropdownMenuItem onClick={share}>
+                        <Share2 />
+                        {tr("分享")}
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onClick={() => update(src, { trashed: true })}
+                    >
+                      <Trash2 />
+                      {tr("移到回收站")}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
                 <Button
                   className="collect-primary"
                   onClick={() => edit(src, "convert")}
@@ -531,12 +728,12 @@ export default function CollectionHub({
             )}
           </div>
           <div className="collect-reader">
-            <h2>{src.title}</h2>
+            <h2>{displayTitle(src)}</h2>
             <small>
               {[
-                src.collection.source,
+                selected.origin,
                 selected.time,
-                selected.host,
+
                 src.collection.folder,
                 ...(src.collection.tags ?? []).map((tag) => "#" + tag),
               ]
@@ -544,18 +741,93 @@ export default function CollectionHub({
                 .join(" · ")}
             </small>
             {selected.images.map((id, i) => (
-              <Picture key={i} id={id} />
+              <Picture key={i} id={id} full />
             ))}
-            {selected.url && (
-              <a href={selected.url} target="_blank" rel="noopener noreferrer">
-                {selected.url}
-              </a>
+            {selected.body && (
+              <div className="clip-body">
+                <p>{selected.body}</p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => copy(selected.body)}
+                >
+                  <Copy />
+                  {tr("复制正文")}
+                </Button>
+                {!selected.url && copies()}
+              </div>
             )}
-            <p>{selected.text.replace(selected.url || "", "").trim()}</p>
-            <aside>
+            {selected.links.length > 1 && (
+              <Button
+                variant="ghost"
+                onClick={() => copy(selected.links.join("\n"))}
+              >
+                {tr("全部复制")} · {selected.links.length}
+              </Button>
+            )}
+            {selected.links.map((link) => {
+              const u = new URL(link);
+              return (
+                <div className="clip-link" key={link}>
+                  <i className="clip-source" data-site={clipSite(link)}>
+                    <Link2 size={18} />
+                  </i>
+                  <a
+                    href={link}
+                    title={link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <strong>{u.host}</strong>
+                    <small>{u.pathname + u.search + u.hash}</small>
+                  </a>
+                  <div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => copy(link)}
+                    >
+                      <Copy />
+                      {tr("复制链接")}
+                    </Button>
+                    {copies(link)}
+                  </div>
+                  <a
+                    href={link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={tr("打开链接")}
+                  >
+                    <ExternalLink size={16} />
+                  </a>
+                </div>
+              );
+            })}
+            {clipCodes(selected.text, selected.links).map((code) => (
+              <Button
+                key={code}
+                size="sm"
+                variant="outline"
+                onClick={() => copy(code)}
+              >
+                <Copy />
+                {code}
+              </Button>
+            ))}
+            <div className="clip-memo">
               <strong>{tr("备注")}</strong>
               <p>{src.collection.memo || "—"}</p>
-            </aside>
+            </div>
+            <details className="clip-original">
+              <summary>{tr("查看原始内容")}</summary>
+              <p>{src.collection.original ?? selected.text}</p>
+              <Button
+                variant="outline"
+                onClick={() => copy(src.collection.original ?? selected.text)}
+              >
+                {tr("复制全部")}
+              </Button>
+            </details>
           </div>
         </div>
       ) : (
@@ -609,12 +881,37 @@ export default function CollectionHub({
               </label>
             </>
           ) : dialog === "edit" ? (
-            <Input
-              aria-label={tr("标题")}
-              value={title}
-              maxLength={500}
-              onChange={(e) => rename(e.target.value)}
-            />
+            <>
+              <label>
+                {tr("标题")}
+                <Input
+                  aria-label={tr("标题")}
+                  value={title}
+                  maxLength={500}
+                  onChange={(e) => rename(e.target.value)}
+                />
+              </label>
+              <label>
+                {tr("正文")}
+                <textarea
+                  aria-label={tr("正文")}
+                  className="collect-input"
+                  value={body}
+                  maxLength={100000}
+                  onChange={(e) => write(e.target.value)}
+                />
+              </label>
+              <label>
+                {tr("原文链接")}
+                <textarea
+                  className="collect-input clip-edit-links"
+                  aria-label={tr("原文链接")}
+                  placeholder={tr("每行一个链接")}
+                  value={linkText}
+                  onChange={(e) => setLinks(e.target.value)}
+                />
+              </label>
+            </>
           ) : null}
           {dialog === "convert" ? (
             <>
@@ -655,10 +952,10 @@ export default function CollectionHub({
                   })),
                 ]}
               />
-              <aside>
+              <div className="clip-memo">
                 {source?.title}
                 <p>{source?.collection.memo}</p>
-              </aside>
+              </div>
               <label className="collect-switch">
                 {tr("转存后归档原条目")}
                 <Switch checked={archive} onCheckedChange={setArchive} />
@@ -666,6 +963,14 @@ export default function CollectionHub({
             </>
           ) : (
             <>
+              <label>
+                {tr("标签")}
+                <Input
+                  placeholder={tr("空格或逗号分隔")}
+                  value={tagText}
+                  onChange={(e) => setTags(e.target.value)}
+                />
+              </label>
               <label>
                 {tr("备注")}
                 <Input

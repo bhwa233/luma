@@ -1,6 +1,7 @@
 import { markdownBlocks } from "@luma/contracts/migration";
 import { replaceNoteText } from "./note-replace";
 import {
+  editedClipDoc, clipText,
   cloneBlock,
   validJournal,
   validHistoryRule,
@@ -389,9 +390,19 @@ export function modify(item: Resource, c: Command, all: Resource[]) {
       item.reminders = changeReminder(item, c.patch, c.mutationId);
       return;
     case "update_resource":
-      if (c.collection) {
+      if (c.collection || c.collectionText !== undefined) {
         if (item.kind !== "note" || !item.collection) throw Error("非收集条目");
-        item.collection = c.collection;
+        const original = item.collection.original;
+        const meta = { ...(c.collection ?? item.collection) };
+        // Only the first body edit creates a snapshot. Never accept a replacement from a client.
+        delete meta.original;
+        if (original !== undefined) meta.original = original;
+        if (c.collectionText !== undefined) {
+          check(!item.pageStyle?.locked);
+          meta.original ??= clipText(item.doc).trim();
+          item.doc = editedClipDoc(item.doc,c.collectionText,line=>block(line));
+        }
+        item.collection = meta;
       }
       check(!item.detailOf);
       for (const key of ["parent", "favorite", "order", "title"] as const)

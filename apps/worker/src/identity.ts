@@ -128,6 +128,7 @@ identity.post("/collection/:op", async (c) => {
   if (!who) return denied(c);
   return collect(c, who.user_id);
 });
+type ClipPreview = {link?:string;linkCount?:number;excerpt?:string;hasImage?:boolean};
 async function collect(c: C, uid: string) {
   const op = c.req.param("op"),
     b = await c.req.json();
@@ -141,9 +142,10 @@ async function collect(c: C, uid: string) {
     const r = await call(b?.includeLinks === true ? "/list?clipLinks=1" : "/list");
     if (!r.ok) return bad(c);
     return c.json(
-      (await r.json<(Resource & { link?: string })[]>())
-        .filter((r): r is Clip & { link?: string } => isClip(r))
-        .map(({ id, title, revision, collection, link }) => ({
+      (await r.json<(Resource & ClipPreview)[]>())
+        .filter((r): r is Clip & ClipPreview => isClip(r))
+        .map(({ id, title, revision, collection, link, linkCount, excerpt, hasImage }) => ({
+          linkCount, excerpt, hasImage,
           link,
           id,
           title,
@@ -204,6 +206,8 @@ async function collect(c: C, uid: string) {
           expectedRevision: z.number().int().nonnegative(),
           mutationId: z.string().uuid(),
           collection: collectionSchema,
+          title: z.string().trim().min(1).max(500).optional(),
+          collectionText: z.string().max(100000).optional(),
         })
       : z.strictObject(extraTools.upload_attachment.inputSchema).pick({
           id: true,

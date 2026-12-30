@@ -553,6 +553,31 @@ export async function boardSync(base, both, knowledge) {
     await expect(a.locator(".collect-reader")).toContainText("#Pocket书单");
     await search.fill("");
     console.log("Pocket collection tags searchable and visible");
+    const raw="周末来逛城市书展\n周六在滨江公园办旧书交换会。\nhttps://weibo.com/fx/test?utm_source=app&id=2，https://example.org/other。";
+    await both("create_note",{title:"周末来逛城市书展",text:raw,mutationId:randomUUID(),collection:{...tagged.collection,memo:"私人备注",capturedAt:new Date().toISOString()}});
+    const card=a.locator(".collect-row").filter({hasText:"周末来逛城市书展"});
+    await card.click();
+    const reader=a.locator(".collect-reader");
+    await expect(reader.locator(".clip-link")).toHaveCount(2);
+    await a.bringToFront();
+    await a.context().grantPermissions(["clipboard-write","clipboard-read"],{origin:new URL(url).origin});
+    await reader.getByLabel("复制为").first().click();
+    await a.getByRole("menuitem",{name:"复制纯净链接"}).click();
+    expect(await a.evaluate(()=>navigator.clipboard.readText())).toEqual("https://weibo.com/fx/test?id=2");
+    await a.locator(".collect-tools").getByLabel("编辑",{exact:true}).click();
+    await a.locator(".collect-dialog textarea[aria-label=正文]").fill("修改正文");
+    await a.getByRole("dialog").getByRole("button",{name:"保存",exact:true}).click();
+    await expect(reader.locator(".clip-body")).toContainText("修改正文");
+    await reader.getByLabel("复制为").first().click();
+    await a.getByRole("menuitem",{name:"复制全部"}).click();
+    expect(await a.evaluate(()=>navigator.clipboard.readText())).toEqual(raw);
+    const clipViewport=a.viewportSize();
+    await a.setViewportSize({width:390,height:844});
+    await expect(reader.locator(".clip-memo")).toBeVisible();
+    expect(await reader.locator(".clip-memo").evaluate(el=>el.clientWidth)).toBeGreaterThan(260);
+    expect(await reader.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+    await a.setViewportSize(clipViewport);
+    console.log("Collection multi-link, clean copy, original after edits and phone width passed");
     if (knowledge) await (await import("./knowledge-loop.mjs")).knowledgeBrowser(url, [a,b], knowledge, expect);
 
     const transfer = await both("create_note", {
